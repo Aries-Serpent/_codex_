@@ -230,6 +230,12 @@ def _read_json(path: Path) -> dict[str, Any]:
 def authority_summary() -> str:
     """Describe observed session capabilities without printing credentials."""
     packet = _read_json(REPO_ROOT / ".codex" / "session_startup_packet.json")
+    try:
+        from scripts.ci.startup_health import validate_packet
+
+        validate_packet(packet)
+    except (ImportError, TypeError, ValueError) as exc:
+        raise RuntimeError("Session authority packet failed validation") from exc
     session = packet.get("session_context")
     manifest = _read_json(REPO_ROOT / ".codex" / "session_access_manifest.json")
     if not isinstance(session, dict):

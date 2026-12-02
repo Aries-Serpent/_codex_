@@ -98,7 +98,34 @@ def test_authority_manifest_does_not_claim_capability_without_repository_access(
     assert authority.selected_source is None
     assert authority.credentials[0].state == "protected_resource"
     assert all(item.state == "not_probed" for item in authority.capability_matrix.values())
-    assert len(calls) == 2
+    assert len(calls) == 1
+
+
+def test_authority_manifest_accepts_installation_token_without_user_identity() -> None:
+    def request(url: str, token: str, timeout: int):
+        if url.endswith("/user"):
+            return {"message": "Resource not accessible by integration"}, 403, {}
+        if url.endswith("/repos/example/project"):
+            return (
+                {
+                    "full_name": "example/project",
+                    "permissions": {"push": True, "pull": True},
+                },
+                200,
+                {},
+            )
+        return [], 200, {}
+
+    authority = probe.build_authority_manifest(
+        [("installation-token", "GITHUB_TOKEN", False)],
+        "example",
+        "project",
+        request=request,
+    )
+
+    assert authority.selected_source == "GITHUB_TOKEN"
+    assert authority.selected_actor is None
+    assert authority.repository_permissions["push"] is True
 
 
 def test_token_inventory_never_contains_token_fragments() -> None:

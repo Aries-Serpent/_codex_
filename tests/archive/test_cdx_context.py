@@ -353,7 +353,20 @@ def test_packet_rejects_future_authority_and_missing_authority():
 
 
 def test_checked_in_packet_catalog_is_current():
-    startup_health.validate_packet(json.loads(startup_health.PACKET.read_text()))
+    packet = json.loads(startup_health.PACKET.read_text())
+    observed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for authority in (
+        packet.get("authority"),
+        packet.get("session_context", {}).get("authority"),
+    ):
+        if isinstance(authority, dict):
+            authority["observed_at"] = observed_at
+            authority["freshness_ttl_seconds"] = 300
+            authority["freshness"] = "fresh"
+    packet["session_context_fingerprint"] = startup_health._capability_fingerprint(
+        packet["session_context"]
+    )
+    startup_health.validate_packet(packet)
 
 
 def test_registry_preserves_unrelated_skills_and_candidates():

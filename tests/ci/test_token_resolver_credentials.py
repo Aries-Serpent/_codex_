@@ -157,6 +157,60 @@ def test_operation_requires_declared_and_live_scopes():
     assert calls == ["backup"]
 
 
+def test_default_probe_supports_installation_token_without_user_endpoint(monkeypatch):
+    from scripts.ci import _token_resolver as resolver
+
+    class Response:
+        status = 200
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    body = {
+        "permissions": {"pull": True, "push": True},
+        "full_name": "Aries-Serpent/_codex_",
+    }
+    monkeypatch.setattr(
+        resolver,
+        "json",
+        type("Json", (), {"load": staticmethod(lambda _response: body)})(),
+    )
+    monkeypatch.setattr(resolver.urllib.request, "urlopen", lambda *_a, **_k: Response())
+
+    result = resolver._probe_credential(
+        "installation-token",
+        "pull_request_write",
+        repository="Aries-Serpent/_codex_",
+    )
+
+    assert result.authenticated is True
+    assert result.repository_permissions["push"] is True
+
+
+def test_write_resolution_rejects_read_only_repository_permission(monkeypatch):
+    from scripts.ci import _token_resolver as resolver
+
+    monkeypatch.setattr(
+        resolver,
+        "_probe_credential",
+        lambda *_a, **_k: CredentialProbe(
+            True,
+            ("repo",),
+            repository_permissions={"pull": True, "push": False},
+        ),
+    )
+
+    with pytest.raises(TokenResolutionError, match="pull_request_write"):
+        resolve_credential(
+            "pull_request_write",
+            environ={"GITHUB_TOKEN": "read-only"},
+        )
+
+
 def test_resolution_metadata_never_contains_token():
     resolved = CredentialResolution(
         token="never-expose-this",

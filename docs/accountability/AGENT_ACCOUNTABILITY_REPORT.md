@@ -1,8 +1,10 @@
-## Session: PR #5884 Copilot cloud-session authority remediation (2026-12-02)
+## Session: PR #5882 consolidated Dependabot and cloud-session authority remediation (2026-12-02)
 
 ### Agents Used
 
-- Multi-lane Copilot review and CI triage agents, followed by direct implementation.
+- Multi-lane Copilot review and CI triage agents were invoked during the contributing
+  session; direct implementation completed the merged #5884 hardening follow-up
+  included in PR #5882.
 
 ### Execution and evidence
 
@@ -10,7 +12,8 @@
 - Routed RAG and session access probes through the selected live-authenticated credential and sanitized `run_gh` wrapper.
 - Made new startup packets require fresh authority evidence, reject future timestamps, and keep write operations unverified unless directly proven.
 - Strengthened the session-critical adoption gate with per-script call contracts and direct-`gh` subprocess rejection.
-- Applied the one-time `wec:auto-approve-once` owner grant to PR #5884.
+- Applied the one-time `wec:auto-approve-once` owner grant to the #5884 follow-up;
+  PR #5882 retains its own `wec:auto-approve` authorization.
 - Focused resolver, RAG, session authority, startup packet, adoption, token compatibility, and bootstrap validations pass.
 
 ## Session: Final CodeQL gate remediation for PR #5868 (2026-11-26)

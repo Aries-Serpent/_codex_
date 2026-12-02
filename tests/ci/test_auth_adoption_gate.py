@@ -38,6 +38,41 @@ subprocess.run(
     assert exc.value.code == 1
 
 
+def test_session_critical_gate_rejects_imported_subprocess_alias(monkeypatch, tmp_path):
+    root = _fixture_tree(
+        tmp_path,
+        """
+from scripts.ci._token_resolver import resolve_credential, run_gh
+from subprocess import run as subprocess_run
+credential = resolve_credential("read")
+run_gh(["api", "/user"], operation="read", credential=credential)
+subprocess_run(
+    ["gh", "api", "/user"],
+    check=False,
+)
+""",
+    )
+    monkeypatch.setattr(
+        adoption, "SESSION_CRITICAL_SCRIPTS", ("scripts/ci/autonomous_rag_context.py",)
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        _run_main(monkeypatch, root)
+    assert exc.value.code == 1
+
+
+def test_session_critical_gate_rejects_missing_required_script(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        adoption,
+        "SESSION_CRITICAL_SCRIPTS",
+        ("scripts/ci/does_not_exist.py",),
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        _run_main(monkeypatch, tmp_path)
+    assert exc.value.code == 1
+
+
 def test_session_critical_gate_accepts_resolver_and_safe_wrapper(monkeypatch, tmp_path):
     root = _fixture_tree(
         tmp_path,

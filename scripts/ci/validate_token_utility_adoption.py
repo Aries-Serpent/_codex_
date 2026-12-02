@@ -359,17 +359,37 @@ class TokenAdoptionValidator:
         lines: list[int] = []
         if tree is None:
             return lines
+        module_aliases = {"subprocess"}
+        function_aliases = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "subprocess":
+                        module_aliases.add(alias.asname or alias.name)
+            elif isinstance(node, ast.ImportFrom) and node.module == "subprocess":
+                function_aliases.update(
+                    alias.asname or alias.name
+                    for alias in node.names
+                    if alias.name in {"run", "Popen", "check_call", "check_output"}
+                )
         for node in ast.walk(tree):
             if (
                 not isinstance(node, ast.Call)
-                or not isinstance(node.func, ast.Attribute)
-                or not isinstance(node.func.value, ast.Name)
-                or node.func.value.id != "subprocess"
-                or node.func.attr not in {"run", "Popen", "check_call", "check_output"}
                 or not node.args
                 or not isinstance(node.args[0], (ast.List, ast.Tuple))
                 or not node.args[0].elts
             ):
+                continue
+            direct_subprocess = (
+                isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id in module_aliases
+                and node.func.attr in {"run", "Popen", "check_call", "check_output"}
+            )
+            imported_subprocess = (
+                isinstance(node.func, ast.Name) and node.func.id in function_aliases
+            )
+            if not direct_subprocess and not imported_subprocess:
                 continue
             first = node.args[0].elts[0]
             if isinstance(first, ast.Constant) and first.value == "gh":
@@ -640,12 +660,14 @@ def main():
     # Scan scripts
     print("🔍 Scanning Python scripts for token utility adoption...")
     if args.session_critical:
-        analyses = [
-            validator.analyze_script(str(Path(args.dir) / relative))
-            for relative in SESSION_CRITICAL_SCRIPTS
-            if (Path(args.dir) / relative).is_file()
-        ]
         critical_errors = []
+        analyses = []
+        for relative in SESSION_CRITICAL_SCRIPTS:
+            path = Path(args.dir) / relative
+            if not path.is_file():
+                critical_errors.append(f"{path}: required session-critical script is missing")
+                continue
+            analyses.append(validator.analyze_script(str(path)))
         for analysis in analyses:
             if analysis.script_name == "_token_resolver.py":
                 continue

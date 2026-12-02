@@ -74,6 +74,18 @@ OPERATION_SOURCES: dict[str, tuple[str, ...]] = {
     "admin_write": ELEVATED_SOURCES,
     "security_alert_write": ("CODEX_MASTER_KEY",),
 }
+WRITE_OPERATIONS = {
+    "pull_request_write",
+    "pr_comment",
+    "issue_comment",
+    "discussion_comment",
+    "discussion_write",
+    "workflow_dispatch",
+    "workflow_approval",
+    "repo_variable_write",
+    "admin_write",
+    "security_alert_write",
+}
 
 
 @dataclass(frozen=True)
@@ -83,6 +95,7 @@ class CredentialProbe:
     authenticated: bool
     scopes: tuple[str, ...] = ()
     error: str = ""
+    repository_permissions: dict[str, bool] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -223,10 +236,19 @@ def iter_token_candidates(
     return candidates
 
 
-def _probe_credential(token: str, *, timeout: float = 10.0) -> CredentialProbe:
-    """Authenticate a candidate with GitHub without returning token material."""
+def _probe_credential(
+    token: str,
+    operation: str = "read",
+    *,
+    repository: str | None = None,
+    timeout: float = 10.0,
+) -> CredentialProbe:
+    """Validate a token against an endpoint that also supports installation tokens."""
+    repo = repository or os.environ.get("GITHUB_REPOSITORY", "Aries-Serpent/_codex_")
+    if "/" not in repo:
+        return CredentialProbe(False, error="repository slug is invalid")
     request = urllib.request.Request(
-        "https://api.github.com/user",
+        f"https://api.github.com/repos/{repo}",
         headers={
             "Accept": "application/vnd.github+json",
             "Authorization": "Bearer " + token,
@@ -241,8 +263,28 @@ def _probe_credential(token: str, *, timeout: float = 10.0) -> CredentialProbe:
                 for scope in response.headers.get("X-OAuth-Scopes", "").split(",")
                 if scope.strip()
             )
-            json.load(response)
-            return CredentialProbe(response.status == 200, scopes)
+            payload = json.load(response)
+            permissions = payload.get("permissions", {}) if isinstance(payload, dict) else {}
+            safe_permissions = {
+                name: value
+                for name, value in permissions.items()
+                if isinstance(name, str) and isinstance(value, bool)
+            }
+            can_write = any(
+                safe_permissions.get(name) is True for name in ("push", "maintain", "admin")
+            )
+            if operation in WRITE_OPERATIONS and not can_write:
+                return CredentialProbe(
+                    False,
+                    scopes,
+                    "repository write capability is not verified",
+                    safe_permissions,
+                )
+            return CredentialProbe(
+                response.status == 200,
+                scopes,
+                repository_permissions=safe_permissions,
+            )
     except urllib.error.HTTPError as exc:
         return CredentialProbe(False, error=f"authentication rejected (HTTP {exc.code})")
     except (OSError, TimeoutError, ValueError):
@@ -293,10 +335,19 @@ def resolve_credential(
         if not set(required).issubset(declared_scopes):
             continue
         try:
-            result = _coerce_probe(probe(token))
+            result = _coerce_probe(probe(token) if validator else probe(token, operation))
         except Exception:
             continue
         if not result.authenticated:
+            continue
+        if (
+            validator is None
+            and operation in WRITE_OPERATIONS
+            and not any(
+                result.repository_permissions.get(name) is True
+                for name in ("push", "maintain", "admin")
+            )
+        ):
             continue
         live_scopes = result.scopes
         if live_scopes and not set(required).issubset(live_scopes):
@@ -359,7 +410,9 @@ def run_gh(
             raise TokenResolutionError(f"Supplied credential source cannot perform '{operation}'.")
         probe = validator or _probe_credential
         try:
-            live = _coerce_probe(probe(credential.token))
+            live = _coerce_probe(
+                probe(credential.token) if validator else probe(credential.token, operation)
+            )
         except Exception as exc:
             raise TokenResolutionError(
                 f"Unable to validate supplied credential for '{operation}'."
@@ -367,6 +420,17 @@ def run_gh(
         if not live.authenticated or (live.scopes and not set(required).issubset(live.scopes)):
             raise TokenResolutionError(
                 f"Supplied credential authentication failed for '{operation}'."
+            )
+        if (
+            validator is None
+            and operation in WRITE_OPERATIONS
+            and not any(
+                live.repository_permissions.get(name) is True
+                for name in ("push", "maintain", "admin")
+            )
+        ):
+            raise TokenResolutionError(
+                f"Supplied credential write capability is not verified for '{operation}'."
             )
         resolved = credential
     child_env = dict(os.environ if environ is None else environ)

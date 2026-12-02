@@ -339,24 +339,23 @@ def build_authority_manifest(
     request_impl = request or _http_get
 
     for token, source, _is_elevated in tokens:
-        identity_body, identity_status, _ = _safe_authority_request(
-            request_impl, f"{_BASE}/user", token
-        )
-        identity_state = _authority_state(identity_status, identity_body)
-        actor = (
-            identity_body.get("login")
-            if identity_state == "verified" and isinstance(identity_body, dict)
-            else None
-        )
-        if identity_state != "verified":
-            authority.credentials.append(
-                CredentialAuthority(source=source, actor=None, state=identity_state)
-            )
-            continue
-
         repo_body, repo_status, _ = _safe_authority_request(request_impl, prefix, token)
         permissions = _repository_permissions(repo_body)
         repo_state = _authority_state(repo_status, repo_body)
+        if repo_state != "verified":
+            authority.credentials.append(
+                CredentialAuthority(source=source, actor=None, state=repo_state)
+            )
+            continue
+
+        identity_body, identity_status, _ = _safe_authority_request(
+            request_impl, f"{_BASE}/user", token
+        )
+        actor = (
+            identity_body.get("login")
+            if identity_status == 200 and isinstance(identity_body, dict)
+            else None
+        )
         authority.credentials.append(
             CredentialAuthority(
                 source=source,
@@ -365,8 +364,6 @@ def build_authority_manifest(
                 repository_permissions=permissions,
             )
         )
-        if repo_state != "verified":
-            continue
 
         capabilities = {
             "repository.read": CapabilityObservation(
