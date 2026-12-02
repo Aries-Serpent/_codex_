@@ -524,7 +524,7 @@ def main(argv: list[str] | None = None) -> int:
 
             eligible, reason = pr_eligibility(pr)
             if not eligible:
-                excluded.append((pr_number, title, "security label" if "security" in reason else reason))
+                excluded.append((pr_number, title, reason))
                 log.info("Excluding PR #%d (%s): %s", pr_number, title, reason)
                 continue
 
@@ -534,7 +534,7 @@ def main(argv: list[str] | None = None) -> int:
             if success:
                 included.append((pr_number, title, "merged cleanly"))
             else:
-                excluded.append((pr_number, merge_reason, merge_reason))
+                excluded.append((pr_number, title, merge_reason))
 
         if not included:
             log.warning("No Dependabot PRs could be merged cleanly; nothing to push.")
