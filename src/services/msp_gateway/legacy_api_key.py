@@ -13,4 +13,7 @@ def legacy_hash_api_key(api_key: str) -> str:
         raise ValueError("Legacy API key material is invalid") from exc
     if len(candidate_bytes) > _MAX_LEGACY_API_KEY_BYTES:
         raise ValueError("Legacy API key material exceeds the maximum allowed length")
-    return sha256(candidate_bytes, usedforsecurity=False).hexdigest()  # nosec B324
+    return sha256(  # nosec B324
+        candidate_bytes,  # lgtm[py/weak-sensitive-data-hashing]
+        usedforsecurity=False,
+    ).hexdigest()
