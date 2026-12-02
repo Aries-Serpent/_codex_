@@ -47,6 +47,7 @@ _CAPABILITY_STATES = {
     "http_failure",
     "not_probed",
     "eligible_by_permission",
+    "unverified",
     "requires_current_sha_evidence",
     "requires_protected_controls",
 }
@@ -132,7 +133,7 @@ def _authority_summary(raw: Any, *, now: datetime) -> dict[str, Any] | None:
     observed_dt = _parse_timestamp(observed_at)
     ttl = _bounded_int(raw.get("freshness_ttl_seconds"))
     ttl = ttl if ttl is not None and ttl > 0 else 300
-    age = max(0, int((now - observed_dt).total_seconds())) if observed_dt is not None else None
+    age = int((now - observed_dt).total_seconds()) if observed_dt is not None else None
     capabilities: dict[str, dict[str, Any]] = {}
     raw_matrix = raw.get("capability_matrix")
     if isinstance(raw_matrix, dict):
@@ -192,7 +193,9 @@ def _authority_summary(raw: Any, *, now: datetime) -> dict[str, Any] | None:
         "observed_at": observed_at,
         "freshness_ttl_seconds": ttl,
         "freshness": (
-            "fresh" if age is not None and age <= ttl else "stale" if age is not None else "unknown"
+            "fresh"
+            if age is not None and 0 <= age <= ttl
+            else "stale" if age is not None else "unknown"
         ),
         "selected_actor": _bounded(raw.get("selected_actor")),
         "selected_source": _bounded(raw.get("selected_source")),
@@ -376,10 +379,7 @@ def validate_packet(packet: dict) -> None:
     if (
         session_context.get("schema_version") != SESSION_CONTEXT_SCHEMA_VERSION
         or session_context.get("entry_contract_ack_required") is not True
-        or (
-            session_context.get("authority") is not None
-            and not isinstance(session_context.get("authority"), dict)
-        )
+        or not isinstance(session_context.get("authority"), dict)
         or packet.get("session_context_fingerprint") != _capability_fingerprint(session_context)
         or ("authority" in packet and packet["authority"] != session_context["authority"])
     ):
@@ -412,8 +412,8 @@ def validate_packet(packet: dict) -> None:
         ttl = _bounded_int(authority.get("freshness_ttl_seconds"))
         if observed_at is None or ttl is None or ttl <= 0:
             raise ValueError("startup packet session capabilities missing or stale")
-        age = max(0, int((datetime.now(timezone.utc) - observed_at).total_seconds()))
-        if age > ttl or authority.get("freshness") != "fresh":
+        age = int((datetime.now(timezone.utc) - observed_at).total_seconds())
+        if age < 0 or age > ttl or authority.get("freshness") != "fresh":
             raise ValueError("startup packet session capabilities missing or stale")
 
 

@@ -1,8 +1,11 @@
 import json
+import subprocess
 from dataclasses import asdict
 from urllib.error import URLError
+from unittest.mock import Mock
 
 from scripts.ci import session_access_probe as probe
+from scripts.ci._token_resolver import CredentialResolution
 
 
 def test_authority_manifest_classifies_failures_and_selects_redacted_actor() -> None:
@@ -60,7 +63,8 @@ def test_authority_manifest_classifies_failures_and_selects_redacted_actor() -> 
     assert matrix["checks.read"].state == "transport_failure"
     assert matrix["branch_protection.read"].state == "protected_resource"
     assert matrix["environments.read"].state == "protected_resource"
-    assert authority.operation_plan["pull_request.close"].state == "eligible_by_permission"
+    assert authority.operation_plan["pull_request.close"].state == "unverified"
+    assert authority.operation_plan["branch.push"].state == "unverified"
     assert authority.operation_plan["pull_request.merge"].state == "requires_current_sha_evidence"
     assert authority.operation_plan["deployment.execute"].state == "requires_protected_controls"
     assert authority.credentials[0].state == "invalid_credential"
@@ -142,7 +146,9 @@ def test_run_probe_prefers_current_checkout_context(monkeypatch) -> None:
         "probe_graphql",
         lambda *args, **kwargs: (probe.MethodStatus(False, "fixture"), 0),
     )
-    monkeypatch.setattr(probe, "probe_gh_cli", lambda: probe.MethodStatus(False, "fixture"))
+    monkeypatch.setattr(
+        probe, "probe_gh_cli", lambda credential: probe.MethodStatus(False, "fixture")
+    )
     monkeypatch.setattr(probe, "probe_codeql", lambda: probe.MethodStatus(False, "fixture"))
     monkeypatch.setattr(probe, "probe_playwright", lambda: probe.MethodStatus(False, "fixture"))
     monkeypatch.setattr(
@@ -168,3 +174,82 @@ def test_run_probe_prefers_current_checkout_context(monkeypatch) -> None:
 
     assert manifest.branch == "copilot/current"
     assert manifest.head_sha == "f" * 40
+
+
+def test_gh_probe_uses_selected_authenticated_credential(monkeypatch) -> None:
+    credential = CredentialResolution(
+        token="selected",
+        source="CODEX_MASTER_KEY",
+        operation="read",
+        scopes=("repo",),
+    )
+    run = Mock(
+        side_effect=[
+            subprocess.CompletedProcess(["gh", "version"], 0, "gh version fixture", ""),
+            subprocess.CompletedProcess(["gh", "auth", "status"], 0, "ok", ""),
+            subprocess.CompletedProcess(["gh", "api"], 0, "5000", ""),
+        ]
+    )
+    monkeypatch.setattr(probe.subprocess, "run", run)
+    monkeypatch.setattr(probe, "run_gh", run)
+
+    status = probe.probe_gh_cli(credential)
+
+    assert status.available is True
+    credential_calls = [call for call in run.call_args_list if call.kwargs.get("credential")]
+    assert len(credential_calls) == 2
+    assert all(call.kwargs["credential"] is credential for call in credential_calls)
+    assert all(call.kwargs["operation"] == "read" for call in credential_calls)
+
+
+def test_run_probe_passes_only_selected_verified_token_to_repo_context(monkeypatch) -> None:
+    seen_tokens = []
+    selected = ("valid", "CODEX_BACKUP_KEY", True)
+    monkeypatch.setattr(
+        probe,
+        "build_authority_manifest",
+        lambda *args, **kwargs: probe.AuthorityManifest(
+            observed_at="2026-01-01T00:00:00Z",
+            fresh_until="2026-01-01T00:05:00Z",
+            freshness_ttl_seconds=300,
+            selected_actor="owner",
+            selected_source="CODEX_BACKUP_KEY",
+            credentials=[
+                probe.CredentialAuthority("CODEX_MASTER_KEY", None, "invalid_credential"),
+                probe.CredentialAuthority("CODEX_BACKUP_KEY", "owner", "verified"),
+            ],
+        ),
+    )
+    monkeypatch.setattr(
+        probe,
+        "probe_token",
+        lambda *args, **kwargs: probe.TokenInfo(source_var=args[1], is_elevated=args[2]),
+    )
+    monkeypatch.setattr(
+        probe, "probe_rest", lambda *args: (probe.MethodStatus(False, "fixture"), "", 0, 0)
+    )
+    monkeypatch.setattr(
+        probe, "probe_graphql", lambda *args: (probe.MethodStatus(False, "fixture"), 0)
+    )
+    monkeypatch.setattr(probe, "probe_gh_cli", lambda *args: probe.MethodStatus(False, "fixture"))
+    monkeypatch.setattr(probe, "probe_codeql", lambda: probe.MethodStatus(False, "fixture"))
+    monkeypatch.setattr(probe, "probe_playwright", lambda: probe.MethodStatus(False, "fixture"))
+    monkeypatch.setattr(
+        probe, "probe_scanning_api", lambda *args: probe.MethodStatus(False, "fixture")
+    )
+    monkeypatch.setattr(probe, "_branch_drift", lambda: ("LOW", 0))
+
+    def repo_context(tokens, *_args):
+        seen_tokens.extend(tokens)
+        return ("a" * 40, [])
+
+    monkeypatch.setattr(probe, "probe_repo_context", repo_context)
+
+    probe.run_probe(
+        credential_resolver=lambda: [
+            ("invalid", "CODEX_MASTER_KEY", True),
+            selected,
+        ]
+    )
+
+    assert seen_tokens == [selected]

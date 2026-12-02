@@ -118,9 +118,13 @@ logging.basicConfig(
 logger = logging.getLogger("rag_ctx")
 
 try:
-    from scripts.ci._token_resolver import iter_token_candidates
+    from scripts.ci._token_resolver import CredentialResolution, resolve_credential, run_gh
 except ImportError:  # pragma: no cover - supports direct script execution
-    from _token_resolver import iter_token_candidates
+    from _token_resolver import (  # type: ignore[no-redef]
+        CredentialResolution,
+        resolve_credential,
+        run_gh,
+    )
 
 # ── Repo constants ─────────────────────────────────────────────────────────────
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -153,12 +157,9 @@ _MIN_POLICY_EXCERPT_NL_POS: int = 50
 
 
 # ── Token discovery (mirrors session_access_probe.py) ─────────────────────────
-def _tokens() -> list[tuple[str, str]]:
-    """Return credentials in the canonical live-probed session ordering."""
-    return [(token, source) for token, source, _ in iter_token_candidates()]
-
-
-TOKENS = _tokens()
+def _read_credential():
+    """Return one live-authenticated credential for GitHub context reads."""
+    return resolve_credential("read")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -223,7 +224,10 @@ class AccessStrategy:
         rest_rem = 0
         gql_rem = 0
         best_var = ""
-        for token, var in TOKENS:
+        try:
+            credential = _read_credential()
+            token = credential.token
+            var = credential.source
             try:
                 req = urllib.request.Request(
                     f"{BASE}/rate_limit",  # noqa: S310  # BASE = https://api.github.com (https-only constant)
@@ -245,7 +249,9 @@ class AccessStrategy:
                     gql_rem = gql["remaining"]
                 time.sleep(0.4)
             except Exception:
-                continue
+                pass
+        except Exception:
+            pass
         if rest_rem >= 10:
             methods.append("rest")
         if gql_rem >= 10:
@@ -272,13 +278,15 @@ class TrickleDownFetcher:
     def __init__(self, strategy: AccessStrategy, pr_number: int | None = None) -> None:
         self.strategy = strategy
         self.pr_number = pr_number or (strategy.open_prs[0] if strategy.open_prs else None)
-        self._token_map = {var: tok for tok, var in TOKENS}
+        self._credential: CredentialResolution | None = None
 
     def _best_token(self) -> str | None:
-        var = self.strategy.best_token_var
-        if var and var in self._token_map:
-            return self._token_map[var]
-        return TOKENS[0][0] if TOKENS else None
+        try:
+            if self._credential is None:
+                self._credential = _read_credential()
+            return self._credential.token
+        except Exception:
+            return None
 
     def _headers(self, token: str) -> dict[str, str]:
         return {
@@ -347,8 +355,11 @@ class TrickleDownFetcher:
         if "gh_cli" not in self.strategy.methods:
             return None
         try:
-            r = subprocess.run(
-                ["gh"] + args, capture_output=True, text=True, timeout=20, shell=False
+            r = run_gh(
+                args,
+                operation="read",
+                credential=self._credential or _read_credential(),
+                timeout=20,
             )
             if r.returncode == 0:
                 try:

@@ -336,7 +336,39 @@ def run_gh(
     """Run ``gh`` with a resolved token, without shell or credential leakage."""
     if isinstance(args, (str, bytes)) or not args:
         raise ValueError("gh arguments must be a non-empty sequence")
-    resolved = credential or resolve_credential(operation, environ=environ, validator=validator)
+    if credential is None:
+        resolved = resolve_credential(operation, environ=environ, validator=validator)
+    else:
+        candidates = set(_candidate_credentials(environ))
+        if (credential.token, credential.source) not in candidates:
+            raise TokenResolutionError(
+                f"Supplied credential is stale or absent from the session for '{operation}'."
+            )
+        required = OPERATION_CAPABILITIES.get(operation)
+        if required is None:
+            raise ValueError(f"Unsupported GitHub operation '{operation}'.")
+        if (
+            not credential.authenticated
+            or credential.operation != operation
+            or not set(required).issubset(credential.scopes)
+        ):
+            raise TokenResolutionError(f"Supplied credential is not validated for '{operation}'.")
+        canonical_source = _canonical_source(credential.source)
+        allowed_sources = OPERATION_SOURCES.get(operation)
+        if allowed_sources and canonical_source not in allowed_sources:
+            raise TokenResolutionError(f"Supplied credential source cannot perform '{operation}'.")
+        probe = validator or _probe_credential
+        try:
+            live = _coerce_probe(probe(credential.token))
+        except Exception as exc:
+            raise TokenResolutionError(
+                f"Unable to validate supplied credential for '{operation}'."
+            ) from exc
+        if not live.authenticated or (live.scopes and not set(required).issubset(live.scopes)):
+            raise TokenResolutionError(
+                f"Supplied credential authentication failed for '{operation}'."
+            )
+        resolved = credential
     child_env = dict(os.environ if environ is None else environ)
     for name in (*CANONICAL_HIERARCHY, "AGENT_GITHUB_TOKEN", "GITHUB_COPILOT_API_TOKEN"):
         child_env.pop(name, None)
@@ -388,7 +420,7 @@ def get_token_source() -> str:
     Raises:
         TokenResolutionError: If no token source is available.
     """
-    for token, source in _candidate_credentials(include_aliases=False):
+    for token, source in _candidate_credentials():
         is_valid, _ = validate_token(token)
         if is_valid:
             return source
@@ -420,7 +452,7 @@ def get_token(required_elevated: bool = False) -> Tuple[Optional[str], str]:
         acceptable_sources = CANONICAL_HIERARCHY[:2]  # Only CODEX keys
 
     # Scan hierarchy
-    for token, source in _candidate_credentials(include_aliases=False):
+    for token, source in _candidate_credentials():
         if source not in acceptable_sources and not any(
             source in TOKEN_SOURCE_ALIASES.get(name, ()) for name in acceptable_sources
         ):
@@ -453,7 +485,7 @@ def _source_for_token(token: Optional[str]) -> Optional[str]:
     token = token.strip()
     if not token:
         return None
-    for candidate, source in _candidate_credentials(include_aliases=False):
+    for candidate, source in _candidate_credentials():
         if candidate == token:
             return source
     return None

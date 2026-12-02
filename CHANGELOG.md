@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed - Copilot cloud-session authority hardening (2026-12-02)
+- Validate GitHub credentials in canonical managed/Copilot/fallback order and reject stale or operation-mismatched supplied credentials before CLI use.
+- Route session access, RAG, PR close/comment, and Dependabot helpers through live-authenticated operation-specific credentials.
+- Require a fresh redacted authority packet, reject future timestamps and authority-less new-schema packets, and mark unverified writes explicitly.
+
 ### Fixed - Rule-specific CodeQL aggregation follow-up (2026-11-26)
 - Apply exact CodeQL rule IDs to the migration-only legacy hash lookup and aggregate-only scan-summary storage/output sinks.
 - Skip terminal `action_required` workflow records before approval so stale completed runs cannot produce repeated GitHub 403 helper failures.

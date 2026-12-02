@@ -18,6 +18,16 @@ from scripts.archive import cdx_common as common
 from scripts.ci import cdx_context, startup_health
 
 
+def _fresh_authority():
+    return {
+        "observed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "freshness_ttl_seconds": 300,
+        "capability_matrix": {},
+        "operation_plan": {},
+        "credentials": [],
+    }
+
+
 @pytest.mark.parametrize("package_mode", [False, True])
 def test_startup_health_import_modes(tmp_path, package_mode):
     root = Path(startup_health.__file__).resolve().parents[2]
@@ -133,7 +143,7 @@ def test_missing_explicit_profile_rejects_decoy(tmp_path, monkeypatch):
 
 
 def test_refresh_removes_stale_cdx_candidate_identity():
-    packet = startup_health.build_packet({}, {})
+    packet = startup_health.build_packet({"authority": _fresh_authority()}, {})
     stale = [
         {"id": cdx_context.CANDIDATE_ID, "path": "other/location.agent.md"},
         {"path": cdx_context.LEGACY_CANDIDATE, "status": "staged_candidate"},
@@ -222,7 +232,9 @@ def test_cli_contracts_are_actual_parser_subcommands_and_options():
 
 
 def test_packet_generator_and_validator_persist_catalog():
-    packet = startup_health.build_packet({"branch_drift_severity": "LOW"}, {})
+    packet = startup_health.build_packet(
+        {"branch_drift_severity": "LOW", "authority": _fresh_authority()}, {}
+    )
     startup_health.validate_packet(packet)
     assert packet["skills_registry"] == cdx_context.build_cdx_context()["skills_registry"]
     for field in ("skills_registry", "cdx_module_index", "cdx_common_preflight"):
@@ -312,12 +324,42 @@ def test_packet_rejects_expired_authority():
         startup_health.validate_packet(packet)
 
 
+def test_packet_rejects_future_authority_and_missing_authority():
+    future_at = (datetime.now(timezone.utc) + timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    packet = startup_health.build_packet(
+        {
+            "branch_drift_severity": "LOW",
+            "authority": {
+                "observed_at": future_at,
+                "freshness_ttl_seconds": 300,
+                "capability_matrix": {},
+                "operation_plan": {},
+                "credentials": [],
+            },
+        },
+        {},
+    )
+    with pytest.raises(ValueError, match="missing or stale"):
+        startup_health.validate_packet(packet)
+
+    altered = copy.deepcopy(packet)
+    altered["session_context"]["authority"] = None
+    altered["authority"] = None
+    altered["session_context_fingerprint"] = startup_health._capability_fingerprint(
+        altered["session_context"]
+    )
+    with pytest.raises(ValueError, match="missing or stale"):
+        startup_health.validate_packet(altered)
+
+
 def test_checked_in_packet_catalog_is_current():
     startup_health.validate_packet(json.loads(startup_health.PACKET.read_text()))
 
 
 def test_registry_preserves_unrelated_skills_and_candidates():
-    packet = startup_health.build_packet({"branch_drift_severity": "LOW"}, {})
+    packet = startup_health.build_packet(
+        {"branch_drift_severity": "LOW", "authority": _fresh_authority()}, {}
+    )
     skill = {"id": "unrelated_skill", "availability": "local_source", "cli": "other"}
     candidate = {"path": "other/candidate.md", "status": "unverified"}
     registry = packet["skills_registry"]

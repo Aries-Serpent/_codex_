@@ -119,6 +119,27 @@ def test_copilot_aliases_are_canonicalized_but_report_actual_source():
     assert resolved.source == "GITHUB_COPILOT_API_TOKEN"
 
 
+@pytest.mark.parametrize("alias", ["GITHUB_COPILOT_API_TOKEN", "AGENT_GITHUB_TOKEN"])
+def test_compatibility_resolvers_include_copilot_aliases(alias):
+    from scripts.ci._token_resolver import get_token, get_token_source
+
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setenv(alias, "copilot-token")
+        monkeypatch.delenv("CODEX_MASTER_KEY", raising=False)
+        monkeypatch.delenv("CODEX_BACKUP_KEY", raising=False)
+        monkeypatch.delenv("COPILOT_GITHUB_TOKEN", raising=False)
+        other_alias = (
+            "AGENT_GITHUB_TOKEN"
+            if alias == "GITHUB_COPILOT_API_TOKEN"
+            else "GITHUB_COPILOT_API_TOKEN"
+        )
+        monkeypatch.delenv(other_alias, raising=False)
+        monkeypatch.delenv("GH_TOKEN", raising=False)
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+        assert get_token_source() == alias
+        assert get_token() == ("copilot-token", alias)
+
+
 def test_operation_requires_declared_and_live_scopes():
     calls = []
 
@@ -174,6 +195,7 @@ def test_run_gh_injects_only_selected_token(monkeypatch):
     )
     ambient = {
         "PATH": os.environ.get("PATH", ""),
+        "CODEX_BACKUP_KEY": "selected-token",
         "CODEX_MASTER_KEY": "ambient-master",
         "GITHUB_TOKEN": "ambient-github",
         "GH_PROMPT_DISABLED": "0",
@@ -186,6 +208,7 @@ def test_run_gh_injects_only_selected_token(monkeypatch):
         environ=ambient,
         cwd="repo",
         timeout=4,
+        validator=lambda token: CredentialProbe(True, ("repo",)),
     )
 
     assert result.returncode == 0
@@ -201,6 +224,50 @@ def test_run_gh_injects_only_selected_token(monkeypatch):
     assert kwargs["env"]["GIT_TERMINAL_PROMPT"] == "0"
     assert "CODEX_MASTER_KEY" not in kwargs["env"]
     assert "GITHUB_TOKEN" not in kwargs["env"]
+
+
+def test_run_gh_rejects_stale_or_mismatched_credential(monkeypatch):
+    run = Mock()
+    monkeypatch.setattr(subprocess, "run", run)
+    stale = CredentialResolution(
+        token="read-token",
+        source="GH_TOKEN",
+        operation="read",
+        scopes=("repo",),
+    )
+
+    with pytest.raises(TokenResolutionError, match="not validated"):
+        run_gh(
+            ["workflow", "run", "example.yml"],
+            operation="workflow_dispatch",
+            credential=stale,
+            validator=lambda token: CredentialProbe(True, ("repo", "workflow")),
+            environ={"GH_TOKEN": "read-token"},
+        )
+
+    run.assert_not_called()
+
+
+def test_run_gh_rejects_supplied_credential_rejected_live(monkeypatch):
+    run = Mock()
+    monkeypatch.setattr(subprocess, "run", run)
+    credential = CredentialResolution(
+        token="expired-token",
+        source="GH_TOKEN",
+        operation="read",
+        scopes=("repo",),
+    )
+
+    with pytest.raises(TokenResolutionError, match="authentication failed"):
+        run_gh(
+            ["api", "/user"],
+            operation="read",
+            credential=credential,
+            validator=lambda token: CredentialProbe(False, error="expired"),
+            environ={"GH_TOKEN": "expired-token"},
+        )
+
+    run.assert_not_called()
 
 
 @pytest.mark.parametrize("args", [[], "gh api user"])

@@ -52,6 +52,13 @@ SESSION_CRITICAL_SCRIPTS = (
     "scripts/ci/pre_session_context.py",
     "scripts/ci/session_access_probe.py",
 )
+SESSION_CRITICAL_CONTRACTS = {
+    "autonomous_rag_context.py": ("resolve_credential(", "run_gh("),
+    "dependabot_consolidator.py": ("resolve_auth(", "run_gh("),
+    "github_write_helper.py": ("resolve_credential(",),
+    "pre_session_context.py": ("resolve_credential(",),
+    "session_access_probe.py": ("iter_token_candidates(", "run_gh("),
+}
 
 
 @dataclass
@@ -162,7 +169,7 @@ class TokenAdoptionValidator:
         if verbose:
             logger.setLevel(logging.DEBUG)
 
-    def find_python_scripts(self, root_dir: str = REPO_ROOT) -> List[str]:
+    def find_python_scripts(self, root_dir: str | Path = REPO_ROOT) -> List[str]:
         """Find all Python scripts in the repository.
 
         Args:
@@ -331,6 +338,43 @@ class TokenAdoptionValidator:
 
         # Fallback to content checking
         return "get_token_scope" in content or "validate_token_scope" in content
+
+    @staticmethod
+    def call_names(tree: ast.Module | None) -> set[str]:
+        """Return actual function call names, excluding comments and strings."""
+        names: set[str] = set()
+        if tree is None:
+            return names
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                if isinstance(node.func, ast.Name):
+                    names.add(node.func.id)
+                elif isinstance(node.func, ast.Attribute):
+                    names.add(node.func.attr)
+        return names
+
+    @staticmethod
+    def direct_gh_subprocess_lines(tree: ast.Module | None) -> list[int]:
+        """Find direct subprocess invocations of the GitHub CLI."""
+        lines: list[int] = []
+        if tree is None:
+            return lines
+        for node in ast.walk(tree):
+            if (
+                not isinstance(node, ast.Call)
+                or not isinstance(node.func, ast.Attribute)
+                or not isinstance(node.func.value, ast.Name)
+                or node.func.value.id != "subprocess"
+                or node.func.attr not in {"run", "Popen", "check_call", "check_output"}
+                or not node.args
+                or not isinstance(node.args[0], (ast.List, ast.Tuple))
+                or not node.args[0].elts
+            ):
+                continue
+            first = node.args[0].elts[0]
+            if isinstance(first, ast.Constant) and first.value == "gh":
+                lines.append(getattr(node, "lineno", 1))
+        return lines
 
     def analyze_script(self, file_path: str) -> ScriptAnalysis:
         """Analyze a single Python script.
@@ -607,6 +651,19 @@ def main():
                 continue
             if not analysis.has_token_resolver_import:
                 critical_errors.append(f"{analysis.file_path}: canonical resolver import missing")
+            content = Path(analysis.file_path).read_text(encoding="utf-8")
+            tree = ast.parse(content)
+            actual_calls = validator.call_names(tree)
+            for required_call in SESSION_CRITICAL_CONTRACTS.get(analysis.script_name, ()):
+                if required_call.removesuffix("(") not in actual_calls:
+                    critical_errors.append(
+                        f"{analysis.file_path}: required authenticated call "
+                        f"{required_call!r} missing"
+                    )
+            for line_number in validator.direct_gh_subprocess_lines(tree):
+                critical_errors.append(
+                    f"{analysis.file_path}:{line_number}: direct gh subprocess is forbidden"
+                )
         if critical_errors:
             print("\n".join(critical_errors))
             raise SystemExit(1)

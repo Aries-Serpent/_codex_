@@ -71,9 +71,13 @@ try:
 except ImportError:  # pragma: no cover - supports package-style imports
     from scripts.ci import startup_health
 try:
-    from scripts.ci._token_resolver import iter_token_candidates
+    from scripts.ci._token_resolver import CredentialResolution, iter_token_candidates, run_gh
 except ImportError:  # pragma: no cover - supports direct script execution
-    from _token_resolver import iter_token_candidates
+    from _token_resolver import (  # type: ignore[no-redef]
+        CredentialResolution,
+        iter_token_candidates,
+        run_gh,
+    )
 
 logger = logging.getLogger(__name__)
 
@@ -386,26 +390,25 @@ def build_authority_manifest(
             authority.selected_source = source
             authority.repository_permissions = permissions
             selected_capabilities = capabilities
-            push = permissions.get("push") is True
             selected_operation_plan = {
                 "pull_request.comment": CapabilityObservation(
-                    "eligible_by_permission" if push else "operation_denied",
+                    "unverified",
                     required_permission="pull_requests:write",
                 ),
                 "pull_request.close": CapabilityObservation(
-                    "eligible_by_permission" if push else "operation_denied",
+                    "unverified",
                     required_permission="pull_requests:write",
                 ),
                 "pull_request.create": CapabilityObservation(
-                    "eligible_by_permission" if push else "operation_denied",
+                    "unverified",
                     required_permission="pull_requests:write",
                 ),
                 "branch.push": CapabilityObservation(
-                    "eligible_by_permission" if push else "operation_denied",
+                    "unverified",
                     required_permission="contents:write",
                 ),
                 "workflow.dispatch": CapabilityObservation(
-                    "eligible_by_permission" if push else "operation_denied",
+                    "unverified",
                     required_permission="actions:write",
                 ),
                 "pull_request.merge": CapabilityObservation(
@@ -574,7 +577,7 @@ def probe_graphql(tokens: list[tuple[str, str, bool]]) -> tuple[MethodStatus, in
     return MethodStatus(False, "GraphQL exhausted or unavailable"), 0
 
 
-def probe_gh_cli() -> MethodStatus:
+def probe_gh_cli(credential: CredentialResolution | None = None) -> MethodStatus:
     """Probe `gh` CLI availability and auth status."""
     gh = shutil.which("gh")
     if not gh:
@@ -585,12 +588,13 @@ def probe_gh_cli() -> MethodStatus:
         )
         version_line = ver.stdout.splitlines()[0] if ver.stdout else "unknown"
 
-        auth = subprocess.run(
-            [gh, "auth", "status"],
-            capture_output=True,
-            text=True,
+        if credential is None:
+            return MethodStatus(False, f"{version_line} | no validated credential")
+        auth = run_gh(
+            ["auth", "status"],
+            operation="read",
+            credential=credential,
             timeout=HTTP_TIMEOUT,
-            shell=False,
         )
         auth_ok = auth.returncode == 0
         _ = (auth.stdout + auth.stderr).strip()[:200]  # kept for debug logging
@@ -598,12 +602,11 @@ def probe_gh_cli() -> MethodStatus:
         # Try a lightweight API call
         api_ok = False
         _polite()
-        api_test = subprocess.run(
-            [gh, "api", "/rate_limit", "--jq", ".resources.core.remaining"],
-            capture_output=True,
-            text=True,
+        api_test = run_gh(
+            ["api", "/rate_limit", "--jq", ".resources.core.remaining"],
+            operation="read",
+            credential=credential,
             timeout=HTTP_TIMEOUT,
-            shell=False,
         )
         if api_test.returncode == 0:
             try:
@@ -765,7 +768,6 @@ def probe_repo_context(
     if not tokens:
         return head_sha, open_prs
 
-    # Only try if we have REST capacity
     token, _, _ = tokens[0]
     _polite()
     body, status, _ = _http_get(
@@ -873,6 +875,28 @@ def run_probe(
         repo,
         request=authority_request or _http_get,
     )
+    verified_sources = {
+        item.source for item in manifest.authority.credentials if item.state == "verified"
+    }
+    working_tokens = [candidate for candidate in raw_tokens if candidate[1] in verified_sources]
+    selected_token = next(
+        (
+            candidate
+            for candidate in working_tokens
+            if candidate[1] == manifest.authority.selected_source
+        ),
+        None,
+    )
+    read_credential = (
+        CredentialResolution(
+            token=selected_token[0],
+            source=selected_token[1],
+            operation="read",
+            scopes=("repo",),
+        )
+        if selected_token is not None
+        else None
+    )
 
     # ── Probe each token ─────────────────────────────────────────────────────
     for token, var_name, is_elevated in raw_tokens:
@@ -889,19 +913,19 @@ def run_probe(
             )
 
     # ── REST probe ───────────────────────────────────────────────────────────
-    rest_status, best_var, best_remaining, reset_epoch = probe_rest(raw_tokens, owner, repo)
+    rest_status, best_var, best_remaining, reset_epoch = probe_rest(working_tokens, owner, repo)
     manifest.rest = rest_status
     manifest.best_token_var = best_var
     manifest.best_token_rest_remaining = best_remaining
     manifest.rest_reset_epoch = reset_epoch
 
     # ── GraphQL probe ────────────────────────────────────────────────────────
-    gql_status, gql_remaining = probe_graphql(raw_tokens)
+    gql_status, gql_remaining = probe_graphql(working_tokens)
     manifest.graphql = gql_status
     manifest.graphql_remaining = gql_remaining
 
     # ── gh CLI probe ─────────────────────────────────────────────────────────
-    manifest.gh_cli = probe_gh_cli()
+    manifest.gh_cli = probe_gh_cli(read_credential)
 
     # ── CodeQL CLI probe ─────────────────────────────────────────────────────
     manifest.codeql_cli = probe_codeql()
@@ -910,7 +934,7 @@ def run_probe(
     manifest.playwright = probe_playwright()
 
     # ── Scanning API probe ───────────────────────────────────────────────────
-    manifest.scanning_api = probe_scanning_api(raw_tokens)
+    manifest.scanning_api = probe_scanning_api(working_tokens)
 
     # ── MCP GitHub probe (reachability) ─────────────────────────────────────
     # MCP uses the same api.github.com endpoint; proxy through the REST result
@@ -920,7 +944,8 @@ def run_probe(
     )
 
     # ── Repository context ───────────────────────────────────────────────────
-    manifest.head_sha, manifest.open_prs = probe_repo_context(raw_tokens, owner, repo)
+    selected_tokens = [selected_token] if selected_token is not None else []
+    manifest.head_sha, manifest.open_prs = probe_repo_context(selected_tokens, owner, repo)
     manifest.branch_drift_severity, manifest.main_commits_ahead = _branch_drift()
     token_report = check_token_contract.check(
         [check_token_contract.REPO_ROOT / path for path in check_token_contract.DEFAULT_DOCS]
