@@ -40,8 +40,9 @@ def _legacy_hash_api_key_bytes(candidate_bytes: bytes) -> str:
     if len(candidate_bytes) > 512:
         raise ValueError("Legacy API key material exceeds the maximum allowed length")
     return hashlib.sha256(
-        candidate_bytes, usedforsecurity=False
-    ).hexdigest()  # codeql[py/weak-sensitive-data-hashing] -- migration-only identifier
+        candidate_bytes,  # codeql[py/weak-sensitive-data-hashing] -- migration-only identifier
+        usedforsecurity=False,
+    ).hexdigest()
 
 
 def legacy_hash_api_key(candidate: str) -> str:
