@@ -7,6 +7,7 @@
 - Bound Codespace checkpoint execution, generate filename-safe checkpoint IDs, and reject stale queued checks that lack timestamps.
 - Redact Bearer credentials and asterisk-prefixed secrets in log/pickle export paths, while preserving exact fixture-only reviewer exemptions.
 - Keep legacy API-key SHA-256 migration explicitly compatibility-only, support patchless rename diffs in AI review, and bind preflight docs to the actual PR base/head range.
+- Scope the migration-only CodeQL exception to the exact sensitive argument while keeping PBKDF2 authoritative and direct legacy authentication disabled.
 - Exclude generated-only manifest refreshes when selecting the latest substantive commit for REQ-4/REQ-5 preflight checks.
 - Refresh the active azimuthal continuity campaign plan for PR #5868 and integrated PR #5876/#5882 state.
 
