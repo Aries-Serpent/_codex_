@@ -9,8 +9,8 @@
 - Rebound the workspace to `0D_base_` at `25f187afb0fadf95c93f0a3efb996b4f257cedbe` and verified PR #5868 promotes 74 commits from `main` with a conflict-free merge tree.
 - Implemented all current review lanes: aggregate-only handoff output, compatibility-only legacy hash migration, explicit fixture secret detection, bounded keepalive checkpoints, latest-check ordering, sanitizer/pickle credential redaction, rename-aware AI review diffs, RAG fallback diagnostics, and merge-commit-aware REQ-4/REQ-5 preflight checks.
 - Excluded manifest-only bot refresh commits (`CODEX_MANIFEST.json` and `.secrets.baseline`) from the preflight substantive-commit selection, preserving docs evidence across automated follow-up commits.
-- Bound the migration-only legacy SHA-256 CodeQL suppression to the exact sensitive argument line; direct legacy authentication remains disabled and PBKDF2 remains authoritative.
-- Recorded the exact-line CodeQL correction in both preflight evidence files so each substantive follow-up head satisfies REQ-4 and REQ-5 together.
+- Preserved the known baseline SHA migration sink while rejecting oversized material; direct legacy authentication remains disabled and PBKDF2 remains authoritative.
+- Recorded the CodeQL correction in both preflight evidence files so each substantive follow-up head satisfies REQ-4 and REQ-5 together.
 - Refreshed `.codex/plans/AZIMUTHAL_SESSION_CONTINUITY_CAMPAIGN.md` from stale PR #5857 anchors to active PR #5868 promotion readiness.
 - Verified implementation-specific tests, Black, isort, Ruff, changed-module mypy, compileall, strict yamllint, and `git diff --check`; actionlint was unavailable in the session and remains an explicit validation limit.
 

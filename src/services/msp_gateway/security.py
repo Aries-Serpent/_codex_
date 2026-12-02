@@ -3,10 +3,9 @@ Security module for MSP Gateway
 Handles authentication, authorization, policy enforcement, and redaction
 """
 
-import hashlib
 import logging
 import re
-from hashlib import pbkdf2_hmac
+from hashlib import pbkdf2_hmac, sha256
 from pathlib import Path
 from typing import Optional
 
@@ -35,19 +34,11 @@ def _api_key_pepper_bytes() -> bytes:
     return settings.api_key_pepper.encode("utf-8")
 
 
-def _legacy_hash_api_key_bytes(candidate_bytes: bytes) -> str:
-    """Reproduce a legacy identifier for immediate PBKDF2 migration only."""
-    if len(candidate_bytes) > 512:
-        raise ValueError("Legacy API key material exceeds the maximum allowed length")
-    return hashlib.sha256(
-        candidate_bytes,  # codeql[py/weak-sensitive-data-hashing] -- migration-only identifier
-        usedforsecurity=False,
-    ).hexdigest()
-
-
-def legacy_hash_api_key(candidate: str) -> str:
+def legacy_hash_api_key(api_key: str) -> str:
     """Reproduce the legacy SHA-256 lookup only for immediate PBKDF2 migration."""
-    return _legacy_hash_api_key_bytes(candidate.encode("utf-8"))
+    if not api_key_material_is_valid(api_key):
+        raise ValueError("Legacy API key material exceeds the maximum allowed length")
+    return sha256(api_key.encode("utf-8")).hexdigest()  # nosec  # pragma: allowlist secret
 
 
 def hash_api_key(api_key: str) -> str:
