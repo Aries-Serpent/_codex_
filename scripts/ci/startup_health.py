@@ -96,11 +96,11 @@ def build_packet(manifest: dict | None = None, context: dict | None = None) -> d
     )
     score, fixes = _score(manifest, context, token_ok)
     packet = {
-        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
         "branch_drift_severity": manifest.get("branch_drift_severity", "UNKNOWN"),
         "main_commits_ahead": manifest.get("main_commits_ahead", 0),
         "ci_failure_rate": ci_failure_rate_value,
-        "ci_failure_status": ci_failure_status,
+        "ci_failure_status": ci_failure_rate_status,
         "ci_failure_rate_raw": ci_failure_rate_raw,
         "token_contract": token_status,
         "bootstrap_health_score": score,
