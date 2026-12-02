@@ -461,7 +461,7 @@ def close_original_pr(
         "PATCH",
         f"/repos/{repo}/pulls/{pr_number}",
         token,
-        json.dumps({"state": "closed"}),
+        json.dumps({"state": "closed"}).encode(),
     )
     log.info("Closed original PR #%d", pr_number)
 

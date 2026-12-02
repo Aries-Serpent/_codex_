@@ -209,26 +209,30 @@ jobs:
     - name: "🧠 Session Context Pre-load (memory + policy + accountability + PDA)"
       continue-on-error: true   # non-blocking: agent must start even if preload fails
       run: |
+        echo "::group::Session Context Pre-load"
         if ! python3 .github/scripts/session_preload.py; then
           echo "⚠️ session_preload.py failed (non-blocking) — agent will operate without preloaded context"
+          echo "SESSION_PRELOAD_STATUS=failed" >> "$GITHUB_ENV"
+        else
+          echo "SESSION_PRELOAD_STATUS=success" >> "$GITHUB_ENV"
         fi
+        echo "::endgroup::"
     - name: "🔌 Session Access Probe (token inventory + rate limits)"
       id: access_probe
-      continue-on-error: true
       env:
         CODEX_MASTER_KEY: ${{ secrets.CODEX_MASTER_KEY }}
         CODEX_BACKUP_KEY: ${{ secrets.CODEX_BACKUP_KEY }}
         GITHUB_TOKEN: ${{ github.token }}
       run: |
         echo "::group::Session Access Probe"
-        if ! python3 scripts/ci/session_access_probe.py; then
-          echo "⚠️ Access probe failed (non-blocking) — agent will use local-FS fallback"
-          echo "ACCESS_REST=unknown" >> "$GITHUB_ENV"
-          echo "ACCESS_GRAPHQL=unknown" >> "$GITHUB_ENV"
-          echo "ACCESS_GH_CLI=unknown" >> "$GITHUB_ENV"
-          echo "ACCESS_CODEQL_CLI=unknown" >> "$GITHUB_ENV"
-          echo "ACCESS_RECOMMENDED_METHOD=local_fs" >> "$GITHUB_ENV"
-        fi
+        python3 scripts/ci/session_access_probe.py --require-authority
+        cat .codex/session_authority.md
+        echo "::endgroup::"
+    - name: "🔐 Attach authoritative session context"
+      run: |
+        echo "::group::Authoritative Session Context"
+        python3 .github/scripts/session_preload.py
+        echo "SESSION_AUTHORITY_ACKNOWLEDGED=true" >> "$GITHUB_ENV"
         echo "::endgroup::"
     - name: "🧠 Autonomous RAG Context Build (PR context + RAG query + incremental index)"
       id: rag_context

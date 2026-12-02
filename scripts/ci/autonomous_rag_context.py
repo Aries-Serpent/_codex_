@@ -117,6 +117,11 @@ logging.basicConfig(
 )
 logger = logging.getLogger("rag_ctx")
 
+try:
+    from scripts.ci._token_resolver import iter_token_candidates
+except ImportError:  # pragma: no cover - supports direct script execution
+    from _token_resolver import iter_token_candidates
+
 # ── Repo constants ─────────────────────────────────────────────────────────────
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CODEX_DIR = REPO_ROOT / ".codex"
@@ -149,24 +154,8 @@ _MIN_POLICY_EXCERPT_NL_POS: int = 50
 
 # ── Token discovery (mirrors session_access_probe.py) ─────────────────────────
 def _tokens() -> list[tuple[str, str]]:
-    """Return [(value, var_name)] for all available tokens."""
-    slots = [
-        "CODEX_MASTER_KEY",
-        "CODEX_BACKUP_KEY",
-        "CODEX_ADMIN_KEY",
-        "AGENT_GITHUB_TOKEN",
-        "GITHUB_COPILOT_API_TOKEN",
-        "GITHUB_TOKEN",
-        "GH_TOKEN",
-    ]
-    seen: set[str] = set()
-    result = []
-    for var in slots:
-        val = os.environ.get(var, "")
-        if val and val not in seen:
-            seen.add(val)
-            result.append((val, var))
-    return result
+    """Return credentials in the canonical live-probed session ordering."""
+    return [(token, source) for token, source, _ in iter_token_candidates()]
 
 
 TOKENS = _tokens()
