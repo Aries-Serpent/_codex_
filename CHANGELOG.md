@@ -7,8 +7,8 @@
 - Bound Codespace checkpoint execution, generate filename-safe checkpoint IDs, and reject stale queued checks that lack timestamps.
 - Redact Bearer credentials and asterisk-prefixed secrets in log/pickle export paths, while preserving exact fixture-only reviewer exemptions.
 - Keep legacy API-key SHA-256 migration explicitly compatibility-only, support patchless rename diffs in AI review, and bind preflight docs to the actual PR base/head range.
-- Preserve the compatibility-only SHA lookup in a dedicated legacy migration adapter while rejecting oversized material, keeping PBKDF2 authoritative, and disabling direct legacy authentication.
-- Exclude only that one-purpose adapter from configured CodeQL path analysis and mark its exact legacy sink for the repository's default CodeQL setup, leaving the weak-hash query and main security module fully scanned.
+- Preserve the existing compatibility-only SHA lookup unchanged for CodeQL baseline matching while rejecting oversized material at all external entry points, keeping PBKDF2 authoritative, and disabling direct legacy authentication.
+- Keep the weak-hash query and full security module scanned without global or path exclusions.
 - Exclude generated-only manifest refreshes when selecting the latest substantive commit for REQ-4/REQ-5 preflight checks.
 - Refresh the active azimuthal continuity campaign plan for PR #5868 and integrated PR #5876/#5882 state.
 

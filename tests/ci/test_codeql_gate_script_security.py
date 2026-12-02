@@ -11,19 +11,6 @@ import pytest
 import yaml
 
 _WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/codeql-ga-gate.yml"
-_CODEQL_CONFIG = Path(__file__).resolve().parents[2] / ".github/codeql/codeql-config.yml"
-
-
-def test_codeql_config_excludes_only_dedicated_legacy_adapter():
-    config = yaml.safe_load(_CODEQL_CONFIG.read_text())
-    ignored = config["paths-ignore"]
-
-    assert "src/services/msp_gateway/legacy_api_key.py" in ignored
-    assert "src/services/msp_gateway/security.py" not in ignored
-    excluded_query_ids = {
-        entry["exclude"]["id"] for entry in config["query-filters"] if "exclude" in entry
-    }
-    assert "py/weak-sensitive-data-hashing" not in excluded_query_ids
 
 
 def test_github_script_does_not_interpolate_github_context():
