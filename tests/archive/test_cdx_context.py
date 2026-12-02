@@ -155,8 +155,9 @@ def test_refresh_removes_stale_cdx_candidate_identity():
 
 
 def test_generated_alias_baseline_is_exact_and_not_an_archive_approval():
-    alias = cdx_context.build_cdx_context()["cdx_common_preflight"]["name_clarifications"]
-        ["run_secret_scanner"]
+    alias = cdx_context.build_cdx_context()["cdx_common_preflight"]["name_clarifications"][
+        "run_secret_scanner"
+    ]
     baseline = json.loads((cdx_context.ROOT / ".secrets.baseline").read_text())
     rows = baseline["results"][".codex/session_startup_packet.json"]
     assert len(rows) == 1
@@ -328,7 +329,7 @@ def test_registry_preserves_unrelated_skills_and_candidates():
     startup_health.validate_packet(packet)
     assert skill in packet["skills_registry"]["skills"]
     assert candidate in packet["skills_registry"]["agent_candidates"]
-    assert packet["skills_registry"]["agent_candidates"]["other_metadata"] == {"unchanged": True}
+    assert packet["skills_registry"]["other_metadata"] == {"unchanged": True}
 
 
 def test_refresh_preserves_health_fields_and_timestamp(tmp_path, capsys):
