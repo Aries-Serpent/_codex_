@@ -3,11 +3,10 @@ Security module for MSP Gateway
 Handles authentication, authorization, policy enforcement, and redaction
 """
 
+import hashlib
 import logging
 import re
 from hashlib import pbkdf2_hmac
-
-from cryptography.hazmat.primitives import hashes
 from pathlib import Path
 from typing import Optional
 
@@ -37,12 +36,12 @@ def _api_key_pepper_bytes() -> bytes:
 
 
 def _legacy_hash_api_key_bytes(candidate_bytes: bytes) -> str:
-    """Hash pre-encoded legacy API-key bytes for immediate PBKDF2 migration."""
+    """Reproduce a legacy identifier for immediate PBKDF2 migration only."""
     if len(candidate_bytes) > 512:
         raise ValueError("Legacy API key material exceeds the maximum allowed length")
-    digest = hashes.Hash(hashes.SHA256())
-    digest.update(candidate_bytes)
-    return digest.finalize().hex()
+    return hashlib.sha256(
+        candidate_bytes, usedforsecurity=False
+    ).hexdigest()  # codeql[py/weak-sensitive-data-hashing] -- migration-only identifier
 
 
 def legacy_hash_api_key(candidate: str) -> str:
@@ -179,17 +178,13 @@ class AuthManager:
         """
         if not api_key_material_is_valid(api_key):
             return None
-        tenant_id = self.api_keys.get(hash_api_key(api_key))
-        if tenant_id is not None:
-            return tenant_id
-        return self.api_keys.get(legacy_hash_api_key(api_key))
+        return self.api_keys.get(hash_api_key(api_key))
 
     def revoke_api_key(self, api_key: str):
-        """Revoke all accepted representations of an API key."""
+        """Revoke the current PBKDF2 representation of an API key."""
         if not api_key_material_is_valid(api_key):
             return
         self.revoke_api_key_hash(hash_api_key(api_key))
-        self.revoke_api_key_hash(legacy_hash_api_key(api_key))
 
     def revoke_api_key_hash(self, api_key_hash: str):
         """Revoke a pre-hashed API key."""

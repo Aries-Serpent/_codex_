@@ -232,12 +232,11 @@ class TestAuthManager:
 
         assert auth.verify_api_key("legacy-key") is None
 
-    def test_revoke_removes_current_and_legacy_representations(self):
+    def test_auth_manager_does_not_authenticate_legacy_hash_directly(self):
         from services.msp_gateway.security import legacy_hash_api_key
 
         auth = self._make_auth()
         auth.register_api_key_hash(legacy_hash_api_key("legacy-key"), "tenant_legacy")
-        auth.revoke_api_key("legacy-key")
 
         assert auth.verify_api_key("legacy-key") is None
 

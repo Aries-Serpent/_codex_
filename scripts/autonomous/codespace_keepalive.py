@@ -22,6 +22,7 @@ from typing import Any
 DEFAULT_ACTIVE_MARKER_TTL_SECONDS = 8 * 60 * 60
 DEFAULT_INTERVAL_SECONDS = 60
 DEFAULT_CONTINUITY_CHECKPOINT_INTERVAL_SECONDS = 15 * 60
+DEFAULT_CHECKPOINT_TIMEOUT_SECONDS = 30
 
 
 def positive_int(value: str) -> int:
@@ -364,10 +365,19 @@ def stop_daemon(runtime_dir: Path, repo_root: Path) -> dict[str, Any]:
         try:
             os.kill(pid, 0)
         except OSError:
-            break
+            pid_file.unlink(missing_ok=True)
+            return {"stopped": True, "pid": pid}
         time.sleep(0.1)
+    if not pid_is_owned(pid_file, repo_root):
+        pid_file.unlink(missing_ok=True)
+        return {"stopped": True, "pid": pid}
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pid_file.unlink(missing_ok=True)
+        return {"stopped": True, "pid": pid}
     pid_file.unlink(missing_ok=True)
-    return {"stopped": True, "pid": pid}
+    return {"stopped": True, "pid": pid, "forced": True}
 
 
 def periodic_checkpoint_command(
@@ -382,10 +392,31 @@ def periodic_checkpoint_command(
         "--runtime-dir",
         str(runtime_dir),
         "--session-id",
-        f"codespace-{utc_timestamp(started_at)}",
+        f"codespace-{started_at.strftime('%Y%m%dT%H%M%SZ')}",
         "--task",
         "Periodic Codespace continuity checkpoint",
     ]
+
+
+def run_periodic_checkpoint(*, runtime_dir: Path, repo_root: Path, started_at: datetime) -> bool:
+    """Run one bounded checkpoint without blocking keepalive responsiveness."""
+    try:
+        result = subprocess.run(
+            periodic_checkpoint_command(
+                runtime_dir=runtime_dir,
+                repo_root=repo_root,
+                started_at=started_at,
+            ),
+            cwd=str(repo_root),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+            timeout=DEFAULT_CHECKPOINT_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        return False
+    return result.returncode == 0
 
 
 def run_daemon(args: argparse.Namespace) -> int:
@@ -448,17 +479,10 @@ def run_daemon(args: argparse.Namespace) -> int:
                     / "codespace_session_guard.py"
                 )
                 if guard_path.is_file():
-                    subprocess.run(
-                        periodic_checkpoint_command(
-                            runtime_dir=runtime_dir,
-                            repo_root=Path(args.repo_root).expanduser().resolve(),
-                            started_at=started_at,
-                        ),
-                        cwd=str(Path(args.repo_root).expanduser().resolve()),
-                        stdin=subprocess.DEVNULL,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                        check=False,
+                    run_periodic_checkpoint(
+                        runtime_dir=runtime_dir,
+                        repo_root=Path(args.repo_root).expanduser().resolve(),
+                        started_at=started_at,
                     )
             heartbeat = write_heartbeat(
                 runtime_dir=runtime_dir,

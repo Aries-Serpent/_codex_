@@ -66,6 +66,12 @@ _SECRET_KEY_PATTERN = re.compile(
 _SECRET_TEXT_PATTERN = re.compile(
     r"(?i)(password|passwd|secret|token|api[_-]?key|authorization|bearer)\s*[:=]\s*[^\s,;]+"
 )
+_BEARER_TEXT_PATTERN = re.compile(r"(?i)\bbearer\s+[^\s,;]+")
+
+
+def _redact_sensitive_text(text: str) -> str:
+    text = _BEARER_TEXT_PATTERN.sub("Bearer [REDACTED]", text)
+    return _SECRET_TEXT_PATTERN.sub(r"\1=[REDACTED]", text)
 
 
 def _redact_sensitive_object(value: Any) -> Any:
@@ -85,13 +91,13 @@ def _redact_sensitive_object(value: Any) -> Any:
     if isinstance(value, set):
         return {_redact_sensitive_object(item) for item in value}
     if isinstance(value, str):
-        return _SECRET_TEXT_PATTERN.sub(r"\1=[REDACTED]", value)
+        return _redact_sensitive_text(value)
     if isinstance(value, bytes):
         try:
             text = value.decode("utf-8")
         except UnicodeDecodeError:
             return value
-        bytes_redacted = _SECRET_TEXT_PATTERN.sub(r"\1=[REDACTED]", text)
+        bytes_redacted = _redact_sensitive_text(text)
         return bytes_redacted.encode("utf-8") if bytes_redacted != text else value
     return value
 

@@ -490,7 +490,7 @@ jobs:
       id: empty_commit_check
       continue-on-error: true
       env:
-        BASE_REF: ${{ github.base_ref }}
+        BASE_REF: ${{ github.event.pull_request.base.ref || github.base_ref }}
       run: "echo \"### \U0001F50D Empty Commit Check (REQ-3b)\" >> \"$GITHUB_STEP_SUMMARY\"\
         \n\n# Ensure the base ref is available locally so git log does not fail silently\n\
         if ! git fetch --no-tags origin \"$BASE_REF\" 2>/dev/null; then\necho \"\u26A0\
@@ -533,11 +533,17 @@ jobs:
       env:
         GITHUB_ACTOR: ${{ github.actor }}
         PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        BASE_REF: ${{ github.event.pull_request.base.ref || github.base_ref }}
       run: |
         set -euo pipefail
         REPORT="docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md"
         HEAD_SHA="${PR_HEAD_SHA:-${GITHUB_SHA}}"
-        CURRENT_COMMIT="$(git rev-list --first-parent --no-merges -n 1 "$HEAD_SHA")"
+        if [ -z "$BASE_REF" ]; then
+          echo "FAIL: pull-request base ref is unavailable"
+          exit 1
+        fi
+        git fetch --no-tags origin "$BASE_REF" --depth=100
+        CURRENT_COMMIT="$(git rev-list --no-merges -n 1 "origin/$BASE_REF..$HEAD_SHA")"
         if [ -n "$CURRENT_COMMIT" ] && git diff-tree --no-commit-id --name-only -r "$CURRENT_COMMIT" | grep -Fxq "$REPORT"; then
           echo "PASS: $REPORT changed in latest non-merge PR commit $CURRENT_COMMIT"
         else
@@ -549,11 +555,17 @@ jobs:
       env:
         GITHUB_ACTOR: ${{ github.actor }}
         PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        BASE_REF: ${{ github.event.pull_request.base.ref || github.base_ref }}
       run: |
         set -euo pipefail
         CHANGELOG="CHANGELOG.md"
         HEAD_SHA="${PR_HEAD_SHA:-${GITHUB_SHA}}"
-        CURRENT_COMMIT="$(git rev-list --first-parent --no-merges -n 1 "$HEAD_SHA")"
+        if [ -z "$BASE_REF" ]; then
+          echo "FAIL: pull-request base ref is unavailable"
+          exit 1
+        fi
+        git fetch --no-tags origin "$BASE_REF" --depth=100
+        CURRENT_COMMIT="$(git rev-list --no-merges -n 1 "origin/$BASE_REF..$HEAD_SHA")"
         if [ -n "$CURRENT_COMMIT" ] && git diff-tree --no-commit-id --name-only -r "$CURRENT_COMMIT" | grep -Fxq "$CHANGELOG"; then
           echo "PASS: $CHANGELOG changed in latest non-merge PR commit $CURRENT_COMMIT"
         else

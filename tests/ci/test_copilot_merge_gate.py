@@ -91,6 +91,41 @@ def test_required_checks_use_latest_duplicate_outcome() -> None:
     assert gate.check_required_checks([latest, old], [name])["pass"] is True
 
 
+def test_required_checks_pending_status_context_without_id_blocks_success() -> None:
+    name = "Approve independently reviewed pending workflow runs"
+    completed = {"name": name, "status": "completed", "conclusion": "success", "id": 100}
+    pending_context = {"name": name, "status": "QUEUED", "conclusion": None}
+
+    result = gate.check_required_checks([completed, pending_context], [name])
+
+    assert result["pass"] is False
+    assert result["pending"] == 1
+
+
+def test_required_checks_newer_queued_without_timestamps_blocks_stale_success() -> None:
+    name = "Approve independently reviewed pending workflow runs"
+    completed = {
+        "name": name,
+        "status": "completed",
+        "conclusion": "success",
+        "id": 100,
+        "completed_at": "2026-11-24T22:10:57Z",
+    }
+    queued = {
+        "name": name,
+        "status": "queued",
+        "conclusion": None,
+        "id": 101,
+        "started_at": None,
+        "completed_at": None,
+    }
+
+    result = gate.check_required_checks([completed, queued], [name])
+
+    assert result["pass"] is False
+    assert result["pending"] == 1
+
+
 def test_default_required_checks_ignore_observation_only_ml_and_agent_checks() -> None:
     stale_ml = {
         "name": "ml-slow-aggregate",

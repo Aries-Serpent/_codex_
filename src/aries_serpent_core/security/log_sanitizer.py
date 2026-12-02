@@ -42,7 +42,9 @@ SENSITIVE_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # API keys and tokens.
     (
         re.compile(
-            r'(api[_-]?key|token|secret|password)\s*[=:]\s*["\']?(?!\*)(\S+)', re.IGNORECASE
+            r'(api[_-]?key|token|secret|password)\s*[=:]\s*["\']?'
+            r"(?!\*{3}(?:(?:JWT|HEX|BASE64|AWS_KEY|PRIVATE_KEY)_)?REDACTED\*{3}(?=$|[\s,;]))(\S+)",
+            re.IGNORECASE,
         ),
         r"\1=***REDACTED***",
     ),

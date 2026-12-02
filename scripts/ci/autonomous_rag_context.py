@@ -120,11 +120,7 @@ logger = logging.getLogger("rag_ctx")
 try:
     from scripts.ci._token_resolver import CredentialResolution, resolve_credential, run_gh
 except ImportError:  # pragma: no cover - supports direct script execution
-    from _token_resolver import (  # type: ignore[no-redef]
-        CredentialResolution,
-        resolve_credential,
-        run_gh,
-    )
+    from _token_resolver import CredentialResolution, resolve_credential, run_gh
 
 # ── Repo constants ─────────────────────────────────────────────────────────────
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -251,10 +247,12 @@ class AccessStrategy:
                 if gql.get("remaining", 0) > gql_rem:
                     gql_rem = gql["remaining"]
                 time.sleep(0.4)
-            except Exception:
-                pass
-        except Exception:
-            pass
+            except Exception as exc:
+                logger.debug(
+                    "Rate-limit probe failed; using local fallback: %s", type(exc).__name__
+                )
+        except Exception as exc:
+            logger.debug("Credential probe failed; using local fallback: %s", type(exc).__name__)
         if rest_rem >= 10:
             methods.append("rest")
         if gql_rem >= 10:
@@ -642,7 +640,7 @@ def _query_rag_index(query: str, top_k: int = MAX_RAG_PATTERN_PREVIEWS) -> list[
     """
     try:
         sys.path.insert(0, str(REPO_ROOT / "src"))
-        from codex.rag.retriever import RAGRetriever  # type: ignore[import]
+        from codex.rag.retriever import RAGRetriever
 
         retriever = RAGRetriever()
         results = retriever.retrieve(query, top_k=top_k)
@@ -669,10 +667,12 @@ def _incremental_rag_update(changed_files: list[str]) -> dict:
     if not changed_files:
         return {"updated": 0, "skipped": 0, "errors": []}
 
-    result = {"updated": 0, "skipped": 0, "errors": []}
+    updated = 0
+    skipped = 0
+    errors: list[str] = []
     try:
         sys.path.insert(0, str(REPO_ROOT / "src"))
-        from codex.rag.indexer import RAGIndexer  # type: ignore[import]
+        from codex.rag.indexer import RAGIndexer
 
         indexer = RAGIndexer()
         for rel_path in changed_files[:MAX_FILES_PER_RAG_UPDATE]:
@@ -680,17 +680,17 @@ def _incremental_rag_update(changed_files: list[str]) -> dict:
             if abs_path.exists() and abs_path.stat().st_size < MAX_FILE_SIZE_FOR_RAG:
                 try:
                     indexer.index_file(abs_path)
-                    result["updated"] += 1
+                    updated += 1
                 except Exception as exc:
-                    result["errors"].append(f"{rel_path}: {exc!s:.60}")
+                    errors.append(f"{rel_path}: {exc!s:.60}")
             else:
-                result["skipped"] += 1
+                skipped += 1
         indexer.save()
     except ImportError:
         logger.debug("RAGIndexer not available — skipping incremental update")
     except Exception as exc:
         logger.debug("RAG indexer error: %s", exc)
-    return result
+    return {"updated": updated, "skipped": skipped, "errors": errors}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -706,7 +706,7 @@ def _compress_context(text: str, max_tokens: int = 3000) -> str:
         return text
     try:
         sys.path.insert(0, str(REPO_ROOT / "src"))
-        from codex.cognitive.context_compressor import ContextCompressor  # type: ignore[import]
+        from codex.cognitive.context_compressor import ContextCompressor
 
         compressor = ContextCompressor()
         compressed = compressor.compress(text, max_tokens=max_tokens)

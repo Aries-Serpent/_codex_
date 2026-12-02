@@ -7,6 +7,7 @@ import argparse
 import asyncio
 import json
 import re
+import shlex
 import sys
 from pathlib import Path
 from typing import Any
@@ -82,13 +83,14 @@ def load_review_context(
 
     file_names: list[str] = []
     diff_sections: list[str] = []
-    patchless_files: list[str] = []
+    patchless_files: list[tuple[str, str]] = []
     for item in files:
         if not isinstance(item, dict):
             continue
         filename = str(item.get("filename", "")).strip()
         if not filename:
             continue
+        previous_filename = str(item.get("previous_filename") or filename).strip()
         file_names.append(filename)
         patch = item.get("patch")
         if isinstance(patch, str) and patch:
@@ -99,7 +101,7 @@ def load_review_context(
                 f"{patch.rstrip()}"
             )
         else:
-            patchless_files.append(filename)
+            patchless_files.append((previous_filename, filename))
 
     if patchless_files:
         status, full_diff = github_request(
@@ -110,13 +112,20 @@ def load_review_context(
         )
         if status != 200 or not isinstance(full_diff, str) or not full_diff.strip():
             raise RuntimeError(f"Full diff unavailable with HTTP {status}")
+        headers: set[tuple[str, str]] = set()
+        for line in full_diff.splitlines():
+            if not line.startswith("diff --git "):
+                continue
+            try:
+                parts = shlex.split(line.removeprefix("diff --git "))
+            except ValueError:
+                continue
+            if len(parts) == 2:
+                headers.add((parts[0], parts[1]))
         missing = [
             filename
-            for filename in file_names
-            if (
-                f"diff --git a/{filename} b/{filename}" not in full_diff
-                and f'diff --git "a/{filename}" "b/{filename}"' not in full_diff
-            )
+            for previous, filename in patchless_files
+            if (f"a/{previous}", f"b/{filename}") not in headers
         ]
         if missing:
             raise RuntimeError(

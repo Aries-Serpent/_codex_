@@ -184,6 +184,25 @@ def parse_scan_summary_command(comment_body: str) -> Optional[ScanSummaryQuery]:
 
 
 MAX_AGGREGATE_COUNT = 10_000_000
+PUBLIC_SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO")
+
+
+def _load_aggregate_scan_counts(findings_file: Path) -> dict[str, int]:
+    """Load a fixed set of bounded severity counts from scanner JSON."""
+    counts = {severity: 0 for severity in PUBLIC_SEVERITIES}
+    if not findings_file.exists():
+        return counts
+    with findings_file.open(encoding="utf-8") as stream:
+        report = json.load(stream)
+    summary = report.get("summary") if isinstance(report, dict) else None
+    severity_summary = summary.get("severity_summary") if isinstance(summary, dict) else None
+    if not isinstance(severity_summary, dict):
+        severity_summary = report.get("severity_summary", {}) if isinstance(report, dict) else {}
+    for severity in PUBLIC_SEVERITIES:
+        count = severity_summary.get(severity, 0)
+        if type(count) is int and 0 <= count <= MAX_AGGREGATE_COUNT:
+            counts[severity] = count
+    return counts
 
 
 def _load_aggregate_scan_findings(findings_file: Path) -> List[Dict[str, Any]]:
@@ -203,6 +222,43 @@ def _load_aggregate_scan_findings(findings_file: Path) -> List[Dict[str, Any]]:
         if type(count) is int and 0 < count <= MAX_AGGREGATE_COUNT:
             aggregate_findings.append({"severity": severity, "aggregate_count": count})
     return aggregate_findings
+
+
+def render_aggregate_scan_counts(
+    counts: dict[str, int], query_info: Optional[ScanSummaryQuery] = None
+) -> str:
+    """Render only fixed severity labels and validated integer counts."""
+    selected: dict[str, int] = {severity: 0 for severity in PUBLIC_SEVERITIES}
+    selected_severity: str | None = None
+    if query_info and query_info.query_type:
+        if query_info.query_type != "severity" or query_info.value not in PUBLIC_SEVERITIES:
+            return (
+                "## 🔍 Security Scan Summary\n\n"
+                "**Status**: ✅ No findings matched your query\n\n"
+                "The requested dimension is unavailable in aggregate-only scan data.\n"
+            )
+        selected_severity = query_info.value
+    for severity in PUBLIC_SEVERITIES:
+        count = counts.get(severity, 0)
+        if type(count) is int and 0 <= count <= MAX_AGGREGATE_COUNT:
+            if selected_severity is None or selected_severity == severity:
+                selected[severity] = count
+    total = sum(selected.values())
+    if total == 0:
+        return (
+            "## 🔍 Security Scan Summary\n\n"
+            "**Status**: ✅ No findings matched your query\n\n"
+            "Good news! No aggregate findings matched the supported query.\n"
+        )
+    lines = [
+        "## 🔍 Security Scan Summary\n",
+        "**Source**: Aggregate severity counts only",
+        f"**Matched findings**: {total}\n",
+        "| Severity | Count |",
+        "|----------|-------|",
+    ]
+    lines.extend(f"| {severity} | {selected[severity]} |" for severity in PUBLIC_SEVERITIES)
+    return "\n".join(lines) + "\n"
 
 
 def _filter_aggregate_scan_findings(
@@ -827,28 +883,14 @@ def main():
                     raw_filters=query_data.get("raw_filters", ""),
                 )
 
-            # Render only aggregate severity counts; raw scanner findings never
-            # cross into the persisted or printed response path.
-            findings_file = Path(args.findings_json)
-            findings = _filter_aggregate_scan_findings(
-                _load_aggregate_scan_findings(findings_file), query_info
-            )
-
-            # Generate response markdown
-            response = generate_scan_summary_response(
-                findings,
-                query_info,
-                args.cache_age_minutes,
-            )
+            # Render and emit only fixed severity labels plus validated integers.
+            counts = _load_aggregate_scan_counts(Path(args.findings_json))
+            public_response = render_aggregate_scan_counts(counts, query_info)
             if args.output:
-                Path(args.output).write_text(
-                    response  # codeql[py/clear-text-storage-sensitive-data] -- aggregate-only response
-                )
+                Path(args.output).write_text(public_response, encoding="utf-8")
                 logger.info("Response saved to %s", args.output)
             else:
-                print(
-                    response  # codeql[py/clear-text-logging-sensitive-data] -- aggregate-only response
-                )
+                sys.stdout.write(public_response)
 
             logger.info("✅ Response generation complete")
             return 0

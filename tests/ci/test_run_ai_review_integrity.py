@@ -171,6 +171,36 @@ def test_load_review_context_falls_back_to_full_diff_for_patchless_file(
     assert diff == full_diff
 
 
+def test_load_review_context_accepts_patchless_rename_headers(monkeypatch: Any) -> None:
+    full_diff = (
+        'diff --git "a/assets/old model.bin" "b/assets/new model.bin"\n'
+        "similarity index 100%\nrename from assets/old model.bin\n"
+        "rename to assets/new model.bin\n"
+    )
+
+    def request(_method: str, path: str, _token: str, **kwargs: Any) -> tuple[int, Any]:
+        if path == "/repos/o/r/pulls/1" and "diff" not in kwargs.get("accept", ""):
+            return 200, pull_request(changed_files=1)
+        if path.endswith("page=1"):
+            return 200, [
+                {
+                    "filename": "assets/new model.bin",
+                    "previous_filename": "assets/old model.bin",
+                    "patch": None,
+                }
+            ]
+        if path == "/repos/o/r/pulls/1" and "diff" in kwargs.get("accept", ""):
+            return 200, full_diff
+        raise AssertionError(f"unexpected path: {path}; {kwargs}")
+
+    monkeypatch.setattr(run_ai_review, "github_request", request)
+
+    _pr, names, diff = run_ai_review.load_review_context("o/r", 1, "read-token")
+
+    assert names == ["assets/new model.bin"]
+    assert diff == full_diff
+
+
 def test_load_review_context_rejects_incomplete_full_diff(monkeypatch: Any) -> None:
     def request(_method: str, path: str, _token: str, **kwargs: Any) -> tuple[int, Any]:
         if path == "/repos/o/r/pulls/1" and "diff" not in kwargs.get("accept", ""):

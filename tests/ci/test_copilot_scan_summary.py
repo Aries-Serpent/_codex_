@@ -10,13 +10,14 @@ import json
 import pytest
 
 from scripts.ci.copilot_security_agent_handoff import (
-    CopilotSecurityAgentHandoff,
     SEVERITY_EMOJI,
+    CopilotSecurityAgentHandoff,
+    ScanSummaryQuery,
     _filter_aggregate_scan_findings,
     _load_aggregate_scan_findings,
-    ScanSummaryQuery,
     generate_scan_summary_response,
     parse_scan_summary_command,
+    render_aggregate_scan_counts,
 )
 
 
@@ -481,6 +482,16 @@ class TestAgentHandoffRedaction:
         query = ScanSummaryQuery("scan-summary", "cwe", "CWE-79", None, "cwe:CWE-79")
 
         assert _filter_aggregate_scan_findings(findings, query) == []
+        response = render_aggregate_scan_counts({"HIGH": 4}, query)
+        assert "| HIGH | 4 |" not in response
+        assert "unavailable in aggregate-only scan data" in response
+
+    def test_aggregate_scan_summary_rejects_invalid_severity(self):
+        query = ScanSummaryQuery("scan-summary", "severity", "BANANA", None, "severity:BANANA")
+
+        response = render_aggregate_scan_counts({"HIGH": 4}, query)
+
+        assert "| HIGH | 4 |" not in response
 
 
 class TestIntegration:

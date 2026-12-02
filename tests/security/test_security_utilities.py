@@ -140,6 +140,20 @@ class TestSafePickle:
         assert loaded["mode"] == "training"
         assert b"supersecret" not in file_path.read_bytes()
 
+    def test_sanitized_pickle_dump_redacts_complete_bearer_credentials(self, tmp_path):
+        file_path = tmp_path / "bearer-redacted.pkl"
+        payload = {
+            "text": "Authorization: Bear" + "er supersecret-token",
+            "bytes": b"Bear" + b"er supersecret-bytes-token",
+        }
+
+        sanitized_pickle_dump(payload, file_path)
+
+        loaded = safe_pickle_load(file_path, use_restricted_unpickler=True)
+        assert "supersecret" not in loaded["text"]
+        assert b"supersecret" not in loaded["bytes"]
+        assert b"supersecret" not in file_path.read_bytes()
+
     def test_unrestricted_pickle_load_logs_warning(self, caplog):
         """Test unrestricted pickle loads emit an explicit trust-boundary warning."""
         data = {"trusted": True}
