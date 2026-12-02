@@ -42,6 +42,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from scripts.ci._token_resolver import (
+    CredentialResolution,
+    run_gh,
+)
+from scripts.ci.github_write_helper import resolve_github_auth
+
 log = logging.getLogger(__name__)
 
 DEFAULT_REPO = "Aries-Serpent/_codex_"
@@ -93,24 +99,36 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 # ---------------------------------------------------------------------------
 
 
-def resolve_token() -> str:
-    """Return the first non-empty GitHub token from the standard chain."""
-    for envvar in ("CODEX_MASTER_KEY", "CODEX_BACKUP_KEY", "GH_TOKEN", "GITHUB_TOKEN"):
-        tok = os.environ.get(envvar, "").strip()
-        if tok:
-            log.info("Using token from %s", envvar)
-            return tok
-    log.error("No GitHub token found. Set GH_TOKEN or GITHUB_TOKEN.")
-    raise SystemExit(2)
+def resolve_auth(operation: str = "pull_request_write") -> CredentialResolution:
+    """Resolve validated authentication for a Dependabot consolidation operation."""
+    try:
+        resolved = resolve_github_auth(operation)
+    except ValueError as exc:
+        log.error("%s", exc)
+        raise SystemExit(2) from exc
+    log.info("Using validated GitHub credential from %s for %s", resolved.source, operation)
+    return resolved
 
 
-def verify_gh_auth(token: str) -> None:
-    """Verify that the GitHub CLI can authenticate with the provided token."""
-    result = subprocess.run(
-        ["gh", "auth", "status"],
-        capture_output=True,
-        text=True,
-        env={**os.environ, "GH_TOKEN": token},
+def resolve_token(operation: str = "pull_request_write") -> str:
+    """Return a validated token while preserving the legacy string interface."""
+    return resolve_auth(operation).token
+
+
+def verify_gh_auth(credential: CredentialResolution | str) -> None:
+    """Verify that ``gh`` can authenticate with canonical operation auth."""
+    if isinstance(credential, str):
+        resolved = resolve_auth()
+        if credential != resolved.token:
+            log.error("Provided token is not the selected validated credential")
+            raise SystemExit(1)
+    else:
+        resolved = credential
+    result = run_gh(
+        ["auth", "status"],
+        operation="pull_request_write",
+        credential=resolved,
+        timeout=30,
     )
     if result.returncode != 0:
         log.error("gh auth status failed:\n%s", result.stderr)
@@ -466,8 +484,9 @@ def main(argv: list[str] | None = None) -> int:
     if dry_run:
         log.info("Running in DRY-RUN mode")
 
-    token = resolve_token()
-    verify_gh_auth(token)
+    credential = resolve_auth("pull_request_write")
+    token = credential.token
+    verify_gh_auth(credential)
 
     repo = args.repo
     base_branch = args.base_branch

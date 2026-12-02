@@ -12,18 +12,29 @@ Example:
 """
 
 import glob
+import json
 import logging
 import os
+import subprocess
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Callable, List, Mapping, Optional, Sequence, Tuple
 
 # Environment variable hierarchy for token resolution
 CANONICAL_HIERARCHY: List[str] = [
     "CODEX_MASTER_KEY",
     "CODEX_BACKUP_KEY",
+    "COPILOT_GITHUB_TOKEN",
     "GH_TOKEN",
     "GITHUB_TOKEN",
 ]
+
+# Compatible names which have historically carried the Copilot session token.
+TOKEN_SOURCE_ALIASES = {
+    "COPILOT_GITHUB_TOKEN": ("GITHUB_COPILOT_API_TOKEN", "AGENT_GITHUB_TOKEN"),
+}
 
 # Token scope mappings
 TOKEN_SCOPES = {
@@ -34,10 +45,67 @@ TOKEN_SCOPES = {
         "security_events",
         "admin:org_hook",
     ],
-    "CODEX_BACKUP_KEY": ["repo", "workflow"],
+    "CODEX_BACKUP_KEY": ["repo", "workflow", "actions:write"],
+    "COPILOT_GITHUB_TOKEN": ["repo", "workflow"],
     "GH_TOKEN": ["repo"],
     "GITHUB_TOKEN": ["repo"],
 }
+
+OPERATION_CAPABILITIES: dict[str, tuple[str, ...]] = {
+    "read": ("repo",),
+    "repository_read": ("repo",),
+    "pull_request_write": ("repo",),
+    "pr_comment": ("repo",),
+    "issue_comment": ("repo",),
+    "discussion_comment": ("repo",),
+    "discussion_write": ("repo",),
+    "workflow_dispatch": ("repo", "workflow"),
+    "workflow_approval": ("repo", "workflow"),
+    "repo_variable_write": ("repo", "workflow"),
+    "admin_write": ("repo", "workflow"),
+    "security_alert_write": ("repo", "security_events"),
+}
+
+ELEVATED_SOURCES = ("CODEX_MASTER_KEY", "CODEX_BACKUP_KEY")
+OPERATION_SOURCES: dict[str, tuple[str, ...]] = {
+    "workflow_dispatch": ELEVATED_SOURCES,
+    "workflow_approval": ELEVATED_SOURCES,
+    "repo_variable_write": ELEVATED_SOURCES,
+    "admin_write": ELEVATED_SOURCES,
+    "security_alert_write": ("CODEX_MASTER_KEY",),
+}
+
+
+@dataclass(frozen=True)
+class CredentialProbe:
+    """Non-secret result of authenticating a candidate credential."""
+
+    authenticated: bool
+    scopes: tuple[str, ...] = ()
+    error: str = ""
+
+
+@dataclass(frozen=True)
+class CredentialResolution:
+    """Resolved credential with a token-redacting representation."""
+
+    token: str = field(repr=False, compare=False)
+    source: str
+    operation: str
+    scopes: tuple[str, ...] = field(repr=True)
+    authenticated: bool = field(default=True)
+
+    def metadata(self) -> dict[str, object]:
+        """Return audit-safe capability metadata without credential material."""
+        return {
+            "source": self.source,
+            "operation": self.operation,
+            "scopes": list(self.scopes),
+            "authenticated": self.authenticated,
+        }
+
+
+CredentialValidator = Callable[[str], CredentialProbe]
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -113,6 +181,214 @@ class TokenResolutionError(Exception):
     pass
 
 
+def _candidate_credentials(
+    environ: Mapping[str, str] | None = None,
+    *,
+    include_aliases: bool = True,
+) -> list[tuple[str, str]]:
+    """Return token/source candidates in canonical order."""
+    env = os.environ if environ is None else environ
+    candidates: list[tuple[str, str]] = []
+    for source in CANONICAL_HIERARCHY:
+        names = (source, *TOKEN_SOURCE_ALIASES.get(source, ())) if include_aliases else (source,)
+        for name in names:
+            value = str(env.get(name, "") or "").strip()
+            if value:
+                candidates.append((value, name))
+    return candidates
+
+
+def iter_token_candidates(
+    environ: Mapping[str, str] | None = None,
+) -> list[tuple[str, str, bool]]:
+    """Return unique credentials in canonical order for session-wide probing.
+
+    The token value is intentionally retained only in the in-memory result.
+    Callers must serialize source/validation metadata, never these tuples.
+    """
+    env = os.environ if environ is None else environ
+    candidates: list[tuple[str, str, bool]] = []
+    seen: set[str] = set()
+    for token, source in _candidate_credentials(env):
+        if token in seen:
+            continue
+        seen.add(token)
+        candidates.append(
+            (
+                token,
+                source,
+                _canonical_source(source) in ELEVATED_SOURCES,
+            )
+        )
+    return candidates
+
+
+def _probe_credential(token: str, *, timeout: float = 10.0) -> CredentialProbe:
+    """Authenticate a candidate with GitHub without returning token material."""
+    request = urllib.request.Request(
+        "https://api.github.com/user",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": "Bearer " + token,
+            "User-Agent": "codex-token-resolver/1.0",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+            scopes = tuple(
+                scope.strip()
+                for scope in response.headers.get("X-OAuth-Scopes", "").split(",")
+                if scope.strip()
+            )
+            json.load(response)
+            return CredentialProbe(response.status == 200, scopes)
+    except urllib.error.HTTPError as exc:
+        return CredentialProbe(False, error=f"authentication rejected (HTTP {exc.code})")
+    except (OSError, TimeoutError, ValueError):
+        return CredentialProbe(False, error="authentication probe failed")
+
+
+def _coerce_probe(result: object) -> CredentialProbe:
+    if isinstance(result, CredentialProbe):
+        return result
+    if isinstance(result, bool):
+        return CredentialProbe(result)
+    if isinstance(result, tuple) and result:
+        authenticated = bool(result[0])
+        scopes = tuple(str(scope) for scope in result[1]) if len(result) > 1 else ()
+        return CredentialProbe(authenticated, scopes)
+    raise TypeError("credential validator must return CredentialProbe or (bool, scopes)")
+
+
+def resolve_credential(
+    operation: str,
+    *,
+    required_scopes: Sequence[str] | None = None,
+    environ: Mapping[str, str] | None = None,
+    validator: CredentialValidator | None = None,
+) -> CredentialResolution:
+    """Resolve an authenticated token capable of a specific operation.
+
+    Candidates are checked live in canonical order. Rejected or under-scoped
+    ambient credentials are skipped. Exceptions contain capability/source
+    metadata only, never credential values.
+    """
+    try:
+        operation_scopes = OPERATION_CAPABILITIES[operation]
+    except KeyError as exc:
+        raise ValueError(f"Unsupported GitHub operation '{operation}'.") from exc
+
+    required = tuple(dict.fromkeys((*operation_scopes, *(required_scopes or ()))))
+    probe = validator or _probe_credential
+    for token, source in _candidate_credentials(environ):
+        is_valid, _ = validate_token(token)
+        if not is_valid:
+            continue
+        canonical_source = _canonical_source(source)
+        allowed_sources = OPERATION_SOURCES.get(operation)
+        if allowed_sources and canonical_source not in allowed_sources:
+            continue
+        declared_scopes = tuple(TOKEN_SCOPES.get(canonical_source, ("repo",)))
+        if not set(required).issubset(declared_scopes):
+            continue
+        try:
+            result = _coerce_probe(probe(token))
+        except Exception:
+            continue
+        if not result.authenticated:
+            continue
+        live_scopes = result.scopes
+        if live_scopes and not set(required).issubset(live_scopes):
+            continue
+        return CredentialResolution(
+            token=token,
+            source=source,
+            operation=operation,
+            scopes=tuple(dict.fromkeys((*declared_scopes, *live_scopes))),
+            authenticated=True,
+        )
+
+    requirements = ", ".join(required) or "authentication"
+    raise TokenResolutionError(
+        f"No authenticated GitHub credential can perform '{operation}' "
+        f"(required capability: {requirements})."
+    )
+
+
+def _canonical_source(source: str) -> str:
+    for canonical, aliases in TOKEN_SOURCE_ALIASES.items():
+        if source == canonical or source in aliases:
+            return canonical
+    return source
+
+
+def run_gh(
+    args: Sequence[str],
+    *,
+    operation: str = "read",
+    credential: CredentialResolution | None = None,
+    validator: CredentialValidator | None = None,
+    environ: Mapping[str, str] | None = None,
+    cwd: str | os.PathLike[str] | None = None,
+    timeout: float | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run ``gh`` with a resolved token, without shell or credential leakage."""
+    if isinstance(args, (str, bytes)) or not args:
+        raise ValueError("gh arguments must be a non-empty sequence")
+    if credential is None:
+        resolved = resolve_credential(operation, environ=environ, validator=validator)
+    else:
+        candidates = set(_candidate_credentials(environ))
+        if (credential.token, credential.source) not in candidates:
+            raise TokenResolutionError(
+                f"Supplied credential is stale or absent from the session for '{operation}'."
+            )
+        required = OPERATION_CAPABILITIES.get(operation)
+        if required is None:
+            raise ValueError(f"Unsupported GitHub operation '{operation}'.")
+        if (
+            not credential.authenticated
+            or credential.operation != operation
+            or not set(required).issubset(credential.scopes)
+        ):
+            raise TokenResolutionError(f"Supplied credential is not validated for '{operation}'.")
+        canonical_source = _canonical_source(credential.source)
+        allowed_sources = OPERATION_SOURCES.get(operation)
+        if allowed_sources and canonical_source not in allowed_sources:
+            raise TokenResolutionError(f"Supplied credential source cannot perform '{operation}'.")
+        probe = validator or _probe_credential
+        try:
+            live = _coerce_probe(probe(credential.token))
+        except Exception as exc:
+            raise TokenResolutionError(
+                f"Unable to validate supplied credential for '{operation}'."
+            ) from exc
+        if not live.authenticated or (live.scopes and not set(required).issubset(live.scopes)):
+            raise TokenResolutionError(
+                f"Supplied credential authentication failed for '{operation}'."
+            )
+        resolved = credential
+    child_env = dict(os.environ if environ is None else environ)
+    for name in (*CANONICAL_HIERARCHY, "AGENT_GITHUB_TOKEN", "GITHUB_COPILOT_API_TOKEN"):
+        child_env.pop(name, None)
+    child_env["GH_TOKEN"] = resolved.token
+    child_env["GH_PROMPT_DISABLED"] = "1"
+    child_env["GIT_TERMINAL_PROMPT"] = "0"
+    return subprocess.run(
+        ["gh", *(str(arg) for arg in args)],
+        capture_output=True,
+        cwd=cwd,
+        env=child_env,
+        shell=False,
+        text=True,
+        timeout=timeout,
+    )
+
+
+safe_gh_run = run_gh
+
+
 def validate_token(token: str) -> Tuple[bool, str]:
     """Validate that a token exists and is not empty.
 
@@ -144,9 +420,10 @@ def get_token_source() -> str:
     Raises:
         TokenResolutionError: If no token source is available.
     """
-    for env_var in CANONICAL_HIERARCHY:
-        if os.environ.get(env_var):
-            return env_var
+    for token, source in _candidate_credentials():
+        is_valid, _ = validate_token(token)
+        if is_valid:
+            return source
     raise TokenResolutionError(
         "No token available. Please set one of: " + ", ".join(CANONICAL_HIERARCHY[:2])
     )
@@ -175,12 +452,14 @@ def get_token(required_elevated: bool = False) -> Tuple[Optional[str], str]:
         acceptable_sources = CANONICAL_HIERARCHY[:2]  # Only CODEX keys
 
     # Scan hierarchy
-    for env_var in acceptable_sources:
-        token = os.environ.get(env_var)
-        if token:
-            is_valid, msg = validate_token(token)
-            if is_valid:
-                return token, env_var
+    for token, source in _candidate_credentials():
+        if source not in acceptable_sources and not any(
+            source in TOKEN_SOURCE_ALIASES.get(name, ()) for name in acceptable_sources
+        ):
+            continue
+        is_valid, _ = validate_token(token)
+        if is_valid:
+            return token, source
 
     # No token found
     if required_elevated:
@@ -206,10 +485,9 @@ def _source_for_token(token: Optional[str]) -> Optional[str]:
     token = token.strip()
     if not token:
         return None
-    for env_var in CANONICAL_HIERARCHY:
-        candidate = os.environ.get(env_var)
+    for candidate, source in _candidate_credentials():
         if candidate == token:
-            return env_var
+            return source
     return None
 
 
@@ -245,6 +523,7 @@ def get_token_scope(token: Optional[str] = None) -> str:
             except TokenResolutionError:
                 return "fallback"
 
+    source = _canonical_source(source) if source is not None else None
     if source == "CODEX_MASTER_KEY":
         return "elevated"
     if source == "CODEX_BACKUP_KEY":
@@ -287,6 +566,7 @@ def validate_token_scope(token: Optional[str], required_scopes: List[str]) -> Tu
             except TokenResolutionError as e:
                 return False, f"Cannot determine token source: {e}"
 
+    source = _canonical_source(source) if source is not None else None
     available_scopes = TOKEN_SCOPES.get(source, ["repo"])
     missing_scopes = [s for s in required_scopes if s not in available_scopes]
 
@@ -351,6 +631,13 @@ def log_token_usage(context: str, required_elevated: bool = False) -> None:
 
 __all__ = [
     "CANONICAL_HIERARCHY",
+    "CredentialProbe",
+    "CredentialResolution",
+    "OPERATION_CAPABILITIES",
+    "iter_token_candidates",
+    "resolve_credential",
+    "run_gh",
+    "safe_gh_run",
     "resolve_app_private_key",
     "resolve_app_id",
     "resolve_app_installation_id",

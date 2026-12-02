@@ -16,14 +16,17 @@ The repository contract is:
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
-from scripts.ci._token_resolver import get_token
+from scripts.ci._token_resolver import (
+    CredentialResolution,
+    resolve_credential,
+)
 
 CANONICAL_WRITE_CHAIN = (
     "CODEX_MASTER_KEY",
     "CODEX_BACKUP_KEY",
+    "COPILOT_GITHUB_TOKEN",
     "GH_TOKEN",
     "GITHUB_TOKEN",
 )
@@ -37,7 +40,13 @@ ADMIN_WRITE_OPERATIONS = {
 
 COMMENT_OPERATIONS = {"pr_comment", "issue_comment", "discussion_comment"}
 DISCUSSION_OPERATIONS = {"discussion_write", "discussion_comment"}
-VALID_OPERATIONS = ADMIN_WRITE_OPERATIONS | COMMENT_OPERATIONS | DISCUSSION_OPERATIONS
+PULL_REQUEST_WRITE_OPERATIONS = {"pull_request_write"}
+VALID_OPERATIONS = (
+    ADMIN_WRITE_OPERATIONS
+    | COMMENT_OPERATIONS
+    | DISCUSSION_OPERATIONS
+    | PULL_REQUEST_WRITE_OPERATIONS
+)
 
 
 def _effective_token_chain(operation: str) -> tuple[str, ...]:
@@ -53,7 +62,7 @@ def _effective_token_chain(operation: str) -> tuple[str, ...]:
 
 def _validate_operation(operation: str) -> None:
     if operation not in VALID_OPERATIONS:
-        raise ValueError(f"Unsupported GitHub operation: {operation}")
+        raise ValueError(f"Unsupported GitHub operation '{operation}'.")
 
 
 def resolve_github_token(operation: str = "pr_comment") -> tuple[str, str]:
@@ -74,32 +83,26 @@ def resolve_github_token(operation: str = "pr_comment") -> tuple[str, str]:
         ValueError: when the operation is unsupported or requires a stronger
             token than the current environment provides.
     """
-    if operation not in VALID_OPERATIONS:
-        raise ValueError(f"Unsupported GitHub operation '{operation}'.")
-
-    requires_elevated = operation in ADMIN_WRITE_OPERATIONS
+    _validate_operation(operation)
     try:
-        token, source = get_token(required_elevated=requires_elevated)
+        resolved = resolve_github_auth(operation)
     except Exception as exc:
         raise ValueError(
             f"No suitable GitHub token is available for operation '{operation}'. "
             "Set CODEX_MASTER_KEY or CODEX_BACKUP_KEY for elevated writes."
         ) from exc
-
-    if token is None:
-        raise ValueError(f"No suitable GitHub token is available for operation '{operation}'.")
-
-    if requires_elevated and source not in {"CODEX_MASTER_KEY", "CODEX_BACKUP_KEY"}:
-        raise ValueError(
-            f"Operation '{operation}' requires CODEX_MASTER_KEY or "
-            f"CODEX_BACKUP_KEY; got '{source}'."
-        )
-    return token, source
+    return resolved.token, resolved.source
 
 
-def build_auth_headers(token: str | None = None) -> dict[str, str]:
+def resolve_github_auth(operation: str = "pr_comment") -> CredentialResolution:
+    """Resolve validated, operation-specific GitHub authentication."""
+    _validate_operation(operation)
+    return resolve_credential(operation)
+
+
+def build_auth_headers(token: str | None = None, operation: str = "pr_comment") -> dict[str, str]:
     """Return GitHub REST authorization headers for a given token."""
-    effective_token = token or resolve_github_token()[0]
+    effective_token, _ = ensure_write_capability(operation, token)
     return {
         "Authorization": f"token {effective_token}",
         "Accept": "application/vnd.github+json",
@@ -151,32 +154,20 @@ def build_workflow_dispatch_request(
 
 def ensure_write_capability(operation: str, token: str | None = None) -> tuple[str, str]:
     """Validate that the selected token is acceptable for the operation."""
-    if operation not in VALID_OPERATIONS:
-        raise ValueError(f"Unsupported GitHub operation '{operation}'.")
-
-    if token is None:
-        token, source = resolve_github_token(operation)
-    else:
-        source = next(
-            (env_name for env_name in CANONICAL_WRITE_CHAIN if os.environ.get(env_name) == token),
-            "custom",
-        )
-
-    if operation in ADMIN_WRITE_OPERATIONS and source not in {
-        "CODEX_MASTER_KEY",
-        "CODEX_BACKUP_KEY",
-    }:
+    resolved = resolve_github_auth(operation)
+    if token is not None and token != resolved.token:
         raise ValueError(
-            f"Operation '{operation}' requires CODEX_MASTER_KEY or CODEX_BACKUP_KEY; "
-            f"got source '{source}'."
+            f"Token supplied for operation '{operation}' is not the validated "
+            "canonical credential."
         )
-    return token, source
+    return resolved.token, resolved.source
 
 
 __all__ = [
     "ADMIN_WRITE_OPERATIONS",
     "COMMENT_OPERATIONS",
     "DISCUSSION_OPERATIONS",
+    "PULL_REQUEST_WRITE_OPERATIONS",
     "VALID_OPERATIONS",
     "CANONICAL_WRITE_CHAIN",
     "build_auth_headers",
@@ -184,5 +175,6 @@ __all__ = [
     "build_pr_comment_request",
     "build_workflow_dispatch_request",
     "ensure_write_capability",
+    "resolve_github_auth",
     "resolve_github_token",
 ]
