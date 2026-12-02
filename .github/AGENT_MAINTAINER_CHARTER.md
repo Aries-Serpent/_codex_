@@ -37,6 +37,13 @@ API, CLI, workflow, MCP, or GitHub App path rather than weakening the control.
   the required safe operation.
 - Record exact SHAs, validation results, denied capabilities, residual risk,
   and cleanup evidence in the relevant PR or issue.
+- Resolve GitHub authentication through the canonical live-validated token
+  chain before every write-capable tool. A failed ambient `GITHUB_TOKEN` or
+  unauthenticated browser does not establish loss of access while managed
+  repository credentials remain available.
+- Consult the fresh session authority packet and use its operation plan. Retry
+  through REST, MCP, `gh`, and repository helpers with the selected validated
+  credential before documenting an operation-specific denial.
 
 ## Entry Points
 

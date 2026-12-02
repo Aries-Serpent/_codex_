@@ -1,5 +1,29 @@
+## Session: PR #5882 consolidated Dependabot and cloud-session authority remediation (2026-12-02)
+
+### Agents Used
+
+- Multi-lane review and CI triage agents were invoked for the follow-up review;
+  direct implementation completed the latest PR #5882 findings.
+
+### Execution and evidence
+
+- Revalidated caller-supplied `gh` credentials for operation, source, authentication, and required scopes; added Copilot aliases to compatibility resolution.
+- Routed RAG and session access probes through the selected live-authenticated credential and sanitized `run_gh` wrapper.
+- Made new startup packets require fresh authority evidence, reject future timestamps, and keep write operations unverified unless directly proven.
+- Strengthened the session-critical adoption gate with per-script call contracts and direct-`gh` subprocess rejection.
+- Applied the one-time `wec:auto-approve-once` owner grant to the #5884 follow-up;
+  PR #5882 retains its own `wec:auto-approve` authorization.
+- Focused resolver, RAG, session authority, startup packet, adoption, token compatibility, and bootstrap validations pass.
+- Bound credential probes and CLI revalidation to the caller's repository and
+  preserved direct `dependabot_consolidator.py --help` execution.
+- Kept RAG on the manifest-selected authenticated credential, made offline catalog
+  validation freshness-independent, and isolated preload tests under `tmp_path`.
+- Replaced yanked `pin-project-lite` 0.2.16 with non-yanked 0.2.19 and the official
+  registry checksum after reproducing the exact `cargo deny check advisories` failure.
+
 ## Session: Final CodeQL gate remediation for PR #5868 (2026-11-26)
 ## Session: Rule-specific CodeQL aggregation follow-up (2026-11-26)
+## Session: Final CodeQL data-flow follow-up (2026-11-26)
 
 ### Agents Used
 
@@ -7,9 +31,11 @@
 
 ### Execution and evidence
 
-- Corrected the legacy migration annotation to `py/weak-sensitive-data-hashing` and scoped aggregate-only scan-summary sinks to their exact clear-text storage/logging rules.
-- Filtered terminal `action_required` workflow records before approval and added inventory/endpoint regressions so completed runs cannot produce repeated 403 failures.
-- Verified handoff, migration, revocation, and approval behavior with focused tests, Black, Ruff, mypy, and diff checks.
+- Isolated legacy SHA-256 migration behind a pre-encoded bytes boundary while retaining PBKDF2 for all new hashes.
+- Reworked scan-summary CLI rendering to consume scalar severity aggregates, preserve totals, and reject unsupported detail filters without expanding one object per finding.
+- Rejected oversized API-key bytes before PBKDF2 or legacy hashing, including a middleware regression proving a 401 response instead of a server error.
+- Filtered terminal `action_required` workflow records and made authorization depend on authoritative refetched run/PR SHAs, with regressions for completed runs and stale pagination entries.
+- Verified handoff, migration, revocation, aggregate filtering, middleware rejection, and approval behavior with focused tests, Black, Ruff, mypy, and diff checks.
 
 ## Session: Legacy API-key migration CodeQL follow-up (2026-11-26)
 
