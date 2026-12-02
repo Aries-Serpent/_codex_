@@ -7,6 +7,7 @@ import json
 import socket
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -154,9 +155,8 @@ def test_refresh_removes_stale_cdx_candidate_identity():
 
 
 def test_generated_alias_baseline_is_exact_and_not_an_archive_approval():
-    alias = cdx_context.build_cdx_context()["cdx_common_preflight"]["name_clarifications"][
-        "run_secret_scanner"
-    ]
+    alias = cdx_context.build_cdx_context()["cdx_common_preflight"]["name_clarifications"]
+        ["run_secret_scanner"]
     baseline = json.loads((cdx_context.ROOT / ".secrets.baseline").read_text())
     rows = baseline["results"][".codex/session_startup_packet.json"]
     assert len(rows) == 1
@@ -239,6 +239,78 @@ def test_packet_generator_and_validator_persist_catalog():
         startup_health.validate_packet(altered)
 
 
+def test_packet_persists_bounded_fresh_authority_and_session_identity(monkeypatch):
+    observed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    monkeypatch.setenv("COPILOT_TASK_ID", "task-context")
+    monkeypatch.setenv("PR_NUMBER", "4242")
+    manifest = {
+        "branch_drift_severity": "LOW",
+        "repo": "Aries-Serpent/_codex_",
+        "branch": "copilot/context",
+        "head_sha": "a" * 40,
+        "authority": {
+            "observed_at": observed_at,
+            "freshness_ttl_seconds": 300,
+            "selected_actor": "octocat",
+            "selected_source": "GITHUB_TOKEN",
+            "repository_permissions": {"pull": True},
+            "capability_matrix": {
+                "repository.read": {
+                    "state": "verified",
+                    "http_status": 200,
+                    "required_permission": "metadata:read",
+                }
+            },
+            "credentials": [
+                {
+                    "source": "GITHUB_TOKEN",
+                    "actor": "octocat",
+                    "state": "verified",
+                    "repository_permissions": {"pull": True},
+                }
+            ],
+            "token": "must-not-appear",
+        },
+    }
+
+    packet = startup_health.build_packet(manifest, {})
+    startup_health.validate_packet(packet)
+    context = packet["session_context"]
+
+    assert context["active_task_id"] == "task-context"
+    assert context["active_pr_number"] == 4242
+    assert context["head_sha"] == "a" * 40
+    assert context["authority"]["freshness"] == "fresh"
+    assert context["authority"]["capability_matrix"]["repository.read"]["state"] == "verified"
+    assert "must-not-appear" not in json.dumps(context)
+
+    altered = copy.deepcopy(packet)
+    altered["session_context"]["authority"]["capability_matrix"]["repository.read"][
+        "state"
+    ] = "invented"
+    with pytest.raises(ValueError, match="missing or stale"):
+        startup_health.validate_packet(altered)
+
+
+def test_packet_rejects_expired_authority():
+    expired_at = (datetime.now(timezone.utc) - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    packet = startup_health.build_packet(
+        {
+            "branch_drift_severity": "LOW",
+            "authority": {
+                "observed_at": expired_at,
+                "freshness_ttl_seconds": 30,
+                "capability_matrix": {},
+                "credentials": [],
+            },
+        },
+        {},
+    )
+
+    with pytest.raises(ValueError, match="missing or stale"):
+        startup_health.validate_packet(packet)
+
+
 def test_checked_in_packet_catalog_is_current():
     startup_health.validate_packet(json.loads(startup_health.PACKET.read_text()))
 
@@ -256,7 +328,7 @@ def test_registry_preserves_unrelated_skills_and_candidates():
     startup_health.validate_packet(packet)
     assert skill in packet["skills_registry"]["skills"]
     assert candidate in packet["skills_registry"]["agent_candidates"]
-    assert packet["skills_registry"]["other_metadata"] == {"unchanged": True}
+    assert packet["skills_registry"]["agent_candidates"]["other_metadata"] == {"unchanged": True}
 
 
 def test_refresh_preserves_health_fields_and_timestamp(tmp_path, capsys):
