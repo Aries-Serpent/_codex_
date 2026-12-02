@@ -14,7 +14,15 @@ Phase 1.4 Update (2026-06-23):
 
 import json
 import os
+import re
+import sys
 from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 try:
     from scripts.cognitive.context_window_optimizer import truncate_text
@@ -36,7 +44,11 @@ _printed_chars = 0
 def section(title: str, body: str) -> None:
     global _printed_chars
     budget = min(MAX_SECTION_CHARS, max(0, MAX_TOTAL_CHARS - _printed_chars))
-    rendered = truncate_text(body.rstrip(), budget)[:budget] if budget else "(global context budget reached)"
+    rendered = (
+        truncate_text(body.rstrip(), budget)[:budget]
+        if budget
+        else "(global context budget reached)"
+    )
     print(f"::group::{title}")
     print(rendered)
     _printed_chars += len(rendered)
@@ -196,6 +208,106 @@ def ctx_summary() -> str:
     return "\n".join(lines_out)
 
 
+def _safe_value(value: Any, *, limit: int = 160) -> str | int | bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    if not isinstance(value, str):
+        return None
+    value = re.sub(r"[\x00-\x1f\x7f]+", "?", value).strip()
+    return value[:limit] if value else None
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def authority_summary() -> str:
+    """Describe observed session capabilities without printing credentials."""
+    packet = _read_json(REPO_ROOT / ".codex" / "session_startup_packet.json")
+    session = packet.get("session_context")
+    manifest = _read_json(REPO_ROOT / ".codex" / "session_access_manifest.json")
+    if not isinstance(session, dict):
+        try:
+            from scripts.ci.startup_health import build_session_context
+
+            session = build_session_context(manifest)
+        except (ImportError, TypeError, ValueError):
+            session = {}
+
+    authority = session.get("authority")
+    if not isinstance(authority, dict):
+        authority = packet.get("authority")
+    if not isinstance(authority, dict):
+        authority = {}
+    capability_matrix = authority.get("capability_matrix")
+    if not isinstance(capability_matrix, dict):
+        capability_matrix = {}
+    operation_plan = authority.get("operation_plan")
+    if not isinstance(operation_plan, dict):
+        operation_plan = {}
+
+    task_id = _safe_value(session.get("active_task_id"))
+    pr_number = _safe_value(session.get("active_pr_number"))
+    head_sha = _safe_value(session.get("head_sha"), limit=40)
+    if task_id is None:
+        task_id = _safe_value(
+            os.environ.get("COPILOT_TASK_ID")
+            or os.environ.get("COPILOT_AGENT_TASK_ID")
+            or os.environ.get("GITHUB_COPILOT_TASK_ID")
+        )
+    if head_sha is None:
+        head_sha = _safe_value(
+            os.environ.get("SESSION_HEAD_SHA") or os.environ.get("GITHUB_SHA"), limit=40
+        )
+
+    capabilities = [
+        f"{name}={item.get('state')}"
+        for name, item in list(capability_matrix.items())[:8]
+        if isinstance(item, dict) and isinstance(name, str) and isinstance(item.get("state"), str)
+    ]
+    operations = [
+        f"{name}={item.get('state')}"
+        for name, item in list(operation_plan.items())[:8]
+        if isinstance(item, dict) and isinstance(name, str) and isinstance(item.get("state"), str)
+    ]
+    lines = [
+        "Observed session evidence only; not a grant of GitHub permissions.",
+        f"Capability freshness: {_safe_value(authority.get('freshness')) or 'unknown'}",
+        f"Repository: {_safe_value(session.get('repository')) or 'unknown'}",
+        f"Branch: {_safe_value(session.get('branch')) or 'unknown'}",
+        f"Active task: {task_id or 'not available'}",
+        f"Active PR: {pr_number if pr_number is not None else 'not available'}",
+        f"HEAD SHA: {head_sha or 'not available'}",
+        f"Authority capabilities: {', '.join(capabilities) if capabilities else 'none observed'}",
+        (
+            "Operation plan: "
+            f"{', '.join(operations) if operations else 'no verified operation plan'}"
+        ),
+        (
+            "Selected token source: "
+            f"{_safe_value(authority.get('selected_source')) or 'not available'}"
+        ),
+        f"Selected actor: {_safe_value(authority.get('selected_actor')) or 'not available'}",
+        (
+            "Recommended method: "
+            f"{_safe_value(session.get('recommended_method')) or 'not available'}"
+        ),
+        ("Canonical resolver: " "`scripts.ci._token_resolver.resolve_credential(operation)`"),
+        ("Canonical gh wrapper: " "`scripts.ci._token_resolver.run_gh(args, operation=operation)`"),
+        "PR comment/close helper: `scripts/ci/dependabot_consolidator.py`",
+        ("Token contract: " f"{_safe_value(session.get('token_contract_status')) or 'unknown'}"),
+        "Acknowledge `.codex/session_authority.md` before GitHub writes.",
+        "Credential values, token tails, scopes, and API response bodies are omitted.",
+    ]
+    return "\n".join(lines)[:2_000]
+
+
 def chpp_drift_check() -> str:
     """Detect drift between the canonical CHPP source and the preload copy.
 
@@ -232,6 +344,8 @@ def chpp_drift_check() -> str:
 
 
 section("🔑 HISTORICAL REPO VARIABLE SNAPSHOT (agent_context.json)", ctx_summary())
+
+section("🔐 OBSERVED SESSION AUTHORITY & CAPABILITIES", authority_summary())
 
 section(
     "✅ AGENTIC REPO STATE — repository context, not live authorization",
