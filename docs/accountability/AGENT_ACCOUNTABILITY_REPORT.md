@@ -18,6 +18,8 @@
   preserved direct `dependabot_consolidator.py --help` execution.
 - Kept RAG on the manifest-selected authenticated credential, made offline catalog
   validation freshness-independent, and isolated preload tests under `tmp_path`.
+- Replaced yanked `pin-project-lite` 0.2.16 with non-yanked 0.2.19 and the official
+  registry checksum after reproducing the exact `cargo deny check advisories` failure.
 
 ## Session: Final CodeQL gate remediation for PR #5868 (2026-11-26)
 ## Session: Rule-specific CodeQL aggregation follow-up (2026-11-26)

@@ -6,6 +6,7 @@
 - Bind GitHub credential and CLI validation to the caller-selected repository while preserving direct-script Dependabot execution.
 - Keep RAG on the manifest-selected authenticated credential and separate strict session freshness from offline catalog validation.
 - Isolate preload packet fixtures so parallel tests never overwrite tracked session authority state.
+- Replace yanked `pin-project-lite` 0.2.16 with non-yanked 0.2.19 so the consolidated dependency graph passes `cargo deny check advisories`.
 
 ### Fixed - Copilot cloud-session authority hardening (2026-12-02)
 - Validate GitHub credentials in canonical managed/Copilot/fallback order and reject stale or operation-mismatched supplied credentials before CLI use.
