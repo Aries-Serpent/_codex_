@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed - Copilot session auth review follow-up (2026-12-02)
+- Bind GitHub credential and CLI validation to the caller-selected repository while preserving direct-script Dependabot execution.
+- Keep RAG on the manifest-selected authenticated credential and separate strict session freshness from offline catalog validation.
+- Isolate preload packet fixtures so parallel tests never overwrite tracked session authority state.
+
 ### Fixed - Copilot cloud-session authority hardening (2026-12-02)
 - Validate GitHub credentials in canonical managed/Copilot/fallback order and reject stale or operation-mismatched supplied credentials before CLI use.
 - Route session access, RAG, PR close/comment, and Dependabot helpers through live-authenticated operation-specific credentials.

@@ -211,6 +211,30 @@ def test_write_resolution_rejects_read_only_repository_permission(monkeypatch):
         )
 
 
+def test_resolver_threads_requested_repository(monkeypatch):
+    from scripts.ci import _token_resolver as resolver
+
+    seen = []
+
+    def probe(token, operation, *, repository):
+        seen.append(repository)
+        return CredentialProbe(
+            True,
+            ("repo",),
+            repository_permissions={"pull": True, "push": True},
+        )
+
+    monkeypatch.setattr(resolver, "_probe_credential", probe)
+    resolved = resolver.resolve_credential(
+        "pull_request_write",
+        environ={"GH_TOKEN": "token"},
+        repository="example/project",
+    )
+
+    assert seen == ["example/project"]
+    assert resolved.repository == "example/project"
+
+
 def test_resolution_metadata_never_contains_token():
     resolved = CredentialResolution(
         token="never-expose-this",

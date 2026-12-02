@@ -157,9 +157,12 @@ _MIN_POLICY_EXCERPT_NL_POS: int = 50
 
 
 # ── Token discovery (mirrors session_access_probe.py) ─────────────────────────
-def _read_credential():
+def _read_credential(preferred_source: str = ""):
     """Return one live-authenticated credential for GitHub context reads."""
-    return resolve_credential("read")
+    return resolve_credential(
+        "read",
+        preferred_source=preferred_source or None,
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -283,7 +286,10 @@ class TrickleDownFetcher:
     def _best_token(self) -> str | None:
         try:
             if self._credential is None:
-                self._credential = _read_credential()
+                if self.strategy.best_token_var:
+                    self._credential = _read_credential(self.strategy.best_token_var)
+                else:
+                    self._credential = _read_credential()
             return self._credential.token
         except Exception:
             return None

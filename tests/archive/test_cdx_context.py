@@ -401,6 +401,22 @@ def test_refresh_preserves_health_fields_and_timestamp(tmp_path, capsys):
     assert "BLOCKED" in capsys.readouterr().out
 
 
+def test_offline_catalog_validation_ignores_stale_authority_freshness():
+    packet = startup_health.build_packet(
+        {
+            "branch_drift_severity": "LOW",
+            "authority": {
+                **_fresh_authority(),
+                "observed_at": "2000-01-01T00:00:00Z",
+            },
+        },
+        {},
+    )
+    startup_health.validate_packet(packet, require_fresh_authority=False)
+    with pytest.raises(ValueError, match="missing or stale"):
+        startup_health.validate_packet(packet, require_fresh_authority=True)
+
+
 @pytest.mark.parametrize("raw", ["[]", "null", "{broken"])
 def test_validator_rejects_malformed_packet(tmp_path, raw, capsys):
     path = tmp_path / "packet.json"

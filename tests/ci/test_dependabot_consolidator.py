@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Generator
 from unittest.mock import MagicMock, patch
@@ -155,8 +156,21 @@ def test_verify_gh_auth_uses_safe_resolver_wrapper() -> None:
         ["auth", "status"],
         operation="pull_request_write",
         credential=credential,
+        repository="Aries-Serpent/_codex_",
         timeout=30,
     )
+
+
+def test_direct_script_help_works() -> None:
+    script = Path(dc.__file__)
+    result = subprocess.run(
+        [sys.executable, str(script), "--help"],
+        cwd=Path(dc.__file__).resolve().parents[2],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_single_pr_exits_cleanly(

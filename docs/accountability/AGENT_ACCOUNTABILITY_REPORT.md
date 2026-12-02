@@ -2,9 +2,8 @@
 
 ### Agents Used
 
-- Multi-lane Copilot review and CI triage agents were invoked during the contributing
-  session; direct implementation completed the merged #5884 hardening follow-up
-  included in PR #5882.
+- Multi-lane review and CI triage agents were invoked for the follow-up review;
+  direct implementation completed the latest PR #5882 findings.
 
 ### Execution and evidence
 
@@ -15,6 +14,10 @@
 - Applied the one-time `wec:auto-approve-once` owner grant to the #5884 follow-up;
   PR #5882 retains its own `wec:auto-approve` authorization.
 - Focused resolver, RAG, session authority, startup packet, adoption, token compatibility, and bootstrap validations pass.
+- Bound credential probes and CLI revalidation to the caller's repository and
+  preserved direct `dependabot_consolidator.py --help` execution.
+- Kept RAG on the manifest-selected authenticated credential, made offline catalog
+  validation freshness-independent, and isolated preload tests under `tmp_path`.
 
 ## Session: Final CodeQL gate remediation for PR #5868 (2026-11-26)
 ## Session: Rule-specific CodeQL aggregation follow-up (2026-11-26)

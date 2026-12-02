@@ -65,7 +65,9 @@ def _validate_operation(operation: str) -> None:
         raise ValueError(f"Unsupported GitHub operation '{operation}'.")
 
 
-def resolve_github_token(operation: str = "pr_comment") -> tuple[str, str]:
+def resolve_github_token(
+    operation: str = "pr_comment", repository: str | None = None
+) -> tuple[str, str]:
     """Resolve the correct token for a GitHub operation.
 
     This helper intentionally delegates to the canonical repository token resolver
@@ -85,7 +87,7 @@ def resolve_github_token(operation: str = "pr_comment") -> tuple[str, str]:
     """
     _validate_operation(operation)
     try:
-        resolved = resolve_github_auth(operation)
+        resolved = resolve_github_auth(operation, repository=repository)
     except Exception as exc:
         raise ValueError(
             f"No suitable GitHub token is available for operation '{operation}'. "
@@ -94,10 +96,14 @@ def resolve_github_token(operation: str = "pr_comment") -> tuple[str, str]:
     return resolved.token, resolved.source
 
 
-def resolve_github_auth(operation: str = "pr_comment") -> CredentialResolution:
+def resolve_github_auth(
+    operation: str = "pr_comment", repository: str | None = None
+) -> CredentialResolution:
     """Resolve validated, operation-specific GitHub authentication."""
     _validate_operation(operation)
-    return resolve_credential(operation)
+    if repository is None:
+        return resolve_credential(operation)
+    return resolve_credential(operation, repository=repository)
 
 
 def build_auth_headers(token: str | None = None, operation: str = "pr_comment") -> dict[str, str]:

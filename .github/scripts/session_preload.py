@@ -229,7 +229,13 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 def authority_summary() -> str:
     """Describe observed session capabilities without printing credentials."""
-    packet = _read_json(REPO_ROOT / ".codex" / "session_startup_packet.json")
+    packet_path = Path(
+        os.environ.get(
+            "SESSION_STARTUP_PACKET_PATH",
+            str(REPO_ROOT / ".codex" / "session_startup_packet.json"),
+        )
+    )
+    packet = _read_json(packet_path)
     try:
         from scripts.ci.startup_health import validate_packet
 

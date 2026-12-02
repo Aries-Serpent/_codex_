@@ -127,3 +127,25 @@ def test_rag_uses_validated_credential_for_rest_and_gh(monkeypatch):
         credential=credential,
         timeout=20,
     )
+
+
+def test_rag_honors_manifest_selected_token_source(monkeypatch):
+    selected = CredentialResolution(
+        token="selected",
+        source="CODEX_BACKUP_KEY",
+        operation="read",
+        scopes=("repo",),
+    )
+    seen = []
+
+    def resolve(operation, *, preferred_source=None):
+        seen.append((operation, preferred_source))
+        return selected
+
+    monkeypatch.setattr(rag, "resolve_credential", resolve)
+    fetcher = rag.TrickleDownFetcher(
+        rag.AccessStrategy(methods=["rest"], best_token_var="CODEX_BACKUP_KEY")
+    )
+
+    assert fetcher._best_token() == "selected"
+    assert seen == [("read", "CODEX_BACKUP_KEY")]

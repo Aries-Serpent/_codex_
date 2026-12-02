@@ -107,6 +107,7 @@ class CredentialResolution:
     operation: str
     scopes: tuple[str, ...] = field(repr=True)
     authenticated: bool = field(default=True)
+    repository: str | None = None
 
     def metadata(self) -> dict[str, object]:
         """Return audit-safe capability metadata without credential material."""
@@ -309,6 +310,8 @@ def resolve_credential(
     required_scopes: Sequence[str] | None = None,
     environ: Mapping[str, str] | None = None,
     validator: CredentialValidator | None = None,
+    repository: str | None = None,
+    preferred_source: str | None = None,
 ) -> CredentialResolution:
     """Resolve an authenticated token capable of a specific operation.
 
@@ -324,6 +327,8 @@ def resolve_credential(
     required = tuple(dict.fromkeys((*operation_scopes, *(required_scopes or ()))))
     probe = validator or _probe_credential
     for token, source in _candidate_credentials(environ):
+        if preferred_source is not None and source != preferred_source:
+            continue
         is_valid, _ = validate_token(token)
         if not is_valid:
             continue
@@ -335,7 +340,9 @@ def resolve_credential(
         if not set(required).issubset(declared_scopes):
             continue
         try:
-            result = _coerce_probe(probe(token) if validator else probe(token, operation))
+            result = _coerce_probe(
+                probe(token) if validator else probe(token, operation, repository=repository)
+            )
         except Exception:
             continue
         if not result.authenticated:
@@ -358,6 +365,7 @@ def resolve_credential(
             operation=operation,
             scopes=tuple(dict.fromkeys((*declared_scopes, *live_scopes))),
             authenticated=True,
+            repository=repository,
         )
 
     requirements = ", ".join(required) or "authentication"
@@ -383,17 +391,33 @@ def run_gh(
     environ: Mapping[str, str] | None = None,
     cwd: str | os.PathLike[str] | None = None,
     timeout: float | None = None,
+    repository: str | None = None,
+    preferred_source: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run ``gh`` with a resolved token, without shell or credential leakage."""
     if isinstance(args, (str, bytes)) or not args:
         raise ValueError("gh arguments must be a non-empty sequence")
     if credential is None:
-        resolved = resolve_credential(operation, environ=environ, validator=validator)
+        resolved = resolve_credential(
+            operation,
+            environ=environ,
+            validator=validator,
+            repository=repository,
+            preferred_source=preferred_source,
+        )
     else:
         candidates = set(_candidate_credentials(environ))
         if (credential.token, credential.source) not in candidates:
             raise TokenResolutionError(
                 f"Supplied credential is stale or absent from the session for '{operation}'."
+            )
+        if (
+            repository is not None
+            and credential.repository is not None
+            and credential.repository != repository
+        ):
+            raise TokenResolutionError(
+                f"Supplied credential was resolved for a different repository: {operation}."
             )
         required = OPERATION_CAPABILITIES.get(operation)
         if required is None:
@@ -411,7 +435,9 @@ def run_gh(
         probe = validator or _probe_credential
         try:
             live = _coerce_probe(
-                probe(credential.token) if validator else probe(credential.token, operation)
+                probe(credential.token)
+                if validator
+                else probe(credential.token, operation, repository=repository)
             )
         except Exception as exc:
             raise TokenResolutionError(

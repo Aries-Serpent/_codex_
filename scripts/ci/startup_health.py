@@ -341,7 +341,7 @@ def build_packet(manifest: dict | None = None, context: dict | None = None) -> d
     return packet
 
 
-def validate_packet(packet: dict) -> None:
+def validate_packet(packet: dict, *, require_fresh_authority: bool = True) -> None:
     """Reject omitted or stale catalog fields against current explicit local sources."""
     expected = build_discovery_context()
     if not isinstance(packet, dict) or any(key not in packet for key in expected):
@@ -408,13 +408,14 @@ def validate_packet(packet: dict) -> None:
                 or observation.get("state") not in _CAPABILITY_STATES
             ):
                 raise ValueError("startup packet session capabilities missing or stale")
-        observed_at = _parse_timestamp(authority.get("observed_at"))
-        ttl = _bounded_int(authority.get("freshness_ttl_seconds"))
-        if observed_at is None or ttl is None or ttl <= 0:
-            raise ValueError("startup packet session capabilities missing or stale")
-        age = int((datetime.now(timezone.utc) - observed_at).total_seconds())
-        if age < 0 or age > ttl or authority.get("freshness") != "fresh":
-            raise ValueError("startup packet session capabilities missing or stale")
+        if require_fresh_authority:
+            observed_at = _parse_timestamp(authority.get("observed_at"))
+            ttl = _bounded_int(authority.get("freshness_ttl_seconds"))
+            if observed_at is None or ttl is None or ttl <= 0:
+                raise ValueError("startup packet session capabilities missing or stale")
+            age = int((datetime.now(timezone.utc) - observed_at).total_seconds())
+            if age < 0 or age > ttl or authority.get("freshness") != "fresh":
+                raise ValueError("startup packet session capabilities missing or stale")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -434,7 +435,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         if args.validate:
             try:
-                validate_packet(packet)
+                validate_packet(packet, require_fresh_authority=False)
             except ValueError:
                 print("BLOCKED: startup packet CDX catalog missing or stale")
                 return 2
@@ -444,7 +445,7 @@ def main(argv: list[str] | None = None) -> int:
         packet.update(build_maintainer_context())
     else:
         packet = build_packet()
-    validate_packet(packet)
+    validate_packet(packet, require_fresh_authority=not args.refresh_context)
     args.output.write_text(json.dumps(packet, indent=2) + "\n", encoding="utf-8")
     gh_env = os.environ.get("GITHUB_ENV")
     if gh_env and not args.refresh_context:
