@@ -217,6 +217,7 @@ def test_gh_probe_uses_selected_authenticated_credential(monkeypatch) -> None:
             subprocess.CompletedProcess(["gh", "api"], 0, "5000", ""),
         ]
     )
+    monkeypatch.setattr(probe.shutil, "which", lambda command: "/usr/bin/gh")
     monkeypatch.setattr(probe.subprocess, "run", run)
     monkeypatch.setattr(probe, "run_gh", run)
 

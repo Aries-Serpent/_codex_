@@ -12,6 +12,11 @@
 - Route session access, RAG, PR close/comment, and Dependabot helpers through live-authenticated operation-specific credentials.
 - Require a fresh redacted authority packet, reject future timestamps and authority-less new-schema packets, and mark unverified writes explicitly.
 
+### Fixed - Final CodeQL data-flow follow-up (2026-11-26)
+- Move the legacy SHA-256 migration lookup behind a pre-encoded bytes boundary while retaining PBKDF2 for all current hashes.
+- Render scan summaries from severity aggregates only so raw findings never enter persisted or printed response paths.
+- Skip terminal `action_required` workflow records before approval and authorize from authoritative refetched run/PR heads instead of stale paginated inventory SHA data.
+
 ### Fixed - Rule-specific CodeQL aggregation follow-up (2026-11-26)
 - Apply exact CodeQL rule IDs to the migration-only legacy hash lookup and aggregate-only scan-summary storage/output sinks.
 - Skip terminal `action_required` workflow records before approval so stale completed runs cannot produce repeated GitHub 403 helper failures.
