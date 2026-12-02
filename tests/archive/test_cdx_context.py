@@ -7,6 +7,7 @@ import json
 import socket
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,16 @@ from detect_secrets.plugins.keyword import KeywordDetector
 
 from scripts.archive import cdx_common as common
 from scripts.ci import cdx_context, startup_health
+
+
+def _fresh_authority():
+    return {
+        "observed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "freshness_ttl_seconds": 300,
+        "capability_matrix": {},
+        "operation_plan": {},
+        "credentials": [],
+    }
 
 
 @pytest.mark.parametrize("package_mode", [False, True])
@@ -132,7 +143,7 @@ def test_missing_explicit_profile_rejects_decoy(tmp_path, monkeypatch):
 
 
 def test_refresh_removes_stale_cdx_candidate_identity():
-    packet = startup_health.build_packet({}, {})
+    packet = startup_health.build_packet({"authority": _fresh_authority()}, {})
     stale = [
         {"id": cdx_context.CANDIDATE_ID, "path": "other/location.agent.md"},
         {"path": cdx_context.LEGACY_CANDIDATE, "status": "staged_candidate"},
@@ -221,7 +232,9 @@ def test_cli_contracts_are_actual_parser_subcommands_and_options():
 
 
 def test_packet_generator_and_validator_persist_catalog():
-    packet = startup_health.build_packet({"branch_drift_severity": "LOW"}, {})
+    packet = startup_health.build_packet(
+        {"branch_drift_severity": "LOW", "authority": _fresh_authority()}, {}
+    )
     startup_health.validate_packet(packet)
     assert packet["skills_registry"] == cdx_context.build_cdx_context()["skills_registry"]
     for field in ("skills_registry", "cdx_module_index", "cdx_common_preflight"):
@@ -239,12 +252,127 @@ def test_packet_generator_and_validator_persist_catalog():
         startup_health.validate_packet(altered)
 
 
+def test_packet_persists_bounded_fresh_authority_and_session_identity(monkeypatch):
+    observed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    monkeypatch.setenv("COPILOT_TASK_ID", "task-context")
+    monkeypatch.setenv("PR_NUMBER", "4242")
+    manifest = {
+        "branch_drift_severity": "LOW",
+        "repo": "Aries-Serpent/_codex_",
+        "branch": "copilot/context",
+        "head_sha": "a" * 40,
+        "authority": {
+            "observed_at": observed_at,
+            "freshness_ttl_seconds": 300,
+            "selected_actor": "octocat",
+            "selected_source": "GITHUB_TOKEN",
+            "repository_permissions": {"pull": True},
+            "capability_matrix": {
+                "repository.read": {
+                    "state": "verified",
+                    "http_status": 200,
+                    "required_permission": "metadata:read",
+                }
+            },
+            "credentials": [
+                {
+                    "source": "GITHUB_TOKEN",
+                    "actor": "octocat",
+                    "state": "verified",
+                    "repository_permissions": {"pull": True},
+                }
+            ],
+            "token": "must-not-appear",
+        },
+    }
+
+    packet = startup_health.build_packet(manifest, {})
+    startup_health.validate_packet(packet)
+    context = packet["session_context"]
+
+    assert context["active_task_id"] == "task-context"
+    assert context["active_pr_number"] == 4242
+    assert context["head_sha"] == "a" * 40
+    assert context["authority"]["freshness"] == "fresh"
+    assert context["authority"]["capability_matrix"]["repository.read"]["state"] == "verified"
+    assert "must-not-appear" not in json.dumps(context)
+
+    altered = copy.deepcopy(packet)
+    altered["session_context"]["authority"]["capability_matrix"]["repository.read"][
+        "state"
+    ] = "invented"
+    with pytest.raises(ValueError, match="missing or stale"):
+        startup_health.validate_packet(altered)
+
+
+def test_packet_rejects_expired_authority():
+    expired_at = (datetime.now(timezone.utc) - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    packet = startup_health.build_packet(
+        {
+            "branch_drift_severity": "LOW",
+            "authority": {
+                "observed_at": expired_at,
+                "freshness_ttl_seconds": 30,
+                "capability_matrix": {},
+                "credentials": [],
+            },
+        },
+        {},
+    )
+
+    with pytest.raises(ValueError, match="missing or stale"):
+        startup_health.validate_packet(packet)
+
+
+def test_packet_rejects_future_authority_and_missing_authority():
+    future_at = (datetime.now(timezone.utc) + timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    packet = startup_health.build_packet(
+        {
+            "branch_drift_severity": "LOW",
+            "authority": {
+                "observed_at": future_at,
+                "freshness_ttl_seconds": 300,
+                "capability_matrix": {},
+                "operation_plan": {},
+                "credentials": [],
+            },
+        },
+        {},
+    )
+    with pytest.raises(ValueError, match="missing or stale"):
+        startup_health.validate_packet(packet)
+
+    altered = copy.deepcopy(packet)
+    altered["session_context"]["authority"] = None
+    altered["authority"] = None
+    altered["session_context_fingerprint"] = startup_health._capability_fingerprint(
+        altered["session_context"]
+    )
+    with pytest.raises(ValueError, match="missing or stale"):
+        startup_health.validate_packet(altered)
+
+
 def test_checked_in_packet_catalog_is_current():
-    startup_health.validate_packet(json.loads(startup_health.PACKET.read_text()))
+    packet = json.loads(startup_health.PACKET.read_text())
+    observed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for authority in (
+        packet.get("authority"),
+        packet.get("session_context", {}).get("authority"),
+    ):
+        if isinstance(authority, dict):
+            authority["observed_at"] = observed_at
+            authority["freshness_ttl_seconds"] = 300
+            authority["freshness"] = "fresh"
+    packet["session_context_fingerprint"] = startup_health._capability_fingerprint(
+        packet["session_context"]
+    )
+    startup_health.validate_packet(packet)
 
 
 def test_registry_preserves_unrelated_skills_and_candidates():
-    packet = startup_health.build_packet({"branch_drift_severity": "LOW"}, {})
+    packet = startup_health.build_packet(
+        {"branch_drift_severity": "LOW", "authority": _fresh_authority()}, {}
+    )
     skill = {"id": "unrelated_skill", "availability": "local_source", "cli": "other"}
     candidate = {"path": "other/candidate.md", "status": "unverified"}
     registry = packet["skills_registry"]
@@ -271,6 +399,22 @@ def test_refresh_preserves_health_fields_and_timestamp(tmp_path, capsys):
     path.write_text(json.dumps(refreshed))
     assert startup_health.main(["--validate", "--output", str(path)]) == 2
     assert "BLOCKED" in capsys.readouterr().out
+
+
+def test_offline_catalog_validation_ignores_stale_authority_freshness():
+    packet = startup_health.build_packet(
+        {
+            "branch_drift_severity": "LOW",
+            "authority": {
+                **_fresh_authority(),
+                "observed_at": "2000-01-01T00:00:00Z",
+            },
+        },
+        {},
+    )
+    startup_health.validate_packet(packet, require_fresh_authority=False)
+    with pytest.raises(ValueError, match="missing or stale"):
+        startup_health.validate_packet(packet, require_fresh_authority=True)
 
 
 @pytest.mark.parametrize("raw", ["[]", "null", "{broken"])

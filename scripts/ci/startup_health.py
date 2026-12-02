@@ -4,10 +4,14 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 if __package__:
     from scripts.ci.cdx_context import (
@@ -27,9 +31,29 @@ else:
     )
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 MANIFEST = ROOT / ".codex" / "session_access_manifest.json"
 CONTEXT = ROOT / ".codex" / "agent_context.json"
 PACKET = ROOT / ".codex" / "session_startup_packet.json"
+SESSION_CONTEXT_SCHEMA_VERSION = 1
+_CAPABILITY_STATES = {
+    "verified",
+    "operation_denied",
+    "protected_resource",
+    "invalid_credential",
+    "rate_limited",
+    "transport_failure",
+    "http_failure",
+    "not_probed",
+    "eligible_by_permission",
+    "unverified",
+    "requires_current_sha_evidence",
+    "requires_protected_controls",
+}
+_MAX_AUTH_FIELD_CHARS = 160
+_MAX_CAPABILITIES = 32
+_MAX_CREDENTIALS = 16
 
 
 def build_maintainer_context() -> dict:
@@ -40,6 +64,208 @@ def build_maintainer_context() -> dict:
 
 def build_discovery_context() -> dict:
     return build_cdx_context() | build_maintainer_context()
+
+
+def _bounded(value: Any) -> str | None:
+    """Return a small scalar suitable for a redaction-safe session packet."""
+    if not isinstance(value, str):
+        return None
+    cleaned = re.sub(r"[\x00-\x1f\x7f]+", "?", value).strip()
+    return cleaned[:_MAX_AUTH_FIELD_CHARS] if cleaned else None
+
+
+def _bounded_int(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_timestamp(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _active_number(manifest: dict, *keys: str) -> int | None:
+    for key in keys:
+        value = _bounded_int(manifest.get(key))
+        if value is not None and value > 0:
+            return value
+    for key in ("PR_NUMBER", "PULL_REQUEST_NUMBER", "GITHUB_EVENT_NUMBER"):
+        value = _bounded_int(os.environ.get(key))
+        if value is not None and value > 0:
+            return value
+    prs = manifest.get("open_prs")
+    if isinstance(prs, list) and len(prs) == 1:
+        value = _bounded_int(prs[0])
+        return value if value is not None and value > 0 else None
+    return None
+
+
+def _active_task_id(manifest: dict) -> str | None:
+    candidates = [
+        manifest.get("active_task_id"),
+        manifest.get("task_id"),
+        os.environ.get("COPILOT_TASK_ID"),
+        os.environ.get("COPILOT_AGENT_TASK_ID"),
+        os.environ.get("GITHUB_COPILOT_TASK_ID"),
+    ]
+    active = manifest.get("active_task")
+    if isinstance(active, dict):
+        candidates.insert(0, active.get("id"))
+    elif isinstance(active, str):
+        candidates.insert(0, active)
+    return next(
+        (safe for item in candidates if (safe := _bounded(item)) is not None),
+        None,
+    )
+
+
+def _authority_summary(raw: Any, *, now: datetime) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    observed_at = _bounded(raw.get("observed_at"))
+    observed_dt = _parse_timestamp(observed_at)
+    ttl = _bounded_int(raw.get("freshness_ttl_seconds"))
+    ttl = ttl if ttl is not None and ttl > 0 else 300
+    age = int((now - observed_dt).total_seconds()) if observed_dt is not None else None
+    capabilities: dict[str, dict[str, Any]] = {}
+    raw_matrix = raw.get("capability_matrix")
+    if isinstance(raw_matrix, dict):
+        for name, item in list(raw_matrix.items())[:_MAX_CAPABILITIES]:
+            safe_name = _bounded(name)
+            if safe_name is None or not isinstance(item, dict):
+                continue
+            state = _bounded(item.get("state"))
+            if state not in _CAPABILITY_STATES:
+                continue
+            status = _bounded_int(item.get("http_status"))
+            capabilities[safe_name] = {
+                "state": state,
+                "http_status": status,
+                "required_permission": _bounded(item.get("required_permission")),
+            }
+    operation_plan: dict[str, dict[str, Any]] = {}
+    raw_operations = raw.get("operation_plan")
+    if isinstance(raw_operations, dict):
+        for name, item in list(raw_operations.items())[:_MAX_CAPABILITIES]:
+            safe_name = _bounded(name)
+            if safe_name is None or not isinstance(item, dict):
+                continue
+            state = _bounded(item.get("state"))
+            if state not in _CAPABILITY_STATES:
+                continue
+            operation_plan[safe_name] = {
+                "state": state,
+                "http_status": _bounded_int(item.get("http_status")),
+                "required_permission": _bounded(item.get("required_permission")),
+            }
+    credentials: list[dict[str, Any]] = []
+    raw_credentials = raw.get("credentials")
+    if isinstance(raw_credentials, list):
+        for item in raw_credentials[:_MAX_CREDENTIALS]:
+            if not isinstance(item, dict):
+                continue
+            permissions = item.get("repository_permissions")
+            credentials.append(
+                {
+                    "source": _bounded(item.get("source")),
+                    "actor": _bounded(item.get("actor")),
+                    "state": _bounded(item.get("state")),
+                    "repository_permissions": (
+                        {
+                            str(name)[:_MAX_AUTH_FIELD_CHARS]: value
+                            for name, value in permissions.items()
+                            if isinstance(name, str) and isinstance(value, bool)
+                        }
+                        if isinstance(permissions, dict)
+                        else {}
+                    ),
+                }
+            )
+    permissions = raw.get("repository_permissions")
+    return {
+        "observed_at": observed_at,
+        "freshness_ttl_seconds": ttl,
+        "freshness": (
+            "fresh"
+            if age is not None and 0 <= age <= ttl
+            else "stale" if age is not None else "unknown"
+        ),
+        "selected_actor": _bounded(raw.get("selected_actor")),
+        "selected_source": _bounded(raw.get("selected_source")),
+        "repository_permissions": (
+            {
+                str(name)[:_MAX_AUTH_FIELD_CHARS]: value
+                for name, value in permissions.items()
+                if isinstance(name, str) and isinstance(value, bool)
+            }
+            if isinstance(permissions, dict)
+            else {}
+        ),
+        "capability_matrix": capabilities,
+        "operation_plan": operation_plan,
+        "credentials": credentials,
+    }
+
+
+def build_session_context(manifest: dict, *, now: datetime | None = None) -> dict[str, Any]:
+    """Build a bounded, credential-free authority and active-task snapshot."""
+    current = now or datetime.now(timezone.utc)
+    authority = _authority_summary(manifest.get("authority"), now=current)
+
+    sha = next(
+        (
+            safe
+            for candidate in (
+                manifest.get("head_sha"),
+                manifest.get("session_sha"),
+                os.environ.get("SESSION_HEAD_SHA"),
+                os.environ.get("GITHUB_SHA"),
+            )
+            if (safe := _bounded(candidate))
+        ),
+        None,
+    )
+    context = {
+        "schema_version": SESSION_CONTEXT_SCHEMA_VERSION,
+        "entry_contract_ack_required": True,
+        "manifest_generated_at": _bounded(manifest.get("generated_at")),
+        "repository": _bounded(manifest.get("repo")),
+        "branch": _bounded(manifest.get("branch") or os.environ.get("GITHUB_HEAD_REF")),
+        "active_task_id": _active_task_id(manifest),
+        "active_pr_number": _active_number(
+            manifest, "active_pr_number", "pr_number", "pull_request_number"
+        ),
+        "head_sha": sha,
+        "authority": authority,
+        "recommended_method": _bounded(manifest.get("recommended_method")),
+        "token_contract_status": _bounded(manifest.get("token_contract_status")),
+        "authority_artifacts": {
+            "json": ".codex/session_authority.json",
+            "markdown": ".codex/session_authority.md",
+            "manifest": ".codex/session_access_manifest.json",
+        },
+    }
+    return context
+
+
+def _capability_fingerprint(context: dict[str, Any]) -> str:
+    encoded = json.dumps(
+        {
+            "schema_version": context.get("schema_version"),
+            "authority": context.get("authority"),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode()
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def _score(manifest: dict, context: dict, token_ok: bool) -> tuple[int, list[str]]:
@@ -107,11 +333,15 @@ def build_packet(manifest: dict | None = None, context: dict | None = None) -> d
         "status": "GREEN" if score >= 80 else "YELLOW" if score >= 50 else "RED",
         "must_fix_before_editing": fixes if score < 80 else [],
     }
+    session_context = build_session_context(manifest)
+    packet["session_context"] = session_context
+    packet["authority"] = session_context["authority"]
+    packet["session_context_fingerprint"] = _capability_fingerprint(session_context)
     packet.update(build_discovery_context())
     return packet
 
 
-def validate_packet(packet: dict) -> None:
+def validate_packet(packet: dict, *, require_fresh_authority: bool = True) -> None:
     """Reject omitted or stale catalog fields against current explicit local sources."""
     expected = build_discovery_context()
     if not isinstance(packet, dict) or any(key not in packet for key in expected):
@@ -139,6 +369,53 @@ def validate_packet(packet: dict) -> None:
         raise ValueError("startup packet CDX catalog missing or stale") from exc
     if actual_json != json.dumps(expected, sort_keys=True, allow_nan=False):
         raise ValueError("startup packet CDX catalog missing or stale")
+    # Packets predating the session-context schema remain readable. New packets
+    # must carry a complete, fresh, internally consistent capability snapshot.
+    if "session_context" not in packet and "session_context_fingerprint" not in packet:
+        return
+    session_context = packet.get("session_context")
+    if not isinstance(session_context, dict):
+        raise ValueError("startup packet session capabilities missing or stale")
+    if (
+        session_context.get("schema_version") != SESSION_CONTEXT_SCHEMA_VERSION
+        or session_context.get("entry_contract_ack_required") is not True
+        or not isinstance(session_context.get("authority"), dict)
+        or packet.get("session_context_fingerprint") != _capability_fingerprint(session_context)
+        or ("authority" in packet and packet["authority"] != session_context["authority"])
+    ):
+        raise ValueError("startup packet session capabilities missing or stale")
+    authority = session_context.get("authority")
+    if isinstance(authority, dict):
+        matrix = authority.get("capability_matrix")
+        if not isinstance(matrix, dict) or len(matrix) > _MAX_CAPABILITIES:
+            raise ValueError("startup packet session capabilities missing or stale")
+        for name, observation in matrix.items():
+            if (
+                not isinstance(name, str)
+                or len(name) > _MAX_AUTH_FIELD_CHARS
+                or not isinstance(observation, dict)
+                or observation.get("state") not in _CAPABILITY_STATES
+            ):
+                raise ValueError("startup packet session capabilities missing or stale")
+        operations = authority.get("operation_plan", {})
+        if not isinstance(operations, dict) or len(operations) > _MAX_CAPABILITIES:
+            raise ValueError("startup packet session capabilities missing or stale")
+        for name, observation in operations.items():
+            if (
+                not isinstance(name, str)
+                or len(name) > _MAX_AUTH_FIELD_CHARS
+                or not isinstance(observation, dict)
+                or observation.get("state") not in _CAPABILITY_STATES
+            ):
+                raise ValueError("startup packet session capabilities missing or stale")
+        if require_fresh_authority:
+            observed_at = _parse_timestamp(authority.get("observed_at"))
+            ttl = _bounded_int(authority.get("freshness_ttl_seconds"))
+            if observed_at is None or ttl is None or ttl <= 0:
+                raise ValueError("startup packet session capabilities missing or stale")
+            age = int((datetime.now(timezone.utc) - observed_at).total_seconds())
+            if age < 0 or age > ttl or authority.get("freshness") != "fresh":
+                raise ValueError("startup packet session capabilities missing or stale")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -158,7 +435,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         if args.validate:
             try:
-                validate_packet(packet)
+                validate_packet(packet, require_fresh_authority=False)
             except ValueError:
                 print("BLOCKED: startup packet CDX catalog missing or stale")
                 return 2
@@ -168,7 +445,7 @@ def main(argv: list[str] | None = None) -> int:
         packet.update(build_maintainer_context())
     else:
         packet = build_packet()
-    validate_packet(packet)
+    validate_packet(packet, require_fresh_authority=not args.refresh_context)
     args.output.write_text(json.dumps(packet, indent=2) + "\n", encoding="utf-8")
     gh_env = os.environ.get("GITHUB_ENV")
     if gh_env and not args.refresh_context:

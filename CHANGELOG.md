@@ -2,10 +2,25 @@
 
 ## [Unreleased]
 
+### Fixed - Copilot session auth review follow-up (2026-12-02)
+- Bind GitHub credential and CLI validation to the caller-selected repository while preserving direct-script Dependabot execution.
+- Keep RAG on the manifest-selected authenticated credential and separate strict session freshness from offline catalog validation.
+- Isolate preload packet fixtures so parallel tests never overwrite tracked session authority state.
+- Replace yanked `pin-project-lite` 0.2.16 with non-yanked 0.2.19 so the consolidated dependency graph passes `cargo deny check advisories`.
+
+### Fixed - Copilot cloud-session authority hardening (2026-12-02)
+- Validate GitHub credentials in canonical managed/Copilot/fallback order and reject stale or operation-mismatched supplied credentials before CLI use.
+- Route session access, RAG, PR close/comment, and Dependabot helpers through live-authenticated operation-specific credentials.
+- Require a fresh redacted authority packet, reject future timestamps and authority-less new-schema packets, and mark unverified writes explicitly.
+
 ### Fixed - Final CodeQL data-flow follow-up (2026-11-26)
 - Move the legacy SHA-256 migration lookup behind a pre-encoded bytes boundary while retaining PBKDF2 for all current hashes.
 - Render scan summaries from severity aggregates only so raw findings never enter persisted or printed response paths.
 - Skip terminal `action_required` workflow records before approval and authorize from authoritative refetched run/PR heads instead of stale paginated inventory SHA data.
+
+### Fixed - Rule-specific CodeQL aggregation follow-up (2026-11-26)
+- Apply exact CodeQL rule IDs to the migration-only legacy hash lookup and aggregate-only scan-summary storage/output sinks.
+- Skip terminal `action_required` workflow records before approval so stale completed runs cannot produce repeated GitHub 403 helper failures.
 
 ### Fixed - Legacy API-key migration CodeQL follow-up (2026-11-26)
 - Restrict the weak-hash CodeQL exception to the legacy SHA-256 lookup used only to locate and immediately migrate stored API keys to PBKDF2.

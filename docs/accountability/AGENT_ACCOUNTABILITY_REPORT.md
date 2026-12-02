@@ -1,3 +1,28 @@
+## Session: PR #5882 consolidated Dependabot and cloud-session authority remediation (2026-12-02)
+
+### Agents Used
+
+- Multi-lane review and CI triage agents were invoked for the follow-up review;
+  direct implementation completed the latest PR #5882 findings.
+
+### Execution and evidence
+
+- Revalidated caller-supplied `gh` credentials for operation, source, authentication, and required scopes; added Copilot aliases to compatibility resolution.
+- Routed RAG and session access probes through the selected live-authenticated credential and sanitized `run_gh` wrapper.
+- Made new startup packets require fresh authority evidence, reject future timestamps, and keep write operations unverified unless directly proven.
+- Strengthened the session-critical adoption gate with per-script call contracts and direct-`gh` subprocess rejection.
+- Applied the one-time `wec:auto-approve-once` owner grant to the #5884 follow-up;
+  PR #5882 retains its own `wec:auto-approve` authorization.
+- Focused resolver, RAG, session authority, startup packet, adoption, token compatibility, and bootstrap validations pass.
+- Bound credential probes and CLI revalidation to the caller's repository and
+  preserved direct `dependabot_consolidator.py --help` execution.
+- Kept RAG on the manifest-selected authenticated credential, made offline catalog
+  validation freshness-independent, and isolated preload tests under `tmp_path`.
+- Replaced yanked `pin-project-lite` 0.2.16 with non-yanked 0.2.19 and the official
+  registry checksum after reproducing the exact `cargo deny check advisories` failure.
+
+## Session: Final CodeQL gate remediation for PR #5868 (2026-11-26)
+## Session: Rule-specific CodeQL aggregation follow-up (2026-11-26)
 ## Session: Final CodeQL data-flow follow-up (2026-11-26)
 
 ### Agents Used
