@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-02T09:32:20Z",
+  "generated_at": "2026-12-02T10:10:44Z",
   "branch_drift_severity": "UNKNOWN",
   "main_commits_ahead": 0,
   "ci_failure_rate": 7.3,
@@ -12,14 +12,14 @@
   "session_context": {
     "schema_version": 1,
     "entry_contract_ack_required": true,
-    "manifest_generated_at": "2026-12-02T09:31:54.177601+00:00",
+    "manifest_generated_at": "2026-12-02T10:10:14.906922+00:00",
     "repository": "Aries-Serpent/_codex_",
     "branch": "copilot/consolidate-dependabot-prs",
     "active_task_id": null,
     "active_pr_number": null,
-    "head_sha": "a046c452478099c8971db1043014e451b6efb47d",
+    "head_sha": "bb61a239f1ea020bb4bf16230b1cb20aabd11ff0",
     "authority": {
-      "observed_at": "2026-12-02T09:31:54Z",
+      "observed_at": "2026-12-02T10:10:14Z",
       "freshness_ttl_seconds": 300,
       "freshness": "fresh",
       "selected_actor": "mbaetiong",
@@ -128,8 +128,14 @@
         {
           "source": "GITHUB_TOKEN",
           "actor": null,
-          "state": "operation_denied",
-          "repository_permissions": {}
+          "state": "verified",
+          "repository_permissions": {
+            "admin": false,
+            "maintain": false,
+            "push": false,
+            "triage": false,
+            "pull": false
+          }
         }
       ]
     },
@@ -142,7 +148,7 @@
     }
   },
   "authority": {
-    "observed_at": "2026-12-02T09:31:54Z",
+    "observed_at": "2026-12-02T10:10:14Z",
     "freshness_ttl_seconds": 300,
     "freshness": "fresh",
     "selected_actor": "mbaetiong",
@@ -251,12 +257,18 @@
       {
         "source": "GITHUB_TOKEN",
         "actor": null,
-        "state": "operation_denied",
-        "repository_permissions": {}
+        "state": "verified",
+        "repository_permissions": {
+          "admin": false,
+          "maintain": false,
+          "push": false,
+          "triage": false,
+          "pull": false
+        }
       }
     ]
   },
-  "session_context_fingerprint": "f02252730819bbf7db71a3051e8e94a49b7cb6e02d46f049049afac56f47b366",
+  "session_context_fingerprint": "4f78623262e3f2712b195af669c76ca66515968f57c4dfb78a97ca6652faaf88",
   "skills_registry": {
     "schema_version": 1,
     "discovery": "offline_explicit_paths_no_network",
