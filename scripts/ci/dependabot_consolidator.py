@@ -199,7 +199,7 @@ def gh_api_paginated(path: str, token: str) -> list[dict[str, Any]]:
 
 
 def list_dependabot_prs(repo: str, token: str) -> list[dict[str, Any]]:
-    """List open Dependabot PRs authored by Dependabot or labelled as dependencies/dependabot."""
+    """List open PRs authored by Dependabot or labelled as dependencies/dependabot."""
     pulls = gh_api_paginated(f"/repos/{repo}/pulls?state=open&per_page=100", token)
     dependabot_prs: list[dict[str, Any]] = []
     for pr in pulls:
@@ -461,7 +461,7 @@ def close_original_pr(
         "PATCH",
         f"/repos/{repo}/pulls/{pr_number}",
         token,
-        json.dumps({"state": "closed"}).encode(),
+        json.dumps({"state": "closed"}),
     )
     log.info("Closed original PR #%d", pr_number)
 
