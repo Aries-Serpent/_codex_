@@ -21,6 +21,15 @@ logger = logging.getLogger(__name__)
 
 _API_KEY_HASH_PREFIX = "pbkdf2_sha256$"  # pragma: allowlist secret -- public hash-format marker
 _API_KEY_HASH_ITERATIONS = 200_000
+MAX_API_KEY_BYTES = 512
+
+
+def api_key_material_is_valid(api_key: str) -> bool:
+    """Return whether API-key material is safe to pass through hashing paths."""
+    try:
+        return len(api_key.encode("utf-8")) <= MAX_API_KEY_BYTES
+    except (AttributeError, UnicodeEncodeError):
+        return False
 
 
 def _api_key_pepper_bytes() -> bytes:
@@ -168,6 +177,8 @@ class AuthManager:
         Returns:
             tenant_id if valid, None otherwise
         """
+        if not api_key_material_is_valid(api_key):
+            return None
         tenant_id = self.api_keys.get(hash_api_key(api_key))
         if tenant_id is not None:
             return tenant_id
@@ -175,6 +186,8 @@ class AuthManager:
 
     def revoke_api_key(self, api_key: str):
         """Revoke all accepted representations of an API key."""
+        if not api_key_material_is_valid(api_key):
+            return
         self.revoke_api_key_hash(hash_api_key(api_key))
         self.revoke_api_key_hash(legacy_hash_api_key(api_key))
 

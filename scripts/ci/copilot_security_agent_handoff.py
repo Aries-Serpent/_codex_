@@ -183,8 +183,11 @@ def parse_scan_summary_command(comment_body: str) -> Optional[ScanSummaryQuery]:
     )
 
 
+MAX_AGGREGATE_COUNT = 10_000_000
+
+
 def _load_aggregate_scan_findings(findings_file: Path) -> List[Dict[str, Any]]:
-    """Load severity-only placeholders without materializing raw findings."""
+    """Load bounded severity counts without materializing one object per finding."""
     if not findings_file.exists():
         return []
     with findings_file.open(encoding="utf-8") as stream:
@@ -197,9 +200,30 @@ def _load_aggregate_scan_findings(findings_file: Path) -> List[Dict[str, Any]]:
     aggregate_findings: List[Dict[str, Any]] = []
     for severity in SEVERITY_LEVELS:
         count = severity_summary.get(severity, 0)
-        if type(count) is int and 0 < count <= 1_000_000:
-            aggregate_findings.extend({"severity": severity} for _ in range(count))
+        if type(count) is int and 0 < count <= MAX_AGGREGATE_COUNT:
+            aggregate_findings.append({"severity": severity, "aggregate_count": count})
     return aggregate_findings
+
+
+def _filter_aggregate_scan_findings(
+    findings: List[Dict[str, Any]], query_info: Optional[ScanSummaryQuery]
+) -> List[Dict[str, Any]]:
+    """Apply only filters representable by aggregate severity metadata."""
+    if query_info is None or not query_info.query_type:
+        return findings
+    if query_info.query_type != "severity":
+        return []
+    if not query_info.value:
+        return findings
+    expected = query_info.value.upper()
+    return [finding for finding in findings if finding.get("severity", "").upper() == expected]
+
+
+def _finding_count(finding: Dict[str, Any]) -> int:
+    count = finding.get("aggregate_count", 1)
+    if type(count) is int and 0 < count <= MAX_AGGREGATE_COUNT:
+        return count
+    return 1
 
 
 def generate_scan_summary_response(
@@ -238,12 +262,13 @@ def generate_scan_summary_response(
     # Get repository name from environment
     repo = os.environ.get("GITHUB_REPOSITORY", "Aries-Serpent/_codex_")
 
-    # Count findings by severity
+    # Count findings by severity without expanding aggregate records.
     severity_counts = {severity: 0 for severity in SEVERITY_LEVELS}
     for finding in findings:
         severity = finding.get("severity", "INFO")
         if severity in severity_counts:
-            severity_counts[severity] += 1
+            severity_counts[severity] += _finding_count(finding)
+    matched_count = sum(_finding_count(finding) for finding in findings)
 
     # Build query description without copying finding-derived text into persisted output.
     query_desc = "All findings"
@@ -311,7 +336,7 @@ def generate_scan_summary_response(
     lines.extend(
         [
             "### Top Issues\n",
-            f"Matched findings: {len(findings)}",
+            f"Matched findings: {matched_count}",
             "Detailed finding identifiers, paths, packages, and messages are omitted from persisted or printed summaries to prevent sensitive-data disclosure.",
             "",
         ]
@@ -805,28 +830,9 @@ def main():
             # Render only aggregate severity counts; raw scanner findings never
             # cross into the persisted or printed response path.
             findings_file = Path(args.findings_json)
-            findings = _load_aggregate_scan_findings(findings_file)
-            if query_info and query_info.query_type not in {None, "severity"}:
-                logger.warning("Detail filter omitted from aggregate-only scan summary")
-                query_info = None
-
-            # Filter aggregate findings based on query.
-            if query_info and query_info.query_type and query_info.value:
-                filtered_findings = []
-                for finding in findings:
-                    if query_info.query_type == "cwe":
-                        if finding.get("cwe_id", "").upper() == query_info.value.upper():
-                            filtered_findings.append(finding)
-                    elif query_info.query_type == "severity":
-                        if finding.get("severity", "").upper() == query_info.value.upper():
-                            filtered_findings.append(finding)
-                    elif query_info.query_type == "file":
-                        if query_info.value in finding.get("file", ""):
-                            filtered_findings.append(finding)
-                    elif query_info.query_type == "package":
-                        if finding.get("package", "").lower() == query_info.value.lower():
-                            filtered_findings.append(finding)
-                findings = filtered_findings
+            findings = _filter_aggregate_scan_findings(
+                _load_aggregate_scan_findings(findings_file), query_info
+            )
 
             # Generate response markdown
             response = generate_scan_summary_response(

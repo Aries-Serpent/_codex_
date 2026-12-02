@@ -12,6 +12,7 @@ import pytest
 from scripts.ci.copilot_security_agent_handoff import (
     CopilotSecurityAgentHandoff,
     SEVERITY_EMOJI,
+    _filter_aggregate_scan_findings,
     _load_aggregate_scan_findings,
     ScanSummaryQuery,
     generate_scan_summary_response,
@@ -451,9 +452,35 @@ class TestAgentHandoffRedaction:
         findings = _load_aggregate_scan_findings(source)
         response = generate_scan_summary_response(findings)
 
-        assert findings == [{"severity": "HIGH"}, {"severity": "HIGH"}]
+        assert findings == [{"severity": "HIGH", "aggregate_count": 2}]
         assert "SECRET_SENTINEL" not in response
         assert "HIGH | 2 |" in response
+
+    def test_scan_summary_loader_does_not_expand_large_aggregates(self, tmp_path):
+        source = tmp_path / "findings.json"
+        source.write_text(
+            json.dumps(
+                {
+                    "summary": {
+                        "total_findings": 5_000_000,
+                        "severity_summary": {"HIGH": 5_000_000},
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        findings = _load_aggregate_scan_findings(source)
+
+        assert findings == [{"severity": "HIGH", "aggregate_count": 5_000_000}]
+        assert len(findings) == 1
+        assert "HIGH | 5000000 |" in generate_scan_summary_response(findings)
+
+    def test_aggregate_scan_summary_rejects_unsupported_detail_filter(self):
+        findings = [{"severity": "HIGH", "aggregate_count": 4}]
+        query = ScanSummaryQuery("scan-summary", "cwe", "CWE-79", None, "cwe:CWE-79")
+
+        assert _filter_aggregate_scan_findings(findings, query) == []
 
 
 class TestIntegration:

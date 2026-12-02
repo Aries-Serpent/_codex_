@@ -160,6 +160,27 @@ def test_tenant_middleware_auth_flow(monkeypatch: pytest.MonkeyPatch) -> None:
     assert ok.json()["tenant_id"] == "t-active", "Condition must be true"
 
 
+def test_tenant_middleware_rejects_oversized_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = FastAPI()
+    app.add_middleware(TenantContextMiddleware)
+
+    @app.get("/v1/resource")
+    async def resource(request: Request):
+        return {"tenant_id": getattr(request.state, "tenant", {}).get("tenant_id")}
+
+    monkeypatch.setattr(tc_module.settings, "api_key_required", True)
+    monkeypatch.setattr(tc_module, "tenant_registry", tc_module.TenantRegistry(backend="memory"))
+
+    with TestClient(app, raise_server_exceptions=True) as client:
+        response = client.get(
+            "/v1/resource",
+            headers={"Authorization": f"Bearer {'x' * 513}"},
+        )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Invalid API key"}
+
+
 def test_tenant_middleware_public_and_auth_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
     app = FastAPI()
     app.add_middleware(TenantContextMiddleware)

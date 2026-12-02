@@ -32,9 +32,10 @@
 ### Execution and evidence
 
 - Isolated legacy SHA-256 migration behind a pre-encoded bytes boundary while retaining PBKDF2 for all new hashes.
-- Reworked scan-summary CLI rendering to consume severity aggregates only, keeping raw findings out of persisted and printed response paths.
+- Reworked scan-summary CLI rendering to consume scalar severity aggregates, preserve totals, and reject unsupported detail filters without expanding one object per finding.
+- Rejected oversized API-key bytes before PBKDF2 or legacy hashing, including a middleware regression proving a 401 response instead of a server error.
 - Filtered terminal `action_required` workflow records and made authorization depend on authoritative refetched run/PR SHAs, with regressions for completed runs and stale pagination entries.
-- Verified handoff, migration, revocation, and approval behavior with focused tests, Black, Ruff, mypy, and diff checks.
+- Verified handoff, migration, revocation, aggregate filtering, middleware rejection, and approval behavior with focused tests, Black, Ruff, mypy, and diff checks.
 
 ## Session: Legacy API-key migration CodeQL follow-up (2026-11-26)
 

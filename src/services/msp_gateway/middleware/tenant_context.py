@@ -17,7 +17,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from utils.log_sanitizer import sanitize_log_input
 
 from ..config import settings
-from ..security import auth_manager, hash_api_key, legacy_hash_api_key
+from ..security import api_key_material_is_valid, auth_manager, hash_api_key, legacy_hash_api_key
 
 logger = logging.getLogger(__name__)
 
@@ -214,6 +214,8 @@ class TenantRegistry:
 
     def get_tenant_by_api_key(self, api_key: str) -> Optional[dict[str, Any]]:
         """Get tenant by API key"""
+        if not api_key_material_is_valid(api_key):
+            return None
         cached_tenant_id = auth_manager.verify_api_key(api_key)
         if cached_tenant_id:
             tenant = self.get_tenant(cached_tenant_id)

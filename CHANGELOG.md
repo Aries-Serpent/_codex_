@@ -15,7 +15,9 @@
 
 ### Fixed - Final CodeQL data-flow follow-up (2026-11-26)
 - Move the legacy SHA-256 migration lookup behind a pre-encoded bytes boundary while retaining PBKDF2 for all current hashes.
-- Render scan summaries from severity aggregates only so raw findings never enter persisted or printed response paths.
+- Render scan summaries from scalar severity aggregates only, preserving accurate totals without allocating one placeholder per finding.
+- Return no matches for aggregate summaries that request unsupported file, package, or CWE detail filters.
+- Reject oversized API-key material before PBKDF2 or legacy hashing so unauthenticated requests receive a normal 401 response.
 - Skip terminal `action_required` workflow records before approval and authorize from authoritative refetched run/PR heads instead of stale paginated inventory SHA data.
 
 ### Fixed - Rule-specific CodeQL aggregation follow-up (2026-11-26)
