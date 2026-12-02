@@ -7,6 +7,7 @@
 - Bound Codespace checkpoint execution, generate filename-safe checkpoint IDs, and reject stale queued checks that lack timestamps.
 - Redact Bearer credentials and asterisk-prefixed secrets in log/pickle export paths, while preserving exact fixture-only reviewer exemptions.
 - Keep legacy API-key SHA-256 migration explicitly compatibility-only, support patchless rename diffs in AI review, and bind preflight docs to the actual PR base/head range.
+- Exclude generated-only manifest refreshes when selecting the latest substantive commit for REQ-4/REQ-5 preflight checks.
 - Refresh the active azimuthal continuity campaign plan for PR #5868 and integrated PR #5876/#5882 state.
 
 ### Fixed - Copilot session auth review follow-up (2026-12-02)

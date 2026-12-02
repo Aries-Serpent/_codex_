@@ -421,6 +421,8 @@ def test_cognitive_preflight_documentation_checks_bind_to_head_commit() -> None:
         in commands["Verify Accountability Report updated in last commit"]
     )
     assert "--first-parent" not in "\n".join(commands.values())
+    assert "CODEX_MANIFEST" in "\n".join(commands.values())
+    assert ".secrets" in "\n".join(commands.values())
     assert (
         "git diff-tree --no-commit-id --name-only -r"
         in commands["Verify CHANGELOG.md updated in last commit"]

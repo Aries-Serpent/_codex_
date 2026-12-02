@@ -543,7 +543,13 @@ jobs:
           exit 1
         fi
         git fetch --no-tags origin "$BASE_REF" --depth=100
-        CURRENT_COMMIT="$(git rev-list --no-merges -n 1 "origin/$BASE_REF..$HEAD_SHA")"
+        CURRENT_COMMIT="$(git rev-list --no-merges "origin/$BASE_REF..$HEAD_SHA" | while read -r candidate; do
+          FILES="$(git diff-tree --no-commit-id --name-only -r "$candidate")"
+          if printf '%s\n' "$FILES" | grep -Ev '^(CODEX_MANIFEST\.json|\.secrets\.baseline)$' | grep -q .; then
+            printf '%s\n' "$candidate"
+            break
+          fi
+        done)"
         if [ -n "$CURRENT_COMMIT" ] && git diff-tree --no-commit-id --name-only -r "$CURRENT_COMMIT" | grep -Fxq "$REPORT"; then
           echo "PASS: $REPORT changed in latest non-merge PR commit $CURRENT_COMMIT"
         else
@@ -565,7 +571,13 @@ jobs:
           exit 1
         fi
         git fetch --no-tags origin "$BASE_REF" --depth=100
-        CURRENT_COMMIT="$(git rev-list --no-merges -n 1 "origin/$BASE_REF..$HEAD_SHA")"
+        CURRENT_COMMIT="$(git rev-list --no-merges "origin/$BASE_REF..$HEAD_SHA" | while read -r candidate; do
+          FILES="$(git diff-tree --no-commit-id --name-only -r "$candidate")"
+          if printf '%s\n' "$FILES" | grep -Ev '^(CODEX_MANIFEST\.json|\.secrets\.baseline)$' | grep -q .; then
+            printf '%s\n' "$candidate"
+            break
+          fi
+        done)"
         if [ -n "$CURRENT_COMMIT" ] && git diff-tree --no-commit-id --name-only -r "$CURRENT_COMMIT" | grep -Fxq "$CHANGELOG"; then
           echo "PASS: $CHANGELOG changed in latest non-merge PR commit $CURRENT_COMMIT"
         else
