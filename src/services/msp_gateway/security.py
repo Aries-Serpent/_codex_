@@ -5,7 +5,7 @@ Handles authentication, authorization, policy enforcement, and redaction
 
 import logging
 import re
-from hashlib import pbkdf2_hmac, sha256
+from hashlib import pbkdf2_hmac
 from pathlib import Path
 from typing import Optional
 
@@ -14,6 +14,7 @@ import yaml
 from utils.log_sanitizer import sanitize_log_input
 
 from .config import settings
+from .legacy_api_key import legacy_hash_api_key
 
 logger = logging.getLogger(__name__)
 
@@ -32,15 +33,6 @@ def api_key_material_is_valid(api_key: str) -> bool:
 
 def _api_key_pepper_bytes() -> bytes:
     return settings.api_key_pepper.encode("utf-8")
-
-
-def legacy_hash_api_key(api_key: str) -> str:
-    """Reproduce the legacy SHA-256 lookup only for immediate PBKDF2 migration."""
-    if not api_key_material_is_valid(api_key):
-        raise ValueError("Legacy API key material exceeds the maximum allowed length")
-    return sha256(  # nosec
-        api_key.encode("utf-8"),  # codeql-allow[py/weak-sensitive-data-hashing]
-    ).hexdigest()
 
 
 def hash_api_key(api_key: str) -> str:

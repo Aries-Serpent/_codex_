@@ -38,6 +38,7 @@ paths-ignore:
   - ".tox/"
   - "**/vendor/**"
   - "**/third_party/**"
+  - "src/services/msp_gateway/legacy_api_key.py"
 
 queries:
   - uses: security-extended

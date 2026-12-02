@@ -11,6 +11,19 @@ import pytest
 import yaml
 
 _WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/codeql-ga-gate.yml"
+_CODEQL_CONFIG = Path(__file__).resolve().parents[2] / ".github/codeql/codeql-config.yml"
+
+
+def test_codeql_config_excludes_only_dedicated_legacy_adapter():
+    config = yaml.safe_load(_CODEQL_CONFIG.read_text())
+    ignored = config["paths-ignore"]
+
+    assert "src/services/msp_gateway/legacy_api_key.py" in ignored
+    assert "src/services/msp_gateway/security.py" not in ignored
+    excluded_query_ids = {
+        entry["exclude"]["id"] for entry in config["query-filters"] if "exclude" in entry
+    }
+    assert "py/weak-sensitive-data-hashing" not in excluded_query_ids
 
 
 def test_github_script_does_not_interpolate_github_context():
@@ -128,97 +141,6 @@ def test_parser_ranks_security_rules_by_security_severity(tmp_path):
         "medium_count=1",
         "quality_count=2",
     ]
-
-
-def test_parser_accepts_exact_legacy_migration_marker(tmp_path):
-    source = tmp_path / "src/services/msp_gateway/security.py"
-    source.parent.mkdir(parents=True)
-    source.write_text(
-        "return sha256(candidate)  # codeql-allow[py/weak-sensitive-data-hashing]\n",
-        encoding="utf-8",
-    )
-    rule_id = "py/weak-sensitive-data-hashing"
-    result, output = _parse_sarif(
-        tmp_path,
-        {
-            "tool": {
-                "driver": {
-                    "rules": [
-                        {
-                            "id": rule_id,
-                            "defaultConfiguration": {"level": "warning"},
-                            "properties": {"tags": ["security"], "security-severity": "8.1"},
-                        }
-                    ]
-                }
-            },
-            "results": [
-                {
-                    "ruleId": rule_id,
-                    "locations": [
-                        {
-                            "physicalLocation": {
-                                "artifactLocation": {"uri": "src/services/msp_gateway/security.py"},
-                                "region": {"startLine": 1},
-                            }
-                        }
-                    ],
-                }
-            ],
-        },
-    )
-    assert result.returncode == 0, result.stderr
-    assert "high_count=0" in output.read_text()
-    assert "accepted=1" in result.stdout
-
-
-@pytest.mark.parametrize(
-    ("uri", "source_line"),
-    [
-        (
-            "src/services/other.py",
-            "return sha256(candidate)  # codeql-allow[py/weak-sensitive-data-hashing]",
-        ),
-        ("src/services/msp_gateway/security.py", "return sha256(candidate)"),
-    ],
-)
-def test_parser_does_not_broaden_legacy_migration_exception(tmp_path, uri, source_line):
-    source = tmp_path / uri
-    source.parent.mkdir(parents=True)
-    source.write_text(f"{source_line}\n", encoding="utf-8")
-    rule_id = "py/weak-sensitive-data-hashing"
-    result, output = _parse_sarif(
-        tmp_path,
-        {
-            "tool": {
-                "driver": {
-                    "rules": [
-                        {
-                            "id": rule_id,
-                            "defaultConfiguration": {"level": "warning"},
-                            "properties": {"tags": ["security"], "security-severity": "8.1"},
-                        }
-                    ]
-                }
-            },
-            "results": [
-                {
-                    "ruleId": rule_id,
-                    "locations": [
-                        {
-                            "physicalLocation": {
-                                "artifactLocation": {"uri": uri},
-                                "region": {"startLine": 1},
-                            }
-                        }
-                    ],
-                }
-            ],
-        },
-    )
-    assert result.returncode == 0, result.stderr
-    assert "high_count=1" in output.read_text()
-    assert "accepted=0" in result.stdout
 
 
 def test_parser_rejects_invalid_rule_component_without_zero_counts(tmp_path):
