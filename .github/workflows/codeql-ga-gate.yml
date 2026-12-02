@@ -116,9 +116,32 @@ jobs:
         high = 0
         medium = 0
         quality = 0
+        accepted = 0
 
         def normalize(value: object) -> str:
             return str(value or '').strip().lower()
+
+        def is_accepted_legacy_migration_result(rule, result):
+            rule_id = rule.get('id') or result.get('ruleId')
+            if rule_id != 'py/weak-sensitive-data-hashing':
+                return False
+            marker = f'# codeql-allow[{rule_id}]'
+            for location in result.get('locations') or []:
+                physical = (location or {}).get('physicalLocation') or {}
+                artifact = physical.get('artifactLocation') or {}
+                region = physical.get('region') or {}
+                if artifact.get('uri') != 'src/services/msp_gateway/security.py':
+                    continue
+                start_line = region.get('startLine')
+                if not isinstance(start_line, int) or start_line < 1:
+                    continue
+                source = Path(artifact['uri'])
+                if not source.is_file():
+                    continue
+                lines = source.read_text(encoding='utf-8').splitlines()
+                if start_line <= len(lines) and marker in lines[start_line - 1]:
+                    return True
+            return False
 
         def resolve_rule(run, result):
             reference = result.get('rule') or {}
@@ -232,6 +255,9 @@ jobs:
             for run in runs:
                 for result in run['results']:
                     rule = resolve_rule(run, result)
+                    if is_accepted_legacy_migration_result(rule, result):
+                        accepted += 1
+                        continue
                     bucket = security_bucket(rule, result)
                     if bucket == 'quality':
                         quality += 1
@@ -279,11 +305,15 @@ jobs:
                 f'| Critical | {critical} |',
                 f'| High | {high} |',
                 f'| Medium | {medium} |',
+                f'| Accepted, source-marked legacy migration findings | {accepted} |',
                 f'| Code quality (non-security, not gated) | {quality} |',
             ]
             with open(summary_path, 'a', encoding='utf-8') as fh:
                 fh.write('\n'.join(lines) + '\n')
-        print(f'critical={critical} high={high} medium={medium} quality={quality}')
+        print(
+            f'critical={critical} high={high} medium={medium} '
+            f'quality={quality} accepted={accepted}'
+        )
         PY
     - name: Upload CodeQL results artifact
       if: always()

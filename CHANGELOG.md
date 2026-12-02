@@ -8,6 +8,7 @@
 - Redact Bearer credentials and asterisk-prefixed secrets in log/pickle export paths, while preserving exact fixture-only reviewer exemptions.
 - Keep legacy API-key SHA-256 migration explicitly compatibility-only, support patchless rename diffs in AI review, and bind preflight docs to the actual PR base/head range.
 - Preserve the baseline migration-only SHA lookup identity while rejecting oversized material, keeping PBKDF2 authoritative, and disabling direct legacy authentication.
+- Accept that legacy finding in the CodeQL gate only when the exact rule, migration file, and marked source line all match; all other weak-hash findings remain blocking.
 - Exclude generated-only manifest refreshes when selecting the latest substantive commit for REQ-4/REQ-5 preflight checks.
 - Refresh the active azimuthal continuity campaign plan for PR #5868 and integrated PR #5876/#5882 state.
 

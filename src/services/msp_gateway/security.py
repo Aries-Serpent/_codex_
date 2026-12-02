@@ -38,7 +38,9 @@ def legacy_hash_api_key(api_key: str) -> str:
     """Reproduce the legacy SHA-256 lookup only for immediate PBKDF2 migration."""
     if not api_key_material_is_valid(api_key):
         raise ValueError("Legacy API key material exceeds the maximum allowed length")
-    return sha256(api_key.encode("utf-8")).hexdigest()  # nosec  # pragma: allowlist secret
+    return sha256(  # nosec
+        api_key.encode("utf-8"),  # codeql-allow[py/weak-sensitive-data-hashing]
+    ).hexdigest()
 
 
 def hash_api_key(api_key: str) -> str:
