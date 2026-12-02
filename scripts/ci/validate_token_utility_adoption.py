@@ -37,13 +37,21 @@ from typing import Dict, List, Optional, Set, Tuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 
-
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
     format="%(levelname)s: %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+SESSION_CRITICAL_SCRIPTS = (
+    "scripts/ci/_token_resolver.py",
+    "scripts/ci/autonomous_rag_context.py",
+    "scripts/ci/dependabot_consolidator.py",
+    "scripts/ci/github_write_helper.py",
+    "scripts/ci/pre_session_context.py",
+    "scripts/ci/session_access_probe.py",
+)
 
 
 @dataclass
@@ -122,13 +130,13 @@ class TokenAdoptionValidator:
 
     # Anti-patterns to detect
     INLINE_TOKEN_PATTERNS = [
-        'get_token(required_elevated=True)[0]',
-        'get_token(required_elevated=True)[0]',
-        'get_token(required_elevated=True)[0]',
-        'get_token(required_elevated=True)[0]',
-        'get_token(required_elevated=True)[0]',
-        'get_token(required_elevated=True)[0]',
-        'CODEX_MASTER_KEY',
+        "get_token(required_elevated=True)[0]",
+        "get_token(required_elevated=True)[0]",
+        "get_token(required_elevated=True)[0]",
+        "get_token(required_elevated=True)[0]",
+        "get_token(required_elevated=True)[0]",
+        "get_token(required_elevated=True)[0]",
+        "CODEX_MASTER_KEY",
         "CODEX_MASTER_KEY",
     ]
 
@@ -154,9 +162,7 @@ class TokenAdoptionValidator:
         if verbose:
             logger.setLevel(logging.DEBUG)
 
-    def find_python_scripts(
-        self, root_dir: str = REPO_ROOT
-    ) -> List[str]:
+    def find_python_scripts(self, root_dir: str = REPO_ROOT) -> List[str]:
         """Find all Python scripts in the repository.
 
         Args:
@@ -232,9 +238,7 @@ class TokenAdoptionValidator:
 
         return False
 
-    def check_uses_elevated_operations(
-        self, tree: Optional[ast.Module], content: str
-    ) -> bool:
+    def check_uses_elevated_operations(self, tree: Optional[ast.Module], content: str) -> bool:
         """Check if script uses elevated operations.
 
         Args:
@@ -305,9 +309,7 @@ class TokenAdoptionValidator:
 
         return False
 
-    def check_scope_validation(
-        self, tree: Optional[ast.Module], content: str
-    ) -> bool:
+    def check_scope_validation(self, tree: Optional[ast.Module], content: str) -> bool:
         """Check if script uses token scope validation.
 
         Args:
@@ -351,10 +353,7 @@ class TokenAdoptionValidator:
         )
 
         # Rule 1: All scripts using elevated operations MUST import get_token
-        if (
-            analysis.uses_elevated_operations
-            and not analysis.has_token_resolver_import
-        ):
+        if analysis.uses_elevated_operations and not analysis.has_token_resolver_import:
             violation = ViolationDetail(
                 rule_id="Rule 1",
                 rule_name="Elevated ops without token resolver import",
@@ -419,9 +418,7 @@ class TokenAdoptionValidator:
 
         return analysis
 
-    def scan_all_scripts(
-        self, max_scripts: Optional[int] = None
-    ) -> List[ScriptAnalysis]:
+    def scan_all_scripts(self, max_scripts: Optional[int] = None) -> List[ScriptAnalysis]:
         """Scan all Python scripts in repository.
 
         Args:
@@ -476,9 +473,7 @@ class TokenAdoptionValidator:
                     violations_by_rule.get(violation.rule_id, 0) + 1
                 )
             for pattern in analysis.anti_patterns_found:
-                anti_patterns_summary[pattern] = (
-                    anti_patterns_summary.get(pattern, 0) + 1
-                )
+                anti_patterns_summary[pattern] = anti_patterns_summary.get(pattern, 0) + 1
 
         report = AdoptionReport(
             total_scripts_scanned=total,
@@ -587,6 +582,11 @@ def main():
         default=REPO_ROOT,
         help="Root directory to scan",
     )
+    parser.add_argument(
+        "--session-critical",
+        action="store_true",
+        help="Require canonical authenticated resolution in session-critical GitHub scripts",
+    )
 
     args = parser.parse_args()
 
@@ -595,7 +595,28 @@ def main():
 
     # Scan scripts
     print("🔍 Scanning Python scripts for token utility adoption...")
-    analyses = validator.scan_all_scripts(max_scripts=args.max_scripts)
+    if args.session_critical:
+        analyses = [
+            validator.analyze_script(str(Path(args.dir) / relative))
+            for relative in SESSION_CRITICAL_SCRIPTS
+            if (Path(args.dir) / relative).is_file()
+        ]
+        critical_errors = []
+        for analysis in analyses:
+            if analysis.script_name == "_token_resolver.py":
+                continue
+            if not analysis.has_token_resolver_import:
+                critical_errors.append(f"{analysis.file_path}: canonical resolver import missing")
+        if critical_errors:
+            print("\n".join(critical_errors))
+            raise SystemExit(1)
+        print(
+            "Session-critical GitHub scripts use the canonical authenticated "
+            "credential resolver."
+        )
+        raise SystemExit(0)
+    else:
+        analyses = validator.scan_all_scripts(max_scripts=args.max_scripts)
 
     # Generate report
     report = validator.generate_report(analyses, target_percentage=args.target)
