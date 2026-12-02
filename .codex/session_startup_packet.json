@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-02T07:45:16Z",
+  "generated_at": "2026-12-02T09:32:20Z",
   "branch_drift_severity": "UNKNOWN",
   "main_commits_ahead": 0,
   "ci_failure_rate": 7.3,
@@ -12,14 +12,14 @@
   "session_context": {
     "schema_version": 1,
     "entry_contract_ack_required": true,
-    "manifest_generated_at": "2026-12-02T07:44:46.337833+00:00",
+    "manifest_generated_at": "2026-12-02T09:31:54.177601+00:00",
     "repository": "Aries-Serpent/_codex_",
     "branch": "copilot/consolidate-dependabot-prs",
     "active_task_id": null,
     "active_pr_number": null,
-    "head_sha": "897fc6ea5bc32c24f631d438485b6226c8863874",
+    "head_sha": "a046c452478099c8971db1043014e451b6efb47d",
     "authority": {
-      "observed_at": "2026-12-02T07:44:46Z",
+      "observed_at": "2026-12-02T09:31:54Z",
       "freshness_ttl_seconds": 300,
       "freshness": "fresh",
       "selected_actor": "mbaetiong",
@@ -142,7 +142,7 @@
     }
   },
   "authority": {
-    "observed_at": "2026-12-02T07:44:46Z",
+    "observed_at": "2026-12-02T09:31:54Z",
     "freshness_ttl_seconds": 300,
     "freshness": "fresh",
     "selected_actor": "mbaetiong",
@@ -256,7 +256,7 @@
       }
     ]
   },
-  "session_context_fingerprint": "b875a276dbc232337869daa49e8fd42d08eee27b6a7bb76cbe4511f0e51fb880",
+  "session_context_fingerprint": "f02252730819bbf7db71a3051e8e94a49b7cb6e02d46f049049afac56f47b366",
   "skills_registry": {
     "schema_version": 1,
     "discovery": "offline_explicit_paths_no_network",
