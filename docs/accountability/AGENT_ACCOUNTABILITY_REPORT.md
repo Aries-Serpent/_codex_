@@ -1,3 +1,17 @@
+## Session: PR #5887 Copilot Cloud maintainer bootstrap (2026-12-03)
+
+### Agents Used
+
+- Direct execution with read-only/routed parallel investigation; no delegated mutation agent was invoked.
+
+### Execution and evidence
+
+- Published a durable Copilot CLI, GitHub App OAuth, Agents secret/variable, MCP/Playwright, and cloud-route implementation for PR #5887.
+- Proved standalone `gh 2.83.0`, Copilot CLI `1.0.119`, GitHub MCP, Playwright MCP, native Chromium, and exact-SHA PR state through live checks.
+- Repaired the session-chain sub-PR preflight to avoid direct `0D_base_` launches while preserving the `@copilot`/PR branch path.
+- Added 52 focused tests and maintained passing Ruff, isort, Black, mypy, JSON, workflow YAML, and diff validation; live CI exact-SHA rerun remains pending.
+- No merge, deployment, secret exposure, weak authorization change, direct 0D/main push, or secret mutation was performed.
+
 ## Session: PR #5868 final promotion readiness (2026-12-02)
 
 ### Agents Used

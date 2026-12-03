@@ -262,7 +262,8 @@ jobs:
           echo "live_dispatch=false" >> "$GITHUB_OUTPUT"
 
           if [[ "$MODE" != "promotion" ]]; then
-            echo "Controller Agent Task preflight skipped for sub-PR mode; direct 0D_base_ launches are prohibited." >> "$GITHUB_STEP_SUMMARY"
+            echo "Controller Agent Task preflight skipped for sub-PR mode;" >> "$GITHUB_STEP_SUMMARY"
+            echo "direct 0D_base_ launches are prohibited." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 

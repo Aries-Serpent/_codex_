@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added - Copilot Cloud maintainer bootstrap (2026-12-03)
+- Add rebuild-safe user-local Copilot CLI and portable Playwright MCP launch tooling.
+- Add GitHub App user OAuth status/device/polling metadata with mode-0600 token storage and explicit secrets handling.
+- Add redacted Agents secret/variable REST automation and a native Copilot Cloud route controller for workflow, PR, and `gh agent-task` operations.
+- Preserve exact-SHA, owner, branch, review, environment, and merge controls across all hosted launch routes.
+
 ### Fixed - PR #5868 final promotion readiness (2026-12-02)
 - Emit scan-summary output only from validated aggregate severity counts, breaking clear-text storage/logging paths from scanner data.
 - Bound Codespace checkpoint execution, generate filename-safe checkpoint IDs, and reject stale queued checks that lack timestamps.
