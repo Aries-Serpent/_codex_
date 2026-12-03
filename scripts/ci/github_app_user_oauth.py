@@ -168,11 +168,15 @@ def status_report() -> dict[str, Any]:
     local_refresh_token = str(tokens.get("refresh_token", "") or "")
     env_refresh_token = str(os.environ.get("GITHUB_APP_USER_REFRESH_TOKEN", "") or "").strip()
     refresh_token = local_refresh_token or env_refresh_token
-    refresh_source = "local" if local_refresh_token else ("codespaces_secret" if env_refresh_token else "none")
+    refresh_source = (
+        "local" if local_refresh_token else ("codespaces_secret" if env_refresh_token else "none")
+    )
     local_access_token = str(tokens.get("access_token", "") or "")
     env_access_token = str(os.environ.get("GITHUB_APP_USER_ACCESS_TOKEN", "") or "").strip()
     access_token = local_access_token or env_access_token
-    access_source = "local" if local_access_token else ("codespaces_secret" if env_access_token else "none")
+    access_source = (
+        "local" if local_access_token else ("codespaces_secret" if env_access_token else "none")
+    )
     access_expires_at = str(tokens.get("access_expires_at", "") or "")
     access_valid = bool(access_expires_at and access_expires_at > utc_timestamp())
     return {

@@ -82,7 +82,9 @@ def main() -> int:
     target = prefix / "bin" / "copilot"
 
     existing = executable_version(target)
-    installed_match = re.search(r"(?<!\d)(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?!\d)", existing or "")
+    installed_match = re.search(
+        r"(?<!\d)(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?!\d)", existing or ""
+    )
     installed_version = installed_match.group(1) if installed_match else None
     if existing and installed_version == VERSION:
         local_bin.mkdir(parents=True, exist_ok=True)

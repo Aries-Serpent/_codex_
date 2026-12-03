@@ -21,6 +21,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.autonomous.launch_playwright_mcp import resolve_chromium  # noqa: E402
+
 DEFAULT_CLI_API_URL = "http://127.0.0.1:8765"
 
 

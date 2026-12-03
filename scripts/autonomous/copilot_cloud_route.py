@@ -161,8 +161,16 @@ def gh_agent_result(args: list[str], *, timeout: float = 30.0) -> dict[str, Any]
             env=gh_agent_env(),
         )
     except subprocess.TimeoutExpired as exc:
-        stdout = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else str(exc.stdout or "")
-        stderr = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else str(exc.stderr or "")
+        stdout = (
+            exc.stdout.decode(errors="replace")
+            if isinstance(exc.stdout, bytes)
+            else str(exc.stdout or "")
+        )
+        stderr = (
+            exc.stderr.decode(errors="replace")
+            if isinstance(exc.stderr, bytes)
+            else str(exc.stderr or "")
+        )
         return {
             "ok": False,
             "timed_out": True,
@@ -333,12 +341,12 @@ def post_copilot_comment(args: argparse.Namespace) -> dict[str, Any]:
         report["body_length"] = len(body)
         return report
 
-    authority_error = mutation_authority_error(pr_number=args.pr)
-    if authority_error:
-        return {"ok": False, "route": "pr_copilot_comment", "error": authority_error}
     policy_error = launch_policy_error()
     if policy_error:
         return {"ok": False, "route": "pr_copilot_comment", "error": policy_error}
+    authority_error = mutation_authority_error(pr_number=args.pr)
+    if authority_error:
+        return {"ok": False, "route": "pr_copilot_comment", "error": authority_error}
 
     temporary = ROOT / ".codex" / "runtime" / "copilot-route-comment.md"
     temporary.parent.mkdir(parents=True, exist_ok=True)
@@ -464,15 +472,15 @@ def gh_agent_task(args: argparse.Namespace) -> dict[str, Any]:
 
     if not args.execute:
         return {"ok": True, "route": "gh_agent_task", "dry_run": True, "command": ["gh", *command]}
-    authority_error = mutation_authority_error()
-    if authority_error:
-        return {"ok": False, "route": "gh_agent_task", "error": authority_error}
     if args.action == "create":
         policy_error = launch_policy_error(base=args.base, head=head)
         if policy_error:
             return {"ok": False, "route": "gh_agent_task", "error": policy_error}
     elif kill_switch_engaged():
         return {"ok": False, "route": "gh_agent_task", "error": "agent_kill_switch_engaged"}
+    authority_error = mutation_authority_error()
+    if authority_error:
+        return {"ok": False, "route": "gh_agent_task", "error": authority_error}
     timeout = 30.0
     if args.follow:
         timeout = float(os.environ.get("COPILOT_AGENT_TASK_FOLLOW_TIMEOUT_SECONDS", "600"))
