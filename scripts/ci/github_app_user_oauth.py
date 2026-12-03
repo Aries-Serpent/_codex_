@@ -167,13 +167,16 @@ def write_mode_600(path: Path, payload: dict[str, Any]) -> None:
             try:
                 os.close(fd)
             except OSError:
+                # Closing the descriptor is best-effort; cleanup must not mask the primary error.
                 pass
         if temporary:
             try:
                 os.unlink(temporary)
             except FileNotFoundError:
+                # The temporary may already have been moved by os.replace.
                 pass
             except OSError:
+                # Unlink failures are non-fatal and must not override the primary write result.
                 pass
 
 
