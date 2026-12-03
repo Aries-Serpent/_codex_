@@ -78,6 +78,11 @@ if [ -x "${WORKSPACE}/.venv/bin/python" ]; then
         chmod 0600 "${OAUTH_STATUS_FILE}.refresh.json" 2>/dev/null || true
     fi
     chmod 0600 "${OAUTH_STATUS_FILE}" 2>/dev/null || true
+
+    export SESSION_AUTHORITY_ACKNOWLEDGED=true
+    "$PYTHON_BIN" scripts/autonomous/copilot_cloud_route.py refresh-authority \
+        > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_authority_refresh.json" 2>&1 || \
+        echo "  ⚠️  Codespace authority refresh degraded"
 fi
 
 # Idempotently configure persistent SSH commit signing.

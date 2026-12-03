@@ -31,6 +31,13 @@ def command_available(name: str) -> bool:
     return shutil.which(name) is not None
 
 
+def startup_packet_path() -> Path:
+    runtime_packet = ROOT / ".codex" / "runtime" / "session_startup_packet.json"
+    if runtime_packet.is_file():
+        return runtime_packet
+    return ROOT / ".codex" / "session_startup_packet.json"
+
+
 def run_local(args: list[str], *, timeout: float = 30.0) -> dict[str, Any]:
     try:
         result = subprocess.run(
@@ -54,14 +61,9 @@ def run_local(args: list[str], *, timeout: float = 30.0) -> dict[str, Any]:
 
 def gh_agent_env() -> dict[str, str]:
     environment = os.environ.copy()
-    for name in (
-        "GITHUB_TOKEN",
-        "GH_TOKEN",
-        "COPILOT_GITHUB_TOKEN",
-        "CODEX_MASTER_KEY",
-        "CODEX_BACKUP_KEY",
-    ):
-        environment.pop(name, None)
+    dedicated_agent_token = environment.get("COPILOT_AGENT_TASK_TOKEN", "").strip()
+    if dedicated_agent_token and not environment.get("GH_TOKEN", "").strip():
+        environment["GH_TOKEN"] = dedicated_agent_token
     return environment
 
 
@@ -69,7 +71,7 @@ def mutation_authority_error(*, pr_number: int | None = None) -> str | None:
     if os.environ.get("SESSION_AUTHORITY_ACKNOWLEDGED", "").strip().lower() != "true":
         return "session_authority_acknowledgment_required"
 
-    packet_path = ROOT / ".codex" / "session_startup_packet.json"
+    packet_path = startup_packet_path()
     try:
         packet = json.loads(packet_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, ValueError, KeyError):
@@ -336,15 +338,30 @@ def refresh_authority() -> dict[str, Any]:
             "error": "session_authority_refresh_failed",
         }
 
+    runtime_packet = ROOT / ".codex" / "runtime" / "session_startup_packet.json"
+    runtime_packet.parent.mkdir(parents=True, exist_ok=True)
     refresh_packet = run_local(
-        [sys.executable, "-m", "scripts.ci.startup_health", "--refresh-context"],
+        [
+            sys.executable,
+            "-m",
+            "scripts.ci.startup_health",
+            "--output",
+            str(runtime_packet),
+        ],
         timeout=120.0,
     )
     if not refresh_packet.get("ok"):
         return {"ok": False, "route": "refresh_authority", "error": "startup_packet_refresh_failed"}
 
     validate_packet = run_local(
-        [sys.executable, "-m", "scripts.ci.startup_health", "--validate"],
+        [
+            sys.executable,
+            "-m",
+            "scripts.ci.startup_health",
+            "--validate",
+            "--output",
+            str(runtime_packet),
+        ],
         timeout=120.0,
     )
     if not validate_packet.get("ok"):

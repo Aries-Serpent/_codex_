@@ -7,6 +7,8 @@
 - Add a live, fresh session-authority refresh/acknowledgment route for hosted workflow, PR, and Agent Task mutations.
 - Integrate OAuth status/refresh checks into Codespace post-create/post-start lifecycle and route preflight.
 - Preserve exact-SHA, owner, branch, review, environment, and merge controls while documenting that custom-App `ghu_` identity alone does not prove Cloud Sandbox or native Agent Task entitlement.
+- Align the rebuild identity and named volumes with the live `vscode` Codespace user, add a Playwright browser-cache volume, and define a validated Python fallback in post-create lifecycle startup.
+- Prefer runtime startup authority for relaunches and preserve GH/GitHub/Copilot Agent Task authentication variables in native `gh agent-task` subprocesses.
 - Publish the exact-SHA accountability and changelog evidence for the latest PR head in the same follow-up commit.
 
 ### Added - Copilot Cloud maintainer bootstrap (2026-12-03)

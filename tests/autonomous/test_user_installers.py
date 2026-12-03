@@ -142,12 +142,37 @@ def test_post_create_reports_copilot_cli_and_oauth_status() -> None:
     script = POST_CREATE.read_text(encoding="utf-8")
     assert "Copilot:" in script or "copilot --version" in script
     assert "github_app_user_oauth.py --status --json" in script
+    assert "copilot_cloud_route.py refresh-authority" in script
+
+
+def test_post_create_defines_python_before_oauth_status() -> None:
+    script = POST_CREATE.read_text(encoding="utf-8")
+
+    assert 'PYTHON_BIN="${WORKSPACE}/.venv/bin/python"' in script
+    assert 'PYTHON_BIN="$(command -v python3.12 || command -v python3)"' in script
+    assert script.index("PYTHON_BIN=") < script.index("github_app_user_oauth.py --status --json")
+    assert '"$PYTHON_BIN" scripts/ci/github_app_user_oauth.py --status --json' in script
+
+
+def test_devcontainer_matches_live_vscode_user_and_persistent_paths() -> None:
+    devcontainer = (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
+
+    assert '"remoteUser": "vscode"' in devcontainer
+    assert '"containerUser": "vscode"' in devcontainer
+    assert '"CODEX_STATE_DIR": "/home/vscode/.codex"' in devcontainer
+    assert '"CODEX_DB_PATH": "/home/vscode/.codex/codex.db"' in devcontainer
+    assert '"CODEX_RUNTIME_DIR": "/home/vscode/.codex/runtime"' in devcontainer
+    assert '"CODEX_SESSION_LOG_DIR": "/home/vscode/.codex/sessions"' in devcontainer
+    assert "target=/home/vscode/.cache/pip" in devcontainer
+    assert "target=/home/vscode/.codex" in devcontainer
+    assert "target=/home/vscode/.npm" in devcontainer
 
 
 def test_post_start_refreshes_expired_oauth_state() -> None:
     script = POST_START.read_text(encoding="utf-8")
 
     assert "github_app_user_oauth.py --status --json" in script
+    assert "copilot_cloud_route.py refresh-authority" in script
     assert "github_app_user_oauth.py --refresh --json" in script
     assert "github_app_oauth_status.json" in script
 

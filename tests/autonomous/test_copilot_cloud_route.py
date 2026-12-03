@@ -17,6 +17,29 @@ def test_refresh_authority_subcommand_is_registered() -> None:
     assert args.route == "refresh-authority"
 
 
+def test_startup_packet_prefers_runtime_snapshot(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    monkeypatch.setattr(route, "ROOT", tmp_path)
+    runtime_packet = tmp_path / ".codex" / "runtime" / "session_startup_packet.json"
+    runtime_packet.parent.mkdir(parents=True)
+    runtime_packet.write_text("{}", encoding="utf-8")
+
+    assert route.startup_packet_path() == runtime_packet
+
+
+def test_refresh_authority_targets_runtime_packet(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    monkeypatch.setattr(route, "ROOT", tmp_path)
+    monkeypatch.setattr(route, "run_local", lambda args, timeout=30.0: {"ok": True})
+
+    report = route.refresh_authority()
+
+    assert report["ok"] is True
+    assert report["packet_validated"] is True
+
+
 def test_session_chain_dry_run_returns_command_without_dispatch(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -62,6 +85,18 @@ def test_pr_comment_dry_run_never_writes(monkeypatch: pytest.MonkeyPatch) -> Non
         "ok": True,
         "body_length": 33,
     }
+
+
+def test_gh_agent_env_preserves_native_agent_task_auth(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GH_TOKEN", "gho_test_token")
+    monkeypatch.setenv("GITHUB_TOKEN", "ghu_test_token")
+    monkeypatch.setenv("COPILOT_AGENT_TASK_TOKEN", "copilot_test_token")
+
+    environment = route.gh_agent_env()
+
+    assert environment["GH_TOKEN"] == "gho_test_token"
+    assert environment["GITHUB_TOKEN"] == "ghu_test_token"
+    assert environment["COPILOT_AGENT_TASK_TOKEN"] == "copilot_test_token"
 
 
 def test_gh_agent_task_dry_run_builds_native_command(monkeypatch: pytest.MonkeyPatch) -> None:
