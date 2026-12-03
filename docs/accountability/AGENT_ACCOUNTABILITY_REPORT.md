@@ -1,3 +1,21 @@
+## Session: PR #5888 final CodeQL sink remediation — 2026-12-03
+
+### Agents Used
+
+- None — direct execution (no delegated agents).
+
+### Evidence and outcome
+
+- Removed the remaining raw OAuth report serialization fallback that CodeQL traced as
+  clear-text sensitive-data logging.
+- Preserved redacted allowlist output for OAuth status, refresh, poll, and route CLI
+  operations; focused OAuth and route tests and Ruff pass.
+- Added this latest-head accountability and changelog evidence for Cognitive
+  Pre-flight REQ-4/REQ-5 compliance.
+- Resolving commit: `cd8ccd9679e4ac66d03a03cb523e4e4fd73ae83b`.
+
+---
+
 ## Session: PR #5887 OAuth and session-authority continuation (2026-12-03)
 
 ### Agents Used

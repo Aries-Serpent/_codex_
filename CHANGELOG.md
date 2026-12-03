@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5888 final CodeQL sink remediation (2026-12-03)
+- Removed the remaining raw OAuth report fallback serialization from `scripts/ci/github_app_user_oauth.py`.
+- Replaced CLI output with an explicit redacted allowlist and retained focused OAuth/route validation.
+
 ### Fixed (auto-update — PR #5888)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5888 (SHA `94372f78b8d3df5e5f0366f3cc8fd3c3838b831e`) at 2026-12-03T21:55:56Z [auto-generated]
 
