@@ -2115,6 +2115,105 @@ def auto_fix_all_missing(
     return results
 
 
+def pre_conclusion_required_docs(
+    pr_number: str = "unknown",
+    sha: str = "",
+    run_url: str = "",
+    direct_execution: bool = True,
+) -> dict[str, bool]:
+    """Best-effort closeout guard: ensure both mandatory session evidence files exist."""
+    sha = sha or _short_sha()
+    accountability_changed = False
+    changelog_changed = False
+
+    if not _accountability_report_is_current():
+        accountability_changed = fix_accountability_report(
+            pr_number=pr_number,
+            sha=sha,
+            run_url=run_url,
+        )
+    if not _changelog_is_current() or not _changelog_has_unreleased():
+        changelog_changed = fix_changelog(
+            pr_number=pr_number,
+            sha=sha,
+        )
+
+    pda_changed = fix_pda_entry_today(
+        pr_number=pr_number,
+        sha=sha,
+        run_url=run_url,
+    )
+
+    req14_ok = check_req14_agents_used()
+    if not req14_ok and direct_execution:
+        fix_req14_agents_used(direct_execution=True)
+
+    return {
+        "accountability_updated": accountability_changed,
+        "changelog_updated": changelog_changed,
+        "pda_updated": pda_changed,
+        "accountability_ready": _accountability_report_is_current(),
+        "changelog_ready": _changelog_is_current() and _changelog_has_unreleased(),
+        "req14_ready": check_req14_agents_used(),
+    }
+
+
+def pre_push_required_docs(base_ref: str = "main") -> dict[str, object]:
+    """Fail closed if the latest substantive PR commit omits either required file."""
+    try:
+        base = subprocess.run(
+            ["git", "rev-parse", "--verify", f"origin/{base_ref}"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if base.returncode != 0:
+            base_ref = "HEAD~1"
+        rev = subprocess.run(
+            ["git", "rev-list", "--no-merges", f"{base_ref if base.returncode == 0 else 'HEAD~1'}..HEAD"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        return {"ok": False, "reason": "git_unavailable", "error": str(exc)}
+
+    if rev.returncode != 0:
+        return {"ok": False, "reason": "git_range_failed"}
+
+    commits = [line.strip() for line in rev.stdout.splitlines() if line.strip()]
+    latest = commits[0] if commits else ""
+    if not latest:
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        latest = head.stdout.strip() if head.returncode == 0 else ""
+
+    changed = subprocess.run(
+        ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", latest],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    paths = set(changed.stdout.splitlines())
+    accountability_ready = "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md" in paths
+    changelog_ready = "CHANGELOG.md" in paths
+    return {
+        "ok": accountability_ready and changelog_ready,
+        "latest_commit": latest,
+        "accountability_ready": accountability_ready,
+        "changelog_ready": changelog_ready,
+        "changed_files": sorted(paths),
+    }
+
+
 # ---------------------------------------------------------------------------
 # WEC Compliance Validation (Phase 3.1)
 # ---------------------------------------------------------------------------
@@ -2557,6 +2656,23 @@ def main(argv: list[str] | None = None) -> int:
         help="Exit 1 if either file is missing its required update (diagnostic mode)",
     )
     parser.add_argument(
+        "--pre-conclusion",
+        action="store_true",
+        default=False,
+        help="Session-close guard: update and verify all mandatory documentation evidence",
+    )
+    parser.add_argument(
+        "--pre-push",
+        action="store_true",
+        default=False,
+        help="Fail closed if the latest commit omits accountability report or CHANGELOG",
+    )
+    parser.add_argument(
+        "--base-ref",
+        default="main",
+        help="Base ref used by --pre-push to locate PR commits",
+    )
+    parser.add_argument(
         "--verify-issues",
         nargs="+",
         metavar="NUMBER_OR_URL",
@@ -2729,6 +2845,26 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     sha = args.sha or _short_sha()
+
+    if getattr(args, "pre_conclusion", False):
+        guard = pre_conclusion_required_docs(
+            pr_number=args.pr_number,
+            sha=sha,
+            run_url=args.run_url,
+            direct_execution=True,
+        )
+        print(json.dumps(guard, sort_keys=True))
+        ready = (
+            guard["accountability_ready"]
+            and guard["changelog_ready"]
+            and guard["req14_ready"]
+        )
+        return 0 if ready else 1
+
+    if getattr(args, "pre_push", False):
+        guard = pre_push_required_docs(base_ref=args.base_ref)
+        print(json.dumps(guard, sort_keys=True))
+        return 0 if guard["ok"] else 1
 
     if getattr(args, "record_diagnosis", False):
         _append_session_evidence(

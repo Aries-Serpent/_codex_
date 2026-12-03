@@ -1,3 +1,28 @@
+## Session: PR #5888 permanent required-documentation guard — 2026-12-03
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+
+- Corrected CHANGELOG and accountability evidence for the latest PR commit.
+- Added a long-term pre-conclusion/pre-push guard requiring both files to be updated
+  before Copilot Agent sessions conclude or PR commits are published.
+- Bound required documentation checks into the Codespace closeout path.
+
+### Outcomes/Results
+
+- Latest commit will include both `docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md`
+  and `CHANGELOG.md`.
+- Session closeout can no longer silently omit required documentation evidence.
+
+### Validation Evidence
+
+- Python and shell syntax checks are targeted to changed governance modules.
+- Secret scanning and `git diff --check` are required before the commit.
+
+---
+
 ## Session: PR #5888 final CodeQL sink remediation — 2026-12-03
 
 ### Agents Used

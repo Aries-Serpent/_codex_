@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5888 required session-close documentation (2026-12-03)
+- Added a permanent Copilot Agent session closeout/pre-push guard requiring updates to `docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md` and `CHANGELOG.md`.
+- Bound the closeout guard to the Codespace continuity guard and added strict latest-commit verification for both required evidence files.
+
 ### Fixed - PR #5888 final CodeQL sink remediation (2026-12-03)
 - Removed the remaining raw OAuth report fallback serialization from `scripts/ci/github_app_user_oauth.py`.
 - Replaced CLI output with an explicit redacted allowlist and retained focused OAuth/route validation.
