@@ -263,6 +263,8 @@ if [ "${CODEX_START_COGNITIVE_APP:-true}" = "true" ]; then
     fi
     (
         cd "${WORKSPACE}/cognitive_app"
+        export COGNITIVE_APP_HOST="$UI_BIND_HOST"
+        export COGNITIVE_APP_PORT="$UI_PORT"
         exec npm run dev -- --host "$UI_BIND_HOST" --port "$UI_PORT"
     ) > "$UI_LOG_FILE" 2>&1 &
     UI_PID=$!

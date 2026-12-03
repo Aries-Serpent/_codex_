@@ -155,6 +155,31 @@ def test_gh_agent_task_kill_switch_blocks_execution(monkeypatch: pytest.MonkeyPa
     assert report["error"] == "agent_kill_switch_engaged"
 
 
+def test_gh_agent_task_rejects_follow_view_before_launch(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AGENT_KILL_SWITCH", raising=False)
+    monkeypatch.setattr(route, "mutation_authority_error", lambda pr_number=None: None)
+    args = route.parse_args([]).parse_args(
+        [
+            "gh-agent-task",
+            "--action",
+            "view",
+            "--task",
+            "session-id",
+            "--follow",
+            "--base",
+            "0D_base_",
+            "--head",
+            "feature/invalid",
+            "--execute",
+        ]
+    )
+
+    report = route.gh_agent_task(args)
+
+    assert report["ok"] is False
+    assert report["error"] == "invalid_agent_task_branch_pair"
+
+
 def test_gh_agent_task_rejects_direct_0d_launch(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AGENT_KILL_SWITCH", raising=False)
     monkeypatch.setenv("SESSION_AUTHORITY_ACKNOWLEDGED", "true")

@@ -17,6 +17,8 @@
 - Added the post-start OAuth refresh assertion and refreshed the startup packet to the exact PR tip.
 - Two Cognitive Pre-flight runs on head `53baa2070d58f8329c801041afab34f824876220` failed REQ-4 because the latest non-merge commit refreshed only the startup packet; this follow-up updates both required evidence files.
 - Resolved the unresolved PR #5887 review threads covering OAuth, post-start lifecycle, MCP, Copilot CLI pinning, browser probing, and native Agent Task launch policy; focused Python tests and linters pass.
+- Cold-started the live VS Code Codespace and restored gh 2.83.0, Copilot CLI 1.0.119, Node 24/npm/npx 10.9.2, Playwright MCP, portable Chromium 149.0.7827.53, CLI API 8765, Cognitive App 5173, and keepalive; direct MCP initialize and HTTP health checks pass.
+- Added 61/61 focused cold-start, route, and probe tests plus 60/60 installer/route/probe tests, Ruff/Black/isort, narrow mypy, shell syntax, and diff validation.
 - Validation currently passes 61 focused continuation tests, 18 installer tests, formatting, narrow mypy, JSON, workflow, and diff checks. Exact-SHA CI had 59 check runs: 52 completed, 23 succeeded, 1 failed, and 7 remained in progress; the sole completed failure was the Cognitive Pre-flight Check for missing accountability-report evidence in commit `cf0826d515`.
 - Corrected the next exact-SHA pre-flight evidence gap by updating both the accountability report and changelog in the same latest-commit follow-up.
 - No merge, deployment, approval, secret mutation, direct 0D/main push, or credential rotation was performed.

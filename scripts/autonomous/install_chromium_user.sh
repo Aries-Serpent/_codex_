@@ -41,6 +41,8 @@ PY
 resolve_system_chromium() {
     local candidate
     local candidates=(
+        "${HOME}/.local/portable-root/usr/bin/chromium"
+        "${HOME}/.local/portable-root/usr/lib/chromium/chrome"
         "$(command -v chromium 2>/dev/null || true)"
         "$(command -v chromium-browser 2>/dev/null || true)"
         "$(command -v google-chrome 2>/dev/null || true)"

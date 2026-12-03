@@ -20,7 +20,10 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.autonomous.launch_playwright_mcp import resolve_chromium  # noqa: E402
+from scripts.autonomous.launch_playwright_mcp import (  # noqa: E402
+    build_environment,
+    resolve_chromium,
+)
 
 DEFAULT_CLI_API_URL = "http://127.0.0.1:8765"
 
@@ -370,6 +373,7 @@ def playwright_launch_probe(executable: Path | None) -> dict[str, Any]:
             capture_output=True,
             text=True,
             timeout=10,
+            env=build_environment(),
         )
     except subprocess.TimeoutExpired:
         return {
@@ -414,8 +418,12 @@ def playwright_probe() -> dict[str, Any]:
     browser_names = set()
     executable_candidates: list[Path] = []
     native_browser = Path("/home/vscode/.local/portable-root/usr/lib/chromium/chrome")
+    portable_browser = Path("/home/vscode/.local/portable-root/usr/bin/chromium")
     if native_browser.is_file():
         executable_candidates.append(native_browser)
+        browser_names.add("chromium")
+    if portable_browser.is_file():
+        executable_candidates.append(portable_browser)
         browser_names.add("chromium")
 
     resolved_launcher_browser = resolve_chromium()

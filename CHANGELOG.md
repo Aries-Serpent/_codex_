@@ -11,6 +11,7 @@
 - Prefer runtime startup authority for relaunches and preserve GH/GitHub/Copilot Agent Task authentication variables in native `gh agent-task` subprocesses.
 - Publish the exact-SHA accountability and changelog evidence for the latest PR head in the same follow-up commit.
 - Address unresolved PR #5887 review findings for OAuth refresh fallback, post-start status detection, MCP inherited PATH handling, Copilot CLI pin reuse, Playwright browser resolution, and native Agent Task launch safeguards.
+- Restore musl-compatible Node/npm/npx and Copilot CLI tooling, portable Chromium resolution, Playwright MCP handshake, strict Cognitive App 5173 startup, and follow-view launch policy before continuing Agent Tasks.
 - Update both required preflight evidence files in this follow-up after the latest-head startup-packet refresh left the prior commit's REQ-4 accountability evidence out of date.
 
 ### Added - Copilot Cloud maintainer bootstrap (2026-12-03)

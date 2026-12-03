@@ -166,7 +166,7 @@ fi
 echo ""
 echo "── Environment validation ─────────────────────────────────────────────"
 echo "  Python : $(python --version)"
-echo "  Pip    : $(pip --version | cut -d' ' -f1-2)"
+echo "  Pip    : $("$PYTHON_BIN" -m pip --version | cut -d' ' -f1-2)"
 echo "  Node   : $(node --version 2>/dev/null || echo 'not installed')"
 echo "  Rust   : $(rustc --version 2>/dev/null || echo 'not installed')"
 echo "  gh CLI : $(gh --version 2>/dev/null | head -1 || echo 'not installed')"

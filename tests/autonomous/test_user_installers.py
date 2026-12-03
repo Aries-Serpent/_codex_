@@ -174,6 +174,29 @@ def test_post_create_reports_copilot_cli_and_oauth_status() -> None:
     assert "copilot_cloud_route.py refresh-authority" in script
 
 
+def test_portable_playwright_launcher_resolves_cache_layout(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    browser = home / ".cache" / "ms-playwright" / "chromium-1255" / "chrome-linux64" / "chrome"
+    browser.parent.mkdir(parents=True)
+    write_executable(browser, "#!/usr/bin/env bash\nprintf 'Chromium 149.0.7827.53\n'\n")
+
+    monkeypatch_env = os.environ | {
+        "HOME": str(home),
+        "PATH": isolated_path(tmp_path / "bin"),
+        "PLAYWRIGHT_BROWSERS_PATH": str(home / ".cache" / "ms-playwright"),
+        "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH": "",
+        "CODEX_CHROMIUM_EXECUTABLE": "",
+    }
+    old_environ = os.environ.copy()
+    os.environ.clear()
+    os.environ.update(monkeypatch_env)
+    try:
+        assert launch_playwright_mcp.resolve_chromium() == browser
+    finally:
+        os.environ.clear()
+        os.environ.update(old_environ)
+
+
 def test_post_create_defines_python_before_oauth_status() -> None:
     script = POST_CREATE.read_text(encoding="utf-8")
 
@@ -205,6 +228,22 @@ def test_post_start_refreshes_expired_oauth_state() -> None:
     assert "github_app_user_oauth.py --refresh --json" in script
     assert "github_app_oauth_status.json" in script
     assert 'd.get("refresh_token_present")' in script
+
+
+def test_cognitive_app_vite_uses_authoritative_5173_default() -> None:
+    config = (ROOT / "cognitive_app" / "vite.config.ts").read_text(encoding="utf-8")
+
+    assert "COGNITIVE_APP_PORT" in config
+    assert "port:" in config
+    assert "strictPort: true" in config
+    assert "sparkPlugin({ port: appPort })" in config
+
+
+def test_post_create_uses_workspace_python_for_pip_status() -> None:
+    script = POST_CREATE.read_text(encoding="utf-8")
+
+    assert '"$PYTHON_BIN" -m pip --version' in script
+    assert "$(pip --version" not in script
 
 
 def test_post_start_uses_configurable_bind_and_secret_files() -> None:
@@ -294,6 +333,59 @@ def test_node_installer_uses_supported_feature_runtime_without_apk(tmp_path: Pat
     assert (home / ".local" / "bin" / "node").resolve() == feature_bin / "node"
 
 
+def test_node_installer_reuses_musl_vscode_runtime(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    vscode_bin = tmp_path / "vscode-bin"
+    vscode_bin.mkdir(parents=True)
+    home.mkdir()
+    write_executable(vscode_bin / "node", "#!/usr/bin/env bash\nprintf 'v24.22.3\\n'\n")
+
+    npm_cli = (
+        home
+        / ".local"
+        / "opt"
+        / "codex-node"
+        / "lib"
+        / "node_modules"
+        / "npm"
+        / "bin"
+        / "npm-cli.js"
+    )
+    npx_cli = npm_cli.parent / "npx-cli.js"
+    npm_cli.parent.mkdir(parents=True)
+    npm_cli.write_text("console.log('npm')\n", encoding="utf-8")
+    npx_cli.write_text("console.log('npx')\n", encoding="utf-8")
+    (npm_cli.parent.parent / "package.json").write_text(
+        '{\n  "version": "10.9.2"\n}\n', encoding="utf-8"
+    )
+    prefix_bin = home / ".local" / "opt" / "codex-node" / "bin"
+    prefix_bin.mkdir(parents=True)
+    (prefix_bin / "npm").symlink_to(npm_cli)
+    (prefix_bin / "npx").symlink_to(npx_cli)
+
+    env = os.environ | {
+        "HOME": str(home),
+        "PATH": isolated_path(tmp_path / "bin"),
+        "CODEX_VSCODE_NODE_BIN": str(vscode_bin / "node"),
+    }
+    (tmp_path / "bin").mkdir()
+
+    result = subprocess.run(
+        ["bash", str(NODE_INSTALLER)],
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert (home / ".local" / "bin" / "node").resolve() == vscode_bin / "node"
+    assert (home / ".local" / "bin" / "npm").is_symlink()
+    assert (home / ".local" / "bin" / "npx").is_symlink()
+    assert npm_cli.read_text(encoding="utf-8") == "console.log('npm')\n"
+    assert npx_cli.read_text(encoding="utf-8") == "console.log('npx')\n"
+
+
 def test_node_installer_reuses_valid_user_runtime(tmp_path: Path) -> None:
     home = tmp_path / "home"
     runtime_bin = home / ".local" / "opt" / "codex-node" / "bin"
@@ -364,8 +456,12 @@ printf 'corrupted artifact' > "$output"
     )
 
     assert result.returncode != 0
-    assert "FAILED" in result.stdout or "WARNING" in result.stdout
-    assert "node-v22.22.2-linux-x64.tar.gz" in curl_log.read_text(encoding="utf-8")
+    assert (
+        "FAILED" in result.stdout
+        or "WARNING" in result.stdout
+        or "refusing incompatible glibc" in result.stderr
+    )
+    assert not curl_log.exists()
     assert not (home / ".local" / "opt" / "codex-node" / "bin" / "node").exists()
 
 

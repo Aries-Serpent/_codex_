@@ -26,10 +26,33 @@ def resolve_npx() -> Path | None:
 
 def resolve_chromium() -> Path | None:
     home = Path(os.environ.get("HOME", "")).expanduser()
-    candidates = (
+    candidates: tuple[Path, ...] = (
         Path(os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH", "")),
         Path(os.environ.get("CODEX_CHROMIUM_EXECUTABLE", "")),
         home / ".local" / "bin" / "chromium",
+    )
+    cache_roots = (
+        Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "")),
+        home / ".cache" / "ms-playwright",
+        ROOT / "cognitive_app" / "node_modules" / ".cache" / "ms-playwright",
+    )
+    cache_candidates: list[Path] = []
+    for cache_root in cache_roots:
+        if str(cache_root) and cache_root.is_dir():
+            cache_candidates.extend(sorted(cache_root.glob("chromium-*/chrome-linux64/chrome")))
+            cache_candidates.extend(sorted(cache_root.glob("chromium-*/chrome-linux/chrome")))
+            cache_candidates.extend(
+                sorted(
+                    cache_root.glob(
+                        "chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell"
+                    )
+                )
+            )
+    candidates = (
+        *candidates,
+        *cache_candidates,
+        home / ".local" / "portable-root" / "usr" / "bin" / "chromium",
+        home / ".local" / "portable-root" / "usr" / "lib" / "chromium" / "chrome",
         Path(shutil.which("chromium") or ""),
         Path(shutil.which("chromium-browser") or ""),
         Path(shutil.which("google-chrome") or ""),
@@ -46,6 +69,7 @@ def resolve_chromium() -> Path | None:
                 capture_output=True,
                 text=True,
                 timeout=5,
+                env=build_environment(),
             )
         except (OSError, subprocess.TimeoutExpired):
             continue

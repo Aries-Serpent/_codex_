@@ -444,6 +444,16 @@ def gh_agent_task(args: argparse.Namespace) -> dict[str, Any]:
     elif args.action == "view":
         if not args.task:
             return {"ok": False, "error": "--task is required for view"}
+        head = args.head.strip()
+        if args.follow and not head:
+            branch_result = subprocess.run(
+                ["git", "branch", "--show-current"],
+                cwd=ROOT,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            head = branch_result.stdout.strip() if branch_result.returncode == 0 else ""
         command = ["agent-task", "view", args.task]
         if args.follow:
             command.append("--follow")
@@ -472,7 +482,7 @@ def gh_agent_task(args: argparse.Namespace) -> dict[str, Any]:
 
     if not args.execute:
         return {"ok": True, "route": "gh_agent_task", "dry_run": True, "command": ["gh", *command]}
-    if args.action == "create":
+    if args.action == "create" or (args.action == "view" and args.follow):
         policy_error = launch_policy_error(base=args.base, head=head)
         if policy_error:
             return {"ok": False, "route": "gh_agent_task", "error": policy_error}
