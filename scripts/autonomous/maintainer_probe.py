@@ -17,6 +17,10 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.autonomous.launch_playwright_mcp import resolve_chromium  # noqa: E402
 DEFAULT_CLI_API_URL = "http://127.0.0.1:8765"
 
 
@@ -413,6 +417,11 @@ def playwright_probe() -> dict[str, Any]:
         executable_candidates.append(native_browser)
         browser_names.add("chromium")
 
+    resolved_launcher_browser = resolve_chromium()
+    if resolved_launcher_browser is not None:
+        executable_candidates.append(resolved_launcher_browser)
+        browser_names.add("chromium")
+
     for cache_root in cache_roots:
         if not cache_root.is_dir():
             continue
@@ -428,6 +437,7 @@ def playwright_probe() -> dict[str, Any]:
                 browser_names.add("webkit")
 
         executable_candidates.extend(sorted(cache_root.glob("chromium-*/chrome-linux64/chrome")))
+        executable_candidates.extend(sorted(cache_root.glob("chromium-*/chrome-linux/chrome")))
         executable_candidates.extend(
             sorted(
                 cache_root.glob(

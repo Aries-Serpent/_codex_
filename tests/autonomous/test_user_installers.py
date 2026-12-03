@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import json
 import stat
 import subprocess
 import sys
@@ -86,6 +87,25 @@ def test_copilot_installer_reuses_existing_user_binary(tmp_path: Path) -> None:
     assert (home / ".local" / "bin" / "copilot").resolve() == target
 
 
+def test_copilot_installer_reinstalls_when_requested_version_differs(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    target = home / ".local" / "opt" / "codex-copilot" / "bin" / "copilot"
+    target.parent.mkdir(parents=True)
+    write_executable(target, "#!/usr/bin/env bash\nprintf 'GitHub Copilot CLI 1.0.118.\\n'\n")
+
+    env = os.environ | {"HOME": str(home), "CODEX_COPILOT_CLI_VERSION": "1.0.119"}
+    result = subprocess.run(
+        [sys.executable, "scripts/autonomous/install_copilot_cli_user.py"],
+        cwd=ROOT,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert "already installed" not in result.stdout
+
+
 def test_copilot_installer_finds_supported_node(tmp_path: Path) -> None:
     home = tmp_path / "home"
     node_dir = home / ".local" / "opt" / "codex-node" / "bin"
@@ -133,6 +153,15 @@ def test_portable_playwright_launcher_resolves_user_runtime(tmp_path: Path) -> N
         os.environ.update(old_environ)
 
 
+def test_mcp_config_uses_vscode_environment_substitutions_and_inherited_path() -> None:
+    config = json.loads((ROOT / ".vscode" / "mcp.json").read_text(encoding="utf-8"))
+
+    path = config["servers"]["playwright"]["env"]["PATH"]
+    assert "${env:HOME}" in path
+    assert "${env:PATH}" in path
+    assert "${HOME}" not in path
+
+
 def test_update_content_installs_copilot_cli() -> None:
     script = UPDATE_CONTENT.read_text(encoding="utf-8")
     assert "scripts/autonomous/install_copilot_cli_user.py" in script
@@ -175,6 +204,7 @@ def test_post_start_refreshes_expired_oauth_state() -> None:
     assert "copilot_cloud_route.py refresh-authority" in script
     assert "github_app_user_oauth.py --refresh --json" in script
     assert "github_app_oauth_status.json" in script
+    assert 'd.get("refresh_token_present")' in script
 
 
 def test_post_start_uses_configurable_bind_and_secret_files() -> None:

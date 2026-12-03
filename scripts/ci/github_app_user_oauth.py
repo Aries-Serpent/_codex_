@@ -165,6 +165,14 @@ def status_report() -> dict[str, Any]:
     private_key, private_key_source = resolve_private_key()
     state = read_mode_600(runtime_dir() / "device-state.json")
     tokens = read_mode_600(runtime_dir() / "user-tokens.json")
+    local_refresh_token = str(tokens.get("refresh_token", "") or "")
+    env_refresh_token = str(os.environ.get("GITHUB_APP_USER_REFRESH_TOKEN", "") or "").strip()
+    refresh_token = local_refresh_token or env_refresh_token
+    refresh_source = "local" if local_refresh_token else ("codespaces_secret" if env_refresh_token else "none")
+    local_access_token = str(tokens.get("access_token", "") or "")
+    env_access_token = str(os.environ.get("GITHUB_APP_USER_ACCESS_TOKEN", "") or "").strip()
+    access_token = local_access_token or env_access_token
+    access_source = "local" if local_access_token else ("codespaces_secret" if env_access_token else "none")
     access_expires_at = str(tokens.get("access_expires_at", "") or "")
     access_valid = bool(access_expires_at and access_expires_at > utc_timestamp())
     return {
@@ -175,8 +183,12 @@ def status_report() -> dict[str, Any]:
         "private_key": bool(private_key),
         "private_key_source_type": "environment_or_file" if private_key_source else "none",
         "device_flow_state": bool(state),
-        "user_token_present": bool(tokens.get("access_token")),
-        "user_refresh_token_present": bool(tokens.get("refresh_token")),
+        "user_token_present": bool(access_token),
+        "user_refresh_token_present": bool(refresh_token),
+        "access_token_present": bool(access_token),
+        "refresh_token_present": bool(refresh_token),
+        "access_token_source": access_source,
+        "refresh_token_source": refresh_source,
         "access_token_valid": access_valid,
         "app_metadata": {key: bool(value) for key, value in metadata.items()},
     }
@@ -317,7 +329,11 @@ def device_poll(sync_codespaces: bool = False) -> dict[str, Any]:
 def refresh_user_token(sync_codespaces: bool = False) -> dict[str, Any]:
     runtime = runtime_dir()
     tokens = read_mode_600(runtime / "user-tokens.json")
-    refresh_token = str(tokens.get("refresh_token", "") or "")
+    refresh_token = str(tokens.get("refresh_token", "") or "").strip()
+    refresh_source = "local" if refresh_token else "none"
+    if not refresh_token:
+        refresh_token = str(os.environ.get("GITHUB_APP_USER_REFRESH_TOKEN", "") or "").strip()
+        refresh_source = "codespaces_secret" if refresh_token else "none"
     if not refresh_token:
         return {"ok": False, "error": "refresh_token_missing"}
 
@@ -367,6 +383,7 @@ def refresh_user_token(sync_codespaces: bool = False) -> dict[str, Any]:
         "ok": True,
         "access_token_expiring": expires_in > 0,
         "refresh_token_present": bool(rotated_refresh_token),
+        "refresh_token_source": "local" if refresh_source == "local" else "codespaces_secret",
         "synced_codespaces": False,
     }
 

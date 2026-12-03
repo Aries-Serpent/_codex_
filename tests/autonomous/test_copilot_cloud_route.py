@@ -127,6 +127,59 @@ def test_gh_agent_task_dry_run_builds_native_command(monkeypatch: pytest.MonkeyP
     assert "Aries-Serpent/_codex_" in command
 
 
+def test_gh_agent_task_kill_switch_blocks_execution(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AGENT_KILL_SWITCH", "1")
+    monkeypatch.setattr(
+        route,
+        "gh_agent_result",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("launched task")),
+    )
+    args = route.parse_args([]).parse_args(
+        [
+            "gh-agent-task",
+            "--action",
+            "create",
+            "--prompt",
+            "Audit readiness",
+            "--base",
+            "0D_base_",
+            "--head",
+            "copilot/session-review",
+            "--execute",
+        ]
+    )
+
+    report = route.gh_agent_task(args)
+
+    assert report["ok"] is False
+    assert report["error"] == "agent_kill_switch_engaged"
+
+
+def test_gh_agent_task_rejects_direct_0d_launch(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AGENT_KILL_SWITCH", raising=False)
+    monkeypatch.setenv("SESSION_AUTHORITY_ACKNOWLEDGED", "true")
+    monkeypatch.setattr(route, "mutation_authority_error", lambda: None)
+    args = route.parse_args([]).parse_args(
+        [
+            "gh-agent-task",
+            "--action",
+            "create",
+            "--prompt",
+            "Audit readiness",
+            "--base",
+            "0D_base_",
+            "--head",
+            "feature/invalid",
+            "--execute",
+        ]
+    )
+
+    report = route.gh_agent_task(args)
+
+    assert report["ok"] is False
+    assert report["error"] == "invalid_agent_task_branch_pair"
+
+
 def test_gh_agent_task_failure_is_returned_as_cli_failure(
     monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:

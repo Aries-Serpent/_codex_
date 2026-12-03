@@ -73,6 +73,46 @@ def test_status_report_never_prints_secret_values(
     assert "private-key-canary" not in output
 
 
+def test_status_report_falls_back_to_codespaces_refresh_secret(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(oauth, "runtime_dir", lambda: tmp_path)
+    monkeypatch.setenv("GITHUB_APP_USER_REFRESH_TOKEN", "ghr_codespaces-canary")
+    monkeypatch.setattr(oauth, "get_app_metadata", lambda: {})
+
+    report = oauth.status_report()
+
+    assert report["refresh_token_present"] is True
+    assert report["refresh_token_source"] == "codespaces_secret"
+
+
+def test_refresh_user_token_falls_back_to_codespaces_refresh_secret(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    runtime = tmp_path / "oauth"
+    runtime.mkdir()
+    monkeypatch.setattr(oauth, "runtime_dir", lambda: runtime)
+    monkeypatch.setenv("GITHUB_APP_USER_REFRESH_TOKEN", "ghr_codespaces-canary")
+    monkeypatch.setattr(oauth, "resolve_client_id", lambda: "Iv1.clientid")
+    monkeypatch.setattr(oauth, "resolve_client_secret", lambda: "")
+
+    def api_json(
+        method: str,
+        url: str,
+        token: str = "",
+        body: dict[str, Any] | None = None,
+    ) -> tuple[int, dict[str, Any]]:
+        assert body is not None
+        assert body["refresh_token"] == "ghr_codespaces-canary"
+        return 200, {"access_token": "ghu_new-canary", "expires_in": 28800}
+
+    monkeypatch.setattr(oauth, "api_json", api_json)
+
+    report = oauth.refresh_user_token(sync_codespaces=False)
+
+    assert report["ok"] is True
+
+
 def test_api_json_uses_bearer_authorization(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: list[Any] = []
 

@@ -22,6 +22,10 @@ from scripts.ci._token_resolver import (  # noqa: E402
     resolve_credential,
     run_gh,
 )
+from scripts.ci.copilot_agent_task import (  # noqa: E402
+    kill_switch_engaged,
+    validate_branch_pair,
+)
 
 REPOSITORY = "Aries-Serpent/_codex_"
 SESSION_CHAIN_WORKFLOW = "copilot-session-chain.yml"
@@ -62,8 +66,22 @@ def run_local(args: list[str], *, timeout: float = 30.0) -> dict[str, Any]:
 def gh_agent_env() -> dict[str, str]:
     environment = os.environ.copy()
     dedicated_agent_token = environment.get("COPILOT_AGENT_TASK_TOKEN", "").strip()
+    oauth_access_token = environment.get("GITHUB_APP_USER_ACCESS_TOKEN", "").strip()
     if dedicated_agent_token and not environment.get("GH_TOKEN", "").strip():
         environment["GH_TOKEN"] = dedicated_agent_token
+    elif oauth_access_token and not environment.get("GH_TOKEN", "").strip():
+        environment["GH_TOKEN"] = oauth_access_token
+    if not environment.get("GH_TOKEN", "").strip():
+        from scripts.ci.github_app_user_oauth import runtime_dir
+
+        tokens = runtime_dir() / "user-tokens.json"
+        try:
+            payload = json.loads(tokens.read_text(encoding="utf-8"))
+            access_token = str(payload.get("access_token", "") or "").strip()
+            if access_token:
+                environment["GH_TOKEN"] = access_token
+        except (OSError, json.JSONDecodeError):
+            pass
     return environment
 
 
@@ -123,6 +141,14 @@ def mutation_authority_error(*, pr_number: int | None = None) -> str | None:
     return None
 
 
+def launch_policy_error(*, base: str = "", head: str = "") -> str | None:
+    if kill_switch_engaged():
+        return "agent_kill_switch_engaged"
+    if not validate_branch_pair(base, head):
+        return "invalid_agent_task_branch_pair"
+    return None
+
+
 def gh_agent_result(args: list[str], *, timeout: float = 30.0) -> dict[str, Any]:
     try:
         result = subprocess.run(
@@ -134,7 +160,17 @@ def gh_agent_result(args: list[str], *, timeout: float = 30.0) -> dict[str, Any]
             timeout=timeout,
             env=gh_agent_env(),
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except subprocess.TimeoutExpired as exc:
+        stdout = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else str(exc.stdout or "")
+        stderr = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else str(exc.stderr or "")
+        return {
+            "ok": False,
+            "timed_out": True,
+            "error": "process_timeout",
+            "stdout": stdout.strip().splitlines()[:30],
+            "stderr": stderr.strip().splitlines()[:30],
+        }
+    except OSError:
         return {"ok": False, "error": "process_error"}
     return {
         "ok": result.returncode == 0,
@@ -300,6 +336,9 @@ def post_copilot_comment(args: argparse.Namespace) -> dict[str, Any]:
     authority_error = mutation_authority_error(pr_number=args.pr)
     if authority_error:
         return {"ok": False, "route": "pr_copilot_comment", "error": authority_error}
+    policy_error = launch_policy_error()
+    if policy_error:
+        return {"ok": False, "route": "pr_copilot_comment", "error": policy_error}
 
     temporary = ROOT / ".codex" / "runtime" / "copilot-route-comment.md"
     temporary.parent.mkdir(parents=True, exist_ok=True)
@@ -405,6 +444,16 @@ def gh_agent_task(args: argparse.Namespace) -> dict[str, Any]:
     elif args.action == "create":
         if not args.prompt:
             return {"ok": False, "error": "--prompt is required for create"}
+        head = args.head.strip()
+        if not head:
+            branch_result = subprocess.run(
+                ["git", "branch", "--show-current"],
+                cwd=ROOT,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            head = branch_result.stdout.strip() if branch_result.returncode == 0 else ""
         command = ["agent-task", "create", args.prompt, "--repo", REPOSITORY, "--base", args.base]
         if args.custom_agent:
             command.extend(["--custom-agent", args.custom_agent])
@@ -418,7 +467,23 @@ def gh_agent_task(args: argparse.Namespace) -> dict[str, Any]:
     authority_error = mutation_authority_error()
     if authority_error:
         return {"ok": False, "route": "gh_agent_task", "error": authority_error}
-    result = gh_agent_result(command)
+    if args.action == "create":
+        policy_error = launch_policy_error(base=args.base, head=head)
+        if policy_error:
+            return {"ok": False, "route": "gh_agent_task", "error": policy_error}
+    elif kill_switch_engaged():
+        return {"ok": False, "route": "gh_agent_task", "error": "agent_kill_switch_engaged"}
+    timeout = 30.0
+    if args.follow:
+        timeout = float(os.environ.get("COPILOT_AGENT_TASK_FOLLOW_TIMEOUT_SECONDS", "600"))
+    result = gh_agent_result(command, timeout=timeout)
+    if args.follow and result.get("timed_out"):
+        return {
+            "ok": True,
+            "route": "gh_agent_task",
+            "monitoring": "timed_out",
+            "result": result,
+        }
     return {"ok": result.get("ok") is True, "route": "gh_agent_task", "result": result}
 
 
@@ -462,6 +527,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.ArgumentParser:
     agent_task.add_argument("--task", default="")
     agent_task.add_argument("--prompt", default="")
     agent_task.add_argument("--base", default="0D_base_")
+    agent_task.add_argument("--head", default="")
     agent_task.add_argument("--custom-agent", default="")
     agent_task.add_argument("--limit", type=int, default=10)
     agent_task.add_argument("--follow", action="store_true")
