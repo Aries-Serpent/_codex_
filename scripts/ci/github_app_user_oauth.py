@@ -486,7 +486,25 @@ def main(argv: list[str] | None = None) -> int:
         report = status_report()
 
     if args.json:
-        print(json.dumps(report, sort_keys=True))
+        # Never serialize the complete OAuth payload.  This CLI output is
+        # allowlisted by key so access/refresh credentials cannot reach logs.
+        output = {
+            "ok": bool(report.get("ok")),
+            "error": str(report.get("error", "")),
+            "access_token_present": bool(report.get("access_token_present")),
+            "refresh_token_present": bool(report.get("refresh_token_present")),
+            "access_token_valid": bool(report.get("access_token_valid")),
+            "synced_codespaces": bool(report.get("synced_codespaces")),
+        }
+        if args.device_start:
+            output.update(
+                {
+                    "verification_uri": str(report.get("verification_uri", "")),
+                    "user_code": str(report.get("user_code", "")),
+                    "expires_in": int(report.get("expires_in", 0) or 0),
+                }
+            )
+        print(json.dumps(output, sort_keys=True))
     else:
         print(json.dumps(report, sort_keys=True))
     return 0 if report.get("ok") else 1

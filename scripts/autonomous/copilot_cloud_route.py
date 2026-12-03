@@ -628,7 +628,36 @@ def main(argv: list[str] | None = None) -> int:
     else:
         parser.error("unknown route")
 
-    print(json.dumps(report, sort_keys=True, indent=2))
+    # Emit a stable allowlist instead of nested command/API payloads.  This keeps
+    # subprocess stdout, stderr, and hosted task metadata out of CLI logs.
+    if args.route == "gh-agent-task":
+        output = {
+            "ok": bool(report.get("ok")),
+            "route": "gh_agent_task",
+            "dry_run": bool(report.get("dry_run")),
+            "error": str(report.get("error", "")),
+            "blocked_reasons": list(report.get("blocked_reasons", [])),
+        }
+    elif args.route == "refresh-authority":
+        output = {
+            "ok": bool(report.get("ok")),
+            "route": "refresh_authority",
+            "acknowledged": bool(report.get("acknowledged")),
+            "packet_validated": bool(report.get("packet_validated")),
+            "error": str(report.get("error", "")),
+        }
+    elif args.route == "preflight":
+        output = {
+            "ok": bool(report.get("ok")),
+            "route": "preflight",
+            "live_launch_authorized": bool(report.get("live_launch_authorized")),
+        }
+    else:
+        output = {
+            "ok": bool(report.get("ok")),
+            "route": str(report.get("route", "")),
+        }
+    print(json.dumps(output, sort_keys=True, indent=2))
     return 0 if report.get("ok") else 1
 
 

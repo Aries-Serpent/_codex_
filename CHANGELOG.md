@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5888)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5888 (SHA `94372f78b8d3df5e5f0366f3cc8fd3c3838b831e`) at 2026-12-03T21:55:56Z [auto-generated]
+
 ### Added - PR #5887 OAuth and authority continuation (2026-12-03)
 - Complete a live GitHub App OAuth user-token device flow and persist short-lived access/refresh metadata with mode-0600 local storage.
 - Add a live, fresh session-authority refresh/acknowledgment route for hosted workflow, PR, and Agent Task mutations.
