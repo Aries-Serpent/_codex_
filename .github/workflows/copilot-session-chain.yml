@@ -306,7 +306,7 @@ jobs:
     steps:
       - name: Checkout source branch
         if: needs.preflight.outputs.mode == 'sub_pr'
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: 0D_base_
           persist-credentials: true

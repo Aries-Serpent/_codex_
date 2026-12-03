@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -112,6 +113,96 @@ def test_start_is_idempotent_when_owned_process_exists(
     result = codespace_keepalive.start_daemon(runtime_dir=runtime_dir, repo_root=repo_root)
 
     assert result == {"started": False, "already_running": True, "pid": 12345}
+
+
+def test_periodic_checkpoint_command_passes_custom_runtime_dir(tmp_path: Path) -> None:
+    runtime_dir = tmp_path / "custom-runtime"
+    repo_root = tmp_path / "repo"
+    started_at = datetime(2026, 11, 25, 21, 0, tzinfo=timezone.utc)
+
+    command = codespace_keepalive.periodic_checkpoint_command(
+        runtime_dir=runtime_dir,
+        repo_root=repo_root,
+        started_at=started_at,
+    )
+
+    assert "--runtime-dir" in command
+    assert str(runtime_dir) in command
+    assert "--runtime-only" in command
+    session_id = command[command.index("--session-id") + 1]
+    assert session_id == "codespace-20261125T210000Z"
+    assert ":" not in session_id
+
+
+def test_stop_revalidates_identity_before_forced_kill(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    runtime_dir = tmp_path / "runtime"
+    runtime_dir.mkdir()
+    pid_file = runtime_dir / codespace_keepalive.PID_NAME
+    pid_file.write_text("12345\n", encoding="utf-8")
+    ownership = iter((True, False))
+    monkeypatch.setattr(
+        codespace_keepalive,
+        "pid_is_owned",
+        lambda *_args: next(ownership),
+    )
+    monkeypatch.setattr(codespace_keepalive.os, "kill", lambda *_args: None)
+    monkeypatch.setattr(codespace_keepalive.time, "sleep", lambda *_args: None)
+
+    result = codespace_keepalive.stop_daemon(runtime_dir, tmp_path)
+
+    assert result == {"stopped": True, "pid": 12345}
+    assert not pid_file.exists()
+
+
+def test_periodic_checkpoint_timeout_is_nonfatal(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def timeout(*_args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        assert kwargs["timeout"] == codespace_keepalive.DEFAULT_CHECKPOINT_TIMEOUT_SECONDS
+        raise subprocess.TimeoutExpired("checkpoint", kwargs["timeout"])
+
+    monkeypatch.setattr(codespace_keepalive.subprocess, "run", timeout)
+
+    assert (
+        codespace_keepalive.run_periodic_checkpoint(
+            runtime_dir=tmp_path / "runtime",
+            repo_root=tmp_path,
+            started_at=datetime(2026, 11, 25, 21, 0, tzinfo=timezone.utc),
+        )
+        is False
+    )
+
+
+def test_periodic_continuity_checkpoint_interval_parser() -> None:
+    args = codespace_keepalive.build_parser().parse_args(
+        ["run", "--continuity-checkpoint-interval-seconds", "900"]
+    )
+
+    assert args.continuity_checkpoint_interval_seconds == 900
+    for invalid in ("0", "-1"):
+        with pytest.raises(SystemExit):
+            codespace_keepalive.build_parser().parse_args(
+                ["run", "--continuity-checkpoint-interval-seconds", invalid]
+            )
+
+
+def test_start_daemon_rejects_nonpositive_continuity_interval(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        codespace_keepalive.subprocess,
+        "Popen",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("daemon must not start")),
+    )
+
+    with pytest.raises(ValueError, match="positive"):
+        codespace_keepalive.start_daemon(
+            runtime_dir=tmp_path / "runtime",
+            repo_root=tmp_path,
+            continuity_checkpoint_interval_seconds=0,
+        )
 
 
 def test_status_reports_platform_policy_boundary(tmp_path: Path) -> None:

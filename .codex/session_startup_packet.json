@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-19T16:56:53Z",
+  "generated_at": "2026-12-02T10:10:44Z",
   "branch_drift_severity": "UNKNOWN",
   "main_commits_ahead": 0,
   "ci_failure_rate": 7.3,
@@ -9,6 +9,266 @@
   "bootstrap_health_score": 100,
   "status": "GREEN",
   "must_fix_before_editing": [],
+  "session_context": {
+    "schema_version": 1,
+    "entry_contract_ack_required": true,
+    "manifest_generated_at": "2026-12-02T10:10:14.906922+00:00",
+    "repository": "Aries-Serpent/_codex_",
+    "branch": "copilot/consolidate-dependabot-prs",
+    "active_task_id": null,
+    "active_pr_number": null,
+    "head_sha": "bb61a239f1ea020bb4bf16230b1cb20aabd11ff0",
+    "authority": {
+      "observed_at": "2026-12-02T10:10:14Z",
+      "freshness_ttl_seconds": 300,
+      "freshness": "fresh",
+      "selected_actor": "mbaetiong",
+      "selected_source": "CODEX_MASTER_KEY",
+      "repository_permissions": {
+        "admin": true,
+        "maintain": true,
+        "push": true,
+        "triage": true,
+        "pull": true
+      },
+      "capability_matrix": {
+        "repository.read": {
+          "state": "verified",
+          "http_status": 200,
+          "required_permission": "metadata:read"
+        },
+        "pull_requests.read": {
+          "state": "verified",
+          "http_status": 200,
+          "required_permission": "pull_requests:read"
+        },
+        "actions_runs.read": {
+          "state": "verified",
+          "http_status": 200,
+          "required_permission": "actions:read"
+        },
+        "checks.read": {
+          "state": "verified",
+          "http_status": 200,
+          "required_permission": "checks:read"
+        },
+        "branch_protection.read": {
+          "state": "protected_resource",
+          "http_status": 404,
+          "required_permission": "administration:read"
+        },
+        "environments.read": {
+          "state": "verified",
+          "http_status": 200,
+          "required_permission": "environments:read"
+        }
+      },
+      "operation_plan": {
+        "pull_request.comment": {
+          "state": "unverified",
+          "http_status": null,
+          "required_permission": "pull_requests:write"
+        },
+        "pull_request.close": {
+          "state": "unverified",
+          "http_status": null,
+          "required_permission": "pull_requests:write"
+        },
+        "pull_request.create": {
+          "state": "unverified",
+          "http_status": null,
+          "required_permission": "pull_requests:write"
+        },
+        "branch.push": {
+          "state": "unverified",
+          "http_status": null,
+          "required_permission": "contents:write"
+        },
+        "workflow.dispatch": {
+          "state": "unverified",
+          "http_status": null,
+          "required_permission": "actions:write"
+        },
+        "pull_request.merge": {
+          "state": "requires_current_sha_evidence",
+          "http_status": null,
+          "required_permission": "pull_requests:write+checks+review"
+        },
+        "deployment.execute": {
+          "state": "requires_protected_controls",
+          "http_status": null,
+          "required_permission": "environment+deployment approval"
+        }
+      },
+      "credentials": [
+        {
+          "source": "CODEX_MASTER_KEY",
+          "actor": "mbaetiong",
+          "state": "verified",
+          "repository_permissions": {
+            "admin": true,
+            "maintain": true,
+            "push": true,
+            "triage": true,
+            "pull": true
+          }
+        },
+        {
+          "source": "CODEX_BACKUP_KEY",
+          "actor": "mbaetiong",
+          "state": "verified",
+          "repository_permissions": {
+            "admin": true,
+            "maintain": true,
+            "push": true,
+            "triage": true,
+            "pull": true
+          }
+        },
+        {
+          "source": "GITHUB_TOKEN",
+          "actor": null,
+          "state": "verified",
+          "repository_permissions": {
+            "admin": false,
+            "maintain": false,
+            "push": false,
+            "triage": false,
+            "pull": false
+          }
+        }
+      ]
+    },
+    "recommended_method": "REST",
+    "token_contract_status": "pass",
+    "authority_artifacts": {
+      "json": ".codex/session_authority.json",
+      "markdown": ".codex/session_authority.md",
+      "manifest": ".codex/session_access_manifest.json"
+    }
+  },
+  "authority": {
+    "observed_at": "2026-12-02T10:10:14Z",
+    "freshness_ttl_seconds": 300,
+    "freshness": "fresh",
+    "selected_actor": "mbaetiong",
+    "selected_source": "CODEX_MASTER_KEY",
+    "repository_permissions": {
+      "admin": true,
+      "maintain": true,
+      "push": true,
+      "triage": true,
+      "pull": true
+    },
+    "capability_matrix": {
+      "repository.read": {
+        "state": "verified",
+        "http_status": 200,
+        "required_permission": "metadata:read"
+      },
+      "pull_requests.read": {
+        "state": "verified",
+        "http_status": 200,
+        "required_permission": "pull_requests:read"
+      },
+      "actions_runs.read": {
+        "state": "verified",
+        "http_status": 200,
+        "required_permission": "actions:read"
+      },
+      "checks.read": {
+        "state": "verified",
+        "http_status": 200,
+        "required_permission": "checks:read"
+      },
+      "branch_protection.read": {
+        "state": "protected_resource",
+        "http_status": 404,
+        "required_permission": "administration:read"
+      },
+      "environments.read": {
+        "state": "verified",
+        "http_status": 200,
+        "required_permission": "environments:read"
+      }
+    },
+    "operation_plan": {
+      "pull_request.comment": {
+        "state": "unverified",
+        "http_status": null,
+        "required_permission": "pull_requests:write"
+      },
+      "pull_request.close": {
+        "state": "unverified",
+        "http_status": null,
+        "required_permission": "pull_requests:write"
+      },
+      "pull_request.create": {
+        "state": "unverified",
+        "http_status": null,
+        "required_permission": "pull_requests:write"
+      },
+      "branch.push": {
+        "state": "unverified",
+        "http_status": null,
+        "required_permission": "contents:write"
+      },
+      "workflow.dispatch": {
+        "state": "unverified",
+        "http_status": null,
+        "required_permission": "actions:write"
+      },
+      "pull_request.merge": {
+        "state": "requires_current_sha_evidence",
+        "http_status": null,
+        "required_permission": "pull_requests:write+checks+review"
+      },
+      "deployment.execute": {
+        "state": "requires_protected_controls",
+        "http_status": null,
+        "required_permission": "environment+deployment approval"
+      }
+    },
+    "credentials": [
+      {
+        "source": "CODEX_MASTER_KEY",
+        "actor": "mbaetiong",
+        "state": "verified",
+        "repository_permissions": {
+          "admin": true,
+          "maintain": true,
+          "push": true,
+          "triage": true,
+          "pull": true
+        }
+      },
+      {
+        "source": "CODEX_BACKUP_KEY",
+        "actor": "mbaetiong",
+        "state": "verified",
+        "repository_permissions": {
+          "admin": true,
+          "maintain": true,
+          "push": true,
+          "triage": true,
+          "pull": true
+        }
+      },
+      {
+        "source": "GITHUB_TOKEN",
+        "actor": null,
+        "state": "verified",
+        "repository_permissions": {
+          "admin": false,
+          "maintain": false,
+          "push": false,
+          "triage": false,
+          "pull": false
+        }
+      }
+    ]
+  },
+  "session_context_fingerprint": "4f78623262e3f2712b195af669c76ca66515968f57c4dfb78a97ca6652faaf88",
   "skills_registry": {
     "schema_version": 1,
     "discovery": "offline_explicit_paths_no_network",

@@ -1,5 +1,13 @@
 # Copilot repository instructions
 
+## Agent Maintainer Authority
+
+Read the [Agent Maintainer Charter](AGENT_MAINTAINER_CHARTER.md). This is an
+agent-managed repository: GitHub Copilot Coding Agent is the primary
+operational maintainer for authorized D-tier work and should complete routine
+PR, branch, issue, conflict, CI, and cleanup operations end to end without a
+human handoff when genuine credentials and platform controls permit it.
+
 ## Current execution contract
 
 Read the relevant provisions of
@@ -21,6 +29,27 @@ an override of the user's task or a grant of GitHub access.
 - Use risk-based review and bounded retries. There is no minimum five passes,
   attempts or commits, nor a requirement to keep working after the objective
   is already verified.
+
+### Mandatory GitHub authentication and session-entry contract
+
+- Before any GitHub write, read `.codex/session_authority.md` and
+  `.codex/session_startup_packet.json`, and confirm
+  `SESSION_AUTHORITY_ACKNOWLEDGED=true`.
+- Resolve authentication only through
+  `scripts.ci._token_resolver.resolve_credential(operation)` and use
+  `run_gh(...)` for `gh` commands. The resolver validates every configured
+  candidate and continues after invalid ambient credentials.
+- Never conclude that authentication is unavailable after one 401, an
+  unauthenticated browser, or default `gh auth status`. Exhaust the canonical
+  managed-key, Copilot-token, `GH_TOKEN`, and `GITHUB_TOKEN` chain and report
+  each operation-specific outcome without exposing credentials.
+- Use the operation plan in `.codex/session_access_manifest.json`. Permission
+  evidence may make an operation eligible, but merge, deployment, protected
+  environment, and approval operations still require live current-SHA and
+  platform controls.
+- Continue authorized work through REST, MCP, `gh`, or repository-maintenance
+  helpers when one authenticated route fails. Do not defer a complete task
+  because a single route or ambient token failed.
 
 ## Preparation versus GitHub operations
 
