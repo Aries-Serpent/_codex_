@@ -1,3 +1,23 @@
+## Session: PR #5888 final CodeQL sink remediation — 2026-12-03
+
+### Objective
+Complete the PR #5888 CodeQL remediation and restore exact-SHA gate readiness.
+
+### Agents Used
+- `codeql-alert-resolution-agent`
+
+### Outcomes/Results
+- Removed the remaining raw OAuth report serialization fallback.
+- Final CodeQL rerun passed on head `cf7343ed50b7bd54492859383ba66a474332182f`.
+- All 28 review threads were resolved.
+
+### Validation Evidence
+- Focused OAuth and route tests pass.
+- Ruff and `git diff --check` pass.
+- Secret scanning reports no findings.
+
+---
+
 ## SESSION SUMMARY — 2026-11-24 — PR #5850 Auto-Approve review remediation
 
 ### Objective
@@ -24408,5 +24428,24 @@ and the CI gate requirement.
 - Files auto-fixed: up to 2 (`.codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md`, `CHANGELOG.md`)
 - CI gates unblocked: REQ-4, REQ-5
 - Deferral Language Gate: 0 violations (auto-entry uses no deferral language)
+
+---
+## Session: PR #5888 final CodeQL sink remediation — 2026-12-03
+
+### Objective
+Complete the PR #5888 CodeQL remediation and restore exact-SHA gate readiness.
+
+### Agents Used
+- `codeql-alert-resolution-agent`
+
+### Outcomes/Results
+- Removed the remaining raw OAuth report serialization fallback.
+- Final CodeQL rerun passed on head `cf7343ed50b7bd54492859383ba66a474332182f`.
+- All 28 review threads were resolved.
+
+### Validation Evidence
+- Focused OAuth and route tests pass.
+- Ruff and `git diff --check` pass.
+- Secret scanning reports no findings.
 
 ---

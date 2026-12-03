@@ -4,6 +4,18 @@
 
 - None — direct execution (no delegated agents).
 
+### Outcomes/Results
+
+- CodeQL gate remediated to pass on the exact final head.
+- All 28 PR review threads remain resolved.
+- Final head: `cf7343ed50b7bd54492859383ba66a474332182f`.
+
+### Validation Evidence
+
+- Focused OAuth and route tests pass.
+- Ruff and `git diff --check` pass.
+- Secret scanning reports no findings.
+
 ### Evidence and outcome
 
 - Removed the remaining raw OAuth report serialization fallback that CodeQL traced as
