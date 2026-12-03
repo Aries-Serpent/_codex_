@@ -24,6 +24,7 @@ from scripts.ci._token_resolver import (  # noqa: E402
 )
 from scripts.ci.copilot_agent_task import (  # noqa: E402
     kill_switch_engaged,
+    preflight as agent_task_preflight,
     validate_branch_pair,
 )
 
@@ -66,22 +67,33 @@ def run_local(args: list[str], *, timeout: float = 30.0) -> dict[str, Any]:
 def gh_agent_env() -> dict[str, str]:
     environment = os.environ.copy()
     dedicated_agent_token = environment.get("COPILOT_AGENT_TASK_TOKEN", "").strip()
-    oauth_access_token = environment.get("GITHUB_APP_USER_ACCESS_TOKEN", "").strip()
-    if dedicated_agent_token and not environment.get("GH_TOKEN", "").strip():
-        environment["GH_TOKEN"] = dedicated_agent_token
-    elif oauth_access_token and not environment.get("GH_TOKEN", "").strip():
-        environment["GH_TOKEN"] = oauth_access_token
-    if not environment.get("GH_TOKEN", "").strip():
-        from scripts.ci.github_app_user_oauth import runtime_dir
+    environment.pop("GH_TOKEN", None)
+    environment.pop("GITHUB_TOKEN", None)
+    from scripts.ci.github_app_user_oauth import runtime_dir
 
+    local_access_token = ""
+    try:
         tokens = runtime_dir() / "user-tokens.json"
+        payload = json.loads(tokens.read_text(encoding="utf-8"))
+        access_token = str(payload.get("access_token", "") or "").strip()
+        expires_at = str(payload.get("access_expires_at", "") or "").strip()
+        expires_epoch = payload.get("access_expires_at_epoch")
         try:
-            payload = json.loads(tokens.read_text(encoding="utf-8"))
-            access_token = str(payload.get("access_token", "") or "").strip()
-            if access_token:
-                environment["GH_TOKEN"] = access_token
-        except (OSError, json.JSONDecodeError):
-            pass
+            unexpired = int(expires_epoch) > int(datetime.now(timezone.utc).timestamp())
+        except (TypeError, ValueError):
+            unexpired = bool(
+                expires_at
+                and expires_at > datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            )
+        if access_token and unexpired:
+            local_access_token = access_token
+    except (OSError, json.JSONDecodeError, RuntimeError):
+        local_access_token = ""
+
+    if local_access_token:
+        environment["GH_TOKEN"] = local_access_token
+    elif dedicated_agent_token:
+        environment["GH_TOKEN"] = dedicated_agent_token
     return environment
 
 
@@ -206,7 +218,18 @@ def preflight() -> dict[str, Any]:
             except json.JSONDecodeError:
                 continue
             if isinstance(parsed, dict):
-                oauth_status_payload = parsed
+                oauth_status_payload = {
+                    "ok": bool(parsed.get("ok")),
+                    "user_token_present": bool(parsed.get("user_token_present")),
+                    "refresh_token_present": bool(parsed.get("refresh_token_present")),
+                    "access_token_valid": bool(parsed.get("access_token_valid")),
+                    "access_token_source": str(
+                        parsed.get("access_token_source", "none")
+                    ),
+                    "refresh_token_source": str(
+                        parsed.get("refresh_token_source", "none")
+                    ),
+                }
                 break
 
     session_authority_error = mutation_authority_error()
@@ -375,7 +398,13 @@ def post_copilot_comment(args: argparse.Namespace) -> dict[str, Any]:
 
 def refresh_authority() -> dict[str, Any]:
     probe = run_local(
-        [sys.executable, "scripts/ci/session_access_probe.py", "--require-authority", "--json"],
+        [
+            sys.executable,
+            "scripts/ci/session_access_probe.py",
+            "--require-authority",
+            "--runtime-only",
+            "--json",
+        ],
         timeout=120.0,
     )
     if not probe.get("ok"):
@@ -428,13 +457,21 @@ def refresh_authority() -> dict[str, Any]:
             profile.write_text(existing + line, encoding="utf-8")
         profile.chmod(0o600)
     except OSError:
-        pass
+        # Best-effort shell-profile persistence; the live environment is already updated.
+        return {
+            "ok": True,
+            "route": "refresh_authority",
+            "acknowledged": True,
+            "packet_validated": True,
+            "profile_persisted": False,
+        }
 
     return {
         "ok": True,
         "route": "refresh_authority",
         "acknowledged": True,
         "packet_validated": True,
+        "profile_persisted": True,
     }
 
 
@@ -486,6 +523,25 @@ def gh_agent_task(args: argparse.Namespace) -> dict[str, Any]:
         policy_error = launch_policy_error(base=args.base, head=head)
         if policy_error:
             return {"ok": False, "route": "gh_agent_task", "error": policy_error}
+        launch_environment = gh_agent_env()
+        launch_token = launch_environment.get("GH_TOKEN", "").strip()
+        preflight = agent_task_preflight(
+            args.prompt,
+            owner="Aries-Serpent",
+            repo="_codex_",
+            token=launch_token or None,
+            environ=launch_environment,
+            base_branch=args.base,
+            head_branch=head,
+            probe_agent_tasks=True,
+        )
+        if not preflight.get("allowed"):
+            return {
+                "ok": False,
+                "route": "gh_agent_task",
+                "error": "agent_task_preflight_denied",
+                "blocked_reasons": preflight.get("blocked_reasons", []),
+            }
     elif kill_switch_engaged():
         return {"ok": False, "route": "gh_agent_task", "error": "agent_kill_switch_engaged"}
     authority_error = mutation_authority_error()

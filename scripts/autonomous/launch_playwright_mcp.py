@@ -63,6 +63,10 @@ def resolve_chromium() -> Path | None:
         if not str(candidate) or not candidate.is_file() or not os.access(candidate, os.X_OK):
             continue
         try:
+            candidate = candidate.resolve(strict=True)
+        except (FileNotFoundError, RuntimeError):
+            continue
+        try:
             result = subprocess.run(
                 [str(candidate), "--version"],
                 check=False,
@@ -114,7 +118,7 @@ def main() -> int:
     arguments = [
         str(npx),
         "-y",
-        "@playwright/mcp@latest",
+        "@playwright/mcp@0.0.40",
         "--headless",
         "--browser",
         "chromium",

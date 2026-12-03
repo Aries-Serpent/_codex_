@@ -177,3 +177,53 @@ def test_redact_payload_removes_secret_fields() -> None:
         "name": "COPILOT_MCP_TEST",
         "nested": {"updated_at": "2026-12-03T00:00:00Z"},
     }
+
+
+def test_secret_kind_rejects_value_argument(monkeypatch: pytest.MonkeyPatch, capsys: Any) -> None:
+    monkeypatch.setattr(
+        writer,
+        "resolve_credential",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("resolved credential")),
+    )
+
+    result = writer.main(
+        [
+            "--kind",
+            "secret",
+            "--action",
+            "set",
+            "--name",
+            "COPILOT_MCP_TEST",
+            "--value",
+            "plaintext-canary",
+            "--json",
+        ]
+    )
+
+    output = capsys.readouterr().out
+    assert result == 1
+    assert "--value is not allowed" in output
+    assert "plaintext-canary" not in output
+
+
+def test_secret_set_requires_value_env(monkeypatch: pytest.MonkeyPatch, capsys: Any) -> None:
+    monkeypatch.setattr(
+        writer,
+        "resolve_credential",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("resolved credential")),
+    )
+
+    result = writer.main(
+        [
+            "--kind",
+            "secret",
+            "--action",
+            "set",
+            "--name",
+            "COPILOT_MCP_TEST",
+            "--json",
+        ]
+    )
+
+    assert result == 1
+    assert "--value-env is required" in capsys.readouterr().out

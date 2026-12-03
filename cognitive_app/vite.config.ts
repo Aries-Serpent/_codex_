@@ -9,14 +9,17 @@ import { resolve } from 'path'
 const projectRoot = process.env.PROJECT_ROOT || import.meta.dirname
 
 // https://vite.dev/config/
-const appPort = Number(process.env.COGNITIVE_APP_PORT || process.env.E2E_PORT || 5173)
+const requestedPort = Number(process.env.COGNITIVE_APP_PORT || process.env.E2E_PORT || 5173)
+const appPort = Number.isInteger(requestedPort) && requestedPort > 0 && requestedPort <= 65535
+  ? requestedPort
+  : 5173
 const appHost = process.env.COGNITIVE_APP_HOST || '127.0.0.1'
 
 export default defineConfig({
   base: process.env.GITHUB_ACTIONS ? '/_codex_/cognitive_app/' : '/',
   server: {
     host: appHost,
-    port: Number.isInteger(appPort) && appPort > 0 ? appPort : 5173,
+    port: appPort,
     strictPort: true,
   },
   plugins: [

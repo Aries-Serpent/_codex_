@@ -73,7 +73,7 @@ if [ -x "${WORKSPACE}/.venv/bin/python" ]; then
     "${WORKSPACE}/.venv/bin/python" scripts/ci/github_app_user_oauth.py --status --json \
         > "${OAUTH_STATUS_FILE}" 2>/dev/null || true
     if "${WORKSPACE}/.venv/bin/python" -c 'import json,sys; d=json.load(open(sys.argv[1])); raise SystemExit(0 if d.get("refresh_token_present") and not d.get("access_token_valid") else 1)' "${OAUTH_STATUS_FILE}" 2>/dev/null; then
-        "${WORKSPACE}/.venv/bin/python" scripts/ci/github_app_user_oauth.py --refresh --json \
+        "${WORKSPACE}/.venv/bin/python" scripts/ci/github_app_user_oauth.py --refresh --sync-codespaces --json \
             > "${OAUTH_STATUS_FILE}.refresh.json" 2>/dev/null || true
         chmod 0600 "${OAUTH_STATUS_FILE}.refresh.json" 2>/dev/null || true
     fi

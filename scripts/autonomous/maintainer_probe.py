@@ -428,7 +428,7 @@ def playwright_probe() -> dict[str, Any]:
 
     resolved_launcher_browser = resolve_chromium()
     if resolved_launcher_browser is not None:
-        executable_candidates.append(resolved_launcher_browser)
+        executable_candidates.insert(0, resolved_launcher_browser)
         browser_names.add("chromium")
 
     for cache_root in cache_roots:

@@ -20,7 +20,9 @@ recover_npm_package() {
 
     local tmp_dir
     tmp_dir="$(mktemp -d)"
+    local npm_sha256="5cd1e5ab971ea6333f910bc2d50700167c5ef4e66da279b2a3efc874c6b116e4"
     if curl -fsSL -o "$tmp_dir/npm.tgz" "https://registry.npmjs.org/npm/-/npm-10.9.2.tgz" && \
+       printf '%s  %s\n' "$npm_sha256" "$tmp_dir/npm.tgz" | sha256sum -c - >/dev/null 2>&1 && \
        rm -rf "$package_dir" && mkdir -p "$package_dir" && \
        tar -xzf "$tmp_dir/npm.tgz" -C "$package_dir" --strip-components=1; then
         rm -rf "$tmp_dir"

@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -17,6 +18,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+from scripts.ci._token_resolver import TokenResolutionError  # noqa: E402
 
 API_ROOT = "https://api.github.com"
 
@@ -46,7 +49,7 @@ def resolve_client_id() -> str:
             if value:
                 return value
         except (OSError, json.JSONDecodeError):
-            pass
+            return ""
     return ""
 
 
@@ -134,21 +137,44 @@ def get_app_metadata() -> dict[str, str]:
 
 def runtime_dir() -> Path:
     path = Path.home() / ".copilot" / "oauth"
-    path.mkdir(parents=True, exist_ok=True)
     try:
+        path.mkdir(parents=True, exist_ok=True)
         path.chmod(0o700)
-    except OSError:
-        pass
+    except OSError as exc:
+        raise RuntimeError(f"secure OAuth runtime directory unavailable: {exc}") from exc
     return path
 
 
 def write_mode_600(path: Path, payload: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
+    fd = -1
+    temporary = ""
     try:
-        path.chmod(0o600)
-    except OSError:
-        pass
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.chmod(0o700)
+        fd, temporary = tempfile.mkstemp(prefix=".tmp-", dir=path.parent)
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            fd = -1
+            handle.write(json.dumps(payload, sort_keys=True))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        os.chmod(path, 0o600)
+    except (OSError, ValueError, TypeError) as exc:
+        raise RuntimeError("oauth_secure_write_failed") from exc
+    finally:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if temporary:
+            try:
+                os.unlink(temporary)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                pass
 
 
 def read_mode_600(path: Path) -> dict[str, Any]:
@@ -230,7 +256,10 @@ def device_start() -> dict[str, Any]:
         "expires_at_epoch": int(time.time()) + expires_in,
         "started_at": utc_timestamp(),
     }
-    write_mode_600(runtime_dir() / "device-state.json", state)
+    try:
+        write_mode_600(runtime_dir() / "device-state.json", state)
+    except (OSError, RuntimeError) as exc:
+        return {"ok": False, "error": "oauth_secure_write_failed", "reason": str(exc)}
     return {
         "ok": True,
         "verification_uri": verification_uri,
@@ -288,7 +317,10 @@ def device_poll(sync_codespaces: bool = False) -> dict[str, Any]:
         ),
         "updated_at": utc_timestamp(),
     }
-    write_mode_600(runtime_dir() / "user-tokens.json", tokens)
+    try:
+        write_mode_600(runtime_dir() / "user-tokens.json", tokens)
+    except (OSError, RuntimeError) as exc:
+        return {"ok": False, "error": "oauth_secure_write_failed", "reason": str(exc)}
 
     result: dict[str, Any] = {
         "ok": True,
@@ -324,7 +356,7 @@ def device_poll(sync_codespaces: bool = False) -> dict[str, Any]:
                         refresh_token,
                     )
                 result["synced_codespaces"] = access_synced and refresh_synced
-        except Exception:
+        except (ImportError, OSError, RuntimeError, TokenResolutionError, KeyError, ValueError):
             result["synced_codespaces"] = False
 
     return result
@@ -381,7 +413,10 @@ def refresh_user_token(sync_codespaces: bool = False) -> dict[str, Any]:
         ),
         "updated_at": utc_timestamp(),
     }
-    write_mode_600(runtime / "user-tokens.json", updated)
+    try:
+        write_mode_600(runtime / "user-tokens.json", updated)
+    except (OSError, RuntimeError) as exc:
+        return {"ok": False, "error": "oauth_secure_write_failed", "reason": str(exc)}
 
     result: dict[str, Any] = {
         "ok": True,
@@ -419,7 +454,7 @@ def refresh_user_token(sync_codespaces: bool = False) -> dict[str, Any]:
                     rotated_refresh_token,
                 )
                 result["synced_codespaces"] = access_synced and refresh_synced
-        except Exception:
+        except (ImportError, OSError, RuntimeError, TokenResolutionError, KeyError, ValueError):
             result["synced_codespaces"] = False
 
     return result

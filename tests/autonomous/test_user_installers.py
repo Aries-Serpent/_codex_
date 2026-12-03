@@ -161,6 +161,11 @@ def test_mcp_config_uses_vscode_environment_substitutions_and_inherited_path() -
     assert "${env:PATH}" in path
     assert "${HOME}" not in path
 
+    root_config = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))
+    root_path = root_config["mcpServers"]["playwright"]["env"]["PATH"]
+    assert "${env:HOME}" in root_path
+    assert "${env:PATH}" in root_path
+
 
 def test_update_content_installs_copilot_cli() -> None:
     script = UPDATE_CONTENT.read_text(encoding="utf-8")
@@ -225,7 +230,7 @@ def test_post_start_refreshes_expired_oauth_state() -> None:
 
     assert "github_app_user_oauth.py --status --json" in script
     assert "copilot_cloud_route.py refresh-authority" in script
-    assert "github_app_user_oauth.py --refresh --json" in script
+    assert "github_app_user_oauth.py --refresh --sync-codespaces --json" in script
     assert "github_app_oauth_status.json" in script
     assert 'd.get("refresh_token_present")' in script
 
@@ -424,6 +429,7 @@ def test_node_fallback_rejects_checksum_mismatch_without_network(tmp_path: Path)
     home.mkdir()
     fake_bin.mkdir()
     curl_log = tmp_path / "curl.log"
+    write_executable(fake_bin / "uname", '#!/usr/bin/env bash\nprintf "x86_64\\n"\n')
     write_executable(
         fake_bin / "curl",
         """#!/usr/bin/env bash
@@ -461,7 +467,7 @@ printf 'corrupted artifact' > "$output"
         or "WARNING" in result.stdout
         or "refusing incompatible glibc" in result.stderr
     )
-    assert not curl_log.exists()
+    assert curl_log.exists()
     assert not (home / ".local" / "opt" / "codex-node" / "bin" / "node").exists()
 
 
@@ -515,6 +521,7 @@ def test_playwright_launcher_keeps_chromium_sandbox_enabled(
 
     assert launch_playwright_mcp.main() == 0
     assert "--no-sandbox" not in captured[0]
+    assert "@playwright/mcp@0.0.40" in captured[0]
 
 
 def test_chromium_installer_bootstraps_missing_playwright_browser(tmp_path: Path) -> None:

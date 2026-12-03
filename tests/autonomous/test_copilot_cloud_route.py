@@ -94,9 +94,61 @@ def test_gh_agent_env_preserves_native_agent_task_auth(monkeypatch: pytest.Monke
 
     environment = route.gh_agent_env()
 
-    assert environment["GH_TOKEN"] == "gho_test_token"
-    assert environment["GITHUB_TOKEN"] == "ghu_test_token"
+    assert environment["GH_TOKEN"] == "copilot_test_token"
+    assert "GITHUB_TOKEN" not in environment
     assert environment["COPILOT_AGENT_TASK_TOKEN"] == "copilot_test_token"
+
+
+def test_gh_agent_env_prefers_valid_local_oauth_token(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    runtime = tmp_path / "oauth"
+    runtime.mkdir()
+    (runtime / "user-tokens.json").write_text(
+        json.dumps(
+            {
+                "access_token": "ghu_local_canary",
+                "access_expires_at_epoch": 4102444800,
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(route, "ROOT", tmp_path)
+    monkeypatch.setenv("COPILOT_AGENT_TASK_TOKEN", "copilot_dedicated")
+    monkeypatch.setenv("GH_TOKEN", "gho_arbitrary")
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_arbitrary")
+    monkeypatch.setitem(route.os.environ, "GITHUB_APP_USER_ACCESS_TOKEN", "ghu_env_canary")
+    from scripts.ci import github_app_user_oauth as oauth
+
+    monkeypatch.setattr(oauth, "runtime_dir", lambda: runtime)
+
+    environment = route.gh_agent_env()
+
+    assert environment["GH_TOKEN"] == "ghu_local_canary"
+    assert "GITHUB_TOKEN" not in environment
+
+
+def test_gh_agent_env_rejects_expired_and_arbitrary_tokens(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    runtime = tmp_path / "oauth"
+    runtime.mkdir()
+    (runtime / "user-tokens.json").write_text(
+        json.dumps({"access_token": "ghu_expired", "access_expires_at_epoch": 1}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("GH_TOKEN", "gho_arbitrary")
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_arbitrary")
+    monkeypatch.setenv("GITHUB_APP_USER_ACCESS_TOKEN", "ghu_env_canary")
+    monkeypatch.delenv("COPILOT_AGENT_TASK_TOKEN", raising=False)
+    from scripts.ci import github_app_user_oauth as oauth
+
+    monkeypatch.setattr(oauth, "runtime_dir", lambda: runtime)
+
+    environment = route.gh_agent_env()
+
+    assert "GH_TOKEN" not in environment
+    assert "GITHUB_TOKEN" not in environment
 
 
 def test_gh_agent_task_dry_run_builds_native_command(monkeypatch: pytest.MonkeyPatch) -> None:

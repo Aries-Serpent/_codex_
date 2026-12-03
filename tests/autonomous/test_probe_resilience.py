@@ -288,6 +288,28 @@ def test_playwright_probe_reports_package_without_browsers(
     assert result["status"] in {"ready", "package_only"}
 
 
+def test_playwright_probe_prioritizes_resolved_launcher_browser(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = tmp_path / "workspace"
+    resolved = tmp_path / "resolved-chromium"
+    write_test = resolved
+    write_test.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    resolved.chmod(0o755)
+    (root / "cognitive_app" / "node_modules" / "@playwright" / "test").mkdir(parents=True)
+    monkeypatch.setattr(maintainer_probe, "ROOT", root)
+    monkeypatch.setattr(maintainer_probe, "resolve_chromium", lambda: resolved)
+
+    def run(*args: Any, **kwargs: Any) -> Any:
+        assert args[0][0] == str(resolved)
+        return type("Result", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(maintainer_probe.subprocess, "run", run)
+    result = maintainer_probe.playwright_probe()
+
+    assert result["launch_probe"]["executable_exists"] is True
+
+
 def test_cli_probe_report_redacts_url_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(
         "CODEX_CLI_API_URL",

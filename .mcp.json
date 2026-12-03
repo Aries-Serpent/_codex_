@@ -7,7 +7,7 @@
                 "scripts/autonomous/launch_playwright_mcp.py"
             ],
             "env": {
-                "PATH": "${HOME}/.local/bin:${workspaceFolder}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+                "PATH": "${env:HOME}/.local/bin:${env:HOME}/.local/opt/codex-node/bin:${env:PATH}"
             },
             "tools": [
                 "*"

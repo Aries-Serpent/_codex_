@@ -9,6 +9,9 @@ BROWSERS_JSON="$WORKSPACE/cognitive_app/node_modules/playwright-core/browsers.js
 resolve_explicit_chromium() {
     local candidate="${CODEX_CHROMIUM_EXECUTABLE:-}"
     [ -n "$candidate" ] && [ -x "$candidate" ] || return 1
+    candidate="$(realpath -e -- "$candidate" 2>/dev/null || true)"
+    [ -n "$candidate" ] && [ -x "$candidate" ] || return 1
+    [ "$candidate" != "$LOCAL_BIN/chromium" ] || return 1
     "$candidate" --version >/dev/null 2>&1 || return 1
     CHROMIUM_BIN="$candidate"
     return 0
@@ -31,6 +34,9 @@ PY
         "$PLAYWRIGHT_ROOT/chromium-$revision/chrome-linux/chrome" \
         "$PLAYWRIGHT_ROOT/chromium-$revision/chrome-linux64/chrome"; do
         [ -x "$candidate" ] || continue
+        candidate="$(realpath -e -- "$candidate" 2>/dev/null || true)"
+        [ -n "$candidate" ] && [ -x "$candidate" ] || continue
+        [ "$candidate" != "$LOCAL_BIN/chromium" ] || continue
         "$candidate" --version >/dev/null 2>&1 || continue
         CHROMIUM_BIN="$candidate"
         return 0
@@ -53,6 +59,9 @@ resolve_system_chromium() {
     for candidate in "${candidates[@]}"; do
         [ -n "$candidate" ] && [ "$candidate" != "$LOCAL_BIN/chromium" ] && \
             [ -x "$candidate" ] || continue
+        candidate="$(realpath -e -- "$candidate" 2>/dev/null || true)"
+        [ -n "$candidate" ] && [ -x "$candidate" ] || continue
+        [ "$candidate" != "$LOCAL_BIN/chromium" ] || continue
         "$candidate" --version >/dev/null 2>&1 || continue
         CHROMIUM_BIN="$candidate"
         return 0
@@ -82,6 +91,15 @@ if ! resolve_chromium; then
     exit 1
 fi
 
+CHROMIUM_BIN="$(realpath -e -- "$CHROMIUM_BIN" 2>/dev/null || true)"
+[ -n "$CHROMIUM_BIN" ] && [ -x "$CHROMIUM_BIN" ] || {
+    echo "Chromium executable could not be resolved." >&2
+    exit 1
+}
+[ "$CHROMIUM_BIN" != "$LOCAL_BIN/chromium" ] || {
+    echo "Refusing self-referential Chromium link." >&2
+    exit 1
+}
 mkdir -p "$LOCAL_BIN"
 ln -sfn "$CHROMIUM_BIN" "$LOCAL_BIN/chromium"
 "$LOCAL_BIN/chromium" --version

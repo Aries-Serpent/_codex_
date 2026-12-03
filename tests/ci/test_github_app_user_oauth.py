@@ -212,3 +212,31 @@ def test_device_poll_stores_tokens_mode_600_without_output(
     assert tokens["refresh_token"] == "ghr_refresh-canary"
     mode = stat.S_IMODE((runtime / "user-tokens.json").stat().st_mode)
     assert mode == 0o600
+
+
+def test_runtime_directory_chmod_failure_is_fail_closed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(oauth.Path, "home", lambda: tmp_path)
+
+    def denied_chmod(_path: Any, _mode: int) -> None:
+        raise PermissionError("chmod denied")
+
+    monkeypatch.setattr(oauth.Path, "chmod", denied_chmod)
+
+    with pytest.raises(RuntimeError, match="secure OAuth runtime"):
+        oauth.runtime_dir()
+
+
+def test_write_replace_failure_returns_no_success(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(oauth.os, "replace", lambda *_args: (_ for _ in ()).throw(
+        PermissionError("replace denied")
+    ))
+    runtime = tmp_path / "oauth"
+
+    with pytest.raises(RuntimeError, match="oauth_secure_write_failed"):
+        oauth.write_mode_600(runtime / "user-tokens.json", {"access_token": "ghu_canary"})
+
+    assert not (runtime / "user-tokens.json").exists()

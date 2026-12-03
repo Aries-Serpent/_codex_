@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import os
 import sys
@@ -136,6 +135,10 @@ def resolve_value(args: argparse.Namespace) -> str:
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
+    if args.kind == "secret" and args.value:
+        raise ValueError("--value is not allowed for secret values; use --value-env")
+    if args.kind == "secret" and args.action == "set" and not args.value_env:
+        raise ValueError("--value-env is required for secret creation")
     if args.action in {"set", "get", "delete"} and not args.name:
         raise ValueError("--name is required")
     if not secret_name_is_safe(args.name) and args.name:
@@ -151,6 +154,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         }
 
     value = resolve_value(args) if args.action == "set" else ""
+    if args.action == "set" and args.kind == "secret" and not value:
+        raise ValueError("--value-env environment variable is missing or empty")
     if args.action == "set" and args.kind == "variable":
         if not value:
             raise ValueError("--value or --value-env is required")
@@ -243,7 +248,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 
     try:
         encrypted = encrypt_secret(value, public_key["key"], public_key["key_id"])
-    except Exception:
+    except (OSError, RuntimeError, TypeError, ValueError, KeyError):
         return {
             "ok": False,
             "status": 0,
