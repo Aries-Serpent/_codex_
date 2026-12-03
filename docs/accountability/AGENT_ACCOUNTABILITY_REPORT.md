@@ -13,6 +13,7 @@
 - Published continuation commits `7fb984c97a26ea0a3f59e0f7b959979df7e1c2ff` and `cf0826d515acba5e7939e380fb23597d95630efd` to PR #5887; live PR head and this exact-SHA packet now match.
 - Added the post-start OAuth refresh assertion and refreshed the startup packet to the exact PR tip.
 - Validation currently passes 61 focused continuation tests, 18 installer tests, formatting, narrow mypy, JSON, workflow, and diff checks. Exact-SHA CI had 59 check runs: 52 completed, 23 succeeded, 1 failed, and 7 remained in progress; the sole completed failure was the Cognitive Pre-flight Check for missing accountability-report evidence in commit `cf0826d515`.
+- Corrected the next exact-SHA pre-flight evidence gap by updating both the accountability report and changelog in the same latest-commit follow-up.
 - No merge, deployment, approval, secret mutation, direct 0D/main push, or credential rotation was performed.
 
 ## Session: PR #5887 maintainer bootstrap follow-up (2026-12-03)
