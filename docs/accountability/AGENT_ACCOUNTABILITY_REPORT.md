@@ -10,7 +10,9 @@
 - Synchronized the PR branch to the latest cloud-agent remote head and verified the remaining exact-SHA/CI gate without executing or weakening any workflow control.
 - Added a fresh session-authority refresh/acknowledgment subcommand and mutation guard for workflow dispatch, PR comments, and Agent Task routes.
 - Added OAuth lifecycle checks to Codespace post-create/post-start and redacted route preflight status.
-- Validation currently passes the focused authority/OAuth/route suites, existing 52/59-test slices, formatting, narrow mypy, JSON, and workflow checks; exact-SHA platform checks remain governed by live GitHub controls.
+- Published continuation commits `7fb984c97a26ea0a3f59e0f7b959979df7e1c2ff` and `cf0826d515acba5e7939e380fb23597d95630efd` to PR #5887; live PR head and this exact-SHA packet now match.
+- Added the post-start OAuth refresh assertion and refreshed the startup packet to the exact PR tip.
+- Validation currently passes 61 focused continuation tests, 18 installer tests, formatting, narrow mypy, JSON, workflow, and diff checks. Exact-SHA CI had 59 check runs: 52 completed, 23 succeeded, 1 failed, and 7 remained in progress; the sole completed failure was the Cognitive Pre-flight Check for missing accountability-report evidence in commit `cf0826d515`.
 - No merge, deployment, approval, secret mutation, direct 0D/main push, or credential rotation was performed.
 
 ## Session: PR #5887 maintainer bootstrap follow-up (2026-12-03)
