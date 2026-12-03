@@ -119,7 +119,7 @@ class CredentialResolution:
         }
 
 
-CredentialValidator = Callable[[str], CredentialProbe]
+CredentialValidator = Callable[..., CredentialProbe]
 
 # Configure logging
 logger = logging.getLogger(__name__)

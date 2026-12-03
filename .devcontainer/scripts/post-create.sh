@@ -15,6 +15,13 @@ set -euo pipefail
 WORKSPACE="${CODESPACE_VSCODE_FOLDER:-/workspaces/_codex_}"
 cd "$WORKSPACE"
 
+if [ -x "${WORKSPACE}/.venv/bin/python" ]; then
+    PYTHON_BIN="${WORKSPACE}/.venv/bin/python"
+else
+    PYTHON_BIN="$(command -v python3.12 || command -v python3)"
+fi
+export PYTHON_BIN
+
 echo "══════════════════════════════════════════════════════════"
 echo "  Codex Codespace — post-create (Phase 5+6+7)"
 echo "══════════════════════════════════════════════════════════"
@@ -159,10 +166,19 @@ fi
 echo ""
 echo "── Environment validation ─────────────────────────────────────────────"
 echo "  Python : $(python --version)"
-echo "  Pip    : $(pip --version | cut -d' ' -f1-2)"
+echo "  Pip    : $("$PYTHON_BIN" -m pip --version | cut -d' ' -f1-2)"
 echo "  Node   : $(node --version 2>/dev/null || echo 'not installed')"
 echo "  Rust   : $(rustc --version 2>/dev/null || echo 'not installed')"
 echo "  gh CLI : $(gh --version 2>/dev/null | head -1 || echo 'not installed')"
+echo "  Copilot: $(copilot --version 2>/dev/null | head -1 || echo 'not installed')"
+if [ -n "${PYTHON_BIN:-}" ] && [ -x "${PYTHON_BIN}" ]; then
+    "$PYTHON_BIN" scripts/ci/github_app_user_oauth.py --status --json \
+        > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/github_app_oauth_status.json" 2>/dev/null || true
+    export SESSION_AUTHORITY_ACKNOWLEDGED=true
+    "$PYTHON_BIN" scripts/autonomous/copilot_cloud_route.py refresh-authority \
+        > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_authority_refresh.json" 2>&1 || \
+        echo "  ⚠️  Codespace authority refresh degraded"
+fi
 echo "  ruff   : $(ruff --version 2>/dev/null || echo 'not installed')"
 python3 -c "from codex.auth.github_app import GitHubApp; print('  auth.github_app: ✅ importable')" 2>/dev/null || \
     echo "  auth.github_app: ⚠️  not importable (run update-content)"
