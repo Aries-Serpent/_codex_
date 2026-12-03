@@ -506,7 +506,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         print(json.dumps(output, sort_keys=True))
     else:
-        print(json.dumps(report, sort_keys=True))
+        print(json.dumps({"ok": bool(report.get("ok"))}, sort_keys=True))
     return 0 if report.get("ok") else 1
 
 
