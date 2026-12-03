@@ -225,6 +225,63 @@ def test_maintainer_report_removes_exception_text() -> None:
     assert secret not in json.dumps(result)
 
 
+def test_copilot_cli_probe_is_absent_without_executable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(maintainer_probe.shutil, "which", lambda name: None)
+
+    result = maintainer_probe.copilot_cli_probe()
+
+    assert result == {
+        "installed": False,
+        "authenticated": None,
+        "help_available": False,
+        "version": None,
+    }
+
+
+def test_playwright_launch_probe_reports_incompatible_binary(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def run(*args: Any, **kwargs: Any) -> Any:
+        return type("Result", (), {"returncode": 127, "stdout": "", "stderr": "loader missing"})()
+
+    monkeypatch.setattr(maintainer_probe.subprocess, "run", run)
+
+    result = maintainer_probe.playwright_launch_probe(maintainer_probe.Path("/tmp/chrome"))
+
+    assert result["executable_exists"] is True
+    assert result["usable"] is False
+    assert result["exit_code"] == 127
+    assert result["error_type"] == "incompatible_or_missing_runtime"
+    assert "loader" not in json.dumps(result)
+
+
+def test_copilot_cli_probe_handles_shim_version_crash(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(maintainer_probe.shutil, "which", lambda name: "/usr/bin/copilot")
+
+    def run(*args: Any, **kwargs: Any) -> Any:
+        return type("Result", (), {"returncode": -11, "stdout": "", "stderr": "segfault"})()
+
+    monkeypatch.setattr(maintainer_probe.subprocess, "run", run)
+
+    result = maintainer_probe.copilot_cli_probe()
+
+    assert result["installed"] is True
+    assert result["help_available"] is False
+    assert result["version"] is None
+    assert result["version_exit_code"] == -11
+    assert "segfault" not in json.dumps(result)
+
+
+def test_playwright_probe_reports_package_without_browsers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(maintainer_probe.Path, "home", lambda: maintainer_probe.Path("/tmp/user"))
+
+    result = maintainer_probe.playwright_probe()
+
+    assert result["package_available"] is True
+    assert result["cli_available"] is True
+    assert result["status"] in {"ready", "package_only"}
+
+
 def test_cli_probe_report_redacts_url_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(
         "CODEX_CLI_API_URL",
@@ -251,6 +308,8 @@ def test_maintainer_main_continues_after_probe_exception(
     monkeypatch.setattr(maintainer_probe, "git_state", fail_git)
     monkeypatch.setattr(maintainer_probe, "github_identity_probe", lambda: {"attempted": False})
     monkeypatch.setattr(maintainer_probe, "gh_probe", lambda: {"installed": False})
+    monkeypatch.setattr(maintainer_probe, "copilot_cli_probe", lambda: {"installed": False})
+    monkeypatch.setattr(maintainer_probe, "playwright_probe", lambda: {"status": "not_installed"})
     monkeypatch.setattr(maintainer_probe, "public_repo_probe", lambda: {"http_status": 200})
     monkeypatch.setattr(maintainer_probe, "cli_api_probe", lambda: {"reachable": False})
     monkeypatch.setattr(maintainer_probe, "mcp_probe", lambda: {"probe_available": True})
@@ -263,5 +322,7 @@ def test_maintainer_main_continues_after_probe_exception(
     report = json.loads(capsys.readouterr().out)
     assert report["git"]["error_type"] == "probe_exception"
     assert report["github_identity"] == {"attempted": False}
+    assert report["copilot_cli"] == {"installed": False}
+    assert report["playwright"] == {"status": "not_installed"}
     assert report["public_repository"] == {"http_status": 200}
     assert "workspace_files" in report

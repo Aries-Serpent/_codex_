@@ -260,6 +260,17 @@ jobs:
           set -euo pipefail
 
           echo "live_dispatch=false" >> "$GITHUB_OUTPUT"
+
+          if [[ "$MODE" != "promotion" ]]; then
+            echo "Controller Agent Task preflight skipped for sub-PR mode; direct 0D_base_ launches are prohibited." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [[ -z "${COPILOT_AGENT_TASK_TOKEN:-}" ]]; then
+            echo "Controller Agent Task preflight skipped because COPILOT_AGENT_TASK_TOKEN is not configured." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
           controller_args=(
             --repo "$GITHUB_REPOSITORY"
             --json

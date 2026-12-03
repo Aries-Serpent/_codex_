@@ -163,6 +163,8 @@ echo "  Pip    : $(pip --version | cut -d' ' -f1-2)"
 echo "  Node   : $(node --version 2>/dev/null || echo 'not installed')"
 echo "  Rust   : $(rustc --version 2>/dev/null || echo 'not installed')"
 echo "  gh CLI : $(gh --version 2>/dev/null | head -1 || echo 'not installed')"
+echo "  Copilot: $(copilot --version 2>/dev/null | head -1 || echo 'not installed')"
+"$PYTHON_BIN" scripts/ci/github_app_user_oauth.py --status --json > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/github-app-oauth-status.json" 2>/dev/null || true
 echo "  ruff   : $(ruff --version 2>/dev/null || echo 'not installed')"
 python3 -c "from codex.auth.github_app import GitHubApp; print('  auth.github_app: ✅ importable')" 2>/dev/null || \
     echo "  auth.github_app: ⚠️  not importable (run update-content)"

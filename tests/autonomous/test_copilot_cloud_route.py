@@ -1,0 +1,114 @@
+"""Redacted regressions for Copilot Cloud route orchestration."""
+
+from __future__ import annotations
+
+import json
+import types
+from typing import Any
+
+import pytest
+
+from scripts.autonomous import copilot_cloud_route as route
+
+
+def test_session_chain_dry_run_returns_command_without_dispatch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        route,
+        "run_gh",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("dispatched workflow")),
+    )
+
+    args = route.parse_args([]).parse_args(
+        [
+            "session-chain",
+            "--source-branch",
+            "0D_base_",
+            "--prompt",
+            "Complete the capability probe.",
+        ]
+    )
+    report = route.dispatch_session_chain(args)
+
+    assert report["ok"] is True
+    assert report["dry_run"] is True
+    assert report["route"] == "session_chain"
+    assert "workflow_dispatch" not in json.dumps(report)
+
+
+def test_pr_comment_dry_run_never_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        route,
+        "run_gh",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("posted comment")),
+    )
+
+    args = route.parse_args([]).parse_args(
+        ["pr-comment", "--pr", "5885", "--body", "@copilot continue without secrets"]
+    )
+    report = route.post_copilot_comment(args)
+
+    assert report == {
+        "route": "pr_copilot_comment",
+        "pr": 5885,
+        "dry_run": True,
+        "ok": True,
+        "body_length": 33,
+    }
+
+
+def test_gh_agent_task_dry_run_builds_native_command(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        route,
+        "gh_agent_result",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("launched task")),
+    )
+
+    args = route.parse_args([]).parse_args(
+        [
+            "gh-agent-task",
+            "--action",
+            "create",
+            "--prompt",
+            "Audit cloud capability readiness",
+            "--base",
+            "0D_base_",
+            "--follow",
+        ]
+    )
+    report = route.gh_agent_task(args)
+
+    assert report["ok"] is True
+    assert report["dry_run"] is True
+    command = report["command"]
+    assert command[:3] == ["gh", "agent-task", "create"]
+    assert "Aries-Serpent/_codex_" in command
+
+
+def test_preflight_reports_route_state_without_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        route,
+        "run_local",
+        lambda args, timeout=30.0: {"ok": True, "exit_code": 0, "stdout": [], "stderr": []},
+    )
+    monkeypatch.setattr(
+        route,
+        "resolve_credential",
+        lambda operation, repository=None: types.SimpleNamespace(
+            metadata=lambda: {
+                "source": "test-source",
+                "operation": operation,
+                "authenticated": True,
+            }
+        ),
+    )
+
+    report = route.preflight()
+    output = route.json.dumps(report, sort_keys=True)
+
+    assert report["repository"] == "Aries-Serpent/_codex_"
+    assert report["live_launch_authorized"] is False
+    assert "ghs_" not in output
+    assert "ghp_" not in output
+    assert "gho_" not in output

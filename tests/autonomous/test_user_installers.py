@@ -11,12 +11,13 @@ from typing import Any
 
 import pytest
 
-from scripts.autonomous import install_gh_user
+from scripts.autonomous import install_copilot_cli_user, install_gh_user, launch_playwright_mcp
 
 ROOT = Path(__file__).resolve().parents[2]
 NODE_INSTALLER = ROOT / "scripts" / "autonomous" / "install_node_user.sh"
 CHROMIUM_INSTALLER = ROOT / "scripts" / "autonomous" / "install_chromium_user.sh"
 POST_START = ROOT / ".devcontainer" / "scripts" / "post-start.sh"
+POST_CREATE = ROOT / ".devcontainer" / "scripts" / "post-create.sh"
 UPDATE_CONTENT = ROOT / ".devcontainer" / "scripts" / "update-content.sh"
 
 
@@ -61,6 +62,85 @@ def test_gh_installer_uses_literal_release_urls(
     ]
     with pytest.raises(RuntimeError):
         install_gh_user.download_archive("unexpected", tmp_path / "invalid.tar.gz")
+
+
+def test_copilot_installer_reuses_existing_user_binary(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    target = home / ".local" / "opt" / "codex-copilot" / "bin" / "copilot"
+    target.parent.mkdir(parents=True)
+    write_executable(target, "#!/usr/bin/env bash\nprintf 'GitHub Copilot CLI 1.0.119.\\n'\n")
+
+    env = os.environ | {"HOME": str(home)}
+    result = subprocess.run(
+        [".venv/bin/python", "scripts/autonomous/install_copilot_cli_user.py"],
+        cwd=ROOT,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "already installed" in result.stdout
+    assert (home / ".local" / "bin" / "copilot").resolve() == target
+
+
+def test_copilot_installer_finds_supported_node(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    node_dir = home / ".local" / "opt" / "codex-node" / "bin"
+    node_dir.mkdir(parents=True)
+    for name, output in (("node", "v24.22.3"), ("npm", "11.11.0"), ("npx", "11.11.0")):
+        write_executable(node_dir / name, f"#!/usr/bin/env bash\nprintf '{output}\\n'\n")
+
+    monkeypatch_env = os.environ | {"HOME": str(home)}
+    old_environ = os.environ.copy()
+    os.environ.clear()
+    os.environ.update(monkeypatch_env)
+    try:
+        node, npm, npx = install_copilot_cli_user.find_node()
+    finally:
+        os.environ.clear()
+        os.environ.update(old_environ)
+
+    assert node == node_dir / "node"
+    assert npm == node_dir / "npm"
+    assert npx == node_dir / "npx"
+
+
+def test_portable_playwright_launcher_resolves_user_runtime(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    npx = home / ".local" / "bin" / "npx"
+    chromium = home / ".local" / "bin" / "chromium"
+    npx.parent.mkdir(parents=True)
+    write_executable(npx, "#!/usr/bin/env bash\nprintf '11.11.0\\n'\n")
+    write_executable(chromium, "#!/usr/bin/env bash\nprintf 'Chromium 149.0.7827.53\\n'\n")
+
+    old_environ = os.environ.copy()
+    os.environ.clear()
+    os.environ.update(
+        {
+            "HOME": str(home),
+            "CODEX_NPX_BIN": str(npx),
+            "CODEX_CHROMIUM_EXECUTABLE": str(chromium),
+        }
+    )
+    try:
+        assert launch_playwright_mcp.resolve_npx() == npx
+        assert launch_playwright_mcp.resolve_chromium() == chromium
+    finally:
+        os.environ.clear()
+        os.environ.update(old_environ)
+
+
+def test_update_content_installs_copilot_cli() -> None:
+    script = UPDATE_CONTENT.read_text(encoding="utf-8")
+    assert "scripts/autonomous/install_copilot_cli_user.py" in script
+
+
+def test_post_create_reports_copilot_cli_and_oauth_status() -> None:
+    script = POST_CREATE.read_text(encoding="utf-8")
+    assert "Copilot:" in script or "copilot --version" in script
+    assert "github_app_user_oauth.py --status --json" in script
 
 
 def test_post_start_uses_configurable_bind_and_secret_files() -> None:

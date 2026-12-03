@@ -187,6 +187,60 @@ def gh_probe() -> dict[str, Any]:
     }
 
 
+def copilot_cli_probe() -> dict[str, Any]:
+    executable = shutil.which("copilot")
+    if not executable:
+        return {
+            "installed": False,
+            "authenticated": None,
+            "help_available": False,
+            "version": None,
+        }
+
+    try:
+        version_result = subprocess.run(
+            [executable, "--version"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        help_result = subprocess.run(
+            [executable, "--help"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except subprocess.TimeoutExpired:
+        return {
+            "installed": True,
+            "authenticated": None,
+            "help_available": False,
+            "version": None,
+            "error_type": "timeout",
+        }
+    except OSError:
+        return {
+            "installed": True,
+            "authenticated": None,
+            "help_available": False,
+            "version": None,
+            "error_type": "os_error",
+        }
+
+    version_lines = version_result.stdout.strip().splitlines()
+    version = version_lines[0][:120] if version_result.returncode == 0 and version_lines else None
+    return {
+        "installed": True,
+        "authenticated": None,
+        "help_available": help_result.returncode == 0,
+        "version": version,
+        "version_exit_code": version_result.returncode,
+        "help_exit_code": help_result.returncode,
+    }
+
+
 def public_repo_probe() -> dict[str, Any]:
     request = urllib.request.Request(
         "https://api.github.com/repos/Aries-Serpent/_codex_",
@@ -279,14 +333,126 @@ def cli_api_probe() -> dict[str, Any]:
 def mcp_probe() -> dict[str, Any]:
     validator = ROOT / "scripts" / "validate_mcp.py"
     workspace_config = ROOT / ".vscode" / "mcp.json"
+    root_config = ROOT / ".mcp.json"
+    repository_config = ROOT / ".github" / "mcp.json"
     if not validator.exists():
         return {"documented": False, "probe_available": False}
     return {
         "documented": True,
         "probe_available": True,
         "workspace_configured": workspace_config.exists(),
+        "root_configured": root_config.exists(),
+        "repository_configured": repository_config.exists(),
         "host_exposed": False,
         "exposure_status": "configured_but_not_verified_in_current_copilot_host",
+    }
+
+
+def playwright_launch_probe(executable: Path | None) -> dict[str, Any]:
+    if executable is None:
+        return {
+            "browser": "chromium",
+            "executable_exists": False,
+            "usable": False,
+            "exit_code": None,
+            "error_type": "executable_missing",
+        }
+
+    try:
+        result = subprocess.run(
+            [str(executable), "--version"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except subprocess.TimeoutExpired:
+        return {
+            "browser": "chromium",
+            "executable_exists": True,
+            "usable": False,
+            "exit_code": None,
+            "error_type": "timeout",
+        }
+    except OSError:
+        return {
+            "browser": "chromium",
+            "executable_exists": True,
+            "usable": False,
+            "exit_code": None,
+            "error_type": "os_error",
+        }
+
+    return {
+        "browser": "chromium",
+        "executable_exists": True,
+        "usable": result.returncode == 0,
+        "exit_code": result.returncode,
+        "error_type": None if result.returncode == 0 else "incompatible_or_missing_runtime",
+    }
+
+
+def playwright_probe() -> dict[str, Any]:
+    package_dir = ROOT / "cognitive_app" / "node_modules" / "@playwright" / "test"
+    cli_dir = ROOT / "cognitive_app" / "node_modules" / "playwright"
+    package_available = package_dir.is_dir()
+    cli_available = cli_dir.is_dir()
+
+    cache_roots = {
+        (
+            Path(os.environ["PLAYWRIGHT_BROWSERS_PATH"])
+            if os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+            else Path.home() / ".cache" / "ms-playwright"
+        ),
+        ROOT / "cognitive_app" / "node_modules" / ".cache" / "ms-playwright",
+    }
+    browser_names = set()
+    executable_candidates: list[Path] = []
+    native_browser = Path("/home/vscode/.local/portable-root/usr/lib/chromium/chrome")
+    if native_browser.is_file():
+        executable_candidates.append(native_browser)
+        browser_names.add("chromium")
+
+    for cache_root in cache_roots:
+        if not cache_root.is_dir():
+            continue
+        for child in cache_root.iterdir():
+            if not child.is_dir():
+                continue
+            name = child.name.lower()
+            if name.startswith("chromium"):
+                browser_names.add("chromium")
+            elif name.startswith("firefox"):
+                browser_names.add("firefox")
+            elif name.startswith("webkit"):
+                browser_names.add("webkit")
+
+        executable_candidates.extend(sorted(cache_root.glob("chromium-*/chrome-linux64/chrome")))
+        executable_candidates.extend(
+            sorted(
+                cache_root.glob(
+                    "chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell"
+                )
+            )
+        )
+
+    browsers = sorted(browser_names)
+    executable = executable_candidates[0] if executable_candidates else None
+    launch = playwright_launch_probe(executable)
+    if launch["usable"]:
+        status = "ready"
+    elif browsers:
+        status = "browser_incompatible"
+    elif package_available or cli_available:
+        status = "package_only"
+    else:
+        status = "not_installed"
+    return {
+        "status": status,
+        "package_available": package_available,
+        "cli_available": cli_available,
+        "browsers": browsers,
+        "launch_probe": launch,
     }
 
 
@@ -319,6 +485,7 @@ def main() -> int:
         "git",
         "code",
         "gh",
+        "copilot",
         "curl",
         "node",
         "npm",
@@ -355,6 +522,8 @@ def main() -> int:
         "credentials": environment_presence(credential_names),
         "github_identity": report_probe(github_identity_probe),
         "gh": report_probe(gh_probe),
+        "copilot_cli": report_probe(copilot_cli_probe),
+        "playwright": report_probe(playwright_probe),
         "public_repository": report_probe(public_repo_probe),
         "cli_api": report_probe(cli_api_probe),
         "mcp": report_probe(mcp_probe),

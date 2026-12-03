@@ -169,6 +169,14 @@
       "description": "GitHub App OAuth client secret. Used for OAuth web flow and device-flow installations. Required alongside _GITHUB_APP_ID for OAuth-based GitHub App auth.",
       "documentationUrl": "https://github.com/Aries-Serpent/_codex_/blob/main/docs/agent/GITHUB_APP_CLI_MAPPING.md"
     },
+    "GITHUB_APP_USER_REFRESH_TOKEN": {
+      "description": "Encrypted refresh token for GitHub App user OAuth. Used to mint short-lived ghu_ Copilot user access tokens.",
+      "documentationUrl": "https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app"
+    },
+    "COPILOT_AGENT_TASK_TOKEN": {
+      "description": "Dedicated Copilot Agent Task OAuth token. Only store if the live Agent Tasks API validates this token type.",
+      "documentationUrl": "https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-from-cli"
+    },
     "_GIT_SIGNING_PRIVATE_KEY": {
       "description": "Persistent Ed25519 SSH private key for signed Git commits and tags in Copilot Agent Codespaces.",
       "documentationUrl": "https://docs.github.com/en/authentication/managing-commit-signature-verification/telling-git-about-your-signing-key"
