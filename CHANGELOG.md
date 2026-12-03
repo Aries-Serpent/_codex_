@@ -10,6 +10,7 @@
 - Align the rebuild identity and named volumes with the live `vscode` Codespace user, add a Playwright browser-cache volume, and define a validated Python fallback in post-create lifecycle startup.
 - Prefer runtime startup authority for relaunches and preserve GH/GitHub/Copilot Agent Task authentication variables in native `gh agent-task` subprocesses.
 - Publish the exact-SHA accountability and changelog evidence for the latest PR head in the same follow-up commit.
+- Update both required preflight evidence files in this follow-up after the latest-head startup-packet refresh left the prior commit's REQ-4 accountability evidence out of date.
 
 ### Added - Copilot Cloud maintainer bootstrap (2026-12-03)
 - Add rebuild-safe user-local Copilot CLI and portable Playwright MCP launch tooling.
