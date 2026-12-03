@@ -1,3 +1,19 @@
+## Session: PR #5887 maintainer bootstrap follow-up (2026-12-03)
+
+### Agents Used
+
+- Direct implementation with one read-only code-review agent; no delegated mutation agent was used.
+
+### Execution and evidence
+
+- Propagated native `gh agent-task` failures to the route's top-level result and CLI exit status.
+- Removed Chromium's unconditional `--no-sandbox` option and made the installer prefer the Playwright-pinned browser revision before system fallback.
+- Added focused regressions for CLI failure propagation, sandbox settings, API bearer headers, and runner-independent Playwright/interpreter fixtures.
+- Focused validation: 52 tests passed; Ruff, Black, isort, narrow mypy, Python compilation, shell syntax, diff checks, and secret scanning passed.
+- CodeQL reported no Actions alerts; Python analysis was skipped because the local database exceeded the tool's size limit.
+- Exact head `7f4b9d5` checks entered `action_required`; no jobs ran, the auto-approve workflow reported `startup_failure`, and no current-SHA review was present.
+- No workflow was approved, and no merge, deployment, credential rotation, or secret mutation was performed.
+
 ## Session: PR #5887 Copilot Cloud maintainer bootstrap (2026-12-03)
 
 ### Agents Used

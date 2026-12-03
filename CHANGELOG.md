@@ -8,6 +8,12 @@
 - Add redacted Agents secret/variable REST automation and a native Copilot Cloud route controller for workflow, PR, and `gh agent-task` operations.
 - Preserve exact-SHA, owner, branch, review, environment, and merge controls across all hosted launch routes.
 
+### Fixed - PR #5887 maintainer bootstrap follow-up (2026-12-03)
+- Propagate failed native `gh agent-task` results to the route's CLI exit status.
+- Keep Chromium sandboxing enabled and prefer/boot the Playwright-pinned revision before system-browser fallback.
+- Make focused probes and installer tests deterministic across runner package and virtual-environment differences.
+- Verify API bearer-header construction without exposing credential values.
+
 ### Fixed - PR #5868 final promotion readiness (2026-12-02)
 - Emit scan-summary output only from validated aggregate severity counts, breaking clear-text storage/logging paths from scanner data.
 - Bound Codespace checkpoint execution, generate filename-safe checkpoint IDs, and reject stale queued checks that lack timestamps.
