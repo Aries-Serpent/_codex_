@@ -49,6 +49,33 @@ def test_dry_run_never_resolves_or_calls_api(monkeypatch: pytest.MonkeyPatch, ca
     }
 
 
+def test_api_request_uses_bearer_authorization(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: list[Any] = []
+
+    class Response:
+        status = 200
+
+        def __enter__(self) -> "Response":
+            return self
+
+        def __exit__(self, *_args: Any) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return b"{}"
+
+    def urlopen(request: Any, timeout: int) -> Response:
+        assert timeout == 20
+        captured.append(request)
+        return Response()
+
+    monkeypatch.setattr(writer.urllib.request, "urlopen", urlopen)
+
+    token = "unit-test-" + "token"
+    assert writer.api_request(token, "GET", "/repos/owner/repo") == (200, {})
+    assert captured[0].get_header("Authorization") == "Bearer " + token
+
+
 def test_secret_set_uses_encryption_and_never_prints_values(
     monkeypatch: pytest.MonkeyPatch,
     capsys: Any,

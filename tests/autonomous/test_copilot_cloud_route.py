@@ -86,6 +86,17 @@ def test_gh_agent_task_dry_run_builds_native_command(monkeypatch: pytest.MonkeyP
     assert "Aries-Serpent/_codex_" in command
 
 
+def test_gh_agent_task_failure_is_returned_as_cli_failure(
+    monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    monkeypatch.setattr(route, "gh_agent_result", lambda *_args, **_kwargs: {"ok": False})
+
+    result = route.main(["gh-agent-task", "--action", "list", "--execute"])
+
+    assert result == 1
+    assert json.loads(capsys.readouterr().out)["ok"] is False
+
+
 def test_preflight_reports_route_state_without_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         route,

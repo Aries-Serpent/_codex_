@@ -272,8 +272,14 @@ def test_copilot_cli_probe_handles_shim_version_crash(monkeypatch: pytest.Monkey
     assert "segfault" not in json.dumps(result)
 
 
-def test_playwright_probe_reports_package_without_browsers(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_playwright_probe_reports_package_without_browsers(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     monkeypatch.setattr(maintainer_probe.Path, "home", lambda: maintainer_probe.Path("/tmp/user"))
+    root = tmp_path / "workspace"
+    (root / "cognitive_app" / "node_modules" / "@playwright" / "test").mkdir(parents=True)
+    (root / "cognitive_app" / "node_modules" / "playwright").mkdir(parents=True)
+    monkeypatch.setattr(maintainer_probe, "ROOT", root)
 
     result = maintainer_probe.playwright_probe()
 

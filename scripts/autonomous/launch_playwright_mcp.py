@@ -96,7 +96,6 @@ def main() -> int:
         "chromium",
         "--executable-path",
         str(chromium),
-        "--no-sandbox",
     ]
     os.chdir(ROOT)
     os.execvpe(str(npx), arguments, build_environment())

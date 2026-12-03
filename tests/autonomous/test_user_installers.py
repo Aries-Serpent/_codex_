@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import stat
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -72,7 +73,7 @@ def test_copilot_installer_reuses_existing_user_binary(tmp_path: Path) -> None:
 
     env = os.environ | {"HOME": str(home)}
     result = subprocess.run(
-        [".venv/bin/python", "scripts/autonomous/install_copilot_cli_user.py"],
+        [sys.executable, "scripts/autonomous/install_copilot_cli_user.py"],
         cwd=ROOT,
         env=env,
         text=True,
@@ -334,6 +335,27 @@ def test_chromium_installer_uses_pinned_playwright_revision(tmp_path: Path) -> N
     assert result.returncode == 0, result.stderr
     assert "Chromium 158.0.8127.18" in result.stdout
     assert (home / ".local" / "bin" / "chromium").resolve() == browser
+
+
+def test_playwright_launcher_keeps_chromium_sandbox_enabled(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    npx = tmp_path / "npx"
+    chromium = tmp_path / "chromium"
+    npx.touch()
+    chromium.touch()
+    captured: list[list[str]] = []
+    monkeypatch.setattr(launch_playwright_mcp, "resolve_npx", lambda: npx)
+    monkeypatch.setattr(launch_playwright_mcp, "resolve_chromium", lambda: chromium)
+    monkeypatch.setattr(launch_playwright_mcp.os, "chdir", lambda _path: None)
+    monkeypatch.setattr(
+        launch_playwright_mcp.os,
+        "execvpe",
+        lambda _executable, arguments, _environment: captured.append(arguments),
+    )
+
+    assert launch_playwright_mcp.main() == 0
+    assert "--no-sandbox" not in captured[0]
 
 
 def test_chromium_installer_bootstraps_missing_playwright_browser(tmp_path: Path) -> None:

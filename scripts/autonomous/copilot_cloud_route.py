@@ -259,7 +259,8 @@ def gh_agent_task(args: argparse.Namespace) -> dict[str, Any]:
 
     if not args.execute:
         return {"ok": True, "route": "gh_agent_task", "dry_run": True, "command": ["gh", *command]}
-    return {"ok": True, "route": "gh_agent_task", "result": gh_agent_result(command)}
+    result = gh_agent_result(command)
+    return {"ok": result.get("ok") is True, "route": "gh_agent_task", "result": result}
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.ArgumentParser:

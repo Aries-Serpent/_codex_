@@ -28,6 +28,33 @@ def test_status_report_never_prints_secret_values(
     assert "private-key-canary" not in output
 
 
+def test_api_json_uses_bearer_authorization(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: list[Any] = []
+
+    class Response:
+        status = 200
+
+        def __enter__(self) -> "Response":
+            return self
+
+        def __exit__(self, *_args: Any) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return b"{}"
+
+    def urlopen(request: Any, timeout: int) -> Response:
+        assert timeout == 20
+        captured.append(request)
+        return Response()
+
+    monkeypatch.setattr(oauth.urllib.request, "urlopen", urlopen)
+
+    token = "unit-test-" + "token"
+    assert oauth.api_json("GET", "https://api.github.com/app", token) == (200, {})
+    assert captured[0].get_header("Authorization") == "Bearer " + token
+
+
 def test_device_start_returns_code_without_token(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
