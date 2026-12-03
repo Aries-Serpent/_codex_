@@ -12,6 +12,51 @@ import pytest
 from scripts.ci import github_app_user_oauth as oauth
 
 
+def test_refresh_user_token_rotates_refresh_token_without_output(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    runtime = tmp_path / "oauth"
+    runtime.mkdir()
+    oauth.write_mode_600(
+        runtime / "user-tokens.json",
+        {
+            "access_token": "ghu_old-canary",
+            "refresh_token": "ghr_old-canary",
+        },
+    )
+    monkeypatch.setattr(oauth, "runtime_dir", lambda: runtime)
+    monkeypatch.setattr(oauth, "resolve_client_id", lambda: "Iv1.clientid")
+    monkeypatch.setattr(oauth, "resolve_client_secret", lambda: "")
+
+    def api_json(
+        method: str,
+        url: str,
+        token: str = "",
+        body: dict[str, Any] | None = None,
+    ) -> tuple[int, dict[str, Any]]:
+        assert body is not None
+        assert body["grant_type"] == "refresh_token"
+        assert body["refresh_token"] == "ghr_old-canary"
+        return 200, {
+            "access_token": "ghu_new-canary",
+            "refresh_token": "ghr_new-canary",
+            "expires_in": 28800,
+        }
+
+    monkeypatch.setattr(oauth, "api_json", api_json)
+
+    report = oauth.refresh_user_token(sync_codespaces=False)
+    output = json.dumps(report, sort_keys=True)
+
+    assert report["ok"] is True
+    assert "ghu_new-canary" not in output
+    assert "ghr_new-canary" not in output
+
+    tokens = oauth.read_mode_600(runtime / "user-tokens.json")
+    assert tokens["access_token"] == "ghu_new-canary"
+    assert tokens["refresh_token"] == "ghr_new-canary"
+
+
 def test_status_report_never_prints_secret_values(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

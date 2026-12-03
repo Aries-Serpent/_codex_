@@ -1,3 +1,18 @@
+## Session: PR #5887 OAuth and session-authority continuation (2026-12-03)
+
+### Agents Used
+
+- Direct implementation with no delegated mutation agent.
+
+### Execution and evidence
+
+- Browser-completed GitHub App OAuth device authorization; live status reports a valid access token, refresh token, and 0600 runtime storage metadata.
+- Synchronized the PR branch to the latest cloud-agent remote head and verified the remaining exact-SHA/CI gate without executing or weakening any workflow control.
+- Added a fresh session-authority refresh/acknowledgment subcommand and mutation guard for workflow dispatch, PR comments, and Agent Task routes.
+- Added OAuth lifecycle checks to Codespace post-create/post-start and redacted route preflight status.
+- Validation currently passes the focused authority/OAuth/route suites, existing 52/59-test slices, formatting, narrow mypy, JSON, and workflow checks; exact-SHA platform checks remain governed by live GitHub controls.
+- No merge, deployment, approval, secret mutation, direct 0D/main push, or credential rotation was performed.
+
 ## Session: PR #5887 maintainer bootstrap follow-up (2026-12-03)
 
 ### Agents Used

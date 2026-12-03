@@ -65,6 +65,21 @@ if [ -s "${GITHUB_APP_PRIVATE_KEY_PATH}" ]; then
     export GITHUB_APP_PRIVATE_KEY_PEM="${GITHUB_APP_PRIVATE_KEY}"
 fi
 
+# Revalidate/renew GitHub App user OAuth without logging token values.
+if [ -x "${WORKSPACE}/.venv/bin/python" ]; then
+    OAUTH_STATUS_FILE="${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/github_app_oauth_status.json"
+    mkdir -p "$(dirname "${OAUTH_STATUS_FILE}")"
+    umask 077
+    "${WORKSPACE}/.venv/bin/python" scripts/ci/github_app_user_oauth.py --status --json \
+        > "${OAUTH_STATUS_FILE}" 2>/dev/null || true
+    if "${WORKSPACE}/.venv/bin/python" -c 'import json,sys; d=json.load(open(sys.argv[1])); raise SystemExit(0 if d.get("refresh_token_present") and not d.get("access_token_valid") else 1)' "${OAUTH_STATUS_FILE}" 2>/dev/null; then
+        "${WORKSPACE}/.venv/bin/python" scripts/ci/github_app_user_oauth.py --refresh --json \
+            > "${OAUTH_STATUS_FILE}.refresh.json" 2>/dev/null || true
+        chmod 0600 "${OAUTH_STATUS_FILE}.refresh.json" 2>/dev/null || true
+    fi
+    chmod 0600 "${OAUTH_STATUS_FILE}" 2>/dev/null || true
+fi
+
 # Idempotently configure persistent SSH commit signing.
 if [ -x "${WORKSPACE}/.venv/bin/python" ]; then
     "${WORKSPACE}/.venv/bin/python" scripts/ci/setup_git_signing.py --register --sync-codespace-secret --json || true

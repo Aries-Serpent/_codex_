@@ -11,6 +11,12 @@ import pytest
 from scripts.autonomous import copilot_cloud_route as route
 
 
+def test_refresh_authority_subcommand_is_registered() -> None:
+    args = route.parse_args([]).parse_args(["refresh-authority"])
+
+    assert args.route == "refresh-authority"
+
+
 def test_session_chain_dry_run_returns_command_without_dispatch(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -97,6 +103,35 @@ def test_gh_agent_task_failure_is_returned_as_cli_failure(
     assert json.loads(capsys.readouterr().out)["ok"] is False
 
 
+def test_live_session_chain_requires_authority(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SESSION_AUTHORITY_ACKNOWLEDGED", raising=False)
+
+    args = route.parse_args([]).parse_args(
+        ["session-chain", "--execute", "--source-branch", "0D_base_"]
+    )
+
+    report = route.dispatch_session_chain(args)
+
+    assert report["ok"] is False
+    assert report["error"] == "session_authority_acknowledgment_required"
+
+
+def test_live_pr_comment_requires_exact_pr_authority(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SESSION_AUTHORITY_ACKNOWLEDGED", "true")
+    monkeypatch.setattr(
+        route, "mutation_authority_error", lambda pr_number=None: "session_authority_pr_mismatch"
+    )
+
+    args = route.parse_args([]).parse_args(
+        ["pr-comment", "--execute", "--pr", "5887", "--body", "@copilot continue"]
+    )
+
+    report = route.post_copilot_comment(args)
+
+    assert report["ok"] is False
+    assert report["error"] == "session_authority_pr_mismatch"
+
+
 def test_preflight_reports_route_state_without_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         route,
@@ -119,6 +154,8 @@ def test_preflight_reports_route_state_without_tokens(monkeypatch: pytest.Monkey
     output = route.json.dumps(report, sort_keys=True)
 
     assert report["repository"] == "Aries-Serpent/_codex_"
+    assert "oauth_status" in report
+    assert "session_authority" in report
     assert report["live_launch_authorized"] is False
     assert "ghs_" not in output
     assert "ghp_" not in output

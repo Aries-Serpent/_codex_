@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +65,62 @@ def gh_agent_env() -> dict[str, str]:
     return environment
 
 
+def mutation_authority_error(*, pr_number: int | None = None) -> str | None:
+    if os.environ.get("SESSION_AUTHORITY_ACKNOWLEDGED", "").strip().lower() != "true":
+        return "session_authority_acknowledgment_required"
+
+    packet_path = ROOT / ".codex" / "session_startup_packet.json"
+    try:
+        packet = json.loads(packet_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, ValueError, KeyError):
+        return "session_authority_packet_missing_or_stale"
+
+    session_context = packet.get("session_context")
+    if not isinstance(session_context, dict):
+        return "session_authority_packet_missing_or_stale"
+
+    authority = session_context.get("authority")
+    if not isinstance(authority, dict):
+        return "session_authority_packet_missing_or_stale"
+    observed_at = authority.get("observed_at")
+    freshness_ttl = authority.get("freshness_ttl_seconds")
+    try:
+        observed = datetime.fromisoformat(str(observed_at).replace("Z", "+00:00"))
+        ttl = int(str(freshness_ttl))
+    except (TypeError, ValueError):
+        return "session_authority_packet_missing_or_stale"
+    if observed.tzinfo is None:
+        observed = observed.replace(tzinfo=timezone.utc)
+    age = int((datetime.now(timezone.utc) - observed.astimezone(timezone.utc)).total_seconds())
+    if age < 0 or age > ttl or authority.get("freshness") != "fresh":
+        return "session_authority_packet_missing_or_stale"
+
+    branch_result = subprocess.run(
+        ["git", "branch", "--show-current"],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    head_result = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    branch = branch_result.stdout.strip() if branch_result.returncode == 0 else ""
+    head = head_result.stdout.strip() if head_result.returncode == 0 else ""
+
+    if branch != session_context.get("branch"):
+        return "session_authority_branch_mismatch"
+    if head != str(session_context.get("head_sha", "")):
+        return "session_authority_head_mismatch"
+    if pr_number is not None and pr_number != session_context.get("active_pr_number"):
+        return "session_authority_pr_mismatch"
+    return None
+
+
 def gh_agent_result(args: list[str], *, timeout: float = 30.0) -> dict[str, Any]:
     try:
         result = subprocess.run(
@@ -91,6 +148,28 @@ def preflight() -> dict[str, Any]:
     gh_auth = run_local(["gh", "auth", "status", "--hostname", "github.com"])
     gh_agent_help = run_local(["gh", "agent-task", "--help"])
     copilot_help = run_local(["copilot", "--help"])
+    oauth_status = run_local(
+        [sys.executable, "scripts/ci/github_app_user_oauth.py", "--status", "--json"]
+    )
+
+    oauth_status_payload: dict[str, Any] = {}
+    if oauth_status["ok"]:
+        for line in oauth_status["stdout"]:
+            try:
+                parsed = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(parsed, dict):
+                oauth_status_payload = parsed
+                break
+
+    session_authority_error = mutation_authority_error()
+    session_authority_status = {
+        "acknowledged": os.environ.get("SESSION_AUTHORITY_ACKNOWLEDGED", "").strip().lower()
+        == "true",
+        "packet_status": ("blocked" if session_authority_error else "ready"),
+        "blocker": session_authority_error,
+    }
 
     session_chain = ROOT / ".github" / "workflows" / SESSION_CHAIN_WORKFLOW
     try:
@@ -117,6 +196,8 @@ def preflight() -> dict[str, Any]:
         "gh_auth": gh_auth,
         "gh_agent_task_help": gh_agent_help,
         "copilot_help": copilot_help,
+        "oauth_status": oauth_status_payload,
+        "session_authority": session_authority_status,
         "session_chain_workflow": {
             "exists": session_chain.is_file(),
             "path": str(session_chain.relative_to(ROOT)),
@@ -149,6 +230,10 @@ def dispatch_session_chain(args: argparse.Namespace) -> dict[str, Any]:
             f"session_title={args.session_title}",
         ]
         return report
+
+    authority_error = mutation_authority_error()
+    if authority_error:
+        return {"ok": False, "route": "session_chain", "error": authority_error}
 
     gh_args = [
         "workflow",
@@ -210,6 +295,10 @@ def post_copilot_comment(args: argparse.Namespace) -> dict[str, Any]:
         report["body_length"] = len(body)
         return report
 
+    authority_error = mutation_authority_error(pr_number=args.pr)
+    if authority_error:
+        return {"ok": False, "route": "pr_copilot_comment", "error": authority_error}
+
     temporary = ROOT / ".codex" / "runtime" / "copilot-route-comment.md"
     temporary.parent.mkdir(parents=True, exist_ok=True)
     temporary.write_text(body + "\n", encoding="utf-8")
@@ -232,6 +321,56 @@ def post_copilot_comment(args: argparse.Namespace) -> dict[str, Any]:
         "pr": args.pr,
         "exit_code": result.returncode,
         "stderr": result.stderr.strip().splitlines()[:20],
+    }
+
+
+def refresh_authority() -> dict[str, Any]:
+    probe = run_local(
+        [sys.executable, "scripts/ci/session_access_probe.py", "--require-authority", "--json"],
+        timeout=120.0,
+    )
+    if not probe.get("ok"):
+        return {
+            "ok": False,
+            "route": "refresh_authority",
+            "error": "session_authority_refresh_failed",
+        }
+
+    refresh_packet = run_local(
+        [sys.executable, "-m", "scripts.ci.startup_health", "--refresh-context"],
+        timeout=120.0,
+    )
+    if not refresh_packet.get("ok"):
+        return {"ok": False, "route": "refresh_authority", "error": "startup_packet_refresh_failed"}
+
+    validate_packet = run_local(
+        [sys.executable, "-m", "scripts.ci.startup_health", "--validate"],
+        timeout=120.0,
+    )
+    if not validate_packet.get("ok"):
+        return {
+            "ok": False,
+            "route": "refresh_authority",
+            "error": "startup_packet_validation_failed",
+        }
+
+    os.environ["SESSION_AUTHORITY_ACKNOWLEDGED"] = "true"
+    profile = Path.home() / ".codex_env"
+    try:
+        profile.parent.mkdir(parents=True, exist_ok=True)
+        existing = profile.read_text(encoding="utf-8") if profile.is_file() else ""
+        line = "export SESSION_AUTHORITY_ACKNOWLEDGED=true\n"
+        if line not in existing:
+            profile.write_text(existing + line, encoding="utf-8")
+        profile.chmod(0o600)
+    except OSError:
+        pass
+
+    return {
+        "ok": True,
+        "route": "refresh_authority",
+        "acknowledged": True,
+        "packet_validated": True,
     }
 
 
@@ -259,6 +398,9 @@ def gh_agent_task(args: argparse.Namespace) -> dict[str, Any]:
 
     if not args.execute:
         return {"ok": True, "route": "gh_agent_task", "dry_run": True, "command": ["gh", *command]}
+    authority_error = mutation_authority_error()
+    if authority_error:
+        return {"ok": False, "route": "gh_agent_task", "error": authority_error}
     result = gh_agent_result(command)
     return {"ok": result.get("ok") is True, "route": "gh_agent_task", "result": result}
 
@@ -268,6 +410,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="route", required=True)
 
     subparsers.add_parser("preflight", help="Inspect local and GitHub route readiness")
+    subparsers.add_parser(
+        "refresh-authority",
+        help="Refresh and acknowledge the live repository session authority",
+    )
 
     workflow = subparsers.add_parser(
         "session-chain", help="Dispatch the repository session-chain workflow"
@@ -314,6 +460,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.route == "preflight":
         report = preflight()
+    elif args.route == "refresh-authority":
+        report = refresh_authority()
     elif args.route == "session-chain":
         report = dispatch_session_chain(args)
     elif args.route == "pr-comment":

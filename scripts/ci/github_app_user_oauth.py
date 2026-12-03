@@ -314,11 +314,102 @@ def device_poll(sync_codespaces: bool = False) -> dict[str, Any]:
     return result
 
 
+def refresh_user_token(sync_codespaces: bool = False) -> dict[str, Any]:
+    runtime = runtime_dir()
+    tokens = read_mode_600(runtime / "user-tokens.json")
+    refresh_token = str(tokens.get("refresh_token", "") or "")
+    if not refresh_token:
+        return {"ok": False, "error": "refresh_token_missing"}
+
+    client_id = resolve_client_id()
+    if not client_id:
+        metadata = get_app_metadata()
+        client_id = metadata.get("client_id", "")
+    if not client_id:
+        return {"ok": False, "error": "github_app_client_id_unavailable"}
+
+    body: dict[str, str] = {
+        "client_id": client_id,
+        "grant_type": "refresh_token",
+        "refresh_token": refresh_token,
+    }
+    client_secret = resolve_client_secret()
+    if client_secret:
+        body["client_secret"] = client_secret
+
+    status, payload = api_json("POST", "https://github.com/login/oauth/access_token", body=body)
+    if status != 200:
+        return {"ok": False, "error": "refresh_request_failed", "status": status}
+
+    error = str(payload.get("error", "") or "")
+    if error:
+        return {"ok": False, "error": error}
+
+    access_token = str(payload.get("access_token", "") or "")
+    if not access_token:
+        return {"ok": False, "error": "access_token_missing"}
+
+    rotated_refresh_token = str(payload.get("refresh_token", "") or refresh_token)
+    expires_in = int(payload.get("expires_in", 28800) or 28800)
+    expires_at = datetime.now(timezone.utc).timestamp() + expires_in
+    updated = {
+        "access_token": access_token,
+        "refresh_token": rotated_refresh_token,
+        "access_expires_at_epoch": int(expires_at),
+        "access_expires_at": datetime.fromtimestamp(expires_at, tz=timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
+        "updated_at": utc_timestamp(),
+    }
+    write_mode_600(runtime / "user-tokens.json", updated)
+
+    result: dict[str, Any] = {
+        "ok": True,
+        "access_token_expiring": expires_in > 0,
+        "refresh_token_present": bool(rotated_refresh_token),
+        "synced_codespaces": False,
+    }
+
+    if sync_codespaces:
+        try:
+            from scripts.ci._token_resolver import resolve_credential
+            from scripts.ci.codespace_auth_bootstrap import set_codespace_secret
+
+            repository = os.environ.get("GITHUB_REPOSITORY", "Aries-Serpent/_codex_")
+            owner, repo = repository.split("/", 1)
+            resolution = resolve_credential("repo_variable_write", repository=repository)
+            status_repo, repo_payload = api_json(
+                "GET",
+                API_ROOT + f"/repos/{owner}/{repo}",
+                resolution.token,
+            )
+            repo_id = int(repo_payload.get("id", 0) or 0)
+            if status_repo == 200 and repo_id:
+                access_synced, _ = set_codespace_secret(
+                    resolution.token,
+                    repo_id,
+                    "GITHUB_APP_USER_ACCESS_TOKEN",
+                    access_token,
+                )
+                refresh_synced, _ = set_codespace_secret(
+                    resolution.token,
+                    repo_id,
+                    "GITHUB_APP_USER_REFRESH_TOKEN",
+                    rotated_refresh_token,
+                )
+                result["synced_codespaces"] = access_synced and refresh_synced
+        except Exception:
+            result["synced_codespaces"] = False
+
+    return result
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--status", action="store_true")
     parser.add_argument("--device-start", action="store_true")
     parser.add_argument("--device-poll", action="store_true")
+    parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--sync-codespaces", action="store_true")
     parser.add_argument("--json", action="store_true")
     return parser.parse_args(argv)
@@ -330,6 +421,8 @@ def main(argv: list[str] | None = None) -> int:
         report = device_start()
     elif args.device_poll:
         report = device_poll(sync_codespaces=args.sync_codespaces)
+    elif args.refresh:
+        report = refresh_user_token(sync_codespaces=args.sync_codespaces)
     else:
         report = status_report()
 
