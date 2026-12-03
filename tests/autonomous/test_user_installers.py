@@ -144,6 +144,14 @@ def test_post_create_reports_copilot_cli_and_oauth_status() -> None:
     assert "github_app_user_oauth.py --status --json" in script
 
 
+def test_post_start_refreshes_expired_oauth_state() -> None:
+    script = POST_START.read_text(encoding="utf-8")
+
+    assert "github_app_user_oauth.py --status --json" in script
+    assert "github_app_user_oauth.py --refresh --json" in script
+    assert "github_app_oauth_status.json" in script
+
+
 def test_post_start_uses_configurable_bind_and_secret_files() -> None:
     script = POST_START.read_text(encoding="utf-8")
 
