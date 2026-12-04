@@ -2,6 +2,41 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5888 required session-close documentation (2026-12-03)
+- Added a permanent Copilot Agent session closeout/pre-push guard requiring updates to `docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md` and `CHANGELOG.md`.
+- Bound the closeout guard to the Codespace continuity guard and added strict latest-commit verification for both required evidence files.
+
+### Fixed - PR #5888 final CodeQL sink remediation (2026-12-03)
+- Removed the remaining raw OAuth report fallback serialization from `scripts/ci/github_app_user_oauth.py`.
+- Replaced CLI output with an explicit redacted allowlist and retained focused OAuth/route validation.
+
+### Fixed (auto-update — PR #5888)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5888 (SHA `94372f78b8d3df5e5f0366f3cc8fd3c3838b831e`) at 2026-12-03T21:55:56Z [auto-generated]
+
+### Added - PR #5887 OAuth and authority continuation (2026-12-03)
+- Complete a live GitHub App OAuth user-token device flow and persist short-lived access/refresh metadata with mode-0600 local storage.
+- Add a live, fresh session-authority refresh/acknowledgment route for hosted workflow, PR, and Agent Task mutations.
+- Integrate OAuth status/refresh checks into Codespace post-create/post-start lifecycle and route preflight.
+- Preserve exact-SHA, owner, branch, review, environment, and merge controls while documenting that custom-App `ghu_` identity alone does not prove Cloud Sandbox or native Agent Task entitlement.
+- Align the rebuild identity and named volumes with the live `vscode` Codespace user, add a Playwright browser-cache volume, and define a validated Python fallback in post-create lifecycle startup.
+- Prefer runtime startup authority for relaunches and preserve GH/GitHub/Copilot Agent Task authentication variables in native `gh agent-task` subprocesses.
+- Publish the exact-SHA accountability and changelog evidence for the latest PR head in the same follow-up commit.
+- Address unresolved PR #5887 review findings for OAuth refresh fallback, post-start status detection, MCP inherited PATH handling, Copilot CLI pin reuse, Playwright browser resolution, and native Agent Task launch safeguards.
+- Restore musl-compatible Node/npm/npx and Copilot CLI tooling, portable Chromium resolution, Playwright MCP handshake, strict Cognitive App 5173 startup, and follow-view launch policy before continuing Agent Tasks.
+- Update both required preflight evidence files in this follow-up after the latest-head startup-packet refresh left the prior commit's REQ-4 accountability evidence out of date.
+
+### Added - Copilot Cloud maintainer bootstrap (2026-12-03)
+- Add rebuild-safe user-local Copilot CLI and portable Playwright MCP launch tooling.
+- Add GitHub App user OAuth status/device/polling metadata with mode-0600 token storage and explicit secrets handling.
+- Add redacted Agents secret/variable REST automation and a native Copilot Cloud route controller for workflow, PR, and `gh agent-task` operations.
+- Preserve exact-SHA, owner, branch, review, environment, and merge controls across all hosted launch routes.
+
+### Fixed - PR #5887 maintainer bootstrap follow-up (2026-12-03)
+- Propagate failed native `gh agent-task` results to the route's CLI exit status.
+- Keep Chromium sandboxing enabled and prefer/boot the Playwright-pinned revision before system-browser fallback.
+- Make focused probes and installer tests deterministic across runner package and virtual-environment differences.
+- Verify API bearer-header construction without exposing credential values.
+
 ### Fixed - PR #5868 final promotion readiness (2026-12-02)
 - Emit scan-summary output only from validated aggregate severity counts, breaking clear-text storage/logging paths from scanner data.
 - Bound Codespace checkpoint execution, generate filename-safe checkpoint IDs, and reject stale queued checks that lack timestamps.

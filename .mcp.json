@@ -1,0 +1,17 @@
+{
+    "mcpServers": {
+        "playwright": {
+            "type": "local",
+            "command": "${workspaceFolder}/.venv/bin/python",
+            "args": [
+                "scripts/autonomous/launch_playwright_mcp.py"
+            ],
+            "env": {
+                "PATH": "${env:HOME}/.local/bin:${env:HOME}/.local/opt/codex-node/bin:${env:PATH}"
+            },
+            "tools": [
+                "*"
+            ]
+        }
+    }
+}

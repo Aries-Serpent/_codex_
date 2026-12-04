@@ -6,25 +6,19 @@ WORKSPACE="${CODESPACE_VSCODE_FOLDER:-$(pwd)}"
 PLAYWRIGHT_ROOT="${PLAYWRIGHT_BROWSERS_PATH:-${HOME}/.cache/ms-playwright}"
 BROWSERS_JSON="$WORKSPACE/cognitive_app/node_modules/playwright-core/browsers.json"
 
-resolve_chromium() {
-    local candidate revision
-    local candidates=(
-        "${CODEX_CHROMIUM_EXECUTABLE:-}"
-        "$(command -v chromium 2>/dev/null || true)"
-        "$(command -v chromium-browser 2>/dev/null || true)"
-        "$(command -v google-chrome 2>/dev/null || true)"
-        "/usr/bin/chromium"
-        "/usr/bin/chromium-browser"
-        "/usr/bin/google-chrome"
-    )
-    for candidate in "${candidates[@]}"; do
-        [ -n "$candidate" ] && [ "$candidate" != "$LOCAL_BIN/chromium" ] && \
-            [ -x "$candidate" ] || continue
-        "$candidate" --version >/dev/null 2>&1 || continue
-        CHROMIUM_BIN="$candidate"
-        return 0
-    done
+resolve_explicit_chromium() {
+    local candidate="${CODEX_CHROMIUM_EXECUTABLE:-}"
+    [ -n "$candidate" ] && [ -x "$candidate" ] || return 1
+    candidate="$(realpath -e -- "$candidate" 2>/dev/null || true)"
+    [ -n "$candidate" ] && [ -x "$candidate" ] || return 1
+    [ "$candidate" != "$LOCAL_BIN/chromium" ] || return 1
+    "$candidate" --version >/dev/null 2>&1 || return 1
+    CHROMIUM_BIN="$candidate"
+    return 0
+}
 
+resolve_pinned_chromium() {
+    local candidate revision
     [ -f "$BROWSERS_JSON" ] || return 1
     revision="$(python3 - "$BROWSERS_JSON" <<'PY'
 import json
@@ -40,11 +34,43 @@ PY
         "$PLAYWRIGHT_ROOT/chromium-$revision/chrome-linux/chrome" \
         "$PLAYWRIGHT_ROOT/chromium-$revision/chrome-linux64/chrome"; do
         [ -x "$candidate" ] || continue
+        candidate="$(realpath -e -- "$candidate" 2>/dev/null || true)"
+        [ -n "$candidate" ] && [ -x "$candidate" ] || continue
+        [ "$candidate" != "$LOCAL_BIN/chromium" ] || continue
         "$candidate" --version >/dev/null 2>&1 || continue
         CHROMIUM_BIN="$candidate"
         return 0
     done
     return 1
+}
+
+resolve_system_chromium() {
+    local candidate
+    local candidates=(
+        "${HOME}/.local/portable-root/usr/bin/chromium"
+        "${HOME}/.local/portable-root/usr/lib/chromium/chrome"
+        "$(command -v chromium 2>/dev/null || true)"
+        "$(command -v chromium-browser 2>/dev/null || true)"
+        "$(command -v google-chrome 2>/dev/null || true)"
+        "/usr/bin/chromium"
+        "/usr/bin/chromium-browser"
+        "/usr/bin/google-chrome"
+    )
+    for candidate in "${candidates[@]}"; do
+        [ -n "$candidate" ] && [ "$candidate" != "$LOCAL_BIN/chromium" ] && \
+            [ -x "$candidate" ] || continue
+        candidate="$(realpath -e -- "$candidate" 2>/dev/null || true)"
+        [ -n "$candidate" ] && [ -x "$candidate" ] || continue
+        [ "$candidate" != "$LOCAL_BIN/chromium" ] || continue
+        "$candidate" --version >/dev/null 2>&1 || continue
+        CHROMIUM_BIN="$candidate"
+        return 0
+    done
+    return 1
+}
+
+resolve_chromium() {
+    resolve_explicit_chromium || resolve_pinned_chromium || resolve_system_chromium
 }
 
 install_playwright_chromium() {
@@ -56,17 +82,24 @@ install_playwright_chromium() {
         "$node_bin" "$playwright_cli" install chromium
 }
 
-if ! resolve_chromium; then
-    install_playwright_chromium || {
-        echo "Chromium unavailable; Playwright package or Node runtime is missing." >&2
-        exit 1
-    }
-    resolve_chromium || {
-        echo "Playwright Chromium installation did not produce an executable." >&2
-        exit 1
-    }
+if ! resolve_explicit_chromium && [ -f "$BROWSERS_JSON" ] && ! resolve_pinned_chromium; then
+    install_playwright_chromium || true
 fi
 
+if ! resolve_chromium; then
+    echo "Chromium unavailable; Playwright package or Node runtime is missing." >&2
+    exit 1
+fi
+
+CHROMIUM_BIN="$(realpath -e -- "$CHROMIUM_BIN" 2>/dev/null || true)"
+[ -n "$CHROMIUM_BIN" ] && [ -x "$CHROMIUM_BIN" ] || {
+    echo "Chromium executable could not be resolved." >&2
+    exit 1
+}
+[ "$CHROMIUM_BIN" != "$LOCAL_BIN/chromium" ] || {
+    echo "Refusing self-referential Chromium link." >&2
+    exit 1
+}
 mkdir -p "$LOCAL_BIN"
 ln -sfn "$CHROMIUM_BIN" "$LOCAL_BIN/chromium"
 "$LOCAL_BIN/chromium" --version

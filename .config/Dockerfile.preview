@@ -106,9 +106,9 @@ LABEL org.opencontainers.image.description="CLI API server + GitHub App auth for
 LABEL org.opencontainers.image.source="https://github.com/Aries-Serpent/_codex_"
 LABEL org.opencontainers.image.licenses="MIT"
 
-# Non-root user — principle of least privilege
-RUN groupadd --gid 1001 codex \
- && useradd  --uid 1001 --gid codex --shell /bin/bash --create-home codex
+# Non-root user — Codespaces and devcontainers use vscode
+RUN groupadd --gid 1000 vscode \
+ && useradd  --uid 1000 --gid vscode --shell /bin/bash --create-home vscode
 
 # Minimal runtime packages
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -122,16 +122,16 @@ COPY --from=preview-base /usr/local /usr/local
 WORKDIR /app
 
 # Copy source — ordered least-to-most volatile for cache efficiency
-COPY --chown=codex:codex pyproject.toml README.md ./
-COPY --chown=codex:codex src/ ./src/
+COPY --chown=vscode:vscode pyproject.toml README.md ./
+COPY --chown=vscode:vscode src/ ./src/
 # Copy root services/ so setuptools can resolve all services.* sub-packages
 # (see preview-base stage comment for full explanation).
-COPY --chown=codex:codex services/ ./services/
+COPY --chown=vscode:vscode services/ ./services/
 # Copy root codex_utils/ — same reason as services/ (tracking sub-package).
-COPY --chown=codex:codex codex_utils/ ./codex_utils/
-COPY --chown=codex:codex cognitive_app/ ./cognitive_app/
-COPY --chown=codex:codex .codex/ ./.codex/
-COPY --chown=codex:codex policies/ ./policies/
+COPY --chown=vscode:vscode codex_utils/ ./codex_utils/
+COPY --chown=vscode:vscode cognitive_app/ ./cognitive_app/
+COPY --chown=vscode:vscode .codex/ ./.codex/
+COPY --chown=vscode:vscode policies/ ./policies/
 
 # Create stubs for package-dir entries not shipped in the runtime image
 # (setuptools requires them to exist for editable install discovery)
@@ -142,14 +142,14 @@ RUN mkdir -p ${STUB_DIRS}
 RUN pip install --no-cache-dir --no-deps -e .
 
 # Writable runtime dirs
-RUN mkdir -p /home/codex/.codex /app/artifacts \
- && chown -R codex:codex /home/codex /app/artifacts
+RUN mkdir -p /home/vscode/.codex /app/artifacts \
+ && chown -R vscode:vscode /home/vscode /app/artifacts
 
-USER codex
+USER vscode
 
 # Environment defaults (overridable at runtime)
-ENV CODEX_DB_PATH="/home/codex/.codex/codex.db"
-ENV CODEX_SESSION_LOG_DIR="/home/codex/.codex/sessions"
+ENV CODEX_DB_PATH="/home/vscode/.codex/codex.db"
+ENV CODEX_SESSION_LOG_DIR="/home/vscode/.codex/sessions"
 ENV CODEX_CLI_API_URL="http://localhost:8765"
 ENV PYTHONUNBUFFERED="1"
 
@@ -194,9 +194,9 @@ RUN pip install --no-cache-dir \
         detect-secrets
 
 # Copy test suite
-COPY --chown=codex:codex tests/ ./tests/
+COPY --chown=vscode:vscode tests/ ./tests/
 
-USER codex
+USER vscode
 
 # Dev image opens a shell by default
 CMD ["/bin/bash"]

@@ -1227,6 +1227,11 @@ def main() -> int:
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--json", action="store_true", help="Print JSON manifest to stdout")
     parser.add_argument(
+        "--runtime-only",
+        action="store_true",
+        help="Do not mutate tracked authority or startup packet artifacts",
+    )
+    parser.add_argument(
         "--require-authority",
         action="store_true",
         help="Fail unless a fresh authenticated repository capability path was verified",
@@ -1238,9 +1243,10 @@ def main() -> int:
     # Write all sinks
     write_github_env(manifest)
     write_step_summary(manifest)
-    write_manifest_json(manifest)
-    write_authority_context(manifest)
-    write_startup_packet(manifest)
+    if not args.runtime_only:
+        write_manifest_json(manifest)
+        write_authority_context(manifest)
+        write_startup_packet(manifest)
 
     if args.json:
         print(json.dumps(asdict(manifest), indent=2, default=str))

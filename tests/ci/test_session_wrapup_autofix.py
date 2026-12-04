@@ -69,6 +69,46 @@ def test_missing_registry_does_not_validate_arbitrary_agent_ids(monkeypatch):
     assert not swa.check_pr_body_agents_used("## 🤖 Agents Used\n- `made-up-agent`\n")[0]
 
 
+def test_pre_push_required_docs_accepts_latest_commit_with_both_files(monkeypatch):
+    calls: list[list[str]] = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        if "rev-parse" in command:
+            return swa.subprocess.CompletedProcess(command, 0, stdout="origin-sha\n")
+        if "rev-list" in command:
+            return swa.subprocess.CompletedProcess(command, 0, stdout="latest-sha\n")
+        if "diff-tree" in command:
+            stdout = "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md\nCHANGELOG.md\n"
+            return swa.subprocess.CompletedProcess(command, 0, stdout=stdout)
+        raise AssertionError(command)
+
+    monkeypatch.setattr(swa.subprocess, "run", fake_run)
+    report = swa.pre_push_required_docs("main")
+    assert report["ok"] is True
+    assert report["accountability_ready"] is True
+    assert report["changelog_ready"] is True
+    assert report["latest_commit"] == "latest-sha"
+
+
+def test_pre_push_required_docs_rejects_missing_changelog(monkeypatch):
+    def fake_run(command, **kwargs):
+        if "rev-parse" in command:
+            return swa.subprocess.CompletedProcess(command, 0, stdout="origin-sha\n")
+        if "rev-list" in command:
+            return swa.subprocess.CompletedProcess(command, 0, stdout="latest-sha\n")
+        if "diff-tree" in command:
+            return swa.subprocess.CompletedProcess(
+                command, 0, stdout="docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md\n"
+            )
+        raise AssertionError(command)
+
+    monkeypatch.setattr(swa.subprocess, "run", fake_run)
+    report = swa.pre_push_required_docs("main")
+    assert report["ok"] is False
+    assert report["changelog_ready"] is False
+
+
 def test_req14_does_not_invent_fallback_agents(tmp_path, monkeypatch):
     report = tmp_path / "report.md"
     content = "# Session\nNo delegation recorded.\n"

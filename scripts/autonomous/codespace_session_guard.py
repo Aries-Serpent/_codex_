@@ -816,6 +816,38 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if result["reindexed"] or result.get("reason") in {"session_store_missing"} else 1
 
     if args.command == "closeout":
+        guard_command = [
+            sys.executable,
+            "scripts/ci/session_wrapup_autofix.py",
+            "--pre-conclusion",
+            "--direct-execution",
+            "--sha",
+            git_value(ROOT, "rev-parse", "HEAD") or "",
+        ]
+        if args.active_pr:
+            guard_command.extend(["--pr-number", str(args.active_pr)])
+        else:
+            guard_command.append("--no-pr")
+        documentation_guard = subprocess.run(
+            guard_command,
+            cwd=ROOT,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        try:
+            documentation_report = json.loads(documentation_guard.stdout)
+        except json.JSONDecodeError:
+            documentation_report = {
+                "ok": documentation_guard.returncode == 0,
+                "raw": documentation_guard.stdout,
+                "stderr": documentation_guard.stderr,
+            }
+        if documentation_guard.returncode != 0:
+            failures: list[str] = ["required_documentation_guard_failed"]
+        else:
+            failures = []
+
         checkpoint = create_checkpoint(
             ROOT,
             runtime_dir,
@@ -852,7 +884,7 @@ def main(argv: list[str] | None = None) -> int:
         atomic_json_write(HANDOFF_PATH, handoff)
         atomic_text_write(CONTINUATION_PATH, continuation_prompt(handoff))
 
-        failures: list[str] = []
+        failures: list[str] = failures if "failures" in locals() else []
         if not checkpoint["created"]:
             failures.append("checkpoint_failed")
         if not args.no_bundle and not bundle["created"]:
@@ -867,6 +899,7 @@ def main(argv: list[str] | None = None) -> int:
         closeout_result: dict[str, Any] = {
             "success": not failures,
             "failures": failures,
+            "documentation_guard": documentation_report,
             "checkpoint": checkpoint,
             "bundle": bundle,
             "reindex": reindex,
