@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5892)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5892 (SHA `7e0aa36f578847e5f89a3cc75c7eb8b4568c10bf`) at 2026-12-05T13:16:37Z [auto-generated]
+
 ### Fixed - PR #5890 review follow-up (2026-12-05)
 - Corrected accountability evidence to clarify that cognitive preflight generates fixes locally and requires an authorized commit and push for publication.
 - Addressed the unresolved Copilot review comment for PR #5890.
