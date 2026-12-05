@@ -1,4 +1,4 @@
-## Session: PR #5900 weak-hash migration follow-up — 2026-12-05
+## Session: PR #5901 weak-hash migration follow-up — 2026-12-05
 
 ### Agents Used
 - Direct execution; no delegated agents were used.
