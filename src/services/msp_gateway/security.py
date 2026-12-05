@@ -48,7 +48,7 @@ def legacy_hash_api_key(api_key: str) -> str:
     # nosemgrep: python.lang.security.insecure-hash-algorithm-md5.insecure-hash-algorithm-md5
     # intentional legacy SHA-256; PBKDF2 migration happens on first use in TenantRegistry
     # see services/msp_gateway/middleware/tenant_context.py
-    return sha256(api_key.encode("utf-8")).hexdigest()  # nosec  # pragma: allowlist secret
+    return sha256(api_key.encode("utf-8")).hexdigest()  # nosec  # pragma: allowlist secret  # codeql[py/weak-sensitive-data-hashing] - intentional legacy compatibility lookup only; new hashes use PBKDF2
 
 
 def candidate_api_key_hashes(api_key: str) -> tuple[str, str]:
