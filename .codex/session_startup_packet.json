@@ -451,207 +451,207 @@
       "functions": {
         "iter_deterministic_tree": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 198,
-          "location": "scripts/archive/cdx_common.py:198",
+          "line": 199,
+          "location": "scripts/archive/cdx_common.py:199",
           "signature": "def iter_deterministic_tree(root: Path, denied_components: set[str] | None=None, denied_globs: set[str] | None=None) -> Iterator[tuple[Path, str, os.stat_result]]"
         },
         "inspect_text": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 227,
-          "location": "scripts/archive/cdx_common.py:227",
+          "line": 228,
+          "location": "scripts/archive/cdx_common.py:228",
           "signature": "def inspect_text(raw: bytes) -> tuple[str | None, str | None, str | None]"
         },
         "compute_merkle_root": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 315,
-          "location": "scripts/archive/cdx_common.py:315",
+          "line": 316,
+          "location": "scripts/archive/cdx_common.py:316",
           "signature": "def compute_merkle_root(connection: Any) -> str"
         },
         "run_secret_scanners": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 358,
-          "location": "scripts/archive/cdx_common.py:358",
+          "line": 359,
+          "location": "scripts/archive/cdx_common.py:359",
           "signature": "def run_secret_scanners(root: Path, dispositions_path: Path | None=None, inventory_path: Path | None=None, source_root: Path | None=None, *, observation_sink: Any=None, report_sink: Any=None, scanner_environment: dict[str, str] | None=None, scanner_directory: Path | None=None, gitleaks_config: Path | None=None, gitleaks_ignore: Path | None=None) -> None"
         },
         "run_secret_scanner": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 607,
-          "location": "scripts/archive/cdx_common.py:607",
+          "line": 608,
+          "location": "scripts/archive/cdx_common.py:608",
           "signature": "def run_secret_scanners(root: Path, dispositions_path: Path | None=None, inventory_path: Path | None=None, source_root: Path | None=None, *, observation_sink: Any=None, report_sink: Any=None, scanner_environment: dict[str, str] | None=None, scanner_directory: Path | None=None, gitleaks_config: Path | None=None, gitleaks_ignore: Path | None=None) -> None"
         },
         "_scanner_finding": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 640,
-          "location": "scripts/archive/cdx_common.py:640",
+          "line": 641,
+          "location": "scripts/archive/cdx_common.py:641",
           "signature": "def _scanner_finding(root: Path, scanner: str, version: str, record: dict[str, Any], *, report_directory: Path | None=None) -> dict[str, Any]"
         },
         "_canonical_scanner_finding": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 662,
-          "location": "scripts/archive/cdx_common.py:662",
+          "line": 663,
+          "location": "scripts/archive/cdx_common.py:663",
           "signature": "def _canonical_scanner_finding(scanner: str, version: str, path: str, file_digest: str, record: dict[str, Any]) -> dict[str, Any]"
         },
         "_gitleaks_private_span": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 709,
-          "location": "scripts/archive/cdx_common.py:709",
+          "line": 710,
+          "location": "scripts/archive/cdx_common.py:710",
           "signature": "def _gitleaks_private_span(raw: bytes, record: dict[str, Any], *, version: str, unfragmented: bool=False, source_window: tuple[int, int] | None=None) -> tuple[bytes | None, str]"
         },
         "_finding_id": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 821,
-          "location": "scripts/archive/cdx_common.py:821",
+          "line": 822,
+          "location": "scripts/archive/cdx_common.py:822",
           "signature": "def _finding_id(key: bytes, finding: dict[str, Any]) -> str"
         },
         "_validate_external_path": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 851,
-          "location": "scripts/archive/cdx_common.py:851",
+          "line": 852,
+          "location": "scripts/archive/cdx_common.py:852",
           "signature": "def _validate_external_path(source_roots: list[Path], path: Path, *, must_exist: bool) -> Path"
         },
         "inspect_and_pack_blob": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 262,
-          "location": "scripts/archive/cdx_common.py:262",
+          "line": 263,
+          "location": "scripts/archive/cdx_common.py:263",
           "signature": "def inspect_and_pack_blob(raw: bytes, *, max_blob_bytes: int=DEFAULT_MAX_BLOB_BYTES) -> dict[str, Any]"
         },
         "validate_safe_rel_path": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 944,
-          "location": "scripts/archive/cdx_common.py:944",
+          "line": 945,
+          "location": "scripts/archive/cdx_common.py:945",
           "signature": "def validate_safe_rel_path(path: str) -> PurePosixPath"
         },
         "validate_symlink_target": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 950,
-          "location": "scripts/archive/cdx_common.py:950",
+          "line": 951,
+          "location": "scripts/archive/cdx_common.py:951",
           "signature": "def validate_symlink_target(link_path: str, target: str, *, allow_external: bool=False, archive_symlinks: set[str] | None=None) -> None"
         },
         "verify_archive_connection": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 964,
-          "location": "scripts/archive/cdx_common.py:964",
+          "line": 965,
+          "location": "scripts/archive/cdx_common.py:965",
           "signature": "def verify_archive_connection(connection: Any, *, max_blob_bytes: int=DEFAULT_MAX_BLOB_BYTES, max_text_bytes: int=DEFAULT_MAX_TEXT_BYTES) -> dict[str, Any]"
         },
         "verify_archive": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 975,
-          "location": "scripts/archive/cdx_common.py:975",
+          "line": 976,
+          "location": "scripts/archive/cdx_common.py:976",
           "signature": "def verify_archive(archive: Path, *, max_blob_bytes: int=DEFAULT_MAX_BLOB_BYTES, max_text_bytes: int=DEFAULT_MAX_TEXT_BYTES) -> dict[str, Any]"
         },
         "validate_inventory": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 986,
-          "location": "scripts/archive/cdx_common.py:986",
+          "line": 987,
+          "location": "scripts/archive/cdx_common.py:987",
           "signature": "def validate_inventory(document: dict[str, Any]) -> list[dict[str, Any]]"
         },
         "run_cdx_common_preflight": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 1092,
-          "location": "scripts/archive/cdx_common.py:1092",
+          "line": 1093,
+          "location": "scripts/archive/cdx_common.py:1093",
           "signature": "def run_cdx_common_preflight(repository_root: Path | None=None) -> dict[str, Any]"
         },
         "main": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 1186,
-          "location": "scripts/archive/cdx_common.py:1186",
+          "line": 1187,
+          "location": "scripts/archive/cdx_common.py:1187",
           "signature": "def main(argv: list[str] | None=None) -> int"
         }
       },
       "exported_signatures": {
         "iter_deterministic_tree": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 198,
+          "line": 199,
           "signature": "def iter_deterministic_tree(root: Path, denied_components: set[str] | None=None, denied_globs: set[str] | None=None) -> Iterator[tuple[Path, str, os.stat_result]]"
         },
         "inspect_text": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 227,
+          "line": 228,
           "signature": "def inspect_text(raw: bytes) -> tuple[str | None, str | None, str | None]"
         },
         "inspect_and_pack_blob": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 262,
+          "line": 263,
           "signature": "def inspect_and_pack_blob(raw: bytes, *, max_blob_bytes: int=DEFAULT_MAX_BLOB_BYTES) -> dict[str, Any]"
         },
         "git_blob_oids": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 283,
+          "line": 284,
           "signature": "def git_blob_oids(root: Path) -> dict[str, str]"
         },
         "compute_merkle_root": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 315,
+          "line": 316,
           "signature": "def compute_merkle_root(connection: Any) -> str"
         },
         "run_secret_scanners": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 358,
+          "line": 359,
           "signature": "def run_secret_scanners(root: Path, dispositions_path: Path | None=None, inventory_path: Path | None=None, source_root: Path | None=None, *, observation_sink: Any=None, report_sink: Any=None, scanner_environment: dict[str, str] | None=None, scanner_directory: Path | None=None, gitleaks_config: Path | None=None, gitleaks_ignore: Path | None=None) -> None"
         },
         "_scanner_finding": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 640,
+          "line": 641,
           "signature": "def _scanner_finding(root: Path, scanner: str, version: str, record: dict[str, Any], *, report_directory: Path | None=None) -> dict[str, Any]"
         },
         "_canonical_scanner_finding": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 662,
+          "line": 663,
           "signature": "def _canonical_scanner_finding(scanner: str, version: str, path: str, file_digest: str, record: dict[str, Any]) -> dict[str, Any]"
         },
         "_gitleaks_private_span": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 709,
+          "line": 710,
           "signature": "def _gitleaks_private_span(raw: bytes, record: dict[str, Any], *, version: str, unfragmented: bool=False, source_window: tuple[int, int] | None=None) -> tuple[bytes | None, str]"
         },
         "_finding_id": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 821,
+          "line": 822,
           "signature": "def _finding_id(key: bytes, finding: dict[str, Any]) -> str"
         },
         "_validate_external_path": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 851,
+          "line": 852,
           "signature": "def _validate_external_path(source_roots: list[Path], path: Path, *, must_exist: bool) -> Path"
         },
         "validate_safe_rel_path": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 944,
+          "line": 945,
           "signature": "def validate_safe_rel_path(path: str) -> PurePosixPath"
         },
         "validate_symlink_target": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 950,
+          "line": 951,
           "signature": "def validate_symlink_target(link_path: str, target: str, *, allow_external: bool=False, archive_symlinks: set[str] | None=None) -> None"
         },
         "verify_archive_connection": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 964,
+          "line": 965,
           "signature": "def verify_archive_connection(connection: Any, *, max_blob_bytes: int=DEFAULT_MAX_BLOB_BYTES, max_text_bytes: int=DEFAULT_MAX_TEXT_BYTES) -> dict[str, Any]"
         },
         "verify_archive": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 975,
+          "line": 976,
           "signature": "def verify_archive(archive: Path, *, max_blob_bytes: int=DEFAULT_MAX_BLOB_BYTES, max_text_bytes: int=DEFAULT_MAX_TEXT_BYTES) -> dict[str, Any]"
         },
         "validate_inventory": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 986,
+          "line": 987,
           "signature": "def validate_inventory(document: dict[str, Any]) -> list[dict[str, Any]]"
         },
         "run_cdx_common_preflight": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 1092,
+          "line": 1093,
           "signature": "def run_cdx_common_preflight(repository_root: Path | None=None) -> dict[str, Any]"
         },
         "main": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 1186,
+          "line": 1187,
           "signature": "def main(argv: list[str] | None=None) -> int"
         },
         "run_secret_scanner": {
           "path": "scripts/archive/cdx_common.py",
-          "line": 607,
+          "line": 608,
           "signature": "def run_secret_scanners(root: Path, dispositions_path: Path | None=None, inventory_path: Path | None=None, source_root: Path | None=None, *, observation_sink: Any=None, report_sink: Any=None, scanner_environment: dict[str, str] | None=None, scanner_directory: Path | None=None, gitleaks_config: Path | None=None, gitleaks_ignore: Path | None=None) -> None"
         }
       },
@@ -664,7 +664,7 @@
               "names": [
                 "--preflight-context"
               ],
-              "line": 1188,
+              "line": 1189,
               "action": "store_true",
               "required": true
             },
@@ -672,7 +672,7 @@
               "names": [
                 "--json"
               ],
-              "line": 1189,
+              "line": 1190,
               "action": "store_true"
             }
           ]
@@ -881,20 +881,20 @@
         },
         "list_batches": {
           "path": "scripts/archive/cdx_review.py",
-          "line": 306,
-          "location": "scripts/archive/cdx_review.py:306",
+          "line": 318,
+          "location": "scripts/archive/cdx_review.py:318",
           "signature": "def list_batches(inventory: dict[str, Any], inventory_sha256: str, bindings: dict[str, Any], *, previous: dict[str, Any] | None=None, source_kind: str='real') -> list[dict[str, Any]]"
         },
         "write_checkpoint": {
           "path": "scripts/archive/cdx_review.py",
-          "line": 325,
-          "location": "scripts/archive/cdx_review.py:325",
+          "line": 337,
+          "location": "scripts/archive/cdx_review.py:337",
           "signature": "def write_checkpoint(path: Path, document: dict[str, Any], *, private: bool=True) -> str"
         },
         "main": {
           "path": "scripts/archive/cdx_review.py",
-          "line": 364,
-          "location": "scripts/archive/cdx_review.py:364",
+          "line": 376,
+          "location": "scripts/archive/cdx_review.py:376",
           "signature": "def main(argv: list[str] | None=None) -> int"
         }
       },
@@ -924,19 +924,24 @@
           "line": 253,
           "signature": "def schedule_batch(inventory: dict[str, Any], inventory_sha256: str, bindings: dict[str, Any], *, previous: dict[str, Any] | None=None, source_kind: str='real') -> list[dict[str, Any]]"
         },
-        "list_batches": {
+        "public_batch_indexes": {
           "path": "scripts/archive/cdx_review.py",
           "line": 306,
+          "signature": "def public_batch_indexes(inventory: dict[str, Any], queue: dict[str, Any]) -> list[dict[str, Any]]"
+        },
+        "list_batches": {
+          "path": "scripts/archive/cdx_review.py",
+          "line": 318,
           "signature": "def list_batches(inventory: dict[str, Any], inventory_sha256: str, bindings: dict[str, Any], *, previous: dict[str, Any] | None=None, source_kind: str='real') -> list[dict[str, Any]]"
         },
         "write_checkpoint": {
           "path": "scripts/archive/cdx_review.py",
-          "line": 325,
+          "line": 337,
           "signature": "def write_checkpoint(path: Path, document: dict[str, Any], *, private: bool=True) -> str"
         },
         "main": {
           "path": "scripts/archive/cdx_review.py",
-          "line": 364,
+          "line": 376,
           "signature": "def main(argv: list[str] | None=None) -> int"
         }
       },
@@ -949,40 +954,40 @@
               "names": [
                 "--source"
               ],
-              "line": 366,
+              "line": 378,
               "required": true
             },
             {
               "names": [
                 "--inventory"
               ],
-              "line": 367,
+              "line": 379,
               "required": true
             },
             {
               "names": [
                 "--bindings"
               ],
-              "line": 368,
+              "line": 380,
               "required": true
             },
             {
               "names": [
                 "--output"
               ],
-              "line": 369
+              "line": 381
             },
             {
               "names": [
                 "--resume"
               ],
-              "line": 370
+              "line": 382
             },
             {
               "names": [
                 "--list-batches"
               ],
-              "line": 371,
+              "line": 383,
               "action": "store_true"
             }
           ]
@@ -1852,93 +1857,93 @@
   "cdx_common_preflight": {
     "function": {
       "path": "scripts/archive/cdx_common.py",
-      "line": 1092,
-      "location": "scripts/archive/cdx_common.py:1092",
+      "line": 1093,
+      "location": "scripts/archive/cdx_common.py:1093",
       "signature": "def run_cdx_common_preflight(repository_root: Path | None=None) -> dict[str, Any]"
     },
     "functions": {
       "iter_deterministic_tree": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 198,
-        "location": "scripts/archive/cdx_common.py:198",
+        "line": 199,
+        "location": "scripts/archive/cdx_common.py:199",
         "signature": "def iter_deterministic_tree(root: Path, denied_components: set[str] | None=None, denied_globs: set[str] | None=None) -> Iterator[tuple[Path, str, os.stat_result]]"
       },
       "inspect_text": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 227,
-        "location": "scripts/archive/cdx_common.py:227",
+        "line": 228,
+        "location": "scripts/archive/cdx_common.py:228",
         "signature": "def inspect_text(raw: bytes) -> tuple[str | None, str | None, str | None]"
       },
       "compute_merkle_root": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 315,
-        "location": "scripts/archive/cdx_common.py:315",
+        "line": 316,
+        "location": "scripts/archive/cdx_common.py:316",
         "signature": "def compute_merkle_root(connection: Any) -> str"
       },
       "run_secret_scanners": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 358,
-        "location": "scripts/archive/cdx_common.py:358",
+        "line": 359,
+        "location": "scripts/archive/cdx_common.py:359",
         "signature": "def run_secret_scanners(root: Path, dispositions_path: Path | None=None, inventory_path: Path | None=None, source_root: Path | None=None, *, observation_sink: Any=None, report_sink: Any=None, scanner_environment: dict[str, str] | None=None, scanner_directory: Path | None=None, gitleaks_config: Path | None=None, gitleaks_ignore: Path | None=None) -> None"
       },
       "run_secret_scanner": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 607,
-        "location": "scripts/archive/cdx_common.py:607",
+        "line": 608,
+        "location": "scripts/archive/cdx_common.py:608",
         "signature": "def run_secret_scanners(root: Path, dispositions_path: Path | None=None, inventory_path: Path | None=None, source_root: Path | None=None, *, observation_sink: Any=None, report_sink: Any=None, scanner_environment: dict[str, str] | None=None, scanner_directory: Path | None=None, gitleaks_config: Path | None=None, gitleaks_ignore: Path | None=None) -> None"
       },
       "_scanner_finding": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 640,
-        "location": "scripts/archive/cdx_common.py:640",
+        "line": 641,
+        "location": "scripts/archive/cdx_common.py:641",
         "signature": "def _scanner_finding(root: Path, scanner: str, version: str, record: dict[str, Any], *, report_directory: Path | None=None) -> dict[str, Any]"
       },
       "_canonical_scanner_finding": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 662,
-        "location": "scripts/archive/cdx_common.py:662",
+        "line": 663,
+        "location": "scripts/archive/cdx_common.py:663",
         "signature": "def _canonical_scanner_finding(scanner: str, version: str, path: str, file_digest: str, record: dict[str, Any]) -> dict[str, Any]"
       },
       "_gitleaks_private_span": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 709,
-        "location": "scripts/archive/cdx_common.py:709",
+        "line": 710,
+        "location": "scripts/archive/cdx_common.py:710",
         "signature": "def _gitleaks_private_span(raw: bytes, record: dict[str, Any], *, version: str, unfragmented: bool=False, source_window: tuple[int, int] | None=None) -> tuple[bytes | None, str]"
       },
       "_finding_id": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 821,
-        "location": "scripts/archive/cdx_common.py:821",
+        "line": 822,
+        "location": "scripts/archive/cdx_common.py:822",
         "signature": "def _finding_id(key: bytes, finding: dict[str, Any]) -> str"
       },
       "_validate_external_path": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 851,
-        "location": "scripts/archive/cdx_common.py:851",
+        "line": 852,
+        "location": "scripts/archive/cdx_common.py:852",
         "signature": "def _validate_external_path(source_roots: list[Path], path: Path, *, must_exist: bool) -> Path"
       },
       "inspect_and_pack_blob": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 262,
-        "location": "scripts/archive/cdx_common.py:262",
+        "line": 263,
+        "location": "scripts/archive/cdx_common.py:263",
         "signature": "def inspect_and_pack_blob(raw: bytes, *, max_blob_bytes: int=DEFAULT_MAX_BLOB_BYTES) -> dict[str, Any]"
       },
       "validate_safe_rel_path": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 944,
-        "location": "scripts/archive/cdx_common.py:944",
+        "line": 945,
+        "location": "scripts/archive/cdx_common.py:945",
         "signature": "def validate_safe_rel_path(path: str) -> PurePosixPath"
       },
       "validate_symlink_target": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 950,
-        "location": "scripts/archive/cdx_common.py:950",
+        "line": 951,
+        "location": "scripts/archive/cdx_common.py:951",
         "signature": "def validate_symlink_target(link_path: str, target: str, *, allow_external: bool=False, archive_symlinks: set[str] | None=None) -> None"
       },
       "verify_archive_connection": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 964,
-        "location": "scripts/archive/cdx_common.py:964",
+        "line": 965,
+        "location": "scripts/archive/cdx_common.py:965",
         "signature": "def verify_archive_connection(connection: Any, *, max_blob_bytes: int=DEFAULT_MAX_BLOB_BYTES, max_text_bytes: int=DEFAULT_MAX_TEXT_BYTES) -> dict[str, Any]"
       },
       "verify_archive": {
@@ -1949,20 +1954,20 @@
       },
       "validate_inventory": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 986,
-        "location": "scripts/archive/cdx_common.py:986",
+        "line": 987,
+        "location": "scripts/archive/cdx_common.py:987",
         "signature": "def validate_inventory(document: dict[str, Any]) -> list[dict[str, Any]]"
       },
       "run_cdx_common_preflight": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 1092,
-        "location": "scripts/archive/cdx_common.py:1092",
+        "line": 1093,
+        "location": "scripts/archive/cdx_common.py:1093",
         "signature": "def run_cdx_common_preflight(repository_root: Path | None=None) -> dict[str, Any]"
       },
       "main": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 1186,
-        "location": "scripts/archive/cdx_common.py:1186",
+        "line": 1187,
+        "location": "scripts/archive/cdx_common.py:1187",
         "signature": "def main(argv: list[str] | None=None) -> int"
       },
       "pack_archive": {
@@ -1985,8 +1990,8 @@
       },
       "common.verify_archive": {
         "path": "scripts/archive/cdx_common.py",
-        "line": 975,
-        "location": "scripts/archive/cdx_common.py:975",
+        "line": 976,
+        "location": "scripts/archive/cdx_common.py:976",
         "signature": "def verify_archive(archive: Path, *, max_blob_bytes: int=DEFAULT_MAX_BLOB_BYTES, max_text_bytes: int=DEFAULT_MAX_TEXT_BYTES) -> dict[str, Any]"
       }
     },

@@ -564,6 +564,9 @@ def build_recovery_audit_report(
         "result": _safe_log(str(result or "unknown")),
         "password_masked": _mask_secret(password),
         "candidates_tried": int(candidates_tried),
+        "candidate_count": int(candidates_tried),
+        "unique_candidate_count": int(candidates_tried),
+        "candidate_pool": "omitted",
         "contains_secret": bool(password),
     }
     return {key: value for key, value in report.items() if value is not None}
@@ -2715,10 +2718,17 @@ def main(argv: list[str] | None = None) -> int:
             if args.report_path:
                 output_path = Path(args.report_path)
                 output_path.parent.mkdir(parents=True, exist_ok=True)
+                public_report = {
+                    "status": "sanitized",
+                    "password_masked": "[REDACTED]",
+                    "candidate_count": int(report.get("candidate_count", 0)),
+                    "unique_candidate_count": int(report.get("unique_candidate_count", 0)),
+                    "candidate_pool": "omitted",
+                }
                 output_path.write_text(
-                    json.dumps(report, sort_keys=True, indent=2), encoding="utf-8"  # lgtm[py/clear-text-storage-sensitive-data]  # codeql[py/clear-text-storage-sensitive-data] - public recovery report contains redacted candidates and fingerprints only
+                    json.dumps(public_report, sort_keys=True, indent=2), encoding="utf-8"
                 )
-            print(_safe_log(json.dumps(report, sort_keys=True)))
+            print(_safe_log(json.dumps(public_report, sort_keys=True)))
             return 0
 
         if args.command in {"unpack", "unpack-only", "decrypt-and-unpack"}:

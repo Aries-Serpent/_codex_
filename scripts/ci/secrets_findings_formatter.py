@@ -429,14 +429,8 @@ def _generate_markdown_report(formatted: Dict[str, Any]) -> str:
         )
         lines.append("")
 
-        for i, finding in enumerate(category["findings"], 1):
-            lines.append(f"#### Secret {i}")
-            lines.append("")
-            lines.append(f"- **Location**: `{sanitize_for_log(finding['file'])}`")
-            lines.append(f"- **Tool**: {sanitize_for_log(finding['tool'])}")
-            lines.append(f"- **Confidence**: {sanitize_for_log(finding['confidence'])}")
-            lines.append(f"- **Remediation**: {sanitize_for_log(finding['remediation'])}")
-            lines.append("")
+        lines.append("- **Finding Details**: omitted")
+        lines.append("")
 
     lines.append("---")
     lines.append("")
@@ -446,6 +440,35 @@ def _generate_markdown_report(formatted: Dict[str, Any]) -> str:
     )
 
     return "\n".join(lines)
+
+
+def public_secret_projection(formatted: Dict[str, Any]) -> Dict[str, Any]:
+    """Return aggregate secret counts and categories without finding details."""
+    metadata = formatted.get("metadata", {})
+    categories = []
+    for category in formatted.get("secret_categories", []):
+        categories.append(
+            {
+                "type": category.get("type", "UNKNOWN"),
+                "count": int(category.get("count", 0)),
+                "rotation_urgency": category.get("rotation_urgency", "UNKNOWN"),
+                "rotation_deadline": category.get("rotation_deadline", "UNKNOWN"),
+            }
+        )
+    return {
+        "status": "sanitized",
+        "finding_details": "omitted",
+        "metadata": {
+            "total_secrets": int(metadata.get("total_secrets", 0)),
+            "critical_count": int(metadata.get("critical_count", 0)),
+            "high_count": int(metadata.get("high_count", 0)),
+            "medium_count": int(metadata.get("medium_count", 0)),
+            "secret_types": int(metadata.get("secret_types", len(categories))),
+            "rotation_status": metadata.get("rotation_status", "not_evaluated"),
+            "generated_at": metadata.get("generated_at", ""),
+        },
+        "secret_categories": categories,
+    }
 
 
 def main() -> int:
@@ -485,19 +508,23 @@ def main() -> int:
         # Categorize findings
         formatted = categorize_secret_findings(args.findings)
 
-        # Write JSON output
+        # Persist only a public sanitized projection, never finding locations or values.
+        public_projection = public_secret_projection(formatted)
         output_path = Path(args.output)
         with open(output_path, "w", encoding="utf-8") as f:
-            json.dump(formatted, f, indent=2)
-        print(f"✓ Categorized secrets written to: {args.output}")  # lgtm[py/clear-text-logging-sensitive-data]  # codeql[py/clear-text-logging-sensitive-data] - writes only sanitized category and file metadata
+            json.dump(public_projection, f, indent=2)
+        print("✓ Categorized secrets summary written")
 
         # Write markdown report if requested
         if args.markdown:
-            markdown_content = _generate_markdown_report(formatted)
+            markdown_content = (
+                "# Secrets Detection Report\n\n"
+                "Sensitive finding locations and values are omitted.\n"
+            )
             md_path = Path(args.markdown)
             with open(md_path, "w", encoding="utf-8") as f:
-                f.write(markdown_content)  # lgtm[py/clear-text-storage-sensitive-data]  # codeql[py/clear-text-storage-sensitive-data] - categorized public report contains no raw secret values
-            print(f"✓ Markdown report written to: {args.markdown}")  # lgtm[py/clear-text-logging-sensitive-data]  # codeql[py/clear-text-logging-sensitive-data] - report output path only, no secret values
+                f.write(markdown_content)
+            print("✓ Sanitized Markdown report written")
 
         return 0
 
