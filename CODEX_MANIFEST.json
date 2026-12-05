@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-02T22:14:14Z",
+  "generated_at": "2026-12-05T08:37:59Z",
   "agents": [
     {
       "name": "cdx-archive-lifecycle",
@@ -1391,5 +1391,5 @@
     "transition_active": true
   },
   "violation_rate_30d": 0.0,
-  "integrity_sha256": "43eeb4c126274ef52b96eae223032a290ead023e2e7c6f902f6d368350962d48"
+  "integrity_sha256": "02a8e395267b7afd0060f12b96511420207ce8a53af5d6dbe07dd3cd5b44e7d2"
 }

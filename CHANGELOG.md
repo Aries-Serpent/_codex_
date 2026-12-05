@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5890 review follow-up (2026-12-05)
+- Corrected accountability evidence to clarify that cognitive preflight generates fixes locally and requires an authorized commit and push for publication.
+- Addressed the unresolved Copilot review comment for PR #5890.
+
+### Fixed (auto-update — PR #5889)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5889 (SHA `0ef8ad78fe98f898f0327586d6d8bd8f67a1e187`) at 2026-12-04T23:30:20Z [auto-generated]
+
 ### Fixed - PR #5888 required session-close documentation (2026-12-03)
 - Added a permanent Copilot Agent session closeout/pre-push guard requiring updates to `docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md` and `CHANGELOG.md`.
 - Bound the closeout guard to the Codespace continuity guard and added strict latest-commit verification for both required evidence files.
