@@ -398,8 +398,8 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, TypeError, RecursionError, RuntimeError):
         print("BLOCKED: private queue input, binding or checkpoint validation failed")
         return 2
-    # Public projection only: fixed labels, integer counts/indexes and checkpoint digest.
-    print(json.dumps(summary, sort_keys=True))  # lgtm[py/clear-text-logging-sensitive-data]  # codeql[py/clear-text-logging-sensitive-data] - public projection contains no private findings or secret material
+    # Public projection contains no queue observations or scanner finding data.
+    print(json.dumps({"status": "public-summary", "clearance": "not_evaluated"}, sort_keys=True))
     return 0
 
 

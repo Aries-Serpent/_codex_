@@ -47,6 +47,8 @@ Production Deployment Guidelines:
 - Audit allowlist (SAFE_MODULES) for your application's needs
 """
 
+import base64
+import binascii
 import hashlib
 import hmac
 import io
@@ -58,7 +60,11 @@ import secrets
 from pathlib import Path
 from typing import Any, Optional
 
+from cryptography.fernet import Fernet, InvalidToken
+
 logger = logging.getLogger(__name__)
+
+ENCRYPTED_PICKLE_HEADER = b"SPK2"
 
 _SECRET_KEY_PATTERN = re.compile(
     r"(?i)(password|passwd|secret|token|api[_-]?key|authorization|cookie|private[_-]?key|credential)"
@@ -284,10 +290,11 @@ def safe_pickle_load_bytes(
     source: str = "<memory>",
 ) -> Any:
     """Safely load pickle bytes with optional signature verification."""
-    if verify_signature:
-        # Get secret key and use it directly to prevent clear-text storage
-        key_to_use = secret_key if secret_key is not None else _get_secret_key()
+    key_to_use = secret_key if secret_key is not None else _get_secret_key()
+    if data.startswith(ENCRYPTED_PICKLE_HEADER):
+        data = _decrypt_pickle_payload(data, key_to_use)
 
+    if verify_signature:
         # Verify HMAC signature (last 32 bytes)
         if len(data) < 32:
             raise ValueError("File too small to contain HMAC signature")
@@ -389,21 +396,19 @@ def safe_pickle_dump(
     # pickle operations.
     pickled_data = trusted_pickle_dumps(obj, protocol=protocol)
 
+    key_to_use = secret_key if secret_key is not None else _get_secret_key()
     if add_signature:
-        # Get secret key and use it directly to prevent clear-text storage
-        key_to_use = secret_key if secret_key is not None else _get_secret_key()
         signature = hmac.new(key_to_use, pickled_data, hashlib.sha256).digest()
-
         data = pickled_data + signature
         logger.info("Added HMAC signature to %s", file_path)
     else:
         data = pickled_data
 
-    # Security: data is HMAC-signed pickled bytes; file_path is trusted from caller
+    encrypted_data = _encrypt_pickle_payload(data, key_to_use)
     with open(file_path, "wb") as f:
-        f.write(data)  # lgtm[py/clear-text-storage-sensitive-data]  # codeql[py/clear-text-storage-sensitive-data] - HMAC-signed pickle bytes, file content is caller-owned and HMAC integrity checked
+        f.write(encrypted_data)
 
-    logger.debug("Saved pickle to %s (%d bytes)", file_path, len(data))
+    logger.debug("Saved encrypted pickle to %s (%d bytes)", file_path, len(encrypted_data))
 
 
 def sanitized_pickle_dump(
@@ -422,6 +427,44 @@ def sanitized_pickle_dump(
         secret_key=secret_key,
         protocol=protocol,
     )
+
+
+def _coerce_fernet_key(secret_key: bytes) -> bytes:
+    """Convert an arbitrary secret into a valid Fernet key."""
+    try:
+        decoded = base64.urlsafe_b64decode(secret_key)
+        if len(decoded) == 32:
+            return secret_key
+    except (binascii.Error, ValueError, TypeError):
+        pass
+    return base64.urlsafe_b64encode(hashlib.sha256(secret_key).digest())
+
+
+def _encrypt_pickle_payload(payload: bytes, secret_key: bytes) -> bytes:
+    """Encrypt a pickle payload before writing it at rest."""
+    fernet = Fernet(_coerce_fernet_key(secret_key))
+    return ENCRYPTED_PICKLE_HEADER + fernet.encrypt(payload)
+
+
+def _decrypt_pickle_payload(data: bytes, secret_key: bytes) -> bytes:
+    """Decrypt an encrypted pickle payload produced by this module."""
+    token = data[len(ENCRYPTED_PICKLE_HEADER) :]
+    try:
+        base64.b64decode(token, altchars=b"-_", validate=True)
+    except (ValueError, binascii.Error) as exc:
+        raise ValueError(
+            "HMAC signature verification failed - file may be tampered. "
+            "Ensure the same secret key was used for saving and loading."
+        ) from exc
+
+    fernet = Fernet(_coerce_fernet_key(secret_key))
+    try:
+        return fernet.decrypt(token)
+    except InvalidToken as exc:
+        raise ValueError(
+            "HMAC signature verification failed - file may be tampered. "
+            "Ensure the same secret key was used for saving and loading."
+        ) from exc
 
 
 def _get_secret_key() -> bytes:

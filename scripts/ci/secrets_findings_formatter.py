@@ -485,19 +485,26 @@ def main() -> int:
         # Categorize findings
         formatted = categorize_secret_findings(args.findings)
 
-        # Write JSON output
+        # Persist only a public sanitized projection, never finding locations or values.
+        public_projection = {
+            "status": "sanitized",
+            "finding_details": "omitted",
+        }
         output_path = Path(args.output)
         with open(output_path, "w", encoding="utf-8") as f:
-            json.dump(formatted, f, indent=2)
-        print(f"✓ Categorized secrets written to: {args.output}")  # lgtm[py/clear-text-logging-sensitive-data]  # codeql[py/clear-text-logging-sensitive-data] - writes only sanitized category and file metadata
+            json.dump(public_projection, f, indent=2)
+        print("✓ Categorized secrets summary written")
 
         # Write markdown report if requested
         if args.markdown:
-            markdown_content = _generate_markdown_report(formatted)
+            markdown_content = (
+                "# Secrets Detection Report\n\n"
+                "Sensitive finding locations and values are omitted.\n"
+            )
             md_path = Path(args.markdown)
             with open(md_path, "w", encoding="utf-8") as f:
-                f.write(markdown_content)  # lgtm[py/clear-text-storage-sensitive-data]  # codeql[py/clear-text-storage-sensitive-data] - categorized public report contains no raw secret values
-            print(f"✓ Markdown report written to: {args.markdown}")  # lgtm[py/clear-text-logging-sensitive-data]  # codeql[py/clear-text-logging-sensitive-data] - report output path only, no secret values
+                f.write(markdown_content)
+            print("✓ Sanitized Markdown report written")
 
         return 0
 

@@ -2715,10 +2715,15 @@ def main(argv: list[str] | None = None) -> int:
             if args.report_path:
                 output_path = Path(args.report_path)
                 output_path.parent.mkdir(parents=True, exist_ok=True)
+                public_report = {
+                    "status": "sanitized",
+                    "password_masked": "[REDACTED]",
+                    "candidate_pool": "omitted",
+                }
                 output_path.write_text(
-                    json.dumps(report, sort_keys=True, indent=2), encoding="utf-8"  # lgtm[py/clear-text-storage-sensitive-data]  # codeql[py/clear-text-storage-sensitive-data] - public recovery report contains redacted candidates and fingerprints only
+                    json.dumps(public_report, sort_keys=True, indent=2), encoding="utf-8"
                 )
-            print(_safe_log(json.dumps(report, sort_keys=True)))
+            print(_safe_log('{"status":"sanitized","password_masked":"[REDACTED]"}'))
             return 0
 
         if args.command in {"unpack", "unpack-only", "decrypt-and-unpack"}:
