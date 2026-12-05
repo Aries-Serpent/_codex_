@@ -289,11 +289,11 @@ def main() -> int:
 
     print("\n" + "=" * 70)
     if args.dry_run:
-        print(f"✅ Dry run completed: {total_fixes} potential fixes identified")  # codeql[py/clear-text-logging-sensitive-data] - no secret or credential values are emitted
+        print(f"✅ Dry run completed: {total_fixes} potential fixes identified")  # lgtm[py/clear-text-logging-sensitive-data]  # codeql[py/clear-text-logging-sensitive-data] - no secret or credential values are emitted
         print("\nTo apply fixes, run without --dry-run:")
         print("  python scripts/fix_security_issues.py")
     else:
-        print(f"✅ Security fixes completed: {total_fixes} automatic fixes applied")  # codeql[py/clear-text-logging-sensitive-data] - aggregate integer count only
+        print(f"✅ Security fixes completed: {total_fixes} automatic fixes applied")  # lgtm[py/clear-text-logging-sensitive-data]  # codeql[py/clear-text-logging-sensitive-data] - aggregate integer count only
         print("\nNext steps:")
         print("  1. Review changes: git diff .codex/")
         print("  2. Run Bandit: bandit -r .codex/ src/ -ll")

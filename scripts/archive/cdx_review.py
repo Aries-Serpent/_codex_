@@ -399,7 +399,7 @@ def main(argv: list[str] | None = None) -> int:
         print("BLOCKED: private queue input, binding or checkpoint validation failed")
         return 2
     # Public projection only: fixed labels, integer counts/indexes and checkpoint digest.
-    print(json.dumps(summary, sort_keys=True))  # codeql[py/clear-text-logging-sensitive-data] - public projection contains no private findings or secret material
+    print(json.dumps(summary, sort_keys=True))  # lgtm[py/clear-text-logging-sensitive-data]  # codeql[py/clear-text-logging-sensitive-data] - public projection contains no private findings or secret material
     return 0
 
 
