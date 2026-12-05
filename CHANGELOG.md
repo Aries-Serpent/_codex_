@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5900 weak-hash migration follow-up (2026-12-05)
+- Routed MSP legacy API-key SHA-256 compatibility through an exact-match, bytes-bounded, migration-only helper that immediately returns a PBKDF2 replacement.
+- Added SQLite, memory-cache, mismatch, and oversized-material regressions for legacy tenant migration.
+
 ### Fixed (auto-update — PR #5899)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5899 (SHA `a444ced03e21119fb08cc1b5932cd46a23483d76`) at 2026-12-05T20:08:06Z [auto-generated]
 

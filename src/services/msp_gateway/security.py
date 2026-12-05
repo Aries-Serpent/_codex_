@@ -4,6 +4,7 @@ Handles authentication, authorization, policy enforcement, and redaction
 """
 
 import hashlib
+import hmac
 import logging
 import re
 from hashlib import pbkdf2_hmac
@@ -36,16 +37,15 @@ def _api_key_pepper_bytes() -> bytes:
 
 
 def _legacy_hash_api_key_bytes(candidate_bytes: bytes) -> str:
-    """Compute the historical migration-only SHA-256 digest from pre-encoded bytes.
+    """Reproduce a historical SHA-256 digest for one-time migration only.
 
-    Keeping the SHA-256 operation behind a bytes boundary preserves compatibility
-    for one-time migration while preventing raw API-key strings from reaching it.
+    This operation is deliberately marked as not used for security. It exists only
+    to recognize a stored SHA-256 digest created by an older deployment so that
+    the credential can be upgraded to PBKDF2 immediately after a match.
     """
     if len(candidate_bytes) > MAX_API_KEY_BYTES:
         raise ValueError("Legacy API key material exceeds the maximum allowed length (512 bytes).")
-    digest = hashlib.sha256()  # nosec B324 - migration-only compatibility lookup
-    digest.update(candidate_bytes)
-    return digest.hexdigest()
+    return hashlib.sha256(candidate_bytes, usedforsecurity=False).hexdigest()
 
 
 def legacy_hash_api_key(api_key: str) -> str:
@@ -60,15 +60,41 @@ def candidate_api_key_hashes(api_key: str) -> tuple[str, str]:
     return (hash_api_key(api_key), legacy_hash_api_key(api_key))
 
 
-def hash_api_key(api_key: str) -> str:
-    """Return a stable KDF-derived hash for API-key storage and lookup."""
+def _hash_api_key_bytes(candidate_bytes: bytes) -> str:
+    """Return the current PBKDF2 representation from pre-encoded bytes."""
+    if len(candidate_bytes) > MAX_API_KEY_BYTES:
+        raise ValueError("API key material exceeds the maximum allowed length (512 bytes).")
     derived = pbkdf2_hmac(
         "sha256",
-        api_key.encode("utf-8"),
+        candidate_bytes,
         _api_key_pepper_bytes(),
         _API_KEY_HASH_ITERATIONS,
     ).hex()
     return f"{_API_KEY_HASH_PREFIX}{derived}"
+
+
+def hash_api_key(api_key: str) -> str:
+    """Return a stable KDF-derived hash for API-key storage and lookup."""
+    if not api_key_material_is_valid(api_key):
+        raise ValueError("API key material exceeds the maximum allowed length (512 bytes).")
+    return _hash_api_key_bytes(api_key.encode("utf-8"))
+
+
+def migrate_legacy_api_key(candidate_bytes: bytes, stored_hash: str) -> Optional[str]:
+    """One-time migrate an exact historical SHA-256 match to PBKDF2.
+
+    Returns a current PBKDF2 hash only when ``stored_hash`` is a 64-character
+    hexadecimal legacy digest and exactly matches the candidate bytes. The weak
+    historical calculation is never used for new storage or ongoing verification.
+    """
+    if len(candidate_bytes) > MAX_API_KEY_BYTES:
+        return None
+    if re.fullmatch(r"[0-9a-fA-F]{64}", stored_hash) is None:
+        return None
+    legacy_hash = _legacy_hash_api_key_bytes(candidate_bytes)
+    if not hmac.compare_digest(legacy_hash.lower(), stored_hash.lower()):
+        return None
+    return _hash_api_key_bytes(candidate_bytes)
 
 
 class PolicyEnforcer:
