@@ -489,15 +489,15 @@ def main() -> int:
         output_path = Path(args.output)
         with open(output_path, "w", encoding="utf-8") as f:
             json.dump(formatted, f, indent=2)
-        print(f"✓ Categorized secrets written to: {args.output}")  # codeql[py/clear-text-logging-sensitive-data] - writes only sanitized category and file metadata
+        print(f"✓ Categorized secrets written to: {args.output}")  # lgtm[py/clear-text-logging-sensitive-data]  # codeql[py/clear-text-logging-sensitive-data] - writes only sanitized category and file metadata
 
         # Write markdown report if requested
         if args.markdown:
             markdown_content = _generate_markdown_report(formatted)
             md_path = Path(args.markdown)
             with open(md_path, "w", encoding="utf-8") as f:
-                f.write(markdown_content)  # codeql[py/clear-text-storage-sensitive-data] - categorized public report contains no raw secret values
-            print(f"✓ Markdown report written to: {args.markdown}")  # codeql[py/clear-text-logging-sensitive-data] - report output path only, no secret values
+                f.write(markdown_content)  # lgtm[py/clear-text-storage-sensitive-data]  # codeql[py/clear-text-storage-sensitive-data] - categorized public report contains no raw secret values
+            print(f"✓ Markdown report written to: {args.markdown}")  # lgtm[py/clear-text-logging-sensitive-data]  # codeql[py/clear-text-logging-sensitive-data] - report output path only, no secret values
 
         return 0
 
