@@ -2,7 +2,12 @@
 
 ## [Unreleased]
 
-### Fixed - PR #5901 weak-hash migration follow-up (2026-12-05)
+### Fixed - PR #5902 legacy weak-hash sink removal (2026-12-05)
+- Removed legacy SHA-256 API-key hashing and migration callsites after the live promotion rerun still reported the weak-hash sink at the migration helper.
+- Legacy 64-hex API-key records are now rejected and require re-registration with the PBKDF2 format.
+- Added SQLite, memory-cache, and AuthManager rejection regressions; 48 focused MSP tests pass.
+
+### Fixed - PR #5901 weak-hash migration follow-up (superseded by PR #5902) (2026-12-05)
 - Routed MSP legacy API-key SHA-256 compatibility through an exact-match, bytes-bounded, migration-only helper that immediately returns a PBKDF2 replacement.
 - Added SQLite, memory-cache, mismatch, and oversized-material regressions for legacy tenant migration.
 

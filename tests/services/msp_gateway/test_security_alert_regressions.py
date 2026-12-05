@@ -46,15 +46,12 @@ def test_pbkdf2_api_key_lookup_on_every_lookup_path(tmp_path, monkeypatch, backe
     assert not auth.api_keys
 
 
-def test_migration_helper_requires_exact_legacy_match():
-    candidate_bytes = b"legacy-key"
-    legacy_hash = security.legacy_hash_api_key("legacy-key")
+def test_legacy_hash_format_is_never_used_for_lookup():
+    auth = security.AuthManager()
+    auth.register_api_key_hash("a" * 64, "legacy-tenant")
 
-    assert security.migrate_legacy_api_key(candidate_bytes, legacy_hash) == security.hash_api_key(
-        "legacy-key"
-    )
-    assert security.migrate_legacy_api_key(candidate_bytes, "a" * 64) is None
-    assert security.migrate_legacy_api_key(b"x" * 513, legacy_hash) is None
+    assert auth.verify_api_key("legacy-key") is None
+    assert not hasattr(security, "legacy_hash_api_key")
 
 
 @pytest.mark.parametrize("operation", ["blocked", "redacted", "tenant", "retrieval"])
