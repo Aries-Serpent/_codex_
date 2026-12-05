@@ -1,3 +1,21 @@
+## Session: PR #5901 weak-hash migration follow-up — 2026-12-05
+
+### Agents Used
+- Direct execution; no delegated agents were used.
+
+### Work Completed
+- Replaced direct request-time legacy SHA-256 lookup calls in MSP tenant middleware with an exact-match migration helper.
+- Marked only historical SHA-256 reproduction as `usedforsecurity=False`; PBKDF2 remains authoritative for new and upgraded API-key hashes.
+- Added exact-match, mismatch, oversized-material, SQLite, memory-cache, and PBKDF2 lookup regressions.
+
+### Validation Evidence
+- MSP security and tenant suites pass 48 focused tests.
+- Focused Ruff lint and formatting pass.
+- Changed Python modules compile and focused mypy passes with no issues.
+- `git diff --check` passes.
+
+---
+
 ## Session: PR #5888 permanent required-documentation guard — 2026-12-03
 
 ### Agents Used
