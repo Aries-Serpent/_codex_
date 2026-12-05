@@ -881,20 +881,20 @@
         },
         "list_batches": {
           "path": "scripts/archive/cdx_review.py",
-          "line": 306,
-          "location": "scripts/archive/cdx_review.py:306",
+          "line": 318,
+          "location": "scripts/archive/cdx_review.py:318",
           "signature": "def list_batches(inventory: dict[str, Any], inventory_sha256: str, bindings: dict[str, Any], *, previous: dict[str, Any] | None=None, source_kind: str='real') -> list[dict[str, Any]]"
         },
         "write_checkpoint": {
           "path": "scripts/archive/cdx_review.py",
-          "line": 325,
-          "location": "scripts/archive/cdx_review.py:325",
+          "line": 337,
+          "location": "scripts/archive/cdx_review.py:337",
           "signature": "def write_checkpoint(path: Path, document: dict[str, Any], *, private: bool=True) -> str"
         },
         "main": {
           "path": "scripts/archive/cdx_review.py",
-          "line": 364,
-          "location": "scripts/archive/cdx_review.py:364",
+          "line": 376,
+          "location": "scripts/archive/cdx_review.py:376",
           "signature": "def main(argv: list[str] | None=None) -> int"
         }
       },
@@ -924,19 +924,24 @@
           "line": 253,
           "signature": "def schedule_batch(inventory: dict[str, Any], inventory_sha256: str, bindings: dict[str, Any], *, previous: dict[str, Any] | None=None, source_kind: str='real') -> list[dict[str, Any]]"
         },
-        "list_batches": {
+        "public_batch_indexes": {
           "path": "scripts/archive/cdx_review.py",
           "line": 306,
+          "signature": "def public_batch_indexes(inventory: dict[str, Any], queue: dict[str, Any]) -> list[dict[str, Any]]"
+        },
+        "list_batches": {
+          "path": "scripts/archive/cdx_review.py",
+          "line": 318,
           "signature": "def list_batches(inventory: dict[str, Any], inventory_sha256: str, bindings: dict[str, Any], *, previous: dict[str, Any] | None=None, source_kind: str='real') -> list[dict[str, Any]]"
         },
         "write_checkpoint": {
           "path": "scripts/archive/cdx_review.py",
-          "line": 325,
+          "line": 337,
           "signature": "def write_checkpoint(path: Path, document: dict[str, Any], *, private: bool=True) -> str"
         },
         "main": {
           "path": "scripts/archive/cdx_review.py",
-          "line": 364,
+          "line": 376,
           "signature": "def main(argv: list[str] | None=None) -> int"
         }
       },
@@ -949,40 +954,40 @@
               "names": [
                 "--source"
               ],
-              "line": 366,
+              "line": 378,
               "required": true
             },
             {
               "names": [
                 "--inventory"
               ],
-              "line": 367,
+              "line": 379,
               "required": true
             },
             {
               "names": [
                 "--bindings"
               ],
-              "line": 368,
+              "line": 380,
               "required": true
             },
             {
               "names": [
                 "--output"
               ],
-              "line": 369
+              "line": 381
             },
             {
               "names": [
                 "--resume"
               ],
-              "line": 370
+              "line": 382
             },
             {
               "names": [
                 "--list-batches"
               ],
-              "line": 371,
+              "line": 383,
               "action": "store_true"
             }
           ]
