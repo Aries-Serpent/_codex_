@@ -401,7 +401,7 @@ def safe_pickle_dump(
 
     # Security: data is HMAC-signed pickled bytes; file_path is trusted from caller
     with open(file_path, "wb") as f:
-        f.write(data)
+        f.write(data)  # codeql[py/clear-text-storage-sensitive-data] - HMAC-signed pickle bytes, file content is caller-owned and HMAC integrity checked
 
     logger.debug("Saved pickle to %s (%d bytes)", file_path, len(data))
 

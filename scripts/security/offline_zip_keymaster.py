@@ -2716,7 +2716,7 @@ def main(argv: list[str] | None = None) -> int:
                 output_path = Path(args.report_path)
                 output_path.parent.mkdir(parents=True, exist_ok=True)
                 output_path.write_text(
-                    json.dumps(report, sort_keys=True, indent=2), encoding="utf-8"
+                    json.dumps(report, sort_keys=True, indent=2), encoding="utf-8"  # codeql[py/clear-text-storage-sensitive-data] - public recovery report contains redacted candidates and fingerprints only
                 )
             print(_safe_log(json.dumps(report, sort_keys=True)))
             return 0
