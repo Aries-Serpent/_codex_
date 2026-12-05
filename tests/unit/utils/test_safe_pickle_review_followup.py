@@ -1,3 +1,4 @@
+import base64
 from unittest.mock import patch
 
 import utils.safe_pickle as safe_pickle
@@ -15,6 +16,14 @@ def test_plain_pickle_load_does_not_initialize_default_key(tmp_path):
 
     assert loaded == {"ok": True}
     assert not (tmp_path / ".codex" / "pickle.key").exists()
+
+
+def test_coerce_fernet_key_handles_invalid_or_wrong_length_material():
+    invalid = safe_pickle._coerce_fernet_key(b"not-valid-base64-$")
+    wrong_length = safe_pickle._coerce_fernet_key(base64.b64encode(b"short"))
+
+    assert len(base64.urlsafe_b64decode(invalid)) == 32
+    assert len(base64.urlsafe_b64decode(wrong_length)) == 32
 
 
 def test_secret_key_file_is_reused_after_creation(tmp_path):
