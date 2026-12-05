@@ -28,7 +28,39 @@ from secrets_findings_formatter import (
     _generate_remediation_steps,
     _parse_secret_type,
     categorize_secret_findings,
+    public_secret_projection,
 )
+
+
+def test_public_secret_projection_preserves_only_aggregates():
+    formatted = {
+        "metadata": {
+            "total_secrets": 2,
+            "critical_count": 1,
+            "high_count": 1,
+            "medium_count": 0,
+            "secret_types": 2,
+            "rotation_status": "1 expired, 1 due soon, 0 ok",
+            "generated_at": "2026-12-05T00:00:00Z",
+        },
+        "secret_categories": [
+            {
+                "type": "AWS_API_KEY",
+                "count": 1,
+                "rotation_urgency": "CRITICAL",
+                "rotation_deadline": "2026-12-06T00:00:00Z",
+                "findings": [{"file": "secret.txt:1", "tool": "fixture"}],
+            }
+        ],
+    }
+
+    projection = public_secret_projection(formatted)
+    assert projection["metadata"]["total_secrets"] == 2
+    assert projection["metadata"]["secret_types"] == 2
+    assert projection["secret_categories"][0]["count"] == 1
+    assert projection["secret_categories"][0]["rotation_urgency"] == "CRITICAL"
+    assert "findings" not in projection["secret_categories"][0]
+    assert "file" not in json.dumps(projection)
 
 
 def create_test_findings_file(findings: List[Dict[str, Any]]) -> Path:

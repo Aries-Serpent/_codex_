@@ -303,6 +303,18 @@ def _batch_indexes(inventory: dict[str, Any], queue: dict[str, Any]) -> list[dic
     ]
 
 
+def public_batch_indexes(inventory: dict[str, Any], queue: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return batch scheduling aggregates without inventory finding indexes."""
+    return [
+        {
+            "batch_index": batch["batch_index"],
+            "observed_total": batch["observed_total"],
+            "by_scanner": dict(batch["by_scanner"]),
+        }
+        for batch in _batch_indexes(inventory, queue)
+    ]
+
+
 def list_batches(
     inventory: dict[str, Any],
     inventory_sha256: str,
@@ -392,14 +404,21 @@ def main(argv: list[str] | None = None) -> int:
         queue = build_queue(inventory, digest, bindings, previous=previous)
         summary = queue_summary(queue)
         if args.list_batches:
-            summary.update(index_base=0, batches=_batch_indexes(inventory, queue))
+            summary.update(index_base=0, batches=public_batch_indexes(inventory, queue))
         if args.output is not None:
             summary["checkpoint_sha256"] = write_checkpoint(args.output, queue)
     except (OSError, ValueError, TypeError, RecursionError, RuntimeError):
         print("BLOCKED: private queue input, binding or checkpoint validation failed")
         return 2
-    # Public projection contains no queue observations or scanner finding data.
-    print(json.dumps({"status": "public-summary", "clearance": "not_evaluated"}, sort_keys=True))
+    public_projection = {
+        "status": "public-summary",
+        "clearance": "not_evaluated",
+    }
+    if args.list_batches:
+        public_projection.update(index_base=0, batches=public_batch_indexes(inventory, queue))
+    if args.output is not None:
+        public_projection["checkpoint_sha256"] = summary["checkpoint_sha256"]
+    print(json.dumps(public_projection, sort_keys=True))
     return 0
 
 

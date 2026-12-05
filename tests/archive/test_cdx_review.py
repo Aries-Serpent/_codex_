@@ -375,7 +375,10 @@ def test_queue_cli_outputs_only_aggregates(tmp_path, inventory, bindings, capsys
     printed = capsys.readouterr().out
     assert "fixture.txt" not in printed
     assert "a" * 64 not in printed
-    assert json.loads(printed) == {"status": "public-summary", "clearance": "not_evaluated"}
+    projection = json.loads(printed)
+    assert projection["status"] == "public-summary"
+    assert projection["clearance"] == "not_evaluated"
+    assert len(projection["checkpoint_sha256"]) == 64
     assert cdx_review.main(arguments) == 2
     assert "BLOCKED" in capsys.readouterr().out
     arguments[-1] = str(source / "inside.json")
@@ -616,7 +619,12 @@ def test_list_batches_cli_indexes_multiple_batches_without_disclosing_findings(
     assert "fixture.txt" not in printed
     assert template["file_sha256"] not in printed
     assert all(row["finding_id"] not in printed for row in inventory["findings"])
-    assert result == {"status": "public-summary", "clearance": "not_evaluated"}
+    assert result["status"] == "public-summary"
+    assert result["clearance"] == "not_evaluated"
+    assert result["index_base"] == 0
+    assert [batch["observed_total"] for batch in result["batches"]] == [32, 32, 5]
+    assert all("observation_indexes" not in batch for batch in result["batches"])
+    assert all("finding_id" not in batch for batch in result["batches"])
     assert set(tmp_path.iterdir()) == before
     assert cdx_review.main(arguments) == 0
     assert capsys.readouterr().out == printed
@@ -625,5 +633,7 @@ def test_list_batches_cli_indexes_multiple_batches_without_disclosing_findings(
     saved, saved_digest = cdx_review.read_private_json(checkpoint)
     result_with_checkpoint = json.loads(capsys.readouterr().out)
     assert saved_digest
+    assert result_with_checkpoint["checkpoint_sha256"] == saved_digest
+    result_with_checkpoint.pop("checkpoint_sha256")
     assert result_with_checkpoint == result
     assert saved == queue

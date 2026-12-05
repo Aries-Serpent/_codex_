@@ -57,6 +57,7 @@ import os
 import pickle  # nosec B403 - centralized safe wrapper around trusted pickle operations
 import re
 import secrets
+import tempfile
 from pathlib import Path
 from typing import Any, Optional
 
@@ -290,11 +291,15 @@ def safe_pickle_load_bytes(
     source: str = "<memory>",
 ) -> Any:
     """Safely load pickle bytes with optional signature verification."""
-    key_to_use = secret_key if secret_key is not None else _get_secret_key()
+    key_to_use = secret_key
     if data.startswith(ENCRYPTED_PICKLE_HEADER):
+        if key_to_use is None:
+            key_to_use = _get_secret_key()
         data = _decrypt_pickle_payload(data, key_to_use)
 
     if verify_signature:
+        if key_to_use is None:
+            key_to_use = _get_secret_key()
         # Verify HMAC signature (last 32 bytes)
         if len(data) < 32:
             raise ValueError("File too small to contain HMAC signature")
@@ -486,17 +491,40 @@ def _get_secret_key() -> bytes:
 
     # Try user-specific key file
     key_file = Path.home() / ".codex" / "pickle.key"
+    key_file.parent.mkdir(parents=True, exist_ok=True)
     if key_file.exists():
-        return key_file.read_bytes()
+        if key_file.is_symlink():
+            raise OSError("Refusing to use symlinked pickle signing key")
+        existing = key_file.read_bytes()
+        if existing:
+            return existing
 
-    # Generate new key
+    # Generate atomically; concurrent initializers keep the persisted winner.
     logger.info("Generating new pickle signing key file at %s", key_file)
     new_key = secrets.token_bytes(32)
-    key_file.parent.mkdir(parents=True, exist_ok=True)
-    key_file.write_bytes(new_key)
-    key_file.chmod(0o600)  # Owner read/write only
-
-    return new_key
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=".pickle-key-",
+        dir=str(key_file.parent),
+    )
+    temporary = Path(temporary_name)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(new_key)
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            os.link(temporary, key_file)
+        except FileExistsError:
+            if key_file.is_symlink():
+                raise OSError("Refusing to use symlinked pickle signing key")
+            existing = key_file.read_bytes()
+            if existing:
+                return existing
+            raise OSError("Pickle signing key creation did not persist a key")
+        return new_key
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 # Alternative: Safer serialization formats
