@@ -441,7 +441,7 @@ def _coerce_fernet_key(secret_key: bytes) -> bytes:
         if len(decoded) == 32:
             return secret_key
     except (binascii.Error, ValueError, TypeError):
-        pass
+        return base64.urlsafe_b64encode(hashlib.sha256(secret_key).digest())
     return base64.urlsafe_b64encode(hashlib.sha256(secret_key).digest())
 
 
