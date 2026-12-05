@@ -9,6 +9,10 @@
 - Addressed six unresolved review findings in commit `51f586874f0fc8460da83f4290594a4bd693102b`.
 - Added atomic pickle-key publication, lazy key lookup, public CDX batch aggregates, sanitized aggregate secret reports, ZIP candidate counts, and detector directory exit status with focused regressions.
 
+### Fixed - PR #5897 startup packet refresh (2026-12-05)
+- Refreshed the structured startup packet catalog in commit `bd21bb06670410ee35343a7ebfa32bd1581fe2a7`.
+- Startup packet CDX catalog validation and the checked-in catalog freshness test pass offline.
+
 ### Fixed (auto-update — PR #5896)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5896 (SHA `7331d5dceb27076fbf502a500878a31d1e05ee2b`) at 2026-12-05T14:18:32Z [auto-generated]
 

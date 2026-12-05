@@ -26433,3 +26433,19 @@ and the CI gate requirement.
 - `git diff --check` passes.
 
 ---
+
+## Session: PR #5897 startup packet refresh (2026-12-05)
+
+### Agents Used
+- Direct execution; no delegated mutation agent was used.
+
+### Work Completed
+- Refreshed only the structured startup packet catalog fields in commit `bd21bb06670410ee35343a7ebfa32bd1581fe2a7`.
+- Preserved live authority and session context while updating CDX source mappings.
+
+### Validation Evidence
+- `python -m scripts.ci.startup_health --validate` passes offline.
+- `tests/archive/test_cdx_context.py::test_checked_in_packet_catalog_is_current` passes.
+- `git diff --check` passes.
+
+---
