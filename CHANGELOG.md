@@ -5,6 +5,10 @@
 ### Fixed (auto-update — PR #5897)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5897 (SHA `69f01524ab4b9087183eec9e90600b256de6aa01`) at 2026-12-05T14:54:16Z [auto-generated]
 
+### Fixed - PR #5897 review findings follow-up (2026-12-05)
+- Addressed six unresolved review findings in commit `51f586874f0fc8460da83f4290594a4bd693102b`.
+- Added atomic pickle-key publication, lazy key lookup, public CDX batch aggregates, sanitized aggregate secret reports, ZIP candidate counts, and detector directory exit status with focused regressions.
+
 ### Fixed (auto-update — PR #5896)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5896 (SHA `7331d5dceb27076fbf502a500878a31d1e05ee2b`) at 2026-12-05T14:18:32Z [auto-generated]
 

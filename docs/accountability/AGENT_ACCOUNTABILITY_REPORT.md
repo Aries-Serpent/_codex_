@@ -26413,3 +26413,23 @@ and the CI gate requirement.
 - Deferral Language Gate: 0 violations (auto-entry uses no deferral language)
 
 ---
+
+## Session: PR #5897 review findings follow-up (2026-12-05)
+
+### Agents Used
+- Direct execution; no delegated mutation agent was used.
+
+### Work Completed
+- Addressed all six unresolved PR #5897 review findings in source commit `51f586874f0fc8460da83f4290594a4bd693102b`.
+- Repaired atomic pickle-key publication and lazy key lookup for plain unencrypted loads.
+- Preserved CDX batch index/count aggregates without finding indexes or finding records.
+- Preserved secret report category/count/urgency aggregates while omitting locations and values.
+- Preserved ZIP recovery candidate counts while redacting candidate values.
+- Fixed directory secret-detector exit status and added focused regression tests.
+
+### Validation Evidence
+- Focused CDX, secret formatter, offline ZIP, safe-pickle, and secret-detector tests pass.
+- Ruff and Python compilation pass for changed modules and tests.
+- `git diff --check` passes.
+
+---
