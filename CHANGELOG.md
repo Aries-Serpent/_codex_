@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5906)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5906 (SHA `dd5d0e1b03aa9202ee59344b777c70350b519e9b`) at 2026-12-06T02:27:33Z [auto-generated]
+
 ### Fixed - PR #5902 legacy weak-hash sink removal (2026-12-05)
 - Removed legacy SHA-256 API-key hashing and migration callsites after the live promotion rerun still reported the weak-hash sink at the migration helper.
 - Legacy 64-hex API-key records are now rejected and require re-registration with the PBKDF2 format.
