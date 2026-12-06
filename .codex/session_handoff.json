@@ -1,28 +1,20 @@
 {
   "active_issue": null,
-  "active_pr": null,
+  "active_pr": 5910,
   "branch": "0D_base_",
   "checkpoint": {
-    "checkpoint_id": "cp_20261206_069b91b6",
-    "path": "/home/vscode/.codex/runtime/checkpoints/v1/cloud-continuation-20261206T115859Z/checkpoint_cp_20261206_069b91b6.json.gz"
+    "checkpoint_id": "cp_20261206_5260faf5",
+    "path": "/home/vscode/.codex/runtime/checkpoints/v1/cloud-pr-5910-20261206T1228Z/checkpoint_cp_20261206_5260faf5.json.gz"
   },
   "completed_tasks": [
     "PR 5909 merged and 0D_base_/main aligned; Node/npm, MCP, keepalive, CLI API, and Cognitive App restarted; session reindexed",
-    "PR 5909 merged and main/0D_base_ aligned; Node/npm/MCP/restart services repaired and verified; session reindexed",
     "Fast-forwarded 0D_base_ to manifest-refresh commit 1bce3af4c2; verified Node/npm/MCP/CLI/Cognitive App/keepalive; reindexed and created relaunch checkpoint",
-    "Verified live 0D_base_/main sync, no active PR, Node/npm/MCP/CLI/Cognitive App/keepalive relaunch, and checkpoint integrity",
     "Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_",
-    "Bound handoff and continuation prompt to published commit 9b92f05fba"
+    "Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live head c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56 and initial gate",
+    "Verified 41/42 initial required checks passing, one Cognitive Pre-flight failure, no unresolved review threads, mergeable branch, and no exact-SHA AI approval yet"
   ],
   "files": {
-    "created": [
-      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261206T063150Z.bundle.tar.gz",
-      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261206T063150Z.bundle.tar.gz.sha256",
-      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261206T063150Z.git-status.txt",
-      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261206T063150Z.manifest.json",
-      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261206T063150Z.patch",
-      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261206T063150Z.patch.gz"
-    ],
+    "created": [],
     "deleted": [],
     "modified": [
       ".codex/NEXT_CONTINUATION_PROMPT.md",
@@ -31,18 +23,33 @@
       "audit_run_manifest.json"
     ]
   },
-  "generated_at": "2026-12-06T11:58:59Z",
-  "head": "9b92f05fba086cb7130799902578bbb9a38fea53",
+  "generated_at": "2026-12-06T12:21:29Z",
+  "head": "c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
-  "objective": "Relaunch verified; preserve closeout and audit state",
+  "objective": "Continue PR 5910 0D_base_/main promotion as one MAI-constrained Copilot Cloud Agent session",
+  "model_constraint": {
+    "allowed": [
+      "MAI Code 2",
+      "MAI Code 2 Flash"
+    ],
+    "preferred": "MAI Code 2",
+    "fallback": "MAI Code 2 Flash",
+    "forbidden": [
+      "any other model"
+    ],
+    "api_control_available": false,
+    "pr_comment_enforced": true
+  },
   "origin_refs": {
-    "0D_base_": "9b92f05fba086cb7130799902578bbb9a38fea53",
+    "0D_base_": "c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56",
     "main": "4fe7fd21c316f27a20ddb08114e9eb7379cf2059"
   },
   "owner": "mbaetiong",
   "pending_tasks": [
     "Preserve audit_run_manifest.json and closeout/audit dirty state",
-    "Leave GitHub write routes at approved protected controls"
+    "Leave GitHub write routes at approved protected controls",
+    "Observe one Copilot Cloud Agent session on PR 5910 using MAI Code 2 or MAI Code 2 Flash only",
+    "Resolve Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls"
   ],
   "preservation_bundle": {
     "path": null,
@@ -82,7 +89,7 @@
         "path": "/workspaces/_codex_"
       }
     ],
-    "generated_at": "2026-12-06T11:45:01Z",
+    "generated_at": "2026-12-06T12:21:29Z",
     "keepalive": {
       "active": true,
       "codespace": "glorious-dollop-qgg97744x5whxrx4",
@@ -91,8 +98,8 @@
         "mode": "codespace_ssh",
         "pid": null
       },
-      "elapsed_seconds": 423,
-      "heartbeat_at": "2026-12-06T11:44:11Z",
+      "elapsed_seconds": 2600,
+      "heartbeat_at": "2026-12-06T12:20:28Z",
       "marker": "/home/vscode/.codex/runtime/agent-session.active",
       "marker_ttl_seconds": 28800,
       "max_duration_seconds": 28800,
@@ -103,7 +110,7 @@
       "platform_note": "Forced-TTY terminal output refreshes inactivity; no platform policy is overridden.",
       "platform_policy_observed": true,
       "platform_state": "Available",
-      "remaining_seconds": 28377,
+      "remaining_seconds": 26200,
       "running": true,
       "schema_version": 1,
       "service": {
@@ -139,10 +146,10 @@
           "ahead": 0,
           "behind": 0
         },
-        "head": "9b92f05fba086cb7130799902578bbb9a38fea53",
+        "head": "c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56",
         "operation_state": "none",
         "path": "/workspaces/_codex_",
-        "status_entries": 10,
+        "status_entries": 4,
         "upstream": "origin/0D_base_"
       }
     ]
