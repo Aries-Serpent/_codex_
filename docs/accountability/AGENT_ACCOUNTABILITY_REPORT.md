@@ -1,3 +1,21 @@
+## Session: PR #5902 legacy weak-hash sink removal — 2026-12-05
+
+### Agents Used
+- Direct execution; no delegated agents were used.
+
+### Work Completed
+- Removed the legacy SHA-256 API-key helper and every tenant migration callsite after a live promotion rerun proved `usedforsecurity=False` did not remove the CodeQL sink.
+- Legacy 64-hex records are rejected in SQLite and memory paths and require PBKDF2 re-registration.
+- Updated focused tests to assert no legacy helper or migration path remains.
+
+### Validation Evidence
+- 48 focused MSP security and tenant tests pass.
+- Ruff lint and formatting pass.
+- Python compilation and focused mypy pass with no issues.
+- `git diff --check` passes.
+
+---
+
 ## Session: PR #5901 weak-hash migration follow-up — 2026-12-05
 
 ### Agents Used

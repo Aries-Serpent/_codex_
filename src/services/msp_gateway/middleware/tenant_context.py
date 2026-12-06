@@ -17,12 +17,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from utils.log_sanitizer import sanitize_log_input
 
 from ..config import settings
-from ..security import (
-    api_key_material_is_valid,
-    auth_manager,
-    hash_api_key,
-    migrate_legacy_api_key,
-)
+from ..security import api_key_material_is_valid, auth_manager, hash_api_key
 
 logger = logging.getLogger(__name__)
 
@@ -234,44 +229,18 @@ class TenantRegistry:
             stored_hash = tenant.get("api_key_hash")
             if stored_hash == current_hash:
                 return tenant
-            candidate_bytes = api_key.encode("utf-8")
-            migrated_hash = migrate_legacy_api_key(candidate_bytes, stored_hash or "")
-            if migrated_hash is None:
-                auth_manager.revoke_api_key_hash(current_hash)
-                auth_manager.revoke_api_key_hash(stored_hash or "")
-                return None
-            if self.backend != "sqlite":
-                tenant["api_key_hash"] = migrated_hash
-                auth_manager.revoke_api_key_hash(stored_hash or "")
-                auth_manager.register_api_key_hash(migrated_hash, tenant["tenant_id"])
-                return tenant
-            with sqlite3.connect(settings.db_path) as conn:
-                conn.execute(
-                    "UPDATE tenants SET api_key = ? WHERE tenant_id = ?",
-                    (migrated_hash, tenant["tenant_id"]),
-                )
-            tenant["api_key_hash"] = migrated_hash
+            auth_manager.revoke_api_key_hash(current_hash)
             auth_manager.revoke_api_key_hash(stored_hash or "")
-            auth_manager.register_api_key_hash(migrated_hash, tenant["tenant_id"])
-            return tenant
+            return None
 
         # Memory tenants remain addressable after an API key is revoked.
         current_hash = hash_api_key(api_key)
-        candidate_bytes = api_key.encode("utf-8")
         if self.backend != "sqlite":
             for tenant in self.tenants.values():
                 stored_hash = tenant.get("api_key_hash")
                 if stored_hash == current_hash:
                     if not tenant.get("active", True):
                         return None
-                    return tenant
-                migrated_hash = migrate_legacy_api_key(candidate_bytes, stored_hash or "")
-                if migrated_hash is not None:
-                    if not tenant.get("active", True):
-                        return None
-                    tenant["api_key_hash"] = migrated_hash
-                    auth_manager.revoke_api_key_hash(stored_hash or "")
-                    auth_manager.register_api_key_hash(migrated_hash, tenant["tenant_id"])
                     return tenant
             return None
         if self.backend == "sqlite":
@@ -291,40 +260,6 @@ class TenantRegistry:
             )
 
             row = cursor.fetchone()
-            migrated = False
-            if row is None:
-                legacy_hash = None
-                cursor.execute(
-                    """
-                    SELECT tenant_id, name, api_key, quota_json, policies_json,
-                           metadata_json, active, created_at, updated_at
-                    FROM tenants WHERE length(api_key) = 64
-                """
-                )
-                legacy_rows = cursor.fetchall()
-                for legacy_row in legacy_rows:
-                    legacy_hash = legacy_row[2]
-                    migrated_hash = migrate_legacy_api_key(candidate_bytes, legacy_hash)
-                    if migrated_hash is not None:
-                        cursor.execute(
-                            "UPDATE tenants SET api_key = ? WHERE tenant_id = ?",
-                            (migrated_hash, legacy_row[0]),
-                        )
-                        conn.commit()
-                        row = (
-                            legacy_row[0],
-                            legacy_row[1],
-                            migrated_hash,
-                            legacy_row[3],
-                            legacy_row[4],
-                            legacy_row[5],
-                            legacy_row[6],
-                            legacy_row[7],
-                            legacy_row[8],
-                        )
-                        migrated = True
-                        pbkdf2_hash = migrated_hash
-                        break
             conn.close()
 
             if row:
@@ -343,8 +278,6 @@ class TenantRegistry:
                 }
                 # Cache it
                 self.tenants[tenant_id] = tenant_data
-                if migrated:
-                    auth_manager.revoke_api_key_hash(legacy_hash or "")
                 if tenant_data["active"]:
                     auth_manager.register_api_key_hash(pbkdf2_hash, tenant_id)
                 else:

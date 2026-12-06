@@ -26,9 +26,9 @@ def test_tenant_registry_sqlite_crud(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
     fetched = registry.get_tenant("tenant-a")
     assert fetched is not None and fetched["name"] == "Tenant A", "fetched must be initialized"
-    assert (
-        registry.get_tenant_by_api_key("key-a")["tenant_id"] == "tenant-a"
-    ), "Condition must be true"
+    assert registry.get_tenant_by_api_key("key-a")["tenant_id"] == "tenant-a", (
+        "Condition must be true"
+    )
 
     updated = registry.update_tenant("tenant-a", name="Tenant Updated", active=False)
     assert updated is not None and updated["active"] is False, "updated must be initialized"
@@ -45,7 +45,7 @@ def test_tenant_registry_sqlite_crud(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert row is not None, "row must be initialized"
 
 
-def test_tenant_registry_migrates_legacy_sha256_api_key(
+def test_tenant_registry_rejects_legacy_sha256_api_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     db_path = tmp_path / "legacy-tenants.db"
@@ -54,7 +54,7 @@ def test_tenant_registry_migrates_legacy_sha256_api_key(
 
     registry = TenantRegistry(backend="sqlite")
     registry.create_tenant("legacy-tenant", "Legacy", "legacy-secret")
-    legacy_hash = security.legacy_hash_api_key("legacy-secret")
+    legacy_hash = "a" * 64
     with sqlite3.connect(db_path) as conn:
         conn.execute(
             "UPDATE tenants SET api_key = ? WHERE tenant_id = ?",
@@ -64,31 +64,23 @@ def test_tenant_registry_migrates_legacy_sha256_api_key(
     tc_module.auth_manager.api_keys.clear()
     registry.tenants.clear()
 
-    tenant = registry.get_tenant_by_api_key("legacy-secret")
-
-    assert tenant is not None
-    assert tenant["tenant_id"] == "legacy-tenant"
-    current_hash = security.hash_api_key("legacy-secret")
+    assert registry.get_tenant_by_api_key("legacy-secret") is None
     with sqlite3.connect(db_path) as conn:
         assert conn.execute(
             "SELECT api_key FROM tenants WHERE tenant_id = ?", ("legacy-tenant",)
-        ).fetchone() == (current_hash,)
-    assert tc_module.auth_manager.verify_api_key("legacy-secret") == "legacy-tenant"
+        ).fetchone() == (legacy_hash,)
 
 
-def test_tenant_registry_migrates_cached_legacy_hash(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_tenant_registry_rejects_cached_legacy_hash(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(tc_module, "auth_manager", security.AuthManager())
     registry = TenantRegistry(backend="memory")
     registry.create_tenant("cached-legacy", "Legacy", "legacy-secret")
-    legacy_hash = security.legacy_hash_api_key("legacy-secret")
+    legacy_hash = "a" * 64
     registry.tenants["cached-legacy"]["api_key_hash"] = legacy_hash
     tc_module.auth_manager.api_keys = {legacy_hash: "cached-legacy"}
 
-    tenant = registry.get_tenant_by_api_key("legacy-secret")
-
-    assert tenant is not None
-    assert tenant["api_key_hash"] == security.hash_api_key("legacy-secret")
-    assert tc_module.auth_manager.verify_api_key("legacy-secret") == "cached-legacy"
+    assert registry.get_tenant_by_api_key("legacy-secret") is None
+    assert tc_module.auth_manager.verify_api_key("legacy-secret") is None
 
 
 def test_tenant_registry_rejects_stale_cached_legacy_mapping(
@@ -97,7 +89,7 @@ def test_tenant_registry_rejects_stale_cached_legacy_mapping(
     monkeypatch.setattr(tc_module, "auth_manager", security.AuthManager())
     registry = TenantRegistry(backend="memory")
     registry.create_tenant("stale-tenant", "Stale", "current-secret")
-    legacy_hash = security.legacy_hash_api_key("stale-secret")
+    legacy_hash = "b" * 64
     tc_module.auth_manager.api_keys = {legacy_hash: "stale-tenant"}
 
     assert registry.get_tenant_by_api_key("stale-secret") is None
