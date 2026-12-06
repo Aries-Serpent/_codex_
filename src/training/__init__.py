@@ -10,6 +10,7 @@ ExtendedTrainer = Trainer
 try:
     from . import engine_hf_trainer
 except (ImportError, AttributeError, ModuleNotFoundError, RuntimeError):
+    # engine_hf_trainer is optional; its absence must not poison the training facade.
     pass
 
 __all__ = [
