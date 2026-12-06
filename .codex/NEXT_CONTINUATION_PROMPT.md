@@ -1,46 +1,28 @@
 ## Next Continuation Prompt
 
 ```text
-Continue Aries-Serpent/_codex_ from Issue #5854 and PR #5857.
+Continue Aries-Serpent/_codex_ from No active issue and No active PR.
 
 Objective:
-Resolve PR #5857 conflicts and reach merge-ready exact-SHA state
+Relaunch verified; preserve closeout and audit state
 
 Verified handoff state:
-- Branch: copilot/session-codespace-continuity-20261125
-- HEAD: 88d4bed2a5768cb1bc89c21d0eaf6c04b0c3b2ce
-- origin/main: 4e0b834d369dc4ff6acf92932bc1f678ec7d70f3
-- origin/0D_base_: d8c2e69446d64ee60af8dc923bcc93d8408574d2
-- Checkpoint: cp_20261125_1ac488f2
-- Bundle: /workspaces/_codex_/.codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261125T201952Z.bundle.tar.gz
+- Branch: 0D_base_
+- HEAD: 1bce3af4c23ddcb5c629ba9146382f8c04768a52
+- origin/main: 4fe7fd21c316f27a20ddb08114e9eb7379cf2059
+- origin/0D_base_: 1bce3af4c23ddcb5c629ba9146382f8c04768a52
+- Checkpoint: cp_20261206_936d02e4
+- Bundle: none
 
 Completed:
-- [x] Created implementation branch
-- [x] Added supported VS Code local session index setting
-- [x] Added continuity guard status/checkpoint/resume/reindex/closeout subcommands
-- [x] Added VS Code and Codespace startup hooks
-- [x] Added canonical continuity guard and v2 handoff
-- [x] Added VS Code and Codespace startup lifecycle hooks
-- [x] Added runtime-only periodic checkpoints and reindex support
-- [x] Added focused continuity tests and documentation
-- [x] Completed final formatting, lint, compile, focused tests, shell, JSONC, and type validation
-- [x] Refined staged bundle to archive and SHA256 only
-- [x] Opened draft sub-PR #5857 for exact-SHA terminalization
-- [x] Opened draft sub-PR #5857
-- [x] Posted issue #5854 implementation checkpoint comment 7173694825
-- [x] Verified remote branch and live PR status
-- [x] Published implementation and live PR/issue handoff
-- [x] Added live branch-head publication metadata
-- [x] Resolved PR #5857 merge conflicts against origin/0D_base_
-- [x] Published merge commit 88d4bed2a5768cb1bc89c21d0eaf6c04b0c3b2ce
-- [x] Verified PR mergeability true and no conflict state
-- [x] Ran 62 focused post-merge integrity/workflow tests
-- [x] Updated accountability and changelog for preflight REQ-4/REQ-5
+- [x] PR 5909 merged and 0D_base_/main aligned; Node/npm, MCP, keepalive, CLI API, and Cognitive App restarted; session reindexed
+- [x] PR 5909 merged and main/0D_base_ aligned; Node/npm/MCP/restart services repaired and verified; session reindexed
+- [x] Fast-forwarded 0D_base_ to manifest-refresh commit 1bce3af4c2; verified Node/npm/MCP/CLI/Cognitive App/keepalive; reindexed and created relaunch checkpoint
+- [x] Verified live 0D_base_/main sync, no active PR, Node/npm/MCP/CLI/Cognitive App/keepalive relaunch, and checkpoint integrity
 
 Pending:
-- [ ] Monitor PR #5857 exact-SHA checks and AI review
-- [ ] Run exact-SHA checks and AI review for PR #5857
-- [ ] Mark PR ready for review after checks terminalize
+- [ ] Preserve audit_run_manifest.json and closeout/audit dirty state
+- [ ] Leave GitHub write routes at approved protected controls
 
 First checks:
 1. Fetch origin and verify live branch, issue, PR, SHA, review, and check state.
