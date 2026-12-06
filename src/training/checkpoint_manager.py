@@ -351,7 +351,7 @@ class CheckpointManager:  # type: ignore[no-redef]
                 # Keep explicit None handling because some legacy/test state shims
                 # initialize global_step lazily before first step. Step 0 is the
                 # pre-training state, never a checkpoint boundary.
-                if step is not None and step >= 0 and save_every > 0 and step % save_every == 0:
+                if step is not None and step > 0 and save_every > 0 and step % save_every == 0:
                     if self.model is None or self.optimizer is None:
                         raise RuntimeError(
                             "Checkpoint callback missing model/optimizer; on_train_begin not called"

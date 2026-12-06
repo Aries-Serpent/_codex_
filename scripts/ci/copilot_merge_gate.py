@@ -556,7 +556,13 @@ def check_sub_pr_promotion_readiness(
 
     if normalized_mode in {"sub_pr", "sub-pr", "subpr"}:
         ready = base_ref == "0D_base_" and head_ref.startswith(
-            ("copilot/sub-pr-", "copilot/session-", "copilot/")
+            (
+                "copilot/sub-pr-",
+                "copilot/session-",
+                "copilot/",
+                "dependabot/pip/",
+                "dependabot/npm_and_yarn/",
+            )
         )
         reason = (
             "sub-PR targets 0D_base_ with a Copilot branch"

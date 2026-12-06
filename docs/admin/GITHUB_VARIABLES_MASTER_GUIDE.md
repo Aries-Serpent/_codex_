@@ -181,7 +181,7 @@ The four `_GITHUB_APP_*` secrets were added 2026-03-06 to support GitHub App–b
 > variable (see [§7](#7-environment-variables-aries_serpent_codex_)). Node.js version strings are
 > non-sensitive and should be variables, not secrets.
 > **Current runtime baseline (2026-06-05):** Node.js `22` is the required active value; older
-18 | `18`/`20` references in this document are historical references retained for audit context.
+> `18`/`20` references in this document are historical references retained for audit context.
 
 ---
 

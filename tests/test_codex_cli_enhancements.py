@@ -89,6 +89,26 @@ def _training_cfg_seen(run_mock):
     return run_mock.call_args.kwargs["config"]
 
 
+def test_training_config_from_container_converts_nested_settings():
+    from codex_ml.cli.codex_cli import _training_config_from_container
+
+    cfg = _training_config_from_container(
+        {
+            "batch_size": 64,
+            "optimizer": {"name": "adamw", "weight_decay": 0.02},
+            "scheduler": {"name": "cosine", "warmup_steps": 5},
+            "safety": {"enabled": False},
+        }
+    )
+
+    assert cfg.batch_size == 64
+    assert cfg.optimizer.name == "adamw"
+    assert cfg.optimizer.weight_decay == 0.02
+    assert cfg.scheduler.name == "cosine"
+    assert cfg.scheduler.warmup_steps == 5
+    assert cfg.safety.enabled is False
+
+
 @pytest.fixture
 def sample_tokenizer_config(temp_config_dir):
     """Create a sample tokenizer config file."""

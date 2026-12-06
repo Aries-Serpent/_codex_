@@ -8,9 +8,9 @@ from .trainer import CheckpointConfig, Trainer, TrainerConfig
 ExtendedTrainer = Trainer
 
 try:
-    from . import engine_hf_trainer as engine_hf_trainer
+    from . import engine_hf_trainer
 except (ImportError, AttributeError, ModuleNotFoundError, RuntimeError):
-    engine_hf_trainer = None
+    pass
 
 __all__ = [
     "CheckpointConfig",

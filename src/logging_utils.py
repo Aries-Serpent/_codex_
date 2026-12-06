@@ -505,7 +505,9 @@ def mlflow_run(
             LOGGER.debug("Failed to end MLflow run via context manager", exc_info=True)
         tracking_path = Path(tracking_dir)
         try:
-            if not any(tracking_path.rglob("meta.yaml")):
+            tracking_uri = str(os.environ.get("MLFLOW_TRACKING_URI", ""))
+            fallback_allowed = offline or tracking_uri.startswith("file:")
+            if fallback_allowed and not any(tracking_path.rglob("meta.yaml")):
                 run_dir = tracking_path / "0"
                 run_dir.mkdir(parents=True, exist_ok=True)
                 (run_dir / "meta.yaml").write_text(

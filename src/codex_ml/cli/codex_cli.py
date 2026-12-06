@@ -137,7 +137,12 @@ def _update_path(
 
 def _training_config_from_container(container: Mapping[str, object] | object) -> object:
     """Convert a training container to a dataclass-compatible runtime config."""
-    from codex_ml.training import TrainingRunConfig
+    from codex_ml.training import (
+        OptimizerSettings,
+        SafetySettings,
+        SchedulerSettings,
+        TrainingRunConfig,
+    )
 
     if not isinstance(container, Mapping):
         return container
@@ -146,7 +151,39 @@ def _training_config_from_container(container: Mapping[str, object] | object) ->
     except (TypeError, ValueError):
         return container
     for key, value in container.items():
-        if hasattr(cfg, key):
+        if not hasattr(cfg, key):
+            continue
+        if key == "optimizer" and isinstance(value, Mapping):
+            setattr(
+                cfg,
+                key,
+                OptimizerSettings(**{
+                    item_key: item_value
+                    for item_key, item_value in value.items()
+                    if hasattr(OptimizerSettings(), item_key)
+                }),
+            )
+        elif key == "scheduler" and isinstance(value, Mapping):
+            setattr(
+                cfg,
+                key,
+                SchedulerSettings(**{
+                    item_key: item_value
+                    for item_key, item_value in value.items()
+                    if hasattr(SchedulerSettings(), item_key)
+                }),
+            )
+        elif key == "safety" and isinstance(value, Mapping):
+            setattr(
+                cfg,
+                key,
+                SafetySettings(**{
+                    item_key: item_value
+                    for item_key, item_value in value.items()
+                    if hasattr(SafetySettings(), item_key)
+                }),
+            )
+        else:
             setattr(cfg, key, value)
     return cfg
 

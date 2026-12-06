@@ -225,13 +225,15 @@ def run_functional_training(
 
         train_texts = list((cfg.dataset or {}).get("train_texts", []))
         sanitized: list[str] = []
-        if callable(sanitize_prompt):
+        if callable(sanitize_prompt) and sanitize_prompt is not _missing_training_dependency:
             for text in train_texts:
                 result = sanitize_prompt(text)
                 if isinstance(result, Mapping):
                     sanitized.append(str(result.get("text", text)))
                 else:
                     sanitized.append(str(result))
+        else:
+            sanitized = list(train_texts)
 
         metrics = [
             {"epoch": epoch, "tokens": sum(len(text.split()) for text in train_texts), "loss": 1.0}
