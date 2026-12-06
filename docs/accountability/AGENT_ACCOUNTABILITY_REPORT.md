@@ -5,6 +5,7 @@
 
 ### Work Completed
 - Carried forward the last-turn merge/closeout context for PR 5906, PR 5907, and PR 5908, then refreshed live branch, PR, credential, continuity, and MCP state.
+- Commit `818fb5b1cd` addressed the exact Cognitive Brain review findings by explicitly ignoring `.codex/ui_bootstrap_mcp`, guarding post-create npm install in degraded mode, and correcting Node fallback evidence to 22/24/26 compatibility.
 - Removed a stale `REBASE_HEAD` pseudoref with no active rebase/merge/sequencer state; kept existing dirty `audit_run_manifest.json` untouched.
 - Restored a supported Node/npm runtime through the repository user-local installer (Node 22/24/26 detection and npm 10.9.2 recovery) and patched post-create/post-start lifecycle paths.
 - Added Cognitive Brain stdio registration to both root and VS Code MCP configuration and persisted the one-time MCP bootstrap file at mode 0600.

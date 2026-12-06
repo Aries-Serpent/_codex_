@@ -4,6 +4,7 @@
 
 ### Fixed - Codespace restart and MCP continuity (2026-12-06)
 - Restored Node/npm/npx through the user-local installer, post-create/post-start PATH, and local MCP environment.
+- Commit `818fb5b1cd` explicitly ignores `.codex/ui_bootstrap_mcp`, guards degraded npm installs in post-create, and records Node 22/24/26-compatible fallback behavior.
 - Added the Cognitive Brain stdio server to root `.mcp.json` and preserved the VS Code MCP route.
 - Repaired post-start MCP bootstrap persistence and verified initialize/tools-list/capabilities through the stdio JSON-RPC bridge.
 - Verified CLI API 8765, Cognitive App 5173, keepalive, Chronicle reindex, and live REST/CLI fallback; GitHub MCP/native write remains unverified and execution stays disabled.
