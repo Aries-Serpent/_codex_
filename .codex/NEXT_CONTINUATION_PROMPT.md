@@ -8,9 +8,9 @@ Continue PR 5910 0D_base_/main promotion as one MAI-constrained Copilot Cloud Ag
 
 Verified handoff state:
 - Branch: 0D_base_
-- HEAD: 509525b3bb1dfa22dfddb7ef6442761924d91cd0
+- HEAD: 40930e6bccfd10b7d3c774ecbfc7d6f845d75d1f
 - origin/main: 4fe7fd21c316f27a20ddb08114e9eb7379cf2059
-- origin/0D_base_: 509525b3bb1dfa22dfddb7ef6442761924d91cd0
+- origin/0D_base_: 40930e6bccfd10b7d3c774ecbfc7d6f845d75d1f
 - Checkpoint: cp_20261206_24f2a5fc
 - Bundle: none
 
@@ -27,7 +27,7 @@ Pending:
 - [ ] Leave GitHub write routes at approved protected controls
 - [ ] Observe one Copilot Cloud Agent session on PR 5910 using MAI Code 2 or MAI Code 2 Flash only
 - [ ] Resolve Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls
-- [ ] Wait for the one Copilot Cloud Agent session; resolve exact-SHA CI/review; preserve audit manifest and protected controls
+
 
 First checks:
 1. Fetch origin and verify live branch, issue, PR, SHA, review, and check state.

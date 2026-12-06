@@ -11,8 +11,7 @@
     "Fast-forwarded 0D_base_ to manifest-refresh commit 1bce3af4c2; verified Node/npm/MCP/CLI/Cognitive App/keepalive; reindexed and created relaunch checkpoint",
     "Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_",
     "Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live head c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56 and initial gate",
-    "Verified 41/42 initial required checks passing, one Cognitive Pre-flight failure, no unresolved review threads, mergeable branch, and no exact-SHA AI approval yet",
-    "Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live 0D/main refs and the active PR head"
+    "Verified 41/42 initial required checks passing, one Cognitive Pre-flight failure, no unresolved review threads, mergeable branch, and no exact-SHA AI approval yet"
   ],
   "files": {
     "created": [],
@@ -22,11 +21,11 @@
     ]
   },
   "generated_at": "2026-12-06T12:31:47Z",
-  "head": "509525b3bb1dfa22dfddb7ef6442761924d91cd0",
+  "head": "40930e6bccfd10b7d3c774ecbfc7d6f845d75d1f",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
   "objective": "Continue PR 5910 0D_base_/main promotion as one MAI-constrained Copilot Cloud Agent session",
   "origin_refs": {
-    "0D_base_": "509525b3bb1dfa22dfddb7ef6442761924d91cd0",
+    "0D_base_": "40930e6bccfd10b7d3c774ecbfc7d6f845d75d1f",
     "main": "4fe7fd21c316f27a20ddb08114e9eb7379cf2059"
   },
   "owner": "mbaetiong",
@@ -34,8 +33,7 @@
     "Preserve audit_run_manifest.json and closeout/audit dirty state",
     "Leave GitHub write routes at approved protected controls",
     "Observe one Copilot Cloud Agent session on PR 5910 using MAI Code 2 or MAI Code 2 Flash only",
-    "Resolve Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls",
-    "Wait for the one Copilot Cloud Agent session; resolve exact-SHA CI/review; preserve audit manifest and protected controls"
+    "Resolve the Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls"
   ],
   "preservation_bundle": {
     "path": null,
@@ -132,7 +130,7 @@
           "ahead": 0,
           "behind": 0
         },
-        "head": "509525b3bb1dfa22dfddb7ef6442761924d91cd0",
+        "head": "40930e6bccfd10b7d3c774ecbfc7d6f845d75d1f",
         "operation_state": "none",
         "path": "/workspaces/_codex_",
         "status_entries": 1,
