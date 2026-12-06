@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
-import urllib.error
 import urllib.parse
-import urllib.request
 
 
 def probe(base: str) -> dict:
@@ -16,16 +15,26 @@ def probe(base: str) -> dict:
         return {"server_observed": False, "error": "configuration: MCP API origin is invalid", "exit_code": 3}
     if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
         return {"server_observed": False, "error": "configuration: MCP API origin is not approved", "exit_code": 3}
+    try:
+        port = parsed.port or 80
+    except ValueError:
+        return {"server_observed": False, "error": "configuration: MCP API port is invalid", "exit_code": 3}
+    host = parsed.hostname
     normalized = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, "", "", "")).rstrip("/")
     try:
-        req = urllib.request.Request(f"{normalized}/api/capabilities", headers={"Accept": "application/json"}, method="GET")
-        with urllib.request.urlopen(req, timeout=5) as response:
-            payload = json.loads(response.read().decode("utf-8"))
+        connection = http.client.HTTPConnection(host, port=port, timeout=5)
+        connection.request("GET", "/api/capabilities", headers={"Accept": "application/json"})
+        response = connection.getresponse()
+        data = response.read()
+        if response.status >= 400:
+            return {"base": normalized, "server_observed": False, "error": f"HTTP {response.status}", "exit_code": 3}
+        payload = json.loads(data.decode("utf-8"))
         return {"base": normalized, "server_observed": True, "capabilities": payload, "fallback": "REST/CLI"}
-    except urllib.error.HTTPError as exc:
-        return {"base": normalized, "server_observed": False, "error": f"HTTP {exc.code}", "exit_code": 3}
-    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+    except (http.client.HTTPException, TimeoutError, OSError, json.JSONDecodeError) as exc:
         return {"base": normalized, "server_observed": False, "error": f"transport: {type(exc).__name__}", "exit_code": 3}
+    finally:
+        if "connection" in locals():
+            connection.close()
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -6,6 +6,7 @@ import tomllib
 from pathlib import Path
 
 from codex_ml import maintainer_cli
+from codex_ml import maintainer_mcp_health
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,3 +40,40 @@ def test_maintainer_cli_help(capsys) -> None:
     output = capsys.readouterr().out
     assert "mission-preflight" in output
     assert "merge-campaign" in output
+
+
+def test_packaged_mcp_health_uses_fixed_local_path(monkeypatch) -> None:
+    captured = {}
+
+    class FakeResponse:
+        status = 200
+
+        def read(self) -> bytes:
+            return b'{"routes": ["maintainer.read"]}'
+
+    class FakeConnection:
+        def __init__(self, host, port=80, timeout=5):
+            captured["host"] = host
+            captured["port"] = port
+            captured["timeout"] = timeout
+
+        def request(self, method, path, headers=None):
+            captured["method"] = method
+            captured["path"] = path
+            captured["headers"] = headers
+
+        def getresponse(self):
+            return FakeResponse()
+
+        def close(self):
+            captured["closed"] = True
+
+    monkeypatch.setattr(maintainer_mcp_health.http.client, "HTTPConnection", FakeConnection)
+
+    report = maintainer_mcp_health.probe("http://127.0.0.1:8765")
+
+    assert report["server_observed"] is True
+    assert captured["host"] == "127.0.0.1"
+    assert captured["port"] == 8765
+    assert captured["path"] == "/api/capabilities"
+    assert captured["closed"] is True
