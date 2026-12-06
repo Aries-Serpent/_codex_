@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-DEFAULT_ACTIVE_MARKER_TTL_SECONDS = 8 * 60 * 60
+DEFAULT_ACTIVE_MARKER_TTL_SECONDS = 12 * 60 * 60
 DEFAULT_INTERVAL_SECONDS = 60
 DEFAULT_CONTINUITY_CHECKPOINT_INTERVAL_SECONDS = 15 * 60
 DEFAULT_CHECKPOINT_TIMEOUT_SECONDS = 30
@@ -32,7 +32,7 @@ def positive_int(value: str) -> int:
     return parsed
 
 
-DEFAULT_MAX_DURATION_SECONDS = 8 * 60 * 60
+DEFAULT_MAX_DURATION_SECONDS = 12 * 60 * 60
 DEFAULT_SERVICE_URL = "http://127.0.0.1:8765/api/health"
 PID_NAME = "codespace_keepalive.pid"
 LOCK_NAME = "codespace_keepalive.lock"

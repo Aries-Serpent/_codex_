@@ -1,5 +1,12 @@
 {
   "servers": {
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${env:CODEX_GITHUB_MCP_TOKEN}"
+      }
+    },
     "codex-cognitive-brain": {
       "type": "stdio",
       "command": "${workspaceFolder}/.venv/bin/python",

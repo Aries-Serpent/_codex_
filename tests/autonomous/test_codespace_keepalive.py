@@ -19,6 +19,11 @@ def set_mark_time(path: Path, timestamp: datetime) -> None:
     os.utime(path, (epoch, epoch))
 
 
+def test_maximum_defaults_cover_the_platform_lifetime() -> None:
+    assert codespace_keepalive.DEFAULT_ACTIVE_MARKER_TTL_SECONDS == 12 * 60 * 60
+    assert codespace_keepalive.DEFAULT_MAX_DURATION_SECONDS == 12 * 60 * 60
+
+
 def test_active_marker_expires(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     marker = tmp_path / "agent-session.active"
     marker.write_text("active\n", encoding="utf-8")

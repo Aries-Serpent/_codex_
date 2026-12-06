@@ -106,8 +106,12 @@
     "CODEX_SQLITE_POOL": "1",
     "CODEX_KEEPALIVE_ENABLED": "true",
     "CODEX_KEEPALIVE_INTERVAL_SECONDS": "60",
-    "CODEX_KEEPALIVE_ACTIVE_WINDOW_SECONDS": "28800",
-    "CODEX_KEEPALIVE_MAX_DURATION_SECONDS": "28800",
+    "CODEX_KEEPALIVE_ACTIVE_WINDOW_SECONDS": "43200",
+    "CODEX_KEEPALIVE_MAX_DURATION_SECONDS": "43200",
+    "PLAYWRIGHT_BROWSERS_PATH": "/home/vscode/.cache/ms-playwright",
+    "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH": "/home/vscode/.local/bin/chromium",
+    "LD_LIBRARY_PATH": "/home/vscode/.local/portable-root/usr/lib/pulseaudio:/home/vscode/.local/portable-root/usr/lib:/home/vscode/.local/portable-root/lib",
+    "NODE_ICU_DATA": "/home/vscode/.local/portable-root/usr/share/icu/76.1",
     // Codespaces APT prebuild controls (consumed by on-create.sh)
     "CODESPACES_APT_UPDATE_RETRY": "true",
     "CODESPACES_APT_CLEANUP_AGGRESSIVE": "true",
@@ -227,6 +231,9 @@
         "usernamehw.errorlens"
       ],
       "settings": {
+        // MCP and Copilot chat launch state
+        "chat.mcp.autostart": "newAndOutdated",
+        "chat.mcp.discovery.enabled": true,
         // Python interpreter
         "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
         "python.analysis.typeCheckingMode": "basic",

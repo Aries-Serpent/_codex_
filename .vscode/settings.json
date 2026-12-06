@@ -4,6 +4,8 @@
     "${workspaceFolder}/src"
   ],
   "github.copilot.chat.localIndex.enabled": true,
+  "chat.mcp.autostart": "newAndOutdated",
+  "chat.mcp.discovery.enabled": true,
   "python.analysis.typeCheckingMode": "basic",
   "ruff.lint.args": [
     "--config=${workspaceFolder}/pyproject.toml"
