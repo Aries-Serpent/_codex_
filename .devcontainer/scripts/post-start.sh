@@ -132,13 +132,20 @@ pid_is_workspace_process() {
         { [ "$process_cwd" = "$WORKSPACE" ] || [[ "$process_cwd" == "$WORKSPACE"/* ]]; }
 }
 stop_owned_process() {
-    local pid_file="$1" marker="$2" label="$3" pid
+    local pid_file="$1" marker="$2" label="$3" pid child_pids=""
     [ -f "$pid_file" ] || return 0
     pid="$(cat "$pid_file")"
     if pid_is_workspace_process "$pid" "$marker"; then
+        child_pids="$(ps -eo pid=,ppid= | awk -v parent="$pid" '$2 == parent { print $1 }')"
         kill "$pid" 2>/dev/null || true
+        for child_pid in $child_pids; do
+            kill "$child_pid" 2>/dev/null || true
+        done
         for _ in 1 2 3 4 5; do
             kill -0 "$pid" 2>/dev/null || break
+        done
+        for child_pid in $child_pids; do
+            kill -0 "$child_pid" 2>/dev/null && kill -KILL "$child_pid" 2>/dev/null || true
         done
         kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null || true
         echo "  ✅ Stopped previous ${label} (PID=${pid})"
@@ -149,6 +156,28 @@ stop_owned_process() {
 }
 stop_owned_process "$SERVER_PID_FILE" "cognitive_app.src.server.cli_api_server:app" "CLI API server"
 stop_owned_process "$UI_PID_FILE" "npm run dev" "Cognitive App"
+
+# Remove orphaned Vite descendants that lost their npm parent before relaunch.
+for procdir in /proc/[0-9]*; do
+    proc_pid="${procdir##*/}"
+    [ -r "${procdir}/cmdline" ] || continue
+    proc_cwd="$(readlink "${procdir}/cwd" 2>/dev/null || true)"
+    proc_cmd="$(tr '\0' ' ' < "${procdir}/cmdline" 2>/dev/null || true)"
+    if { [ "$proc_cwd" = "$WORKSPACE" ] || [ "$proc_cwd" = "$WORKSPACE/cognitive_app" ]; } && \
+       [[ "$proc_cmd" == *"vite"* ]] && [[ "$proc_cmd" == *"--port 5173"* ]]; then
+        kill "$proc_pid" 2>/dev/null || true
+    fi
+done
+for procdir in /proc/[0-9]*; do
+    proc_pid="${procdir##*/}"
+    [ -r "${procdir}/cmdline" ] || continue
+    proc_cwd="$(readlink "${procdir}/cwd" 2>/dev/null || true)"
+    proc_cmd="$(tr '\0' ' ' < "${procdir}/cmdline" 2>/dev/null || true)"
+    if { [ "$proc_cwd" = "$WORKSPACE" ] || [ "$proc_cwd" = "$WORKSPACE/cognitive_app" ]; } && \
+       [[ "$proc_cmd" == *"vite"* ]] && [[ "$proc_cmd" == *"--port 5173"* ]]; then
+        kill -KILL "$proc_pid" 2>/dev/null || true
+    fi
+done
 
 
 # ── 2. Verify the lock-restored server runtime without mutating it ────────────
@@ -249,9 +278,9 @@ fi
 # ── 4b. Start the owned Codespace active-session connection ──────────────────
 if [ -n "${CODESPACE_NAME:-}" ] && [ "${CODEX_KEEPALIVE_ENABLED:-true}" = "true" ]; then
     KEEPALIVE_INTERVAL="${CODEX_KEEPALIVE_INTERVAL_SECONDS:-60}"
-    KEEPALIVE_ACTIVE_WINDOW="${CODEX_KEEPALIVE_ACTIVE_WINDOW_SECONDS:-28800}"
-    KEEPALIVE_MAX_DURATION="${CODEX_KEEPALIVE_MAX_DURATION_SECONDS:-28800}"
-    "$PYTHON_BIN" scripts/autonomous/codespace_keepalive.py start \
+    KEEPALIVE_ACTIVE_WINDOW="${CODEX_KEEPALIVE_ACTIVE_WINDOW_SECONDS:-43200}"
+    KEEPALIVE_MAX_DURATION="${CODEX_KEEPALIVE_MAX_DURATION_SECONDS:-43200}"
+    "$PYTHON_BIN" scripts/autonomous/codespace_keepalive.py restart \
         --runtime-dir "$CODEX_RUNTIME_DIR" \
         --repo-root "$WORKSPACE" \
         --interval-seconds "$KEEPALIVE_INTERVAL" \
@@ -262,6 +291,11 @@ if [ -n "${CODESPACE_NAME:-}" ] && [ "${CODEX_KEEPALIVE_ENABLED:-true}" = "true"
 else
     echo "  ℹ️  Codespace keepalive disabled or local non-Codespace environment"
 fi
+
+export SESSION_AUTHORITY_ACKNOWLEDGED=true
+"$PYTHON_BIN" scripts/autonomous/codespace_runtime_setup.py --apply-platform-limits --json \
+    > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_runtime_setup.json" 2>&1 || \
+    echo "  ⚠️  Codespace runtime setup validation degraded"
 
 # ── 4c. Start the Cognitive App when enabled by the Codespace contract ────────
 if [ "${CODEX_START_COGNITIVE_APP:-true}" = "true" ]; then

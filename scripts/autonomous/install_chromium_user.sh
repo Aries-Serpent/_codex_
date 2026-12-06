@@ -5,6 +5,8 @@ LOCAL_BIN="${HOME}/.local/bin"
 WORKSPACE="${CODESPACE_VSCODE_FOLDER:-$(pwd)}"
 PLAYWRIGHT_ROOT="${PLAYWRIGHT_BROWSERS_PATH:-${HOME}/.cache/ms-playwright}"
 BROWSERS_JSON="$WORKSPACE/cognitive_app/node_modules/playwright-core/browsers.json"
+export LD_LIBRARY_PATH="${HOME}/.local/portable-root/usr/lib/pulseaudio:${HOME}/.local/portable-root/usr/lib:${HOME}/.local/portable-root/lib:${LD_LIBRARY_PATH:-}"
+export NODE_ICU_DATA="${NODE_ICU_DATA:-${HOME}/.local/portable-root/usr/share/icu/76.1}"
 
 resolve_explicit_chromium() {
     local candidate="${CODEX_CHROMIUM_EXECUTABLE:-}"
