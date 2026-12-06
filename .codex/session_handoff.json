@@ -11,7 +11,8 @@
     "PR 5909 merged and main/0D_base_ aligned; Node/npm/MCP/restart services repaired and verified; session reindexed",
     "Fast-forwarded 0D_base_ to manifest-refresh commit 1bce3af4c2; verified Node/npm/MCP/CLI/Cognitive App/keepalive; reindexed and created relaunch checkpoint",
     "Verified live 0D_base_/main sync, no active PR, Node/npm/MCP/CLI/Cognitive App/keepalive relaunch, and checkpoint integrity",
-    "Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_"
+    "Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_",
+    "Bound handoff and continuation prompt to published commit 9b92f05fba"
   ],
   "files": {
     "created": [
@@ -31,11 +32,11 @@
     ]
   },
   "generated_at": "2026-12-06T11:58:59Z",
-  "head": "22f4ff4e0de20c1b798330101a766f7620f888fd",
+  "head": "9b92f05fba086cb7130799902578bbb9a38fea53",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
   "objective": "Relaunch verified; preserve closeout and audit state",
   "origin_refs": {
-    "0D_base_": "22f4ff4e0de20c1b798330101a766f7620f888fd",
+    "0D_base_": "9b92f05fba086cb7130799902578bbb9a38fea53",
     "main": "4fe7fd21c316f27a20ddb08114e9eb7379cf2059"
   },
   "owner": "mbaetiong",
@@ -138,7 +139,7 @@
           "ahead": 0,
           "behind": 0
         },
-        "head": "1bce3af4c23ddcb5c629ba9146382f8c04768a52",
+        "head": "9b92f05fba086cb7130799902578bbb9a38fea53",
         "operation_state": "none",
         "path": "/workspaces/_codex_",
         "status_entries": 10,
