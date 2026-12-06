@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5906 review findings and campaign tooling (2026-12-06)
+- Commit `6a427f703d2158e05c4e1ce3d7ab4e6abcb6d3cf4b` addressed seven unresolved review findings: removed fabricated CLI metrics fallback, converted nested CLI settings into dataclasses, hardened optional-dependency fallback, restricted MLflow metadata fallback to offline/file-backed tracking, preserved step-zero checkpoint semantics, restored the master guide blockquote, and removed the unused HF trainer global assignment.
+- Added read-only mission preflight and merge-campaign tooling plus focused regression tests. Live promotion remains merge-blocked while 12 or fewer current-SHA required checks remain pending; no merge was claimed or performed from stale evidence.
+
 ### Fixed (auto-update — PR #5906)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5906 (SHA `dd5d0e1b03aa9202ee59344b777c70350b519e9b`) at 2026-12-06T02:27:33Z [auto-generated]
 
