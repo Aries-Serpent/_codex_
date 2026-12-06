@@ -8,9 +8,9 @@ Continue PR 5910 0D_base_/main promotion as one MAI-constrained Copilot Cloud Ag
 
 Verified handoff state:
 - Branch: 0D_base_
-- HEAD: 6b334a98b6be7475de9749ff97f455bb795104b0
+- HEAD: 509525b3bb1dfa22dfddb7ef6442761924d91cd0
 - origin/main: 4fe7fd21c316f27a20ddb08114e9eb7379cf2059
-- origin/0D_base_: 6b334a98b6be7475de9749ff97f455bb795104b0
+- origin/0D_base_: 509525b3bb1dfa22dfddb7ef6442761924d91cd0
 - Checkpoint: cp_20261206_24f2a5fc
 - Bundle: none
 
