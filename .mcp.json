@@ -1,5 +1,22 @@
 {
     "mcpServers": {
+        "codex-cognitive-brain": {
+            "type": "local",
+            "command": "${workspaceFolder}/.venv/bin/python",
+            "cwd": "${workspaceFolder}",
+            "args": [
+                "scripts/autonomous/mcp_server.py"
+            ],
+            "env": {
+                "CODEX_CLI_API_URL": "http://127.0.0.1:8765",
+                "CODEX_MCP_ORIGIN": "http://localhost:5173",
+                "PYTHONPATH": "${workspaceFolder}/src",
+                "PATH": "${env:HOME}/.local/bin:${env:HOME}/.local/opt/codex-node/bin:${env:PATH}"
+            },
+            "tools": [
+                "*"
+            ]
+        },
         "playwright": {
             "type": "local",
             "command": "${workspaceFolder}/.venv/bin/python",

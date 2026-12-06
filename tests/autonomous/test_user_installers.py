@@ -166,6 +166,12 @@ def test_mcp_config_uses_vscode_environment_substitutions_and_inherited_path() -
     assert "${env:HOME}" in root_path
     assert "${env:PATH}" in root_path
 
+    brain = config["servers"]["codex-cognitive-brain"]
+    assert brain["env"]["CODEX_CLI_API_URL"] == "http://127.0.0.1:8765"
+    assert brain["env"]["PYTHONPATH"] == "${workspaceFolder}/src"
+    root_brain = root_config["mcpServers"]["codex-cognitive-brain"]
+    assert root_brain["args"] == ["scripts/autonomous/mcp_server.py"]
+
 
 def test_update_content_installs_copilot_cli() -> None:
     script = UPDATE_CONTENT.read_text(encoding="utf-8")
@@ -244,6 +250,19 @@ def test_cognitive_app_vite_uses_authoritative_5173_default() -> None:
     assert "sparkPlugin({ port: appPort })" in config
 
 
+def test_post_create_defers_cognitive_app_install_without_npm() -> None:
+    script = POST_CREATE.read_text(encoding="utf-8")
+
+    assert 'if command -v npm >/dev/null 2>&1; then' in script
+    assert 'npm unavailable; Cognitive App dependency install deferred' in script
+
+
+def test_bootstrap_secret_is_explicitly_ignored() -> None:
+    gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
+
+    assert ".codex/ui_bootstrap_mcp" in gitignore
+
+
 def test_post_create_uses_workspace_python_for_pip_status() -> None:
     script = POST_CREATE.read_text(encoding="utf-8")
 
@@ -258,6 +277,10 @@ def test_post_start_uses_configurable_bind_and_secret_files() -> None:
     assert "UI_BOOTSTRAP_BROWSER_FILE" in script
     assert 'UI_BOOTSTRAP_BROWSER_FILE="${CODEX_RUNTIME_DIR}/ui_bootstrap_browser"' in script
     assert 'printf \'%s\' "$UI_BOOTSTRAP_BROWSER" > "$UI_BOOTSTRAP_BROWSER_FILE"' in script
+    assert 'printf \'%s\' "$UI_BOOTSTRAP_MCP" > "${WORKSPACE}/.codex/ui_bootstrap_mcp"' in script
+    assert 'chmod 0600 "$UI_BOOTSTRAP_BROWSER_FILE" "$UI_BOOTSTRAP_MCP_FILE" "${WORKSPACE}/.codex/ui_bootstrap_mcp"' in script
+    assert 'install_node_user.sh' in script
+    assert '${HOME}/.local/opt/codex-node/bin' in script
     assert "UI launch fragment: #codex_ui_bootstrap=${UI_BOOTSTRAP_BROWSER}" not in script
     assert (
         'CODEX_ALLOWED_ORIGINS="${CODEX_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}"'

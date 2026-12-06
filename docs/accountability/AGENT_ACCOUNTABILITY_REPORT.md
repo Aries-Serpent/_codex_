@@ -1,3 +1,24 @@
+## Session: Codespace restart and MCP continuity — 2026-12-06
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Carried forward the last-turn merge/closeout context for PR 5906, PR 5907, and PR 5908, then refreshed live branch, PR, credential, continuity, and MCP state.
+- Commit `818fb5b1cd` addressed the exact Cognitive Brain review findings by explicitly ignoring `.codex/ui_bootstrap_mcp`, guarding post-create npm install in degraded mode, and correcting Node fallback evidence to 22/24/26 compatibility.
+- Removed a stale `REBASE_HEAD` pseudoref with no active rebase/merge/sequencer state; kept existing dirty `audit_run_manifest.json` untouched.
+- Restored a supported Node/npm runtime through the repository user-local installer (Node 22/24/26 detection and npm 10.9.2 recovery) and patched post-create/post-start lifecycle paths.
+- Added Cognitive Brain stdio registration to both root and VS Code MCP configuration and persisted the one-time MCP bootstrap file at mode 0600.
+- Started CLI API 8765, Cognitive App 5173, and the Codespace keepalive; reindexed the local Chronicle session store.
+
+### Validation Evidence
+- Branch evidence: live `main=d0b365f45622d76ca04a9a7cea9b88f7a77cf5a0`, live `0D_base_=ceeed94db756b90dac117add2299f859bf9e5b6f`, and `main` is an ancestor of `0D_base_`; no open PR remains.
+- MCP evidence: HTTP health and stdio initialize/tools-list/capabilities calls pass; GitHub MCP/native write routes remain unavailable and execution stays disabled.
+- Lifecycle evidence: 10 focused installer/MCP test cases pass, shell syntax and MCP JSON parse cleanly, and `git diff --check` passes.
+- No PR merge or close operation was performed outside the already-completed PR 5906 closure and PR 5908 supersession actions.
+
+---
+
 ## Session: PR #5906 P0 maintainer review remediation — 2026-12-06
 
 ### Agents Used
