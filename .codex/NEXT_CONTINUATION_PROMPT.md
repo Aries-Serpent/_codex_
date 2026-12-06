@@ -1,46 +1,33 @@
 ## Next Continuation Prompt
 
 ```text
-Continue Aries-Serpent/_codex_ from Issue #5854 and PR #5857.
+Continue Aries-Serpent/_codex_ from No active issue and PR #5910.
 
 Objective:
-Resolve PR #5857 conflicts and reach merge-ready exact-SHA state
+Close active PR 5910 continuation after clean 0D_base publication
 
 Verified handoff state:
-- Branch: copilot/session-codespace-continuity-20261125
-- HEAD: 88d4bed2a5768cb1bc89c21d0eaf6c04b0c3b2ce
-- origin/main: 4e0b834d369dc4ff6acf92932bc1f678ec7d70f3
-- origin/0D_base_: d8c2e69446d64ee60af8dc923bcc93d8408574d2
-- Checkpoint: cp_20261125_1ac488f2
-- Bundle: /workspaces/_codex_/.codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261125T201952Z.bundle.tar.gz
+- Branch: 0D_base_
+- HEAD: 0ab93d0fe195250a5822512f4c400ecb88d3f7c7
+- origin/main: 4fe7fd21c316f27a20ddb08114e9eb7379cf2059
+- origin/0D_base_: 0ab93d0fe195250a5822512f4c400ecb88d3f7c7
+- Checkpoint: cp_20261206_8a8fdaf3
+- Bundle: none
 
 Completed:
-- [x] Created implementation branch
-- [x] Added supported VS Code local session index setting
-- [x] Added continuity guard status/checkpoint/resume/reindex/closeout subcommands
-- [x] Added VS Code and Codespace startup hooks
-- [x] Added canonical continuity guard and v2 handoff
-- [x] Added VS Code and Codespace startup lifecycle hooks
-- [x] Added runtime-only periodic checkpoints and reindex support
-- [x] Added focused continuity tests and documentation
-- [x] Completed final formatting, lint, compile, focused tests, shell, JSONC, and type validation
-- [x] Refined staged bundle to archive and SHA256 only
-- [x] Opened draft sub-PR #5857 for exact-SHA terminalization
-- [x] Opened draft sub-PR #5857
-- [x] Posted issue #5854 implementation checkpoint comment 7173694825
-- [x] Verified remote branch and live PR status
-- [x] Published implementation and live PR/issue handoff
-- [x] Added live branch-head publication metadata
-- [x] Resolved PR #5857 merge conflicts against origin/0D_base_
-- [x] Published merge commit 88d4bed2a5768cb1bc89c21d0eaf6c04b0c3b2ce
-- [x] Verified PR mergeability true and no conflict state
-- [x] Ran 62 focused post-merge integrity/workflow tests
-- [x] Updated accountability and changelog for preflight REQ-4/REQ-5
+- [x] PR 5909 merged and 0D_base_/main aligned; Node/npm, MCP, keepalive, CLI API, and Cognitive App restarted; session reindexed
+- [x] Fast-forwarded 0D_base_ to manifest-refresh commit 1bce3af4c2; verified Node/npm/MCP/CLI/Cognitive App/keepalive; reindexed and created relaunch checkpoint
+- [x] Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_
+- [x] Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live head c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56 and initial gate
+- [x] Verified 41/42 initial required checks passing, one Cognitive Pre-flight failure, no unresolved review threads, mergeable branch, and no exact-SHA AI approval yet
+- [x] Verified clean worktree; live 0D_base_/main sync; PR 5910 remains active; MCP/keepalive available
 
 Pending:
-- [ ] Monitor PR #5857 exact-SHA checks and AI review
-- [ ] Run exact-SHA checks and AI review for PR #5857
-- [ ] Mark PR ready for review after checks terminalize
+- [ ] Preserve audit_run_manifest.json and closeout/audit dirty state
+- [ ] Leave GitHub write routes at approved protected controls
+- [ ] Observe one Copilot Cloud Agent session on PR 5910 using MAI Code 2 or MAI Code 2 Flash only
+- [ ] Resolve the Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls
+- [ ] Wait for PR 5910 Copilot Cloud Agent activity; resolve exact-SHA CI/review; preserve protected controls
 
 First checks:
 1. Fetch origin and verify live branch, issue, PR, SHA, review, and check state.

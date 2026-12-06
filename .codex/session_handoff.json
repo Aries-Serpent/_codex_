@@ -1,75 +1,46 @@
 {
-  "artifact_state": "historical",
-  "historical_reason": "Superseded by the 0D/main promotion and merged #5857 continuity state; do not consume this artifact as live handoff state.",
-  "active_issue": 5854,
-  "active_pr": 5857,
-  "branch": "copilot/session-codespace-continuity-20261125",
-  "branch_head": "88d4bed2a5768cb1bc89c21d0eaf6c04b0c3b2ce",
+  "active_issue": null,
+  "active_pr": 5910,
+  "branch": "0D_base_",
   "checkpoint": {
-    "checkpoint_id": "cp_20261125_1ac488f2",
-    "path": "/workspaces/_codex_/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261125_1ac488f2.json.gz"
+    "checkpoint_id": "cp_20261206_8a8fdaf3",
+    "path": "/workspaces/_codex_/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261206_8a8fdaf3.json.gz"
   },
   "completed_tasks": [
-    "Created implementation branch",
-    "Added supported VS Code local session index setting",
-    "Added continuity guard status/checkpoint/resume/reindex/closeout subcommands",
-    "Added VS Code and Codespace startup hooks",
-    "Added canonical continuity guard and v2 handoff",
-    "Added VS Code and Codespace startup lifecycle hooks",
-    "Added runtime-only periodic checkpoints and reindex support",
-    "Added focused continuity tests and documentation",
-    "Completed final formatting, lint, compile, focused tests, shell, JSONC, and type validation",
-    "Refined staged bundle to archive and SHA256 only",
-    "Opened draft sub-PR #5857 for exact-SHA terminalization",
-    "Opened draft sub-PR #5857",
-    "Posted issue #5854 implementation checkpoint comment 7173694825",
-    "Verified remote branch and live PR status",
-    "Published implementation and live PR/issue handoff",
-    "Added live branch-head publication metadata",
-    "Resolved PR #5857 merge conflicts against origin/0D_base_",
-    "Published merge commit 88d4bed2a5768cb1bc89c21d0eaf6c04b0c3b2ce",
-    "Verified PR mergeability true and no conflict state",
-    "Ran 62 focused post-merge integrity/workflow tests",
-    "Updated accountability and changelog for preflight REQ-4/REQ-5"
+    "PR 5909 merged and 0D_base_/main aligned; Node/npm, MCP, keepalive, CLI API, and Cognitive App restarted; session reindexed",
+    "Fast-forwarded 0D_base_ to manifest-refresh commit 1bce3af4c2; verified Node/npm/MCP/CLI/Cognitive App/keepalive; reindexed and created relaunch checkpoint",
+    "Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_",
+    "Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live head c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56 and initial gate",
+    "Verified 41/42 initial required checks passing, one Cognitive Pre-flight failure, no unresolved review threads, mergeable branch, and no exact-SHA AI approval yet",
+    "Verified clean worktree; live 0D_base_/main sync; PR 5910 remains active; MCP/keepalive available"
   ],
   "files": {
     "created": [],
     "deleted": [],
     "modified": [
-      "CHANGELOG.md",
-      "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md"
+      ".codex/campaign_metrics.jsonl"
     ]
   },
-  "generated_at": "2026-11-25T21:22:49Z",
-  "head": "88d4bed2a5768cb1bc89c21d0eaf6c04b0c3b2ce",
-  "live": {
-    "base_sha": "d8c2e69446d64ee60af8dc923bcc93d8408574d2",
-    "conflict_status": "resolved",
-    "head_sha": "88d4bed2a5768cb1bc89c21d0eaf6c04b0c3b2ce",
-    "mergeable": true,
-    "mergeable_state": "unstable",
-    "pr": 5857,
-    "pr_url": "https://github.com/Aries-Serpent/_codex_/pull/5857"
-  },
+  "generated_at": "2026-12-06T12:47:41Z",
+  "head": "0ab93d0fe195250a5822512f4c400ecb88d3f7c7",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
-  "objective": "Resolve PR #5857 conflicts and reach merge-ready exact-SHA state",
+  "objective": "Close active PR 5910 continuation after clean 0D_base publication",
   "origin_refs": {
-    "0D_base_": "d8c2e69446d64ee60af8dc923bcc93d8408574d2",
-    "main": "4e0b834d369dc4ff6acf92932bc1f678ec7d70f3"
+    "0D_base_": "0ab93d0fe195250a5822512f4c400ecb88d3f7c7",
+    "main": "4fe7fd21c316f27a20ddb08114e9eb7379cf2059"
   },
   "owner": "mbaetiong",
   "pending_tasks": [
-    "Monitor PR #5857 exact-SHA checks and AI review",
-    "Run exact-SHA checks and AI review for PR #5857",
-    "Mark PR ready for review after checks terminalize"
+    "Preserve audit_run_manifest.json and closeout/audit dirty state",
+    "Leave GitHub write routes at approved protected controls",
+    "Observe one Copilot Cloud Agent session on PR 5910 using MAI Code 2 or MAI Code 2 Flash only",
+    "Resolve the Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls",
+    "Wait for PR 5910 Copilot Cloud Agent activity; resolve exact-SHA CI/review; preserve protected controls"
   ],
   "preservation_bundle": {
-    "path": "/workspaces/_codex_/.codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261125T201952Z.bundle.tar.gz",
-    "sha256": "6ce4bd49b13b499a285fba6fea8acd5766ec6b9e56ef09eeb6cf9f217f1de650"
+    "path": null,
+    "sha256": null
   },
-  "publication_commits": [
-    "88d4bed2a5768cb1bc89c21d0eaf6c04b0c3b2ce"
-  ],
   "reindex": {
     "database": "/home/vscode/.vscode-remote/data/User/globalStorage/github.copilot-chat/session-store.db",
     "output": "/home/vscode/.codex/runtime/chronicle_search_index.json",
@@ -98,20 +69,56 @@
       {
         "code": "repository_process_running",
         "path": "/workspaces/_codex_"
+      },
+      {
+        "code": "repository_process_running",
+        "path": "/workspaces/_codex_"
       }
     ],
-    "generated_at": "2026-11-25T21:22:49Z",
+    "generated_at": "2026-12-06T12:47:42Z",
     "keepalive": {
+      "active": true,
+      "codespace": "glorious-dollop-qgg97744x5whxrx4",
+      "connection": {
+        "active": false,
+        "mode": "codespace_ssh",
+        "pid": null
+      },
+      "elapsed_seconds": 4173,
+      "heartbeat_at": "2026-12-06T12:46:41Z",
+      "marker": "/home/vscode/.codex/runtime/agent-session.active",
+      "marker_ttl_seconds": 28800,
+      "max_duration_seconds": 28800,
       "overrides_platform_idle_policy": false,
-      "reason": "status_missing",
-      "running": false
+      "pid": 3655,
+      "platform_idle_timeout_minutes": 30,
+      "platform_last_used_at": "2026-12-06T05:30:29-06:00",
+      "platform_note": "Forced-TTY terminal output refreshes inactivity; no platform policy is overridden.",
+      "platform_policy_observed": true,
+      "platform_state": "Available",
+      "remaining_seconds": 24627,
+      "running": true,
+      "schema_version": 1,
+      "service": {
+        "http_status": 200,
+        "reachable": true
+      },
+      "started_at": "2026-12-06T11:37:08Z"
     },
     "ready": false,
     "repository_processes": [
       {
         "cwd": "/workspaces/_codex_",
-        "kind": "scripts/autonomous/mcp_server.py",
-        "pid": 39916,
+        "kind": "cognitive_app.src.server.cli_api_server:app",
+        "pid": 3605,
+        "ports": [
+          8765
+        ]
+      },
+      {
+        "cwd": "/workspaces/_codex_",
+        "kind": "scripts/autonomous/codespace_keepalive.py",
+        "pid": 3655,
         "ports": []
       }
     ],
@@ -119,17 +126,17 @@
     "stashes": 0,
     "worktrees": [
       {
-        "branch": "copilot/session-codespace-continuity-20261125",
+        "branch": "0D_base_",
         "dirty": true,
         "divergence": {
           "ahead": 0,
           "behind": 0
         },
-        "head": "88d4bed2a5768cb1bc89c21d0eaf6c04b0c3b2ce",
+        "head": "0ab93d0fe195250a5822512f4c400ecb88d3f7c7",
         "operation_state": "none",
         "path": "/workspaces/_codex_",
-        "status_entries": 2,
-        "upstream": "origin/copilot/session-codespace-continuity-20261125"
+        "status_entries": 1,
+        "upstream": "origin/0D_base_"
       }
     ]
   }
