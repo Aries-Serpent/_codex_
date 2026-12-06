@@ -6,7 +6,7 @@
 ### Work Completed
 - Carried forward the last-turn merge/closeout context for PR 5906, PR 5907, and PR 5908, then refreshed live branch, PR, credential, continuity, and MCP state.
 - Removed a stale `REBASE_HEAD` pseudoref with no active rebase/merge/sequencer state; kept existing dirty `audit_run_manifest.json` untouched.
-- Restored Node 24/npm 10.9.2 through the repository user-local installer and patched post-create/post-start lifecycle paths.
+- Restored a supported Node/npm runtime through the repository user-local installer (Node 22/24/26 detection and npm 10.9.2 recovery) and patched post-create/post-start lifecycle paths.
 - Added Cognitive Brain stdio registration to both root and VS Code MCP configuration and persisted the one-time MCP bootstrap file at mode 0600.
 - Started CLI API 8765, Cognitive App 5173, and the Codespace keepalive; reindexed the local Chronicle session store.
 

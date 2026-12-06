@@ -231,13 +231,17 @@ if [ -f "${WORKSPACE}/cognitive_app/package.json" ]; then
     fi
     cd "${WORKSPACE}/cognitive_app"
     # Fast path: skip install if node_modules already up-to-date
-    if [ ! -d node_modules ] || [ package.json -nt node_modules/.install-stamp 2>/dev/null ]; then
-        echo "  Running npm install (cache: ~/.npm)…"
-        npm install --prefer-offline --cache ~/.npm --loglevel=warn
-        touch node_modules/.install-stamp
-        echo "  npm install complete ✅"
+    if command -v npm >/dev/null 2>&1; then
+        if [ ! -d node_modules ] || [ package.json -nt node_modules/.install-stamp 2>/dev/null ]; then
+            echo "  Running npm install (cache: ~/.npm)…"
+            npm install --prefer-offline --cache ~/.npm --loglevel=warn
+            touch node_modules/.install-stamp
+            echo "  npm install complete ✅"
+        else
+            echo "  node_modules up-to-date ✅"
+        fi
     else
-        echo "  node_modules up-to-date ✅"
+        echo "  ⚠️  npm unavailable; Cognitive App dependency install deferred"
     fi
     cd "${WORKSPACE}"
 else

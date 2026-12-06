@@ -250,6 +250,19 @@ def test_cognitive_app_vite_uses_authoritative_5173_default() -> None:
     assert "sparkPlugin({ port: appPort })" in config
 
 
+def test_post_create_defers_cognitive_app_install_without_npm() -> None:
+    script = POST_CREATE.read_text(encoding="utf-8")
+
+    assert 'if command -v npm >/dev/null 2>&1; then' in script
+    assert 'npm unavailable; Cognitive App dependency install deferred' in script
+
+
+def test_bootstrap_secret_is_explicitly_ignored() -> None:
+    gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
+
+    assert ".codex/ui_bootstrap_mcp" in gitignore
+
+
 def test_post_create_uses_workspace_python_for_pip_status() -> None:
     script = POST_CREATE.read_text(encoding="utf-8")
 
