@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5908 filelock dependency sub-PR evidence (2026-12-06)
+- Bump `filelock` from `3.29.7` to `4.3.0` across four W&B offline-run requirements files in PR #5908.
+- Correct the PR lane to target `0D_base_` and add latest-commit accountability evidence for Cognitive Pre-flight REQ-4/REQ-5.
+
 ### Added - P0 maintainer integration tooling (2026-12-06)
 - Commit `a9346eb8c7` added exact-SHA CI watch, changed-file test-impact routing, Chronicle session import, MCP health/fallback, maintainer CLI entrypoints, package metadata, and VS Code tasks.
 - Added 36 focused P0 tests: 36 passed. MCP local transport was probed and correctly reported unavailable with REST/CLI fallback; no publication or deployment was performed.

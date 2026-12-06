@@ -1,3 +1,20 @@
+## Session: PR #5908 filelock dependency sub-PR — 2026-12-06
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Corrected PR #5908 to the repository's dependency sub-PR contract by targeting `0D_base_` instead of direct `main` promotion.
+- Recorded and validated the four `filelock` requirements-file updates from `3.29.7` to `4.3.0` in the PR head.
+- Added latest-commit accountability and changelog evidence for the Cognitive Pre-flight REQ-4/REQ-5 gate.
+
+### Validation Evidence
+- PR #5908 remains a single dependency implementation commit plus this documentation follow-up; no merge commit is used for latest-commit evidence.
+- The PR is mergeable and exact-SHA gate state is rechecked before any merge or close operation.
+- No unrelated worktree or existing dirty file was modified.
+
+---
+
 ## Session: PR #5906 P0 maintainer review remediation — 2026-12-06
 
 ### Agents Used
