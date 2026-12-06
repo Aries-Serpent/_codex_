@@ -24,7 +24,7 @@
     ]
   },
   "generated_at": "2026-12-06T12:21:29Z",
-  "head": "c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56",
+  "head": "ec70e3bc86d4d12f6f4220024b1f4fa3630d81ce",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
   "objective": "Continue PR 5910 0D_base_/main promotion as one MAI-constrained Copilot Cloud Agent session",
   "model_constraint": {
@@ -41,7 +41,7 @@
     "pr_comment_enforced": true
   },
   "origin_refs": {
-    "0D_base_": "c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56",
+    "0D_base_": "ec70e3bc86d4d12f6f4220024b1f4fa3630d81ce",
     "main": "4fe7fd21c316f27a20ddb08114e9eb7379cf2059"
   },
   "owner": "mbaetiong",
@@ -146,7 +146,7 @@
           "ahead": 0,
           "behind": 0
         },
-        "head": "c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56",
+        "head": "ec70e3bc86d4d12f6f4220024b1f4fa3630d81ce",
         "operation_state": "none",
         "path": "/workspaces/_codex_",
         "status_entries": 4,

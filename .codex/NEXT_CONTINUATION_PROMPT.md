@@ -8,9 +8,9 @@ Continue PR 5910 0D_base_/main promotion as one MAI-constrained Copilot Cloud Ag
 
 Verified handoff state:
 - Branch: 0D_base_
-- HEAD: c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56
+- HEAD: ec70e3bc86d4d12f6f4220024b1f4fa3630d81ce
 - origin/main: 4fe7fd21c316f27a20ddb08114e9eb7379cf2059
-- origin/0D_base_: c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56
+- origin/0D_base_: ec70e3bc86d4d12f6f4220024b1f4fa3630d81ce
 - Checkpoint: cp_20261206_5260faf5
 - Bundle: none
 
@@ -21,6 +21,7 @@ Completed:
 - [x] Verified live 0D_base_/main sync, Node/npm/MCP/CLI/Cognitive App/keepalive relaunch, and checkpoint integrity
 - [x] Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_
 - [x] Opened PR 5910 and posted exactly one MAI Code 2/Flash @copilot trigger; verified live head and initial gate
+- [x] Published the relaunch/closeout continuation files and audit manifest scope to 0D_base_
 
 Pending:
 - [ ] Preserve audit_run_manifest.json and closeout/audit dirty state
