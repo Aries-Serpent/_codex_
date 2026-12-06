@@ -42,9 +42,20 @@ def test_decode_mcp_json_handles_sse() -> None:
 
 
 def test_keepalive_report_accepts_12_hour_defaults(monkeypatch, tmp_path) -> None:
+    from scripts.autonomous import codespace_keepalive
+
     monkeypatch.setenv("CODEX_KEEPALIVE_ACTIVE_WINDOW_SECONDS", "43200")
     monkeypatch.setenv("CODEX_KEEPALIVE_MAX_DURATION_SECONDS", "43200")
     monkeypatch.setenv("CODEX_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        codespace_keepalive,
+        "read_status",
+        lambda *_args: {
+            "running": True,
+            "active": True,
+            "max_duration_seconds": 43200,
+        },
+    )
 
     report = codespace_runtime_setup.keepalive_report()
 
@@ -71,7 +82,19 @@ def test_keepalive_report_does_not_trust_stale_snapshot(monkeypatch, tmp_path) -
     assert report["status"]["active"] is False
 
 
-def test_playwright_report_resolves_npx_and_chromium() -> None:
+def test_playwright_report_resolves_npx_and_chromium(monkeypatch, tmp_path) -> None:
+    npx = tmp_path / "npx"
+    chromium = tmp_path / "chromium"
+    npx.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    chromium.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    npx.chmod(0o755)
+    chromium.chmod(0o755)
+
+    from scripts.autonomous import launch_playwright_mcp
+
+    monkeypatch.setattr(launch_playwright_mcp, "resolve_npx", lambda: npx)
+    monkeypatch.setattr(launch_playwright_mcp, "resolve_chromium", lambda: chromium)
+
     report = codespace_runtime_setup.playwright_report()
 
     assert report["ok"] is True
@@ -79,8 +102,101 @@ def test_playwright_report_resolves_npx_and_chromium() -> None:
     assert report["chromium"] is not None
 
 
+def test_apply_platform_limits_requires_fresh_authority(monkeypatch) -> None:
+    monkeypatch.setenv("CODESPACE_NAME", "test-codespace")
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "mutation_authority_error",
+        lambda: "session_authority_branch_mismatch",
+    )
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "run_gh",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("run_gh must not execute")),
+    )
+
+    report = codespace_runtime_setup.apply_platform_limits()
+
+    assert report["ok"] is False
+    assert report["reason"] == "session_authority_branch_mismatch"
+
+
+def test_apply_platform_limits_requires_both_platform_fields(monkeypatch) -> None:
+    monkeypatch.setenv("CODESPACE_NAME", "test-codespace")
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "mutation_authority_error",
+        lambda: None,
+    )
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "resolve_credential",
+        lambda *_args, **_kwargs: SimpleNamespace(source="CODEX_MASTER_KEY"),
+    )
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "run_gh",
+        lambda *_args, **_kwargs: subprocess.CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout=json.dumps(
+                {
+                    "idle_timeout_minutes": 240,
+                    "retention_period_minutes": 43200,
+                    "state": "Available",
+                }
+            ),
+            stderr="",
+        ),
+    )
+
+    report = codespace_runtime_setup.apply_platform_limits()
+
+    assert report["applied"] is True
+    assert report["platform_policy_limit"] is False
+
+
+def test_apply_platform_limits_reports_missing_retention(monkeypatch) -> None:
+    monkeypatch.setenv("CODESPACE_NAME", "test-codespace")
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "mutation_authority_error",
+        lambda: None,
+    )
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "resolve_credential",
+        lambda *_args, **_kwargs: SimpleNamespace(source="CODEX_MASTER_KEY"),
+    )
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "run_gh",
+        lambda *_args, **_kwargs: subprocess.CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout=json.dumps(
+                {
+                    "idle_timeout_minutes": 240,
+                    "state": "Available",
+                }
+            ),
+            stderr="",
+        ),
+    )
+
+    report = codespace_runtime_setup.apply_platform_limits()
+
+    assert report["applied"] is False
+    assert report["platform_policy_limit"] is True
+
+
 def test_apply_platform_limits_reports_policy_cap(monkeypatch) -> None:
     monkeypatch.setenv("CODESPACE_NAME", "test-codespace")
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "mutation_authority_error",
+        lambda: None,
+    )
     monkeypatch.setattr(
         codespace_runtime_setup,
         "resolve_credential",

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5911)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5911 (SHA `3e101a039deac6bdce1efbd6c18dabe4164ccbf1`) at 2026-12-06T21:02:14Z [auto-generated]
+
 ### Fixed - Codespace restart and MCP continuity (2026-12-06)
 - Restored Node/npm/npx through the user-local installer, post-create/post-start PATH, and local MCP environment.
 - Commit `818fb5b1cd` explicitly ignores `.codex/ui_bootstrap_mcp`, guards degraded npm installs in post-create, and records Node 22/24/26-compatible fallback behavior.

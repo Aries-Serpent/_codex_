@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
 import urllib.request
 from datetime import datetime, timezone
@@ -20,6 +21,7 @@ from scripts.ci._token_resolver import (  # noqa: E402
     resolve_credential,
     run_gh,
 )
+from scripts.autonomous.copilot_cloud_route import mutation_authority_error  # noqa: E402
 
 DESIRED_IDLE_TIMEOUT_MINUTES = 240
 DESIRED_RETENTION_PERIOD_MINUTES = 43200
@@ -81,6 +83,7 @@ def github_mcp_report() -> dict[str, Any]:
         credential = resolve_credential(
             "read",
             repository="Aries-Serpent/_codex_",
+            preferred_source="GITHUB_TOKEN",
         )
     except Exception as exc:
         return {"ok": False, "error": type(exc).__name__}
@@ -120,14 +123,31 @@ def github_mcp_report() -> dict[str, Any]:
     if status != 200 or not isinstance(initialize_payload, dict):
         return {"ok": False, "source": credential.source, "http_status": status}
 
+    negotiated_result = initialize_payload.get("result")
+    negotiated_version = (
+        negotiated_result.get("protocolVersion") if isinstance(negotiated_result, dict) else None
+    )
+    if not isinstance(negotiated_version, str) or not negotiated_version.strip():
+        negotiated_version = "2025-03-26"
+
     tool_headers = dict(headers)
+    tool_headers["MCP-Protocol-Version"] = negotiated_version
     if session_id:
         tool_headers["MCP-Session-Id"] = session_id
     tools_request = urllib.request.Request(
         "https://api.githubcopilot.com/mcp/",
-        data=json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}).encode(
-            "utf-8"
-        ),
+        data=json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/list",
+                "params": {
+                    "_meta": {
+                        "io.modelcontextprotocol/protocolVersion": negotiated_version,
+                    }
+                },
+            }
+        ).encode("utf-8"),
         headers=tool_headers,
         method="POST",
     )
@@ -158,6 +178,14 @@ def github_mcp_report() -> dict[str, Any]:
 
 
 def apply_platform_limits() -> dict[str, Any]:
+    authority_error = mutation_authority_error()
+    if authority_error:
+        return {
+            "ok": False,
+            "applied": False,
+            "reason": authority_error,
+        }
+
     name = os.environ.get("CODESPACE_NAME", "").strip()
     if not name:
         return {"ok": False, "applied": False, "reason": "CODESPACE_NAME_unavailable"}
@@ -201,15 +229,17 @@ def apply_platform_limits() -> dict[str, Any]:
         payload = {}
     idle = payload.get("idle_timeout_minutes")
     retention = payload.get("retention_period_minutes")
+    idle_applied = type(idle) is int and idle == DESIRED_IDLE_TIMEOUT_MINUTES
+    retention_applied = type(retention) is int and retention == DESIRED_RETENTION_PERIOD_MINUTES
     return {
         "ok": True,
-        "applied": idle == DESIRED_IDLE_TIMEOUT_MINUTES,
+        "applied": idle_applied and retention_applied,
         "source": credential.source,
         "requested_idle_timeout_minutes": DESIRED_IDLE_TIMEOUT_MINUTES,
         "observed_idle_timeout_minutes": idle,
         "requested_retention_period_minutes": DESIRED_RETENTION_PERIOD_MINUTES,
         "observed_retention_period_minutes": retention,
-        "platform_policy_limit": idle != DESIRED_IDLE_TIMEOUT_MINUTES,
+        "platform_policy_limit": not idle_applied or not retention_applied,
     }
 
 
@@ -242,9 +272,18 @@ def keepalive_report() -> dict[str, Any]:
         status = read_status(runtime_dir)
     except Exception:
         status = {"running": False, "active": False}
+    live_running = bool(status.get("running"))
+    live_active = bool(status.get("active"))
+    live_max_duration = status.get("max_duration_seconds")
+    live_max_ok = type(live_max_duration) is int and live_max_duration >= DESIRED_KEEPALIVE_SECONDS
     return {
-        "ok": active_window >= DESIRED_KEEPALIVE_SECONDS
-        and max_duration >= DESIRED_KEEPALIVE_SECONDS,
+        "ok": (
+            active_window >= DESIRED_KEEPALIVE_SECONDS
+            and max_duration >= DESIRED_KEEPALIVE_SECONDS
+            and live_running
+            and live_active
+            and live_max_ok
+        ),
         "configured_active_window_seconds": active_window,
         "configured_max_duration_seconds": max_duration,
         "status": {
@@ -256,11 +295,26 @@ def keepalive_report() -> dict[str, Any]:
     }
 
 
+def current_branch() -> str:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(ROOT), "branch", "--show-current"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return os.environ.get("GITHUB_HEAD_REF") or "detached"
+    branch = result.stdout.strip() if result.returncode == 0 else ""
+    return branch or os.environ.get("GITHUB_HEAD_REF") or "detached"
+
+
 def build_report(apply_limits: bool) -> dict[str, Any]:
     return {
         "generated_at": utc_timestamp(),
         "repository": "Aries-Serpent/_codex_",
-        "branch": "main",
+        "branch": current_branch(),
         "mcp_config": mcp_config_report(),
         "github_mcp": github_mcp_report(),
         "playwright": playwright_report(),

@@ -4,7 +4,7 @@
       "type": "http",
       "url": "https://api.githubcopilot.com/mcp/",
       "headers": {
-        "Authorization": "Bearer ${env:CODEX_MASTER_KEY}"
+        "Authorization": "Bearer ${env:CODEX_GITHUB_MCP_TOKEN}"
       }
     },
     "codex-cognitive-brain": {
