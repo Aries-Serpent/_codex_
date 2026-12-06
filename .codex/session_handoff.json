@@ -3,45 +3,30 @@
   "active_pr": 5910,
   "branch": "0D_base_",
   "checkpoint": {
-    "checkpoint_id": "cp_20261206_5260faf5",
-    "path": "/home/vscode/.codex/runtime/checkpoints/v1/cloud-pr-5910-20261206T1228Z/checkpoint_cp_20261206_5260faf5.json.gz"
+    "checkpoint_id": "cp_20261206_24f2a5fc",
+    "path": "/workspaces/_codex_/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261206_24f2a5fc.json.gz"
   },
   "completed_tasks": [
     "PR 5909 merged and 0D_base_/main aligned; Node/npm, MCP, keepalive, CLI API, and Cognitive App restarted; session reindexed",
     "Fast-forwarded 0D_base_ to manifest-refresh commit 1bce3af4c2; verified Node/npm/MCP/CLI/Cognitive App/keepalive; reindexed and created relaunch checkpoint",
     "Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_",
     "Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live head c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56 and initial gate",
-    "Verified 41/42 initial required checks passing, one Cognitive Pre-flight failure, no unresolved review threads, mergeable branch, and no exact-SHA AI approval yet"
+    "Verified 41/42 initial required checks passing, one Cognitive Pre-flight failure, no unresolved review threads, mergeable branch, and no exact-SHA AI approval yet",
+    "Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live 0D/main refs and the active PR head"
   ],
   "files": {
     "created": [],
     "deleted": [],
     "modified": [
-      ".codex/NEXT_CONTINUATION_PROMPT.md",
-      ".codex/campaign_metrics.jsonl",
-      ".codex/session_handoff.json",
-      "audit_run_manifest.json"
+      ".codex/campaign_metrics.jsonl"
     ]
   },
-  "generated_at": "2026-12-06T12:21:29Z",
-  "head": "ec70e3bc86d4d12f6f4220024b1f4fa3630d81ce",
+  "generated_at": "2026-12-06T12:31:47Z",
+  "head": "6b334a98b6be7475de9749ff97f455bb795104b0",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
   "objective": "Continue PR 5910 0D_base_/main promotion as one MAI-constrained Copilot Cloud Agent session",
-  "model_constraint": {
-    "allowed": [
-      "MAI Code 2",
-      "MAI Code 2 Flash"
-    ],
-    "preferred": "MAI Code 2",
-    "fallback": "MAI Code 2 Flash",
-    "forbidden": [
-      "any other model"
-    ],
-    "api_control_available": false,
-    "pr_comment_enforced": true
-  },
   "origin_refs": {
-    "0D_base_": "ec70e3bc86d4d12f6f4220024b1f4fa3630d81ce",
+    "0D_base_": "6b334a98b6be7475de9749ff97f455bb795104b0",
     "main": "4fe7fd21c316f27a20ddb08114e9eb7379cf2059"
   },
   "owner": "mbaetiong",
@@ -49,7 +34,8 @@
     "Preserve audit_run_manifest.json and closeout/audit dirty state",
     "Leave GitHub write routes at approved protected controls",
     "Observe one Copilot Cloud Agent session on PR 5910 using MAI Code 2 or MAI Code 2 Flash only",
-    "Resolve Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls"
+    "Resolve Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls",
+    "Wait for the one Copilot Cloud Agent session; resolve exact-SHA CI/review; preserve audit manifest and protected controls"
   ],
   "preservation_bundle": {
     "path": null,
@@ -89,7 +75,7 @@
         "path": "/workspaces/_codex_"
       }
     ],
-    "generated_at": "2026-12-06T12:21:29Z",
+    "generated_at": "2026-12-06T12:31:47Z",
     "keepalive": {
       "active": true,
       "codespace": "glorious-dollop-qgg97744x5whxrx4",
@@ -98,8 +84,8 @@
         "mode": "codespace_ssh",
         "pid": null
       },
-      "elapsed_seconds": 2600,
-      "heartbeat_at": "2026-12-06T12:20:28Z",
+      "elapsed_seconds": 3266,
+      "heartbeat_at": "2026-12-06T12:31:34Z",
       "marker": "/home/vscode/.codex/runtime/agent-session.active",
       "marker_ttl_seconds": 28800,
       "max_duration_seconds": 28800,
@@ -110,7 +96,7 @@
       "platform_note": "Forced-TTY terminal output refreshes inactivity; no platform policy is overridden.",
       "platform_policy_observed": true,
       "platform_state": "Available",
-      "remaining_seconds": 26200,
+      "remaining_seconds": 25534,
       "running": true,
       "schema_version": 1,
       "service": {
@@ -146,10 +132,10 @@
           "ahead": 0,
           "behind": 0
         },
-        "head": "ec70e3bc86d4d12f6f4220024b1f4fa3630d81ce",
+        "head": "6b334a98b6be7475de9749ff97f455bb795104b0",
         "operation_state": "none",
         "path": "/workspaces/_codex_",
-        "status_entries": 4,
+        "status_entries": 1,
         "upstream": "origin/0D_base_"
       }
     ]

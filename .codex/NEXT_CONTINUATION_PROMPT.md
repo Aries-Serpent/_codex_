@@ -8,32 +8,26 @@ Continue PR 5910 0D_base_/main promotion as one MAI-constrained Copilot Cloud Ag
 
 Verified handoff state:
 - Branch: 0D_base_
-- HEAD: ec70e3bc86d4d12f6f4220024b1f4fa3630d81ce
+- HEAD: 6b334a98b6be7475de9749ff97f455bb795104b0
 - origin/main: 4fe7fd21c316f27a20ddb08114e9eb7379cf2059
-- origin/0D_base_: ec70e3bc86d4d12f6f4220024b1f4fa3630d81ce
-- Checkpoint: cp_20261206_5260faf5
+- origin/0D_base_: 6b334a98b6be7475de9749ff97f455bb795104b0
+- Checkpoint: cp_20261206_24f2a5fc
 - Bundle: none
 
 Completed:
 - [x] PR 5909 merged and 0D_base_/main aligned; Node/npm, MCP, keepalive, CLI API, and Cognitive App restarted; session reindexed
-- [x] PR 5909 merged and main/0D_base_ aligned; Node/npm/MCP/restart services repaired and verified; session reindexed
 - [x] Fast-forwarded 0D_base_ to manifest-refresh commit 1bce3af4c2; verified Node/npm/MCP/CLI/Cognitive App/keepalive; reindexed and created relaunch checkpoint
-- [x] Verified live 0D_base_/main sync, Node/npm/MCP/CLI/Cognitive App/keepalive relaunch, and checkpoint integrity
 - [x] Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_
-- [x] Opened PR 5910 and posted exactly one MAI Code 2/Flash @copilot trigger; verified live head and initial gate
-- [x] Published the relaunch/closeout continuation files and audit manifest scope to 0D_base_
+- [x] Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live head c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56 and initial gate
+- [x] Verified 41/42 initial required checks passing, one Cognitive Pre-flight failure, no unresolved review threads, mergeable branch, and no exact-SHA AI approval yet
+- [x] Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live 0D/main refs and the active PR head
 
 Pending:
 - [ ] Preserve audit_run_manifest.json and closeout/audit dirty state
 - [ ] Leave GitHub write routes at approved protected controls
-- [ ] Observe only one Copilot Cloud Agent session on PR 5910 using MAI Code 2 or MAI Code 2 Flash
-- [ ] Resolve the Cognitive Pre-flight failure and remaining exact-SHA checks/review without bypassing controls
-
-Model Constraint:
-- Preferred: MAI Code 2
-- Fallback: MAI Code 2 Flash only
-- Forbidden: every other model
-- Selection control is UI/session-level; this repository can express it in PR/comment text but cannot directly switch the hosted model through REST/MCP.
+- [ ] Observe one Copilot Cloud Agent session on PR 5910 using MAI Code 2 or MAI Code 2 Flash only
+- [ ] Resolve Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls
+- [ ] Wait for the one Copilot Cloud Agent session; resolve exact-SHA CI/review; preserve audit manifest and protected controls
 
 First checks:
 1. Fetch origin and verify live branch, issue, PR, SHA, review, and check state.
