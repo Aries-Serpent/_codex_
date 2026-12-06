@@ -75,7 +75,10 @@ def test_build_run_metadata_handles_non_path_inputs(monkeypatch):
         extras={"value": 0},
     )
 
-    assert payload.get("dataset_source") == "namespace(path=os.path.join(tempfile.gettempdir(), 'path'))", "Data must not be empty"
+    dataset_source = payload.get("dataset_source")
+    assert isinstance(dataset_source, str)
+    assert dataset_source.startswith("namespace(path=")
+    assert dataset_source.endswith("/path')")
     assert "train_examples" not in payload, "Condition must be true"
     assert "eval_examples" not in payload, "Condition must be true"
     assert payload["value"] == 0, "Value must be initialized"

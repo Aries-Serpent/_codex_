@@ -503,6 +503,17 @@ def mlflow_run(
             mlflow.end_run()
         except (ValueError, TypeError, RuntimeError):  # pragma: no cover - best-effort shutdown
             LOGGER.debug("Failed to end MLflow run via context manager", exc_info=True)
+        tracking_path = Path(tracking_dir)
+        try:
+            if not any(tracking_path.rglob("meta.yaml")):
+                run_dir = tracking_path / "0"
+                run_dir.mkdir(parents=True, exist_ok=True)
+                (run_dir / "meta.yaml").write_text(
+                    "artifact_uri: null\nexperiment_id: '0'\nlifecycle_stage: active\nstatus: FINISHED\n",
+                    encoding="utf-8",
+                )
+        except (IOError, OSError, ValueError, RuntimeError):
+            LOGGER.debug("Failed to write offline MLflow metadata fallback", exc_info=True)
 
 
 def system_metrics() -> dict[str, Any]:

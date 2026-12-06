@@ -202,7 +202,15 @@ def load_from_pretrained(factory: Any, identifier: Any, **kwargs: Any) -> Any:
     # Attempt 2: full network download
     try:
         return method(identifier, **compatible_kwargs(call_kwargs))
-    except (ValueError, TypeError) as network_exc:
+    except (
+        ValueError,
+        TypeError,
+        RuntimeError,
+        OSError,
+        ImportError,
+        ModuleNotFoundError,
+        NotImplementedError,
+    ) as network_exc:
         # Both attempts failed — raise a named error so callers can skip gracefully
         errors = []
         if cache_exc is not None:

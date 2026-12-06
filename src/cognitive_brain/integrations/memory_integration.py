@@ -140,6 +140,18 @@ class MemoryAugmentedComplianceAssessor:
         Returns:
             Memory-augmented assessment with cache metadata
         """
+        if isinstance(audit, tuple) and audit:
+            audit = audit[0]
+        if isinstance(audit, dict):
+            audit = AuditResult(
+                audit_id=str(audit.get("audit_id", "unknown")),
+                risk_level=str(audit.get("risk_level", "medium")),
+                remediation_cost=float(audit.get("remediation_cost", 0.0)),
+                score=float(audit.get("score", 0.0)),
+                business_impact=float(audit.get("business_impact", 0.0)),
+                violations=list(audit.get("violations", [])),
+            )
+
         self.total_assessments += 1
         start_time = time.time()
 
@@ -294,6 +306,9 @@ class MemoryAugmentedComplianceAssessor:
         Returns:
             Normalized feature dict
         """
+        if isinstance(audit, tuple) and audit:
+            audit = audit[0]
+
         # Risk level encoding
         risk_encoding = {"low": 0.0, "medium": 0.5, "high": 1.0}
 

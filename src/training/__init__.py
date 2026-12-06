@@ -7,6 +7,11 @@ from .trainer import CheckpointConfig, Trainer, TrainerConfig
 # alias is ever dropped from the underlying module.
 ExtendedTrainer = Trainer
 
+try:
+    from . import engine_hf_trainer as engine_hf_trainer
+except (ImportError, AttributeError, ModuleNotFoundError, RuntimeError):
+    engine_hf_trainer = None
+
 __all__ = [
     "CheckpointConfig",
     "ExtendedTrainer",

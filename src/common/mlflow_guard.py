@@ -86,12 +86,18 @@ def ensure_local_tracking(cfg: DictConfig | None = None) -> Any | None:
         if tracking is not None:
             allow_remote = bool(getattr(tracking, "allow_remote", False))
 
-    uri = mlflow.get_tracking_uri()
+    try:
+        uri = mlflow.get_tracking_uri()
+    except (AttributeError, ImportError, TypeError, RuntimeError):
+        return None
     if allow_remote:
         return mlflow
 
     if not (uri or "").startswith("file:"):
-        mlflow.set_tracking_uri("file:./mlruns")
+        try:
+            mlflow.set_tracking_uri("file:./mlruns")
+        except (AttributeError, ImportError, TypeError, RuntimeError):
+            return None
 
     with contextlib.suppress(Exception):  # pragma: no cover - best effort
         Path("./mlruns").mkdir(parents=True, exist_ok=True)

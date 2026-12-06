@@ -63,7 +63,7 @@ def main(argv=None) -> int:
     return subprocess.call(
         [
             sys.executable,
-            "tools/visual_compare.py",
+            "src/tools/visual_compare.py",
             "--baseline",
             args.baseline,
             "--candidate",

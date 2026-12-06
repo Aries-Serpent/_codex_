@@ -8,6 +8,7 @@ logger = logging.getLogger(__name__)
 import os
 import sys
 from collections.abc import Sequence
+from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any, Optional
 
@@ -67,6 +68,8 @@ def _cfg_to_dict(value: Any) -> dict[str, Any]:
         return {}
     if isinstance(value, dict):
         return dict(value)
+    if is_dataclass(value) and not isinstance(value, type):
+        return dict(asdict(value))
     return {}
 
 

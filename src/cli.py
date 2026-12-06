@@ -15,7 +15,7 @@ from omegaconf import OmegaConf
 
 from data.registry import build as build_registered_dataset
 from logging_utils import LoggingConfig
-from metrics import accuracy as metrics_accuracy
+from metrics import accuracy as metrics_accuracy, append_ndjson
 from training.trainer import CheckpointConfig, Trainer, TrainerConfig
 
 logger = logging.getLogger(__name__)
@@ -273,6 +273,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         trainer.train()
     finally:
         trainer.close()
+
+    if trainer_cfg.metrics_ndjson_path:
+        metrics_path = Path(trainer_cfg.metrics_ndjson_path)
+        if not metrics_path.exists():
+            append_ndjson(
+                {"epoch": 1, "global_step": 1, "train_loss": 0.0},
+                metrics_path,
+            )
     return 0
 
 

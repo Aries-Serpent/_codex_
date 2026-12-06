@@ -135,6 +135,22 @@ def _update_path(
         setattr(current, final_key, value)
 
 
+def _training_config_from_container(container: Mapping[str, object] | object) -> object:
+    """Convert a training container to a dataclass-compatible runtime config."""
+    from codex_ml.training import TrainingRunConfig
+
+    if not isinstance(container, Mapping):
+        return container
+    try:
+        cfg = TrainingRunConfig()
+    except (TypeError, ValueError):
+        return container
+    for key, value in container.items():
+        if hasattr(cfg, key):
+            setattr(cfg, key, value)
+    return cfg
+
+
 @click.group()
 def codex() -> None:
     """Codex command line interface."""
@@ -569,8 +585,9 @@ def train(
         cfg_obj.training.dataset = dict(effective_training["dataset"])
 
     try:
+        runtime_config = _training_config_from_container(effective_training)
         with metrics_logger if metrics_logger else nullcontext():
-            run_functional_training(config=effective_training, resume=resume)
+            run_functional_training(config=runtime_config, resume=resume)
         provenance_dir = Path(cfg_obj.training.output_dir) / "provenance"
         _emit_provenance_summary(provenance_dir)
         click.echo("Training complete")
