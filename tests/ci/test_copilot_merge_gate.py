@@ -202,6 +202,9 @@ def test_sub_pr_and_promotion_readiness_use_branch_contract() -> None:
     assert gate.check_sub_pr_promotion_readiness(dependabot_npm, "sub_pr")["pass"]
     assert gate.check_sub_pr_promotion_readiness(dependabot_npm, None)["pass"]
 
+    direct_feature = _pr(base="main", head="copilot/codespace-launch-runtime-20261206")
+    assert gate.check_sub_pr_promotion_readiness(direct_feature, None)["pass"]
+
     promotion = _pr(base="main", head="0D_base_")
     assert gate.check_sub_pr_promotion_readiness(promotion, "promotion")["pass"]
 

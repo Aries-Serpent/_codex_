@@ -26788,3 +26788,26 @@ and the CI gate requirement.
 - Deferral Language Gate: 0 violations (auto-entry uses no deferral language)
 
 ---
+
+## SESSION SUMMARY - 2026-12-06T21:12:18Z SESSION DIRECT-MAIN-CONTRACT
+
+### Agents Used
+- None - direct execution (no delegated agents).
+
+### Work Completed
+1. Updated the exact-SHA merge gate to recognize authorized direct feature branches targeting `main` after removal of `0D_base_`.
+2. Added focused merge-gate coverage for `copilot/...` and authorized Dependabot direct feature branches.
+3. Preserved sub-PR and legacy promotion branch contracts while removing the stale unknown-readiness state for PR #5911.
+4. Reached exact-SHA AI approval and resolved all prior Copilot review threads for PR #5911.
+
+### Validation Evidence
+- Focused merge-gate tests pass.
+- Ruff format and lint pass for the changed merge-gate implementation and test.
+- PR #5911 exact-SHA merge gate reports live AI approval and zero unresolved review threads.
+- Required checks remain pending until GitHub Actions returns terminal conclusions.
+
+### Residual State
+- Do not merge until every required check passes and the live branch contract reports ready.
+- No merge or protected mutation was performed in this session evidence entry.
+
+---

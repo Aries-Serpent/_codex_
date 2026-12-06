@@ -529,11 +529,21 @@ def check_sub_pr_promotion_readiness(
 
     if not normalized_mode:
         if base_ref == "0D_base_" and head_ref.startswith(
-            ("copilot/sub-pr-", "copilot/session-", "copilot/", "dependabot/pip/", "dependabot/npm_and_yarn/")
+            (
+                "copilot/sub-pr-",
+                "copilot/session-",
+                "copilot/",
+                "dependabot/pip/",
+                "dependabot/npm_and_yarn/",
+            )
         ):
             normalized_mode = "sub_pr"
         elif base_ref == "main" and head_ref == "0D_base_":
             normalized_mode = "promotion"
+        elif base_ref == "main" and head_ref.startswith(
+            ("copilot/", "dependabot/pip/", "dependabot/npm_and_yarn/")
+        ):
+            normalized_mode = "direct"
 
     draft = pr.get("draft") is True
     head_owner = _pr_head_owner(pr)
@@ -568,6 +578,15 @@ def check_sub_pr_promotion_readiness(
             "sub-PR targets 0D_base_ with a Copilot branch"
             if ready
             else ("sub-PR requires base=0D_base_ and a copilot/ head branch")
+        )
+    elif normalized_mode in {"direct", "direct_feature", "direct_pr"}:
+        ready = base_ref == "main" and head_ref.startswith(
+            ("copilot/", "dependabot/pip/", "dependabot/npm_and_yarn/")
+        )
+        reason = (
+            "direct feature PR targets main with an authorized branch"
+            if ready
+            else ("direct feature PR requires base=main and an authorized head branch")
         )
     elif normalized_mode in {"promotion", "promote"}:
         ready = base_ref == "main" and head_ref == "0D_base_"

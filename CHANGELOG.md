@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5911 direct-main merge contract (2026-12-06)
+- Updated the exact-SHA merge gate to recognize authorized Copilot and Dependabot feature branches targeting `main` after removal of `0D_base_`.
+- Added focused merge-gate coverage and preserved legacy sub-PR and promotion branch contracts.
+- Resolved the PR review threads and obtained exact-SHA cognitive-brain approval for the follow-up PR head.
+
 ### Fixed (auto-update — PR #5911)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5911 (SHA `3e101a039deac6bdce1efbd6c18dabe4164ccbf1`) at 2026-12-06T21:02:14Z [auto-generated]
 
