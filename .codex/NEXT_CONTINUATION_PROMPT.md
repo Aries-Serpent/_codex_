@@ -8,10 +8,10 @@ Relaunch verified; preserve closeout and audit state
 
 Verified handoff state:
 - Branch: 0D_base_
-- HEAD: 1bce3af4c23ddcb5c629ba9146382f8c04768a52
+- HEAD: 22f4ff4e0de20c1b798330101a766f7620f888fd
 - origin/main: 4fe7fd21c316f27a20ddb08114e9eb7379cf2059
-- origin/0D_base_: 1bce3af4c23ddcb5c629ba9146382f8c04768a52
-- Checkpoint: cp_20261206_936d02e4
+- origin/0D_base_: 22f4ff4e0de20c1b798330101a766f7620f888fd
+- Checkpoint: cp_20261206_069b91b6
 - Bundle: none
 
 Completed:
@@ -19,6 +19,7 @@ Completed:
 - [x] PR 5909 merged and main/0D_base_ aligned; Node/npm/MCP/restart services repaired and verified; session reindexed
 - [x] Fast-forwarded 0D_base_ to manifest-refresh commit 1bce3af4c2; verified Node/npm/MCP/CLI/Cognitive App/keepalive; reindexed and created relaunch checkpoint
 - [x] Verified live 0D_base_/main sync, no active PR, Node/npm/MCP/CLI/Cognitive App/keepalive relaunch, and checkpoint integrity
+- [x] Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_
 
 Pending:
 - [ ] Preserve audit_run_manifest.json and closeout/audit dirty state

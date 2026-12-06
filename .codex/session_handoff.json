@@ -3,14 +3,15 @@
   "active_pr": null,
   "branch": "0D_base_",
   "checkpoint": {
-    "checkpoint_id": "cp_20261206_936d02e4",
-    "path": "/home/vscode/.codex/runtime/checkpoints/v1/relaunch-20261206T115055Z/checkpoint_cp_20261206_936d02e4.json.gz"
+    "checkpoint_id": "cp_20261206_069b91b6",
+    "path": "/home/vscode/.codex/runtime/checkpoints/v1/cloud-continuation-20261206T115859Z/checkpoint_cp_20261206_069b91b6.json.gz"
   },
   "completed_tasks": [
     "PR 5909 merged and 0D_base_/main aligned; Node/npm, MCP, keepalive, CLI API, and Cognitive App restarted; session reindexed",
     "PR 5909 merged and main/0D_base_ aligned; Node/npm/MCP/restart services repaired and verified; session reindexed",
     "Fast-forwarded 0D_base_ to manifest-refresh commit 1bce3af4c2; verified Node/npm/MCP/CLI/Cognitive App/keepalive; reindexed and created relaunch checkpoint",
-    "Verified live 0D_base_/main sync, no active PR, Node/npm/MCP/CLI/Cognitive App/keepalive relaunch, and checkpoint integrity"
+    "Verified live 0D_base_/main sync, no active PR, Node/npm/MCP/CLI/Cognitive App/keepalive relaunch, and checkpoint integrity",
+    "Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_"
   ],
   "files": {
     "created": [
@@ -29,12 +30,12 @@
       "audit_run_manifest.json"
     ]
   },
-  "generated_at": "2026-12-06T11:45:00Z",
-  "head": "1bce3af4c23ddcb5c629ba9146382f8c04768a52",
+  "generated_at": "2026-12-06T11:58:59Z",
+  "head": "22f4ff4e0de20c1b798330101a766f7620f888fd",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
   "objective": "Relaunch verified; preserve closeout and audit state",
   "origin_refs": {
-    "0D_base_": "1bce3af4c23ddcb5c629ba9146382f8c04768a52",
+    "0D_base_": "22f4ff4e0de20c1b798330101a766f7620f888fd",
     "main": "4fe7fd21c316f27a20ddb08114e9eb7379cf2059"
   },
   "owner": "mbaetiong",
