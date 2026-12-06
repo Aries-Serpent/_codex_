@@ -195,6 +195,13 @@ def test_sub_pr_and_promotion_readiness_use_branch_contract() -> None:
     wrong_sub_pr = _pr(base="main", head="copilot/sub-pr-123")
     assert gate.check_sub_pr_promotion_readiness(wrong_sub_pr, "sub_pr")["pass"] is False
 
+    dependabot_pip = _pr(base="0D_base_", head="dependabot/pip/dot-codex/filelock")
+    assert gate.check_sub_pr_promotion_readiness(dependabot_pip, "sub_pr")["pass"]
+
+    dependabot_npm = _pr(base="0D_base_", head="dependabot/npm_and_yarn/cognitive_app/minimatch")
+    assert gate.check_sub_pr_promotion_readiness(dependabot_npm, "sub_pr")["pass"]
+    assert gate.check_sub_pr_promotion_readiness(dependabot_npm, None)["pass"]
+
     promotion = _pr(base="main", head="0D_base_")
     assert gate.check_sub_pr_promotion_readiness(promotion, "promotion")["pass"]
 

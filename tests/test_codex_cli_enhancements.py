@@ -89,6 +89,26 @@ def _training_cfg_seen(run_mock):
     return run_mock.call_args.kwargs["config"]
 
 
+def test_training_config_from_container_converts_nested_settings():
+    from codex_ml.cli.codex_cli import _training_config_from_container
+
+    cfg = _training_config_from_container(
+        {
+            "batch_size": 64,
+            "optimizer": {"name": "adamw", "weight_decay": 0.02},
+            "scheduler": {"name": "cosine", "warmup_steps": 5},
+            "safety": {"enabled": False},
+        }
+    )
+
+    assert cfg.batch_size == 64
+    assert cfg.optimizer.name == "adamw"
+    assert cfg.optimizer.weight_decay == 0.02
+    assert cfg.scheduler.name == "cosine"
+    assert cfg.scheduler.warmup_steps == 5
+    assert cfg.safety.enabled is False
+
+
 @pytest.fixture
 def sample_tokenizer_config(temp_config_dir):
     """Create a sample tokenizer config file."""
@@ -243,7 +263,7 @@ class TestTrainCommand:
         assert "Training complete" in result.output
         cfg = _training_cfg_seen(mock_training)
         assert mock_training.call_args.kwargs["resume"] is False
-        assert cfg.batch_size == 32
+        assert cfg["batch_size"] == 32
 
     def test_train_with_overrides(self, cli_runner, sample_training_config, mock_training):
         """Test train with positional Hydra-style overrides."""
@@ -252,7 +272,7 @@ class TestTrainCommand:
             ["train", "--config", str(sample_training_config), "training.batch_size=64"],
         )
         assert result.exit_code == 0, result.output
-        assert _training_cfg_seen(mock_training).batch_size == 64
+        assert _training_cfg_seen(mock_training)["batch_size"] == 64
 
     def test_train_with_seed(self, cli_runner, sample_training_config, mock_training):
         """Test train with random seed override."""
@@ -261,7 +281,7 @@ class TestTrainCommand:
             ["train", "--config", str(sample_training_config), "--seed", "42"],
         )
         assert result.exit_code == 0, result.output
-        assert _training_cfg_seen(mock_training).seed == 42
+        assert _training_cfg_seen(mock_training)["seed"] == 42
 
     def test_train_dry_run(self, cli_runner, sample_training_config, mock_training):
         """train has no --dry-run flag; it is rejected before any training runs."""

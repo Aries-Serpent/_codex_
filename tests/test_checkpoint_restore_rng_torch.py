@@ -26,10 +26,6 @@ def test_rng_restoration_roundtrip(tmp_path: Path, disable_torch_profiler) -> No
     if torch.cuda.is_available():  # pragma: no cover - optional GPU paths
         torch.cuda.manual_seed_all(2024)
 
-    expected_py = [random.random() for _ in range(4)]
-    expected_np = np.random.random(4)
-    expected_torch = torch.rand(4)
-
     random.seed(2024)
     np.random.seed(2024)
     torch.manual_seed(2024)
@@ -46,6 +42,22 @@ def test_rng_restoration_roundtrip(tmp_path: Path, disable_torch_profiler) -> No
         out_dir=tmp_path / "rng_ckpt",
         metadata={"epoch": 1},
     )
+
+    random.seed(2024)
+    np.random.seed(2024)
+    torch.manual_seed(2024)
+    if torch.cuda.is_available():  # pragma: no cover - optional GPU paths
+        torch.cuda.manual_seed_all(2024)
+
+    expected_py = [random.random() for _ in range(4)]
+    expected_np = np.random.random(4)
+    expected_torch = torch.rand(4)
+
+    random.seed(2024)
+    np.random.seed(2024)
+    torch.manual_seed(2024)
+    if torch.cuda.is_available():  # pragma: no cover - optional GPU paths
+        torch.cuda.manual_seed_all(2024)
 
     # disturb the RNG state after saving
     random.random()

@@ -410,6 +410,11 @@ dev = [
     # current release pins vulnerable MCP and OpenTelemetry dependency ranges.
     "coverage[toml]>=7.15.1,<8",
 ]
+maintainer = [
+    "PyGithub>=2.10.0,<3.0.0",
+    "jsonschema>=4.25.1,<5.0.0",
+    "requests>=2.33.0",
+]
 ml = [
     "pandas>=3.0.5,<3.1",
     "numpy>=2.5.2,<3",
@@ -611,6 +616,11 @@ codex-eval = "codex_ml.cli.entrypoints:eval_main"
 codex-list-plugins = "codex_ml.cli.list_plugins:main"
 offline-zip-keymaster = "offline_zip_keymaster.cli:main"
 offline-zip-keymaster-gui = "offline_zip_keymaster.gui:main"
+codex-maintainer = "codex_ml.maintainer_cli:main"
+codex-chronicle = "aries_serpent_core.cli:main"
+codex-exact-watch = "codex_ml.maintainer_exact_watch:main"
+codex-test-impact = "codex_ml.maintainer_test_impact:main"
+codex-mcp-health = "codex_ml.maintainer_mcp_health:main"
 # Removed: codex-import-ndjson (aries_serpent_core not in setuptools include list - external dependency)
 
 # Extended entry points (require additional dependencies, marked for future profiles)

@@ -46,6 +46,30 @@ logger = logging.getLogger(__name__)
 QUANTUM_FULL_ASSESSMENT_TIME_MS = 12.5
 
 
+def _coerce_audit_result(audit: object) -> AuditResult:
+    if isinstance(audit, tuple) and audit:
+        audit = audit[0]
+    if isinstance(audit, dict):
+        compliance_score = audit.get("compliance_score")
+        score = audit.get("score")
+        if score is None:
+            score = compliance_score if compliance_score is not None else 0.0
+        return AuditResult(
+            audit_id=str(audit.get("audit_id", audit.get("id", "unknown"))),
+            risk_level=str(audit.get("risk_level", "medium")),
+            remediation_cost=float(audit.get("remediation_cost", 0.0)),
+            score=float(score),
+            compliance_score=compliance_score,
+            business_impact=audit.get("business_impact", 0.0),
+            violations=list(audit.get("violations", [])),
+            repo_name=str(audit.get("repo_name", audit.get("repository", ""))),
+            violation_count=int(audit.get("violation_count", len(audit.get("violations", [])))),
+            pii_indicators=int(audit.get("pii_indicators", 0)),
+            protected_attributes=dict(audit.get("protected_attributes", {})),
+        )
+    return audit if isinstance(audit, AuditResult) else AuditResult(audit_id="unknown", risk_level="medium", remediation_cost=0.0, score=0.0)
+
+
 @dataclass
 class MemoryAugmentedAssessment(ComplianceAssessment):
     """
@@ -140,6 +164,8 @@ class MemoryAugmentedComplianceAssessor:
         Returns:
             Memory-augmented assessment with cache metadata
         """
+        audit = _coerce_audit_result(audit)
+
         self.total_assessments += 1
         start_time = time.time()
 
@@ -294,6 +320,8 @@ class MemoryAugmentedComplianceAssessor:
         Returns:
             Normalized feature dict
         """
+        audit = _coerce_audit_result(audit)
+
         # Risk level encoding
         risk_encoding = {"low": 0.0, "medium": 0.5, "high": 1.0}
 

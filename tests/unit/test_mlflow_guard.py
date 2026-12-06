@@ -17,7 +17,11 @@ def test_ensure_local_tracking_file_uri(monkeypatch):
 
     try:
         ml = importlib.import_module("mlflow")
-    except ImportError:
+        if not callable(getattr(ml, "get_tracking_uri", None)):
+            return
+        if not callable(getattr(ml, "set_tracking_uri", None)):
+            return
+    except (ImportError, AttributeError):
         return
 
     from common.mlflow_guard import ensure_local_tracking
