@@ -529,7 +529,7 @@ def check_sub_pr_promotion_readiness(
 
     if not normalized_mode:
         if base_ref == "0D_base_" and head_ref.startswith(
-            ("copilot/sub-pr-", "copilot/session-", "copilot/")
+            ("copilot/sub-pr-", "copilot/session-", "copilot/", "dependabot/pip/", "dependabot/npm_and_yarn/")
         ):
             normalized_mode = "sub_pr"
         elif base_ref == "main" and head_ref == "0D_base_":

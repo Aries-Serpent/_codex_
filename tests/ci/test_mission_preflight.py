@@ -70,6 +70,21 @@ def test_unresolved_thread_fixes(monkeypatch) -> None:
     assert report["unresolved_threads"] == 1
 
 
+def test_graphql_errors_fail_closed(monkeypatch) -> None:
+    monkeypatch.setattr(
+        mission_preflight,
+        "_post_json",
+        lambda *args, **kwargs: {"errors": [{"message": "GraphQL unavailable"}]},
+    )
+
+    try:
+        mission_preflight._unresolved_review_threads("test-token", "Aries-Serpent", "_codex_", 5906)
+    except RuntimeError as exc:
+        assert "GraphQL returned errors" in str(exc)
+    else:
+        raise AssertionError("GraphQL errors must fail closed")
+
+
 def test_pending_check_waits(monkeypatch) -> None:
     pr = _pr()
     _patch_live_sources(monkeypatch, pr, [{"name": "Workflow Execution Gate", "status": "in_progress", "conclusion": None}])

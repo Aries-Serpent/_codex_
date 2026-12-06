@@ -41,6 +41,8 @@ def token_accuracy(logits: torch.Tensor, targets: torch.Tensor) -> float:
     """Compute token-level accuracy given logits and target ids."""
 
     if isinstance(logits, (list, tuple)):
+        if logits and not isinstance(logits[0], (list, tuple)):
+            raise ValueError("Nested list logits are required; flat prediction IDs are not logits")
         def argmax_last(values: Any) -> Any:
             if not isinstance(values, (list, tuple)):
                 return values

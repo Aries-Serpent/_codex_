@@ -207,39 +207,9 @@ def run_functional_training(
         stacklevel=2,
     )
     if _legacy_run_functional_training is None:
-        if isinstance(args and args[0], Mapping):
-            cfg = TrainingRunConfig(**dict(args[0]))
-        elif args and isinstance(args[0], TrainingRunConfig):
-            cfg = args[0]
-        elif "config" in kwargs:
-            config_value = kwargs["config"]
-            cfg = (
-                config_value
-                if isinstance(config_value, TrainingRunConfig)
-                else TrainingRunConfig(**dict(config_value))
-                if isinstance(config_value, Mapping)
-                else TrainingRunConfig()
-            )
-        else:
-            cfg = TrainingRunConfig()
-
-        train_texts = list((cfg.dataset or {}).get("train_texts", []))
-        sanitized: list[str] = []
-        if callable(sanitize_prompt) and sanitize_prompt is not _missing_training_dependency:
-            for text in train_texts:
-                result = sanitize_prompt(text)
-                if isinstance(result, Mapping):
-                    sanitized.append(str(result.get("text", text)))
-                else:
-                    sanitized.append(str(result))
-        else:
-            sanitized = list(train_texts)
-
-        metrics = [
-            {"epoch": epoch, "tokens": sum(len(text.split()) for text in train_texts), "loss": 1.0}
-            for epoch in range(1, max(cfg.max_epochs, 1) + 1)
-        ]
-        return {"metrics": metrics, "sanitized_texts": sanitized}
+        raise RuntimeError(
+            "Optional training dependencies are unavailable; install the repository training extras or use an available unified backend."
+        )
     if _legacy_api_module is not None:
         _legacy_api_module.sanitize_prompt = sanitize_prompt
         _legacy_api_module.set_reproducible = set_reproducible

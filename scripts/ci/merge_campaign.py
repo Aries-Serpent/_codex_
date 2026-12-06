@@ -142,7 +142,7 @@ def execute_pr(repo: str, number: int, sha: str, dry_run: bool) -> dict[str, Any
         "PUT",
         f"{GITHUB_API}/repos/{repo}/pulls/{number}/merge",
         write_cred.token,
-        {"commit_title": f"Merge PR #{number}", "sha": sha, "merge_method": "squash"},
+        {"commit_title": f"Merge PR #{number}", "commit_message": f"Merge PR #{number}\n\nAutomated exact-SHA integration; no skip directives.", "sha": sha, "merge_method": "squash"},
     )
     if not isinstance(merge_result, dict):
         return {"number": number, "recommendation": "stop", "reason": "merge response unavailable", "head_sha": sha}

@@ -622,9 +622,8 @@ def train(
         cfg_obj.training.dataset = dict(effective_training["dataset"])
 
     try:
-        runtime_config = _training_config_from_container(effective_training)
         with metrics_logger if metrics_logger else nullcontext():
-            run_functional_training(config=runtime_config, resume=resume)
+            run_functional_training(config=effective_training, resume=resume)
         provenance_dir = Path(cfg_obj.training.output_dir) / "provenance"
         _emit_provenance_summary(provenance_dir)
         click.echo("Training complete")

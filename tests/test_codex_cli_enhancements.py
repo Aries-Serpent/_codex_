@@ -263,7 +263,7 @@ class TestTrainCommand:
         assert "Training complete" in result.output
         cfg = _training_cfg_seen(mock_training)
         assert mock_training.call_args.kwargs["resume"] is False
-        assert cfg.batch_size == 32
+        assert cfg["batch_size"] == 32
 
     def test_train_with_overrides(self, cli_runner, sample_training_config, mock_training):
         """Test train with positional Hydra-style overrides."""
@@ -272,7 +272,7 @@ class TestTrainCommand:
             ["train", "--config", str(sample_training_config), "training.batch_size=64"],
         )
         assert result.exit_code == 0, result.output
-        assert _training_cfg_seen(mock_training).batch_size == 64
+        assert _training_cfg_seen(mock_training)["batch_size"] == 64
 
     def test_train_with_seed(self, cli_runner, sample_training_config, mock_training):
         """Test train with random seed override."""
@@ -281,7 +281,7 @@ class TestTrainCommand:
             ["train", "--config", str(sample_training_config), "--seed", "42"],
         )
         assert result.exit_code == 0, result.output
-        assert _training_cfg_seen(mock_training).seed == 42
+        assert _training_cfg_seen(mock_training)["seed"] == 42
 
     def test_train_dry_run(self, cli_runner, sample_training_config, mock_training):
         """train has no --dry-run flag; it is rejected before any training runs."""

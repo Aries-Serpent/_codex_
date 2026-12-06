@@ -57,24 +57,42 @@ def _post_json(url: str, token: str, payload: Mapping[str, Any]) -> Any:
 
 def _unresolved_review_threads(token: str, owner: str, name: str, number: int) -> int:
     query = """
-    query($owner: String!, $name: String!, $number: Int!) {
+    query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
       repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
-          reviewThreads(first: 100) {
+          reviewThreads(first: 100, after: $cursor) {
+            pageInfo { hasNextPage endCursor }
             nodes { isResolved isOutdated }
           }
         }
       }
     }
     """
-    result = _post_json(
-        f"{GITHUB_API}/graphql",
-        token,
-        {"query": query, "variables": {"owner": owner, "name": name, "number": number}},
-    )
-    payload = result.get("data", {}).get("repository", {}).get("pullRequest", {})
-    threads = payload.get("reviewThreads", {}).get("nodes", [])
-    return sum(1 for thread in threads if isinstance(thread, dict) and not thread.get("isResolved"))
+    unresolved = 0
+    cursor = None
+    for _ in range(100):
+        result = _post_json(
+            f"{GITHUB_API}/graphql",
+            token,
+            {"query": query, "variables": {"owner": owner, "name": name, "number": number, "cursor": cursor}},
+        )
+        if result.get("errors"):
+            raise RuntimeError("GitHub GraphQL returned errors while resolving review threads")
+        payload = result.get("data", {}).get("repository", {}).get("pullRequest", {})
+        connection = payload.get("reviewThreads")
+        if not isinstance(connection, dict):
+            raise RuntimeError("GitHub GraphQL review-thread inventory is missing")
+        nodes = connection.get("nodes")
+        page_info = connection.get("pageInfo")
+        if not isinstance(nodes, list) or not isinstance(page_info, dict):
+            raise RuntimeError("GitHub GraphQL review-thread inventory is incomplete")
+        unresolved += sum(1 for thread in nodes if isinstance(thread, dict) and not thread.get("isResolved"))
+        if not page_info.get("hasNextPage"):
+            return unresolved
+        cursor = page_info.get("endCursor")
+        if not isinstance(cursor, str) or not cursor:
+            raise RuntimeError("GitHub GraphQL review-thread pagination lacks a cursor")
+    raise RuntimeError("GitHub GraphQL review-thread pagination exceeded 100 pages")
 
 
 def _wec_context(pr: Mapping[str, Any]) -> dict[str, Any]:
@@ -126,13 +144,33 @@ def preflight(repo: str, pr_number: int, base: str, sha: str | None = None) -> d
     head_sha = str((pr.get("head") or {}).get("sha") or "")
     sha_match = bool(not sha or sha.casefold() == head_sha.casefold())
 
-    reviews = _get_json(f"{GITHUB_API}/repos/{repo}/pulls/{pr_number}/reviews?per_page=100", token)
+    reviews = []
+    for page in range(1, 101):
+        page_payload = _get_json(f"{GITHUB_API}/repos/{repo}/pulls/{pr_number}/reviews?per_page=100&page={page}", token)
+        if not isinstance(page_payload, list):
+            raise RuntimeError("GitHub REST review inventory is malformed")
+        reviews.extend(page_payload)
+        if len(page_payload) < 100:
+            break
+    else:
+        raise RuntimeError("GitHub REST review pagination exceeded 100 pages")
+
     owner, name = repo.split("/", 1)
     unresolved_threads = _unresolved_review_threads(token, owner, name, pr_number)
 
-    check_payload = _get_json(f"{GITHUB_API}/repos/{repo}/commits/{head_sha}/check-runs?per_page=100", token)
+    check_runs = []
+    for page in range(1, 101):
+        check_payload = _get_json(f"{GITHUB_API}/repos/{repo}/commits/{head_sha}/check-runs?per_page=100&page={page}", token)
+        if not isinstance(check_payload, dict) or not isinstance(check_payload.get("check_runs"), list):
+            raise RuntimeError("GitHub REST check-run inventory is malformed")
+        page_checks = check_payload["check_runs"]
+        check_runs.extend(page_checks)
+        if len(page_checks) < 100:
+            break
+    else:
+        raise RuntimeError("GitHub REST check-run pagination exceeded 100 pages")
+
     status_payload = _get_json(f"{GITHUB_API}/repos/{repo}/commits/{head_sha}/status", token)
-    check_runs = list(check_payload.get("check_runs", []))
     for status in status_payload.get("statuses", []):
         check_runs.append({"name": status.get("context"), "status": status.get("state"), "conclusion": status.get("state")})
 
