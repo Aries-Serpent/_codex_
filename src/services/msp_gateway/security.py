@@ -5,7 +5,7 @@ Handles authentication, authorization, policy enforcement, and redaction
 
 import logging
 import re
-from hashlib import pbkdf2_hmac, sha256
+from hashlib import pbkdf2_hmac
 from pathlib import Path
 from typing import Optional
 
@@ -34,37 +34,24 @@ def _api_key_pepper_bytes() -> bytes:
     return settings.api_key_pepper.encode("utf-8")
 
 
-def legacy_hash_api_key(api_key: str) -> str:
-    """Return the legacy SHA-256 API-key hash for compatibility lookups.
-
-    Note: This function uses SHA-256 for backward compatibility with existing
-    stored hashes. New hashes should use hash_api_key() which uses PBKDF2.
-    This is intentionally weak for legacy support only.
-    """
-    # Security: intentional SHA-256 for backward-compat lookup of existing stored hashes only.
-    # New hashes always use hash_api_key() (PBKDF2). Legacy hashes are migrated to PBKDF2
-    # on first use via TenantRegistry.get_tenant_by_api_key(). See tenant_context.py.
-    # nosec: B303,B324 - legacy support for existing hashes
-    # nosemgrep: python.lang.security.insecure-hash-algorithm-md5.insecure-hash-algorithm-md5
-    # intentional legacy SHA-256; PBKDF2 migration happens on first use in TenantRegistry
-    # see services/msp_gateway/middleware/tenant_context.py
-    return sha256(api_key.encode("utf-8")).hexdigest()  # nosec  # pragma: allowlist secret
-
-
-def candidate_api_key_hashes(api_key: str) -> tuple[str, str]:
-    """Return current and legacy hash representations for *api_key*."""
-    return (hash_api_key(api_key), legacy_hash_api_key(api_key))
-
-
-def hash_api_key(api_key: str) -> str:
-    """Return a stable KDF-derived hash for API-key storage and lookup."""
+def _hash_api_key_bytes(candidate_bytes: bytes) -> str:
+    """Return the current PBKDF2 representation from pre-encoded bytes."""
+    if len(candidate_bytes) > MAX_API_KEY_BYTES:
+        raise ValueError("API key material exceeds the maximum allowed length (512 bytes).")
     derived = pbkdf2_hmac(
         "sha256",
-        api_key.encode("utf-8"),
+        candidate_bytes,
         _api_key_pepper_bytes(),
         _API_KEY_HASH_ITERATIONS,
     ).hex()
     return f"{_API_KEY_HASH_PREFIX}{derived}"
+
+
+def hash_api_key(api_key: str) -> str:
+    """Return a stable KDF-derived hash for API-key storage and lookup."""
+    if not api_key_material_is_valid(api_key):
+        raise ValueError("API key material exceeds the maximum allowed length (512 bytes).")
+    return _hash_api_key_bytes(api_key.encode("utf-8"))
 
 
 class PolicyEnforcer:

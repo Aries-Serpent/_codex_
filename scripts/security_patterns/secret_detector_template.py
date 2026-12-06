@@ -24,6 +24,7 @@ Example:
 """
 
 import json
+import os
 import re
 from typing import Any, Dict, List
 
@@ -142,16 +143,19 @@ def main():
 
     if os.path.isfile(target):
         result = detector.detect_in_file(target)
-        print(json.dumps(result, indent=2))
+        total_secrets = int(result.get("secrets_found", 0))
+        print('{"status":"completed","matches":"redacted"}')
     elif os.path.isdir(target):
         results = detector.detect_in_directory(target)
-        print(json.dumps(results, indent=2))
+        total_secrets = sum(
+            int(result.get("secrets_found", 0))
+            for result in results
+        )
+        print('{"status":"completed","matches":"redacted"}')
     else:
         print(f"Error: {target} is not a valid file or directory")
         sys.exit(1)
 
-    # Exit with appropriate code
-    total_secrets = sum(r.get('secrets_found', 0) for r in results) if isinstance(results, list) else 0
     sys.exit(1 if total_secrets > 0 else 0)
 
 

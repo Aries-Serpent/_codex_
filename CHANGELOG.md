@@ -2,6 +2,41 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5902 legacy weak-hash sink removal (2026-12-05)
+- Removed legacy SHA-256 API-key hashing and migration callsites after the live promotion rerun still reported the weak-hash sink at the migration helper.
+- Legacy 64-hex API-key records are now rejected and require re-registration with the PBKDF2 format.
+- Added SQLite, memory-cache, and AuthManager rejection regressions; 48 focused MSP tests pass.
+
+### Fixed - PR #5901 weak-hash migration follow-up (superseded by PR #5902) (2026-12-05)
+- Routed MSP legacy API-key SHA-256 compatibility through an exact-match, bytes-bounded, migration-only helper that immediately returns a PBKDF2 replacement.
+- Added SQLite, memory-cache, mismatch, and oversized-material regressions for legacy tenant migration.
+
+### Fixed (auto-update — PR #5899)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5899 (SHA `a444ced03e21119fb08cc1b5932cd46a23483d76`) at 2026-12-05T20:08:06Z [auto-generated]
+
+### Fixed (auto-update — PR #5898)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5898 (SHA `a731411b3fb67c8b6ff513a0e5e77e78f82cb91e`) at 2026-12-05T19:46:35Z [auto-generated]
+
+### Fixed (auto-update — PR #5897)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5897 (SHA `69f01524ab4b9087183eec9e90600b256de6aa01`) at 2026-12-05T14:54:16Z [auto-generated]
+
+### Fixed - PR #5897 review findings follow-up (2026-12-05)
+- Addressed six unresolved review findings in commit `51f586874f0fc8460da83f4290594a4bd693102b`.
+- Added atomic pickle-key publication, lazy key lookup, public CDX batch aggregates, sanitized aggregate secret reports, ZIP candidate counts, and detector directory exit status with focused regressions.
+
+### Fixed - PR #5897 startup packet refresh (2026-12-05)
+- Refreshed the structured startup packet catalog in commit `bd21bb06670410ee35343a7ebfa32bd1581fe2a7`.
+- Startup packet CDX catalog validation and the checked-in catalog freshness test pass offline.
+
+### Fixed (auto-update — PR #5896)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5896 (SHA `7331d5dceb27076fbf502a500878a31d1e05ee2b`) at 2026-12-05T14:18:32Z [auto-generated]
+
+### Fixed (auto-update — PR #5894)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5894 (SHA `a52e88684fa8a7b1b0772ffd0047d936f089152f`) at 2026-12-05T13:48:16Z [auto-generated]
+
+### Fixed (auto-update — PR #5892)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5892 (SHA `7e0aa36f578847e5f89a3cc75c7eb8b4568c10bf`) at 2026-12-05T13:16:37Z [auto-generated]
+
 ### Fixed - PR #5890 review follow-up (2026-12-05)
 - Corrected accountability evidence to clarify that cognitive preflight generates fixes locally and requires an authorized commit and push for publication.
 - Addressed the unresolved Copilot review comment for PR #5890.
