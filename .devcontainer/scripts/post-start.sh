@@ -95,10 +95,19 @@ LOCAL_BIN="${HOME}/.local/bin"
 mkdir -p "$LOCAL_BIN"
 if [ -f "${WORKSPACE}/scripts/ci/safe_git_show.sh" ] && \
     install -m 0755 "${WORKSPACE}/scripts/ci/safe_git_show.sh" "${LOCAL_BIN}/safe_git_show"; then
-    export PATH="${LOCAL_BIN}:${PATH}"
+    export PATH="${LOCAL_BIN}:${HOME}/.local/opt/codex-node/bin:${PATH}"
     echo "  ✅ safe_git_show installed at ${LOCAL_BIN}/safe_git_show"
 else
     echo "  ⚠️  safe_git_show unavailable; startup continues in degraded mode"
+fi
+
+if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+    if bash "${WORKSPACE}/scripts/autonomous/install_node_user.sh" >/dev/null 2>&1; then
+        export PATH="${HOME}/.local/bin:${HOME}/.local/opt/codex-node/bin:${PATH}"
+        echo "  ✅ Node/npm runtime restored"
+    else
+        echo "  ⚠️  Node/npm runtime unavailable; Cognitive App startup may be degraded" >&2
+    fi
 fi
 
 echo "══════════════════════════════════════════════════════════"
@@ -177,7 +186,9 @@ UI_BOOTSTRAP_MCP_FILE="${CODEX_RUNTIME_DIR}/ui_bootstrap_mcp"
 umask 077
 printf '%s' "$UI_BOOTSTRAP_BROWSER" > "$UI_BOOTSTRAP_BROWSER_FILE"
 printf '%s' "$UI_BOOTSTRAP_MCP" > "$UI_BOOTSTRAP_MCP_FILE"
-chmod 0600 "$UI_BOOTSTRAP_BROWSER_FILE" "$UI_BOOTSTRAP_MCP_FILE"
+mkdir -p "${WORKSPACE}/.codex"
+printf '%s' "$UI_BOOTSTRAP_MCP" > "${WORKSPACE}/.codex/ui_bootstrap_mcp"
+chmod 0600 "$UI_BOOTSTRAP_BROWSER_FILE" "$UI_BOOTSTRAP_MCP_FILE" "${WORKSPACE}/.codex/ui_bootstrap_mcp"
 
 if [ -n "$UVICORN_BIN" ]; then
     UVICORN_COMMAND=("$UVICORN_BIN")

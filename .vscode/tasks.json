@@ -398,9 +398,12 @@
       "command": "${workspaceFolder}/.venv/bin/python",
       "args": [
         "${workspaceFolder}/scripts/ci/mission_preflight.py",
-        "--pr", "${input:missionPr}",
-        "--base", "${input:missionBase}",
-        "--sha", "${input:missionSha}",
+        "--pr",
+        "${input:missionPr}",
+        "--base",
+        "${input:missionBase}",
+        "--sha",
+        "${input:missionSha}",
         "--json"
       ],
       "problemMatcher": []
@@ -411,9 +414,12 @@
       "command": "${workspaceFolder}/.venv/bin/python",
       "args": [
         "${workspaceFolder}/scripts/ci/exact_ci_watch.py",
-        "--pr", "${input:missionPr}",
-        "--base", "${input:missionBase}",
-        "--sha", "${input:missionSha}",
+        "--pr",
+        "${input:missionPr}",
+        "--base",
+        "${input:missionBase}",
+        "--sha",
+        "${input:missionSha}",
         "--json"
       ],
       "problemMatcher": []
@@ -424,8 +430,10 @@
       "command": "${workspaceFolder}/.venv/bin/python",
       "args": [
         "${workspaceFolder}/scripts/ci/test_impact.py",
-        "--base", "${input:missionBase}",
-        "--head", "${input:missionSha}",
+        "--base",
+        "${input:missionBase}",
+        "--head",
+        "${input:missionSha}",
         "--json"
       ],
       "problemMatcher": []
