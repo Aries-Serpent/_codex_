@@ -11,6 +11,11 @@
 - Validated filelock `4.3.0` in all three evidence requirement lock surfaces and minimatch `11.0.10` in both npm lockfiles.
 - Added campaign exact-SHA preflight and live merge-orchestrator tooling; PR #5907 remains pending only on live hosted checks, with zero terminal failures at evidence snapshot.
 
+### Fixed - PR #5906 P0 review remediation and MCP transport (2026-12-06)
+- Commit `18a5e4038c` addressed the P0 GraphQL/REST pagination, logits, training fallback, AuditResult, RNG, Dependabot, merge-body, and CLI-mapping review findings.
+- Commit `47df22c89f` replaced dynamic `urllib` MCP probing with the allowlisted local `http.client` transport fixed to `/api/capabilities` and added a packaged regression.
+- Resolved all ten live review threads at exact head `47df22c89fdaf637f893cd266091de548c93658c`; merge remains blocked only until exact-SHA AI review and hosted required checks terminalize.
+
 ### Fixed - PR #5906 review findings and campaign tooling (2026-12-06)
 - Commit `6a427f703d2158e05c4e1ce3d7ab4e6abcb6d3cf4b` addressed seven unresolved review findings: removed fabricated CLI metrics fallback, converted nested CLI settings into dataclasses, hardened optional-dependency fallback, restricted MLflow metadata fallback to offline/file-backed tracking, preserved step-zero checkpoint semantics, restored the master guide blockquote, and removed the unused HF trainer global assignment.
 - Added read-only mission preflight and merge-campaign tooling plus focused regression tests. Live promotion remains merge-blocked while 12 or fewer current-SHA required checks remain pending; no merge was claimed or performed from stale evidence.
