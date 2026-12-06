@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added - P0 maintainer integration tooling (2026-12-06)
+- Commit `a9346eb8c7` added exact-SHA CI watch, changed-file test-impact routing, Chronicle session import, MCP health/fallback, maintainer CLI entrypoints, package metadata, and VS Code tasks.
+- Added 36 focused P0 tests: 36 passed. MCP local transport was probed and correctly reported unavailable with REST/CLI fallback; no publication or deployment was performed.
+
 ### Added - PR #5907 dependency successor for 0D_base_ (2026-12-06)
 - Consolidated PR #5903, PR #5904, and PR #5905 dependency intent into successor PR #5907 targeting `0D_base_`.
 - Validated filelock `4.3.0` in all three evidence requirement lock surfaces and minimatch `11.0.10` in both npm lockfiles.
