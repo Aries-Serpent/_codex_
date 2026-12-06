@@ -4,14 +4,14 @@
 Continue Aries-Serpent/_codex_ from No active issue and PR #5910.
 
 Objective:
-Continue PR 5910 0D_base_/main promotion as one MAI-constrained Copilot Cloud Agent session
+Close active PR 5910 continuation after clean 0D_base publication
 
 Verified handoff state:
 - Branch: 0D_base_
-- HEAD: 59474a938ddfdb063d417c6196482c49b57ec2b0
+- HEAD: 0ab93d0fe195250a5822512f4c400ecb88d3f7c7
 - origin/main: 4fe7fd21c316f27a20ddb08114e9eb7379cf2059
-- origin/0D_base_: 59474a938ddfdb063d417c6196482c49b57ec2b0
-- Checkpoint: cp_20261206_24f2a5fc
+- origin/0D_base_: 0ab93d0fe195250a5822512f4c400ecb88d3f7c7
+- Checkpoint: cp_20261206_8a8fdaf3
 - Bundle: none
 
 Completed:
@@ -20,14 +20,14 @@ Completed:
 - [x] Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_
 - [x] Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live head c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56 and initial gate
 - [x] Verified 41/42 initial required checks passing, one Cognitive Pre-flight failure, no unresolved review threads, mergeable branch, and no exact-SHA AI approval yet
-- [x] Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live 0D/main refs and the active PR head
+- [x] Verified clean worktree; live 0D_base_/main sync; PR 5910 remains active; MCP/keepalive available
 
 Pending:
 - [ ] Preserve audit_run_manifest.json and closeout/audit dirty state
 - [ ] Leave GitHub write routes at approved protected controls
 - [ ] Observe one Copilot Cloud Agent session on PR 5910 using MAI Code 2 or MAI Code 2 Flash only
-- [ ] Resolve Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls
-
+- [ ] Resolve the Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls
+- [ ] Wait for PR 5910 Copilot Cloud Agent activity; resolve exact-SHA CI/review; preserve protected controls
 
 First checks:
 1. Fetch origin and verify live branch, issue, PR, SHA, review, and check state.

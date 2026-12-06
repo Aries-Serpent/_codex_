@@ -3,15 +3,16 @@
   "active_pr": 5910,
   "branch": "0D_base_",
   "checkpoint": {
-    "checkpoint_id": "cp_20261206_24f2a5fc",
-    "path": "/workspaces/_codex_/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261206_24f2a5fc.json.gz"
+    "checkpoint_id": "cp_20261206_8a8fdaf3",
+    "path": "/workspaces/_codex_/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261206_8a8fdaf3.json.gz"
   },
   "completed_tasks": [
     "PR 5909 merged and 0D_base_/main aligned; Node/npm, MCP, keepalive, CLI API, and Cognitive App restarted; session reindexed",
     "Fast-forwarded 0D_base_ to manifest-refresh commit 1bce3af4c2; verified Node/npm/MCP/CLI/Cognitive App/keepalive; reindexed and created relaunch checkpoint",
     "Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_",
     "Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live head c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56 and initial gate",
-    "Verified 41/42 initial required checks passing, one Cognitive Pre-flight failure, no unresolved review threads, mergeable branch, and no exact-SHA AI approval yet"
+    "Verified 41/42 initial required checks passing, one Cognitive Pre-flight failure, no unresolved review threads, mergeable branch, and no exact-SHA AI approval yet",
+    "Verified clean worktree; live 0D_base_/main sync; PR 5910 remains active; MCP/keepalive available"
   ],
   "files": {
     "created": [],
@@ -20,12 +21,12 @@
       ".codex/campaign_metrics.jsonl"
     ]
   },
-  "generated_at": "2026-12-06T12:31:47Z",
-  "head": "59474a938ddfdb063d417c6196482c49b57ec2b0",
+  "generated_at": "2026-12-06T12:47:41Z",
+  "head": "0ab93d0fe195250a5822512f4c400ecb88d3f7c7",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
-  "objective": "Continue PR 5910 0D_base_/main promotion as one MAI-constrained Copilot Cloud Agent session",
+  "objective": "Close active PR 5910 continuation after clean 0D_base publication",
   "origin_refs": {
-    "0D_base_": "59474a938ddfdb063d417c6196482c49b57ec2b0",
+    "0D_base_": "0ab93d0fe195250a5822512f4c400ecb88d3f7c7",
     "main": "4fe7fd21c316f27a20ddb08114e9eb7379cf2059"
   },
   "owner": "mbaetiong",
@@ -33,7 +34,8 @@
     "Preserve audit_run_manifest.json and closeout/audit dirty state",
     "Leave GitHub write routes at approved protected controls",
     "Observe one Copilot Cloud Agent session on PR 5910 using MAI Code 2 or MAI Code 2 Flash only",
-    "Resolve the Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls"
+    "Resolve the Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls",
+    "Wait for PR 5910 Copilot Cloud Agent activity; resolve exact-SHA CI/review; preserve protected controls"
   ],
   "preservation_bundle": {
     "path": null,
@@ -73,7 +75,7 @@
         "path": "/workspaces/_codex_"
       }
     ],
-    "generated_at": "2026-12-06T12:31:47Z",
+    "generated_at": "2026-12-06T12:47:42Z",
     "keepalive": {
       "active": true,
       "codespace": "glorious-dollop-qgg97744x5whxrx4",
@@ -82,8 +84,8 @@
         "mode": "codespace_ssh",
         "pid": null
       },
-      "elapsed_seconds": 3266,
-      "heartbeat_at": "2026-12-06T12:31:34Z",
+      "elapsed_seconds": 4173,
+      "heartbeat_at": "2026-12-06T12:46:41Z",
       "marker": "/home/vscode/.codex/runtime/agent-session.active",
       "marker_ttl_seconds": 28800,
       "max_duration_seconds": 28800,
@@ -94,7 +96,7 @@
       "platform_note": "Forced-TTY terminal output refreshes inactivity; no platform policy is overridden.",
       "platform_policy_observed": true,
       "platform_state": "Available",
-      "remaining_seconds": 25534,
+      "remaining_seconds": 24627,
       "running": true,
       "schema_version": 1,
       "service": {
@@ -130,7 +132,7 @@
           "ahead": 0,
           "behind": 0
         },
-        "head": "59474a938ddfdb063d417c6196482c49b57ec2b0",
+        "head": "0ab93d0fe195250a5822512f4c400ecb88d3f7c7",
         "operation_state": "none",
         "path": "/workspaces/_codex_",
         "status_entries": 1,
