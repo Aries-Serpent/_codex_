@@ -792,9 +792,9 @@ def generate_mermaid(flow_or_report: Mapping[str, Any]) -> str:
 
     lines = ["flowchart TD"]
     global_counter = 0
-
     for flow_index, flow in enumerate(flows, start=1):
         node_ids: dict[str, str] = {}
+        pending_edges: list[tuple[str, str, str]] = []
         start_id = f"start_{flow_index}"
         triggers = flow.get("triggers")
         trigger_items = triggers if isinstance(triggers, list) else []
@@ -824,12 +824,13 @@ def generate_mermaid(flow_or_report: Mapping[str, Any]) -> str:
             if not isinstance(run_after, dict) or not run_after:
                 return
             for predecessor, statuses in run_after.items():
-                predecessor_id = node_ids.get(str(predecessor))
-                if predecessor_id:
-                    lines.append(
-                        f"  {predecessor_id} -->|"
-                        f"{_status_label(statuses)}| {action_id}"
+                pending_edges.append(
+                    (
+                        str(predecessor),
+                        action_id,
+                        _status_label(statuses),
                     )
+                )
 
         def render_action(
             action: dict[str, object],
@@ -948,6 +949,11 @@ def generate_mermaid(flow_or_report: Mapping[str, Any]) -> str:
         actions = flow.get("actions")
         action_items = actions if isinstance(actions, list) else []
         render_action_map(action_items, start_id)
+
+        for predecessor_name, action_id, statuses in pending_edges:
+            predecessor_id = node_ids.get(predecessor_name)
+            if predecessor_id:
+                lines.append(f"  {predecessor_id} -->|{statuses}| {action_id}")
 
     return "\n".join(lines) + "\n"
 

@@ -50,7 +50,15 @@ def test_manifest_guid_assets_and_resolved_paths() -> None:
     assert manifest["id"] == FIXED_GUID
     assert declarative["id"] == FIXED_GUID
     assert declarative["version"] == "v1.9"
-    assert len(declarative["skills"]) == 8
+    assert len(declarative["agent_skills"]) == 8
+    assert all(
+        isinstance(skill.get("folder"), str) and skill["folder"].startswith("skills/")
+        for skill in declarative["agent_skills"]
+    )
+    assert all(
+        isinstance(starter.get("title"), str) and isinstance(starter.get("text"), str)
+        for starter in declarative["conversation_starters"]
+    )
     assert png_dimensions(APP_PACKAGE / "assets" / "color.png") == (192, 192)
     assert png_dimensions(APP_PACKAGE / "assets" / "outline.png") == (32, 32)
 

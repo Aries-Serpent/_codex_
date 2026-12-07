@@ -54,7 +54,12 @@ def resolve_entry_file(
     *,
     kind: str,
 ) -> Path | None:
-    raw = entry.get("file") or entry.get("path")
+    if kind == "skills":
+        folder = entry.get("folder")
+        if isinstance(folder, str):
+            target = base / safe_app_relative(folder) / "SKILL.md"
+            return target
+    raw = entry.get("file") or entry.get("path") or entry.get("folder")
     if isinstance(raw, str):
         return base / safe_app_relative(raw)
     name = entry.get("name")
@@ -177,7 +182,7 @@ def resolve_app_manifest(
                             }
                         )
 
-            skills = agent.get("skills")
+            skills = agent.get("agent_skills")
             if isinstance(skills, (dict, list)):
                 for skill_entry in iter_ref_entries(skills):
                     skill_target = resolve_entry_file(

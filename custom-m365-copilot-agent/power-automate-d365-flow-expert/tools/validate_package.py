@@ -414,7 +414,7 @@ def check_declarative_manifest(
             "Live actions are prohibited",
         )
 
-    skills = agent.get("skills")
+    skills = agent.get("agent_skills")
     if not isinstance(skills, list):
         findings.add(
             "agent",
@@ -432,17 +432,25 @@ def check_declarative_manifest(
         for skill in skills:
             if not isinstance(skill, dict):
                 continue
-            name = skill.get("name")
-            raw_file = skill.get("file")
-            if not isinstance(name, str) or not isinstance(raw_file, str):
+            folder = skill.get("folder")
+            if not isinstance(folder, str):
                 findings.add(
                     "agent",
                     agent_name,
-                    "Skill name and file are required",
+                    "Skill folder is required",
                 )
                 continue
-            names.add(name)
-            target = str(PurePosixPath("agents") / raw_file)
+            normalized = folder.strip().strip("/")
+            if not normalized.startswith("skills/"):
+                findings.add(
+                    "agent",
+                    agent_name,
+                    "Skill folder must be relative and start with skills/",
+                )
+                continue
+            skill_name_value = PurePosixPath(normalized).name
+            names.add(skill_name_value)
+            target = str(PurePosixPath("agents") / normalized / "SKILL.md")
             if target not in entries:
                 findings.add(
                     "skills",
@@ -478,8 +486,8 @@ def check_declarative_manifest(
             text = data.decode("utf-8")
         except UnicodeDecodeError:
             continue
-        name, description = frontmatter(skill_path, text)
-        if name != skill_name:
+        frontmatter_name, description = frontmatter(skill_path, text)
+        if frontmatter_name != skill_name:
             findings.add(
                 "skills",
                 skill_path,
@@ -499,6 +507,30 @@ def check_declarative_manifest(
             agent_name,
             "Practical conversation starters are missing",
         )
+    else:
+        for index, starter in enumerate(starters, start=1):
+            if not isinstance(starter, dict):
+                findings.add(
+                    "agent",
+                    agent_name,
+                    f"Conversation starter {index} must be an object",
+                )
+                continue
+            if (
+                not isinstance(starter.get("title"), str)
+                or not starter["title"].strip()
+            ):
+                findings.add(
+                    "agent",
+                    agent_name,
+                    f"Conversation starter {index} title is missing",
+                )
+            if not isinstance(starter.get("text"), str) or not starter["text"].strip():
+                findings.add(
+                    "agent",
+                    agent_name,
+                    f"Conversation starter {index} text is missing",
+                )
 
     return agent
 

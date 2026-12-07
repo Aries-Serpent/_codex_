@@ -142,6 +142,10 @@ and a Copilot Studio solution ZIP have the same structure.
 - [Export and import agents using solutions](https://learn.microsoft.com/en-us/microsoft-copilot-studio/authoring-solutions-import-export)
 - [Import solutions in Power Platform](https://learn.microsoft.com/en-us/power-apps/maker/data-platform/import-update-export-solutions)
 - [SolutionPackager tool](https://learn.microsoft.com/en-us/power-platform/alm/solution-packager-tool)
+- [Power Automate export a solution](https://learn.microsoft.com/en-us/power-automate/export-flow-solution)
+- [Automate Dynamics 365 Customer Service workspace tasks](https://learn.microsoft.com/en-us/dynamics365/guidance/resources/cs-pad-automation)
+- [Power Automate export a solution](https://learn.microsoft.com/en-us/power-automate/export-flow-solution)
+- [Automate Dynamics 365 Customer Service workspace tasks](https://learn.microsoft.com/en-us/dynamics365/guidance/resources/cs-pad-automation)
 
 ## Source repositories and samples
 

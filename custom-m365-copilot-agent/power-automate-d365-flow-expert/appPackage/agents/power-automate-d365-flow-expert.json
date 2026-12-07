@@ -6,44 +6,51 @@
   "description": "Guides Dynamics 365 administrators through solution-aware Power Automate flow configuration and validation.",
   "instructions": "$[file('instruction.txt')]",
   "conversation_starters": [
-    "Analyze this exported solution or flow ZIP.",
-    "Explain the triggers and runAfter dependencies in plain English.",
-    "Draw a Mermaid flowchart for this flow.",
-    "Review Dataverse, Teams, HTTP, connection references, and environment variables.",
-    "Check this flow for solution-aware deployment and validation gaps."
+    {
+      "title": "Analyze an exported package",
+      "text": "Analyze this exported solution or flow ZIP."
+    },
+    {
+      "title": "Explain the flow",
+      "text": "Explain the triggers and runAfter dependencies in plain English."
+    },
+    {
+      "title": "Draw the Mermaid diagram",
+      "text": "Draw a Mermaid flowchart for this flow."
+    },
+    {
+      "title": "Review dependencies",
+      "text": "Review Dataverse, Teams, HTTP, connection references, and environment variables."
+    },
+    {
+      "title": "Check deployment readiness",
+      "text": "Check this flow for solution-aware deployment and validation gaps."
+    }
   ],
-  "skills": [
+  "agent_skills": [
     {
-      "name": "zip-solution-inspector",
-      "file": "skills/zip-solution-inspector/SKILL.md"
+      "folder": "skills/zip-solution-inspector"
     },
     {
-      "name": "flow-definition-parser",
-      "file": "skills/flow-definition-parser/SKILL.md"
+      "folder": "skills/flow-definition-parser"
     },
     {
-      "name": "mermaid-flow-designer",
-      "file": "skills/mermaid-flow-designer/SKILL.md"
+      "folder": "skills/mermaid-flow-designer"
     },
     {
-      "name": "d365-customer-service-advisor",
-      "file": "skills/d365-customer-service-advisor/SKILL.md"
+      "folder": "skills/d365-customer-service-advisor"
     },
     {
-      "name": "connection-and-environment-mapper",
-      "file": "skills/connection-and-environment-mapper/SKILL.md"
+      "folder": "skills/connection-and-environment-mapper"
     },
     {
-      "name": "solution-dependency-reviewer",
-      "file": "skills/solution-dependency-reviewer/SKILL.md"
+      "folder": "skills/solution-dependency-reviewer"
     },
     {
-      "name": "flow-improvement-reviewer",
-      "file": "skills/flow-improvement-reviewer/SKILL.md"
+      "folder": "skills/flow-improvement-reviewer"
     },
     {
-      "name": "deployment-validation-guide",
-      "file": "skills/deployment-validation-guide/SKILL.md"
+      "folder": "skills/deployment-validation-guide"
     }
   ]
 }

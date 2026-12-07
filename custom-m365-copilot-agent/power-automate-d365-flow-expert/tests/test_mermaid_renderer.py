@@ -96,3 +96,30 @@ def test_render_mermaid_accepts_json_report() -> None:
         scratch.unlink(missing_ok=True)
 
     assert mermaid.startswith("flowchart TD")
+
+
+def test_run_after_predecessor_can_appear_after_child() -> None:
+    definition = {
+        "triggers": {
+            "When_started": {
+                "type": "Recurrence",
+            }
+        },
+        "actions": {
+            "LaterChild": {
+                "type": "Compose",
+                "runAfter": {"EarlierParent": ["Succeeded"]},
+            },
+            "EarlierParent": {
+                "type": "Compose",
+                "runAfter": {},
+            },
+        },
+    }
+    flow = parse_flow_definition(definition, fallback_name="Forward RunAfter")
+    assert flow is not None
+    mermaid = generate_mermaid(flow)
+
+    assert "EarlierParent" in mermaid
+    assert "LaterChild" in mermaid
+    assert "|Succeeded|" in mermaid

@@ -10,7 +10,7 @@
     "name",
     "description",
     "instructions",
-    "skills"
+    "agent_skills"
   ],
   "properties": {
     "$schema": {
@@ -38,28 +38,39 @@
     "conversation_starters": {
       "type": "array",
       "items": {
-        "type": "string"
+        "type": "object",
+        "required": [
+          "title",
+          "text"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": true
       }
     },
-    "skills": {
+    "agent_skills": {
       "type": "array",
       "minItems": 8,
       "maxItems": 8,
       "items": {
         "type": "object",
         "required": [
-          "name",
-          "file"
+          "folder"
         ],
         "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-          },
-          "file": {
+          "folder": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       }
     },
     "actions": {

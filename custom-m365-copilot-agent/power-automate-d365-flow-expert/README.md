@@ -43,3 +43,10 @@ files.
 
 The app package and standalone skill ZIP are local structural artifacts, not
 proof of Microsoft-hosted validation or tenant authorization.
+
+## Reference links
+
+- [Export a solution](https://learn.microsoft.com/en-us/power-automate/export-flow-solution)
+- [Automate Dynamics 365 Customer Service workspace tasks](https://learn.microsoft.com/en-us/dynamics365/guidance/resources/cs-pad-automation)
+- [SolutionPackager](https://learn.microsoft.com/en-us/power-platform/alm/solution-packager-tool)
+- [Workflow Definition Language schema](https://learn.microsoft.com/en-us/azure/logic-apps/workflow-definition-language-schema)
