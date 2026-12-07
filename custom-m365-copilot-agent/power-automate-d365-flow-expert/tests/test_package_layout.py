@@ -72,19 +72,10 @@ def test_manifest_guid_assets_and_resolved_paths() -> None:
     assert not missing
 
 
-def test_plugin_placeholders_have_no_live_functions_or_endpoints() -> None:
-    plugin = json.loads(
-        (APP_PACKAGE / "agents" / "plugins" / "plugin-manifest.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    openapi = (APP_PACKAGE / "agents" / "plugins" / "openapi.yaml").read_text(
-        encoding="utf-8"
-    )
-
-    assert plugin["functions"] == []
-    assert plugin["runtimes"] == []
-    assert "paths: {}" in openapi
+def test_package_has_no_plugin_or_knowledge_runtime() -> None:
+    assert not (APP_PACKAGE / "agents" / "plugins").exists()
+    assert not (APP_PACKAGE / "agents" / "knowledge").exists()
+    assert not (APP_PACKAGE / "agents" / "adaptive-cards").exists()
 
 
 def test_build_app_and_standalone_skill_zips() -> None:

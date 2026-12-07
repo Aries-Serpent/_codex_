@@ -1,8 +1,0 @@
-{
-  "id": "f2b0b3c4-9d4a-4e22-9fbd-2cf5c1a84df1",
-  "version": "v1.4",
-  "name": "Plugin Design Agent",
-  "description": "Reviews least-privilege plugin contracts without live endpoints.",
-  "instructions": "instruction.txt",
-  "conversation_starters": ["Design a read-only plugin contract."]
-}

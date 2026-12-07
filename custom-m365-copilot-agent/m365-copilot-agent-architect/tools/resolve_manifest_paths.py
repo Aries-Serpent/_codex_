@@ -50,9 +50,16 @@ def resolve_entry_file(
     *,
     kind: str,
 ) -> Path | None:
+    if kind == "skills":
+        folder = entry.get("folder")
+        if isinstance(folder, str):
+            return base / safe_app_relative(folder) / "SKILL.md"
     raw = entry.get("file") or entry.get("path")
     if isinstance(raw, str):
         return base / safe_app_relative(raw)
+    folder = entry.get("folder")
+    if isinstance(folder, str) and kind == "skills":
+        return base / safe_app_relative(folder) / "SKILL.md"
     name = entry.get("name")
     if isinstance(name, str):
         if kind == "skills":
@@ -130,14 +137,26 @@ def resolve_app_manifest(app_manifest: Path) -> dict[str, list[dict]]:
 
             instruction = agent.get("instructions")
             if isinstance(instruction, str):
-                target = agent_base / safe_app_relative(instruction)
-                resolved["instructions"].append(
-                    {
-                        "name": item["name"],
-                        "path": str(target),
-                        "exists": target.is_file(),
-                    }
-                )
+                if instruction.startswith("$[file("):
+                    match = INSTRUCTION_MACRO.fullmatch(instruction.strip())
+                    if match:
+                        target = agent_base / safe_app_relative(match.group(1))
+                        resolved["instructions"].append(
+                            {
+                                "name": item["name"],
+                                "path": str(target),
+                                "exists": target.is_file(),
+                            }
+                        )
+                elif instruction.endswith(".txt") or "/" in instruction:
+                    target = agent_base / safe_app_relative(instruction)
+                    resolved["instructions"].append(
+                        {
+                            "name": item["name"],
+                            "path": str(target),
+                            "exists": target.is_file(),
+                        }
+                    )
 
             actions = agent.get("actions")
             if actions:
@@ -154,7 +173,7 @@ def resolve_app_manifest(app_manifest: Path) -> dict[str, list[dict]]:
                             }
                         )
 
-            skills = agent.get("skills")
+            skills = agent.get("agent_skills")
             if skills:
                 for entry_item in iter_ref_entries(skills):
                     skill_target = resolve_entry_file(
@@ -169,20 +188,6 @@ def resolve_app_manifest(app_manifest: Path) -> dict[str, list[dict]]:
                             }
                         )
 
-            knowledge = agent.get("knowledge")
-            if knowledge:
-                for entry_item in iter_ref_entries(knowledge):
-                    knowledge_target = resolve_entry_file(
-                        agent_base, entry_item, kind="knowledge"
-                    )
-                    if knowledge_target is not None:
-                        resolved["knowledge"].append(
-                            {
-                                "name": entry_item.get("name", "knowledge"),
-                                "path": str(knowledge_target),
-                                "exists": knowledge_target.is_file(),
-                            }
-                        )
 
     return resolved
 

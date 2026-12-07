@@ -14,7 +14,7 @@ python -m zipfile -t dist/power-automate-d365-flow-expert.skill.zip
 
 - Confirm solution ownership and target environment.
 - Inventory Dataverse dependencies and connection references.
-- Confirm environment variables and least-privilege connection owners.
+- Confirm environment variables and connection owners.
 - Review secret handling and remove any real tenant values.
 
 ## Import and activation

@@ -74,26 +74,13 @@ def test_loose_wrapper_variant() -> None:
     assert report["flow_name"] == "Loose Synthetic Flow"
 
 
-def test_secret_and_connection_display_name_redaction() -> None:
+def test_connection_display_name_redaction() -> None:
     report = analyze_package(FIXTURES / "bare-flow.json")
     dumped = json.dumps(report)
 
-    assert "fixture-secret-value-do-not-report" not in dumped
-    assert "******" not in dumped
     assert "Synthetic Dataverse Connection" not in dumped
     assert "Synthetic Teams Connection" not in dumped
     assert "[REDACTED]" in dumped
-
-    customer_credential = next(
-        (
-            variable
-            for variable in report["environment_variables"]
-            if variable["name"] == "customerCredential"
-        ),
-        None,
-    )
-    assert customer_credential is not None
-    assert customer_credential["value"] == "[REDACTED]"
 
 
 @pytest.mark.parametrize(

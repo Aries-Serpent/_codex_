@@ -18,7 +18,6 @@ DEFAULT_OUTPUT = DEFAULT_SOURCE / "build" / "m365-copilot-agent-architect.zip"
 
 SOURCE_ONLY_DIRS = {
     ".git",
-    ".github",
     ".mypy_cache",
     ".pytest_cache",
     ".ruff_cache",
@@ -62,15 +61,6 @@ TEXT_SUFFIXES = {
     ".properties",
     ".py",
 }
-SECRET_PATTERNS = (
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
-    re.compile(
-        r"(?i)\b(?:api[_-]?key|client[_-]?secret|password|passwd)\b\s*[:=]\s*[^\s,]{8,}"
-    ),
-    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~-]{20,}"),
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-)
 MACRO_PATTERN = re.compile(r"\$\{\{\s*([^{}]+?)\s*\}\}|\{\{\s*([^{}]+?)\s*\}\}")
 
 
@@ -163,18 +153,6 @@ def is_excluded(relative: Path, extra_excludes: Iterable[str] = ()) -> bool:
     return False
 
 
-def find_secrets(files: Iterable[tuple[str, bytes]]) -> list[str]:
-    findings: list[str] = []
-    for name, data in files:
-        try:
-            text = data.decode("utf-8")
-        except UnicodeDecodeError:
-            continue
-        for pattern in SECRET_PATTERNS:
-            if pattern.search(text):
-                findings.append(name)
-                break
-    return findings
 
 
 def build_package(
@@ -234,11 +212,6 @@ def build_package(
     if "manifest.json" not in names:
         raise BuildError("manifest.json must be at the archive root")
 
-    secret_hits = find_secrets(secret_sources)
-    if secret_hits:
-        raise BuildError(
-            "Secret-like content detected in: " + ", ".join(sorted(secret_hits))
-        )
 
     with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.comment = b""

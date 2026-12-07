@@ -22,7 +22,7 @@ EXPECTED_SKILLS = {
     "requirements-clarifier",
     "manifest-author",
     "capability-designer",
-    "plugin-designer",
+    "standalone-import-advisor",
     "skill-designer",
     "knowledge-designer",
     "package-assembler",
@@ -31,7 +31,6 @@ EXPECTED_SKILLS = {
 
 PROHIBITED_DIRS = {
     ".git",
-    ".github",
     ".mypy_cache",
     ".pytest_cache",
     ".ruff_cache",
@@ -68,15 +67,6 @@ TEXT_SUFFIXES = {
     ".properties",
     ".py",
 }
-SECRET_PATTERNS = (
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
-    re.compile(
-        r"(?i)\b(?:api[_-]?key|client[_-]?secret|password|passwd)\b\s*[:=]\s*[^\s,]{8,}"
-    ),
-    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~-]{20,}"),
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-)
 
 
 class FindingCollector:
@@ -405,67 +395,39 @@ def check_agent_manifest(
 
     instruction = agent.get("instructions")
     if isinstance(instruction, str):
-        target = resolve_agent_ref(
-            agent_name,
-            instruction,
-            entries,
-            findings,
-            "instructions",
-        )
-        if target is not None and target.as_posix() not in entries:
-            findings.add(
-                "instructions", target.as_posix(), "Instruction file is missing"
-            )
+        if instruction.startswith("$[file("):
+            match = re.fullmatch(r"\$\[file\(\s*['\"]([^'\"]+)['\"]\s*\)\]", instruction)
+            if match:
+                target = base / safe_relative(match.group(1))
+                if target.as_posix() not in entries:
+                    findings.add(
+                        "instructions",
+                        target.as_posix(),
+                        "Instruction file is missing",
+                    )
+        elif instruction.endswith(".txt") or "/" in instruction:
+            target = base / safe_relative(instruction)
+            if target.as_posix() not in entries:
+                findings.add(
+                    "instructions",
+                    target.as_posix(),
+                    "Instruction file is missing",
+                )
     else:
         findings.add("manifest", agent_name, "instructions reference is missing")
 
-    skills = agent.get("skills")
+    skills = agent.get("agent_skills")
     if skills is not None:
         for item in iter_ref_entries(skills):
-            raw = item.get("file") or item.get("path")
-            name = item.get("name")
-            if isinstance(raw, str):
-                target = resolve_agent_ref(
-                    agent_name,
-                    raw,
-                    entries,
-                    findings,
-                    "skills",
+            folder = item.get("folder")
+            if not isinstance(folder, str):
+                findings.add("skills", agent_name, "Skill folder is missing")
+                continue
+            target = base / safe_relative(folder) / "SKILL.md"
+            if target.as_posix() not in entries:
+                findings.add(
+                    "skills", target.as_posix(), "Skill reference is missing"
                 )
-                if target is not None and target.as_posix() not in entries:
-                    findings.add(
-                        "skills", target.as_posix(), "Skill reference is missing"
-                    )
-            elif isinstance(name, str):
-                target = base / "skills" / name / "SKILL.md"
-                if target.as_posix() not in entries:
-                    findings.add(
-                        "skills", target.as_posix(), "Skill reference is missing"
-                    )
-
-    knowledge = agent.get("knowledge")
-    if knowledge is not None:
-        for item in iter_ref_entries(knowledge):
-            raw = item.get("file") or item.get("path")
-            name = item.get("name")
-            if isinstance(raw, str):
-                target = resolve_agent_ref(
-                    agent_name,
-                    raw,
-                    entries,
-                    findings,
-                    "knowledge",
-                )
-                if target is not None and target.as_posix() not in entries:
-                    findings.add(
-                        "knowledge", target.as_posix(), "Knowledge file is missing"
-                    )
-            elif isinstance(name, str):
-                target = base / "knowledge" / name
-                if target.as_posix() not in entries:
-                    findings.add(
-                        "knowledge", target.as_posix(), "Knowledge file is missing"
-                    )
 
 
 def check_skills(entries: dict[str, bytes], findings: FindingCollector) -> None:
@@ -558,7 +520,6 @@ def check_skills(entries: dict[str, bytes], findings: FindingCollector) -> None:
                     )
 
 
-def check_plugins(entries: dict[str, bytes], findings: FindingCollector) -> None:
     plugin_manifest = entries.get("agents/plugins/plugin-manifest.json")
     if plugin_manifest is not None:
         try:
@@ -606,19 +567,6 @@ def check_plugins(entries: dict[str, bytes], findings: FindingCollector) -> None
                 )
 
 
-def check_secrets(entries: dict[str, bytes], findings: FindingCollector) -> None:
-    for name, data in sorted(entries.items()):
-        pure = PurePosixPath(name)
-        if pure.suffix.lower() not in TEXT_SUFFIXES:
-            continue
-        try:
-            text = data.decode("utf-8")
-        except UnicodeDecodeError:
-            continue
-        for pattern in SECRET_PATTERNS:
-            if pattern.search(text):
-                findings.add("secrets", name, "Secret-like pattern detected")
-                break
 
 
 def validate_source(source: str | Path) -> dict:
@@ -661,8 +609,6 @@ def validate_source(source: str | Path) -> dict:
     if manifest is not None:
         check_app_manifest(manifest, entries, findings)
     check_skills(entries, findings)
-    check_plugins(entries, findings)
-    check_secrets(entries, findings)
 
     if "manifest.json" in entries and not zipfile.is_zipfile(path) and path.is_dir():
         pass

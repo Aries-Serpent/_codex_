@@ -9,4 +9,4 @@ Define approved knowledge sources, update ownership, freshness, and fallback
 behavior. Prefer small, attributable files over broad or stale content.
 
 Mark placeholder knowledge clearly and require human replacement before a
-production deployment. Never embed credentials or private source material.
+production deployment. Never embed sensitive or private source material.

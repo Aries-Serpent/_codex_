@@ -4,11 +4,18 @@ This isolated project provides a Microsoft 365 Copilot declarative agent for
 Dynamics 365 administrators who design or review solution-aware Power Automate
 flows for Dynamics 365 Customer Service workspace.
 
-The agent is design-only: it has no live action endpoint, performs no remote
-calls, and never executes uploaded archive content. Users upload an exported
-flow ZIP or solution ZIP; local tools reverse-engineer supported WDL JSON,
-redact secret-like values and connection display names, summarize the flow,
-and produce Mermaid `flowchart TD` diagrams.
+The agent is standalone: it has no live action endpoint, performs no remote
+calls, and never executes uploaded archive content. Upload an exported flow ZIP
+or solution ZIP; the included skill analyzes WDL JSON, redacts password-like
+values and connection display names, summarizes the flow, and produces Mermaid
+`flowchart TD` diagrams.
+
+Import `appPackage/build/power-automate-d365-flow-expert.zip` through
+**Microsoft 365 Copilot Chat > Settings > Import agent**. No source repository,
+hosted runtime, or external setup is required.
+
+The package is self-contained. It has no live action, external runtime,
+credential configuration, or source-repository reference.
 
 ## Build
 
@@ -21,21 +28,7 @@ python -m zipfile -t appPackage/build/power-automate-d365-flow-expert.zip
 python -m zipfile -t dist/power-automate-d365-flow-expert.skill.zip
 ```
 
-## Analyze an archive
-
-```sh
-python3 tools/analyze_flow_package.py \
-  --input fixtures/solution-export.zip \
-  --output-dir build/reports \
-  --format all
-```
-
-Supported inputs are solution exports, legacy `Microsoft.Flow/flows/...`
-packages, loose flow-definition ZIPs, and bare flow JSON. The analyzer uses
-only the Python 3.12 standard library and does not extract or execute archive
-files.
-
-## Validation
+## Import validation
 
 ```sh
 ./ci/validate.sh

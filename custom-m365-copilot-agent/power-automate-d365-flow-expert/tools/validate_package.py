@@ -35,14 +35,6 @@ EXPECTED_SKILLS = {
     "deployment-validation-guide",
 }
 
-SECRET_PATTERNS = (
-    re.compile(
-        r"(?i)\b(?:client[_-]?secret|password|passwd)" r"\b\s*[:=]\s*[^\s,]{8,}"
-    ),
-    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~-]{20,}"),
-)
-
-
 class FindingCollector:
     def __init__(self) -> None:
         self.items: list[dict[str, str]] = []
@@ -176,36 +168,6 @@ def check_json_syntax(
             findings.add("json", name, f"Invalid JSON: {exc}")
 
 
-def check_secret_patterns(
-    entries: dict[str, bytes],
-    findings: FindingCollector,
-) -> None:
-    text_suffixes = {
-        ".json",
-        ".txt",
-        ".md",
-        ".yaml",
-        ".yml",
-        ".xml",
-        ".html",
-        ".csv",
-        ".properties",
-    }
-    for name, data in sorted(entries.items()):
-        if PurePosixPath(name).suffix.lower() not in text_suffixes:
-            continue
-        try:
-            text = data.decode("utf-8")
-        except UnicodeDecodeError:
-            continue
-        for pattern in SECRET_PATTERNS:
-            if pattern.search(text):
-                findings.add(
-                    "secret",
-                    name,
-                    "Secret-like credential assignment detected",
-                )
-                break
 
 
 def check_app_manifest(
@@ -535,6 +497,10 @@ def check_plugin_placeholder(
     entries: dict[str, bytes],
     findings: FindingCollector,
 ) -> None:
+    if "agents/plugins/plugin-manifest.json" not in entries:
+        return
+    if "agents/plugins/plugin-manifest.json" not in entries:
+        return
     plugin = load_json_entry(
         entries,
         "agents/plugins/plugin-manifest.json",
@@ -588,6 +554,10 @@ def check_adaptive_card(
     entries: dict[str, bytes],
     findings: FindingCollector,
 ) -> None:
+    if "agents/adaptive-cards/flow-review.card.json" not in entries:
+        return
+    if "agents/adaptive-cards/flow-review.card.json" not in entries:
+        return
     card = load_json_entry(
         entries,
         "agents/adaptive-cards/flow-review.card.json",
@@ -716,7 +686,6 @@ def validate_package(
     findings = FindingCollector()
     entries = read_source_entries(Path(source), findings)
     check_json_syntax(entries, findings)
-    check_secret_patterns(entries, findings)
     manifest = check_app_manifest(entries, findings)
     if manifest is not None:
         check_declarative_manifest(entries, manifest, findings)

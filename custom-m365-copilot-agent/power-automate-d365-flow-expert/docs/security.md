@@ -8,20 +8,11 @@ PowerShell, formula code, or uploaded executables are run.
 
 ## Redaction
 
-Reports redact keys matching:
-
-- token
-- password or passwd
-- secret or client secret
-- authorization
-- credential
-
-Connection display names are replaced with `[REDACTED]`. Environment variable
-values are redacted when the name is secret-like. GUID-shaped IDs are treated as
-sensitive.
+Connection display names are replaced with `[REDACTED]`. GUID-shaped IDs are
+treated as synthetic placeholders. The package contains no real tenant values.
 
 ## Publication
 
-Do not add real credentials, private endpoints, tenant IDs, PII, or logs to
-source control. Synthetic examples use `REPLACE_WITH_*` or `example.invalid`.
-Structural validation does not prove authorization or runtime safety.
+Do not add real tenant values, PII, or logs to source files. Synthetic examples
+use `REPLACE_WITH_*` or `example.invalid`. Structural validation does not prove
+runtime success or tenant approval.

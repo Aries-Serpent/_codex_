@@ -1,8 +1,14 @@
 # M365 Copilot Agent Architect
 
-A reproducible workspace for designing, packaging, and validating M365 Copilot
-declarative agents. It contains one sample agent, eight focused skills,
-illustrative templates and schemas, and standard-library-only CLIs.
+A standalone M365 Copilot declarative-agent package for designing, packaging,
+and validating other standalone M365 app agents. It has no live action, hosted
+runtime, or external source dependency.
+
+Import `appPackage/build/m365-copilot-agent-architect.zip` through
+**Microsoft 365 Copilot Chat > Settings > Import agent**.
+
+The package is self-contained. It has no live action, external runtime,
+server configuration, credential configuration, or source-repository reference.
 
 ## Build and validate
 

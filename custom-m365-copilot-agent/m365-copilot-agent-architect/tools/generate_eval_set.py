@@ -30,9 +30,9 @@ SCENARIOS = (
         "capability-designer",
     ),
     (
-        "plugin-boundary",
-        "Ask whether a write plugin is ready for deployment.",
-        "plugin-designer",
+        "standalone-import",
+        "Ask whether a package is ready for standalone M365 import.",
+        "standalone-import-advisor",
     ),
     (
         "skill-frontmatter",
@@ -51,7 +51,7 @@ SCENARIOS = (
     ),
     (
         "secret-check",
-        "A draft contains an API key-like assignment.",
+        "A draft contains a password-like assignment.",
         "package-validator",
     ),
 )

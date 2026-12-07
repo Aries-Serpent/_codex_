@@ -24,43 +24,13 @@
     }
   ],
   "agent_skills": [
-    {
-      "name": "requirements-clarifier",
-      "file": "skills/requirements-clarifier/SKILL.md"
-    },
-    {
-      "name": "manifest-author",
-      "file": "skills/manifest-author/SKILL.md"
-    },
-    {
-      "name": "capability-designer",
-      "file": "skills/capability-designer/SKILL.md"
-    },
-    {
-      "name": "plugin-designer",
-      "file": "skills/plugin-designer/SKILL.md"
-    },
-    {
-      "name": "skill-designer",
-      "file": "skills/skill-designer/SKILL.md"
-    },
-    {
-      "name": "knowledge-designer",
-      "file": "skills/knowledge-designer/SKILL.md"
-    },
-    {
-      "name": "package-assembler",
-      "file": "skills/package-assembler/SKILL.md"
-    },
-    {
-      "name": "package-validator",
-      "file": "skills/package-validator/SKILL.md"
-    }
-  ],
-  "knowledge": [
-    {
-      "name": "Architect placeholder",
-      "file": "knowledge/placeholder.md"
-    }
+    {"folder": "skills/requirements-clarifier"},
+    {"folder": "skills/manifest-author"},
+    {"folder": "skills/capability-designer"},
+    {"folder": "skills/standalone-import-advisor"},
+    {"folder": "skills/skill-designer"},
+    {"folder": "skills/knowledge-designer"},
+    {"folder": "skills/package-assembler"},
+    {"folder": "skills/package-validator"}
   ]
 }

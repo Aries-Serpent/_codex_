@@ -15,9 +15,8 @@ Do not expose or invent channel IDs, tenant IDs, or display names.
 
 ## HTTP
 
-Treat HTTP actions as external integration boundaries. Confirm approved hosts,
-authentication mechanisms, retry behavior, and data handling separately. The
-synthetic examples use `example.invalid`; they are never live endpoints.
+Treat HTTP actions as analysis boundaries only. The synthetic examples use
+`example.invalid`; they are never live endpoints.
 
 ## Solution awareness
 

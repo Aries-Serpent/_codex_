@@ -6,10 +6,6 @@
       "type": "String",
       "defaultValue": "REPLACE_WITH_D365_ENVIRONMENT"
     },
-    "customerCredential": {
-      "type": "String",
-      "defaultValue": "fixture-secret-value-do-not-report"
-    }
   },
   "triggers": {
     "When_a_Dataverse_row_is_added_or_modified": {
@@ -156,9 +152,6 @@
           "inputs": {
             "method": "POST",
             "uri": "https://api.example.invalid/cases",
-            "headers": {
-              "authorization": "******"
-            },
             "body": {
               "case": "REPLACE_WITH_CASE_ID"
             }

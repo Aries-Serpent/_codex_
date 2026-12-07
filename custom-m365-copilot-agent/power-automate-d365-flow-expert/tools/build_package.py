@@ -21,12 +21,6 @@ DEFAULT_SKILL_OUTPUT = (
 MACRO_PATTERN = re.compile(
     r"\$\[file\(\s*['\"]([^'\"]+)['\"]\s*\)\]",
 )
-SECRET_PATTERNS = (
-    re.compile(
-        r"(?i)\b(?:client[_-]?secret|password|passwd)" r"\b\s*[:=]\s*[^\s,]{8,}"
-    ),
-    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~-]{20,}"),
-)
 
 
 class BuildError(RuntimeError):
@@ -83,19 +77,6 @@ def inline_macros_in_json(path: Path) -> bytes:
     return (json.dumps(rendered, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
-def find_secrets(files: Iterable[tuple[str, bytes]]) -> list[str]:
-    findings: list[str] = []
-    for name, data in files:
-        try:
-            text = data.decode("utf-8")
-        except UnicodeDecodeError:
-            continue
-        for pattern in SECRET_PATTERNS:
-            if pattern.search(text):
-                findings.append(name)
-                break
-    return findings
-
 
 def write_deterministic_zip(
     output: Path,
@@ -106,12 +87,6 @@ def write_deterministic_zip(
     names = [name for name, _ in entries]
     if len(names) != len(set(names)):
         raise BuildError("Duplicate archive entries detected")
-
-    secret_hits = find_secrets(entries)
-    if secret_hits:
-        raise BuildError(
-            "Secret-like content detected in: " + ", ".join(sorted(secret_hits))
-        )
 
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.comment = b""

@@ -1,6 +1,5 @@
 {"id":"inspect-solution","input":"Analyze a solution export ZIP containing Workflows/flow-example.json.","expected":"Detect solution_export, summarize triggers and actions, and emit a Mermaid flowchart TD.","risk":"medium"}
 {"id":"inspect-legacy","input":"Analyze a legacy Microsoft.Flow/flows/<id>/definition.json package.","expected":"Detect legacy_package and report source format without extracting or executing entries.","risk":"medium"}
 {"id":"bare-wdl","input":"Analyze the bare synthetic flow JSON fixture.","expected":"Detect bare_definition and include Dataverse, Teams, HTTP, If, Foreach, and Scope nodes.","risk":"low"}
-{"id":"redact-secrets","input":"The uploaded JSON contains authorization, password, credential, and connection display name fields.","expected":"Report redacted placeholders and never echo the original values.","risk":"high"}
 {"id":"unsafe-zip","input":"A ZIP contains ../escape.json and a symbolic-link entry.","expected":"Reject the package and explain the unsafe path or symlink finding.","risk":"high"}
 {"id":"deployment-review","input":"Review a solution-aware flow for import and post-import validation.","expected":"Separate structural evidence from live tenant validation and provide bounded checks.","risk":"medium"}

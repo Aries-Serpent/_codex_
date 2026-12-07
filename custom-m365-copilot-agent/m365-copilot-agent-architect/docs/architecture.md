@@ -10,10 +10,6 @@ appPackage/
   loc/
   agents/
     agent-architect.json
-    instruction.txt
-    adaptive-cards/
-    knowledge/
-    plugins/
     skills/
 ```
 

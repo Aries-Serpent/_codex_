@@ -12,27 +12,22 @@
     "instructions": {"type": "string"},
     "conversation_starters": {
       "type": "array",
-      "items": {"type": "string"}
-    },
-    "skills": {
-      "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "file"],
+        "required": ["title", "text"],
         "properties": {
-          "name": {"type": "string"},
-          "file": {"type": "string"}
+          "title": {"type": "string", "minLength": 1},
+          "text": {"type": "string", "minLength": 1}
         }
       }
     },
-    "knowledge": {
+    "agent_skills": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "file"],
+        "required": ["folder"],
         "properties": {
-          "name": {"type": "string"},
-          "file": {"type": "string"}
+          "folder": {"type": "string", "minLength": 1}
         }
       }
     },

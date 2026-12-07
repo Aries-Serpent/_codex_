@@ -13,5 +13,5 @@ should describe purpose, inputs, procedure, outputs, and limits.
 - Exactly one skill directory per skill
 - Required name and description frontmatter
 - Small frontmatter and bounded body length
-- No secrets or network calls in scripts
+- No sensitive values or network calls in scripts
 - At least one practical example or validation check

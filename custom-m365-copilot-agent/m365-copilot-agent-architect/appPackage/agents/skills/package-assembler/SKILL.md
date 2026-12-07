@@ -13,6 +13,6 @@ without writing unresolved macros into deployable JSON.
 
 - Forward-slash ZIP paths
 - No wrapper directory
-- No cache, source-control, temporary, or secret entries
+- No cache, source-control, temporary, or sensitive entries
 - Fixed date metadata for reproducible output
 - No live plugin endpoints

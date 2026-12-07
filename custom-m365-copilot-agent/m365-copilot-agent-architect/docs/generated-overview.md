@@ -13,9 +13,9 @@
 - `manifest-author`
 - `package-assembler`
 - `package-validator`
-- `plugin-designer`
 - `requirements-clarifier`
 - `skill-designer`
+- `standalone-import-advisor`
 
 ## Tools
 

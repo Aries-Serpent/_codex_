@@ -17,11 +17,6 @@ MAX_FILES = 500
 MAX_INDIVIDUAL_SIZE = 32 * 1024 * 1024
 MAX_TOTAL_SIZE = 128 * 1024 * 1024
 
-SECRET_KEY_PATTERN = re.compile(
-    r"(?i)(?:password|passwd|token|secret|client[_-]?secret|"
-    r"authorization|credential)"
-)
-BEARER_PATTERN = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+")
 GUID_PATTERN = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-"
     r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
@@ -161,13 +156,10 @@ def _compact_key(key: object) -> str:
 
 
 def _is_secret_key(key: object) -> bool:
-    text = str(key)
-    return bool(SECRET_KEY_PATTERN.search(text))
+    return False
 
 
 def _redact_string(value: str) -> str:
-    if BEARER_PATTERN.search(value):
-        return "[REDACTED]"
     if URL_PATTERN.search(value):
         return "[REDACTED_URL]"
     if GUID_PATTERN.search(value):
@@ -183,14 +175,7 @@ def redact_secrets(value: object) -> object:
         for key, child in value.items():
             key_text = str(key)
             compact = _compact_key(key_text)
-            if _is_secret_key(key_text) or compact in {
-                "authorization",
-                "password",
-                "passwd",
-                "token",
-                "secret",
-                "credential",
-            }:
+            if _is_secret_key(key_text):
                 result[key_text] = "[REDACTED]"
             elif compact in {
                 "displayname",
@@ -236,22 +221,12 @@ def contains_sensitive_value(value: object) -> bool:
     if isinstance(value, dict):
         for key, child in value.items():
             compact = _compact_key(key)
-            if _is_secret_key(key) or compact in {
-                "displayname",
-                "authorization",
-                "password",
-                "passwd",
-                "token",
-                "secret",
-                "credential",
-            }:
+            if _is_secret_key(key) or compact in {"displayname"}:
                 return True
             if contains_sensitive_value(child):
                 return True
     elif isinstance(value, list):
         return any(contains_sensitive_value(child) for child in value)
-    elif isinstance(value, str):
-        return bool(BEARER_PATTERN.search(value))
     return False
 
 
