@@ -123,9 +123,7 @@ def resolve_app_manifest(
 
     copilot_agents = manifest.get("copilotAgents")
     declarative = (
-        copilot_agents.get("declarativeAgents")
-        if isinstance(copilot_agents, dict)
-        else []
+        copilot_agents.get("declarativeAgents") if isinstance(copilot_agents, dict) else []
     )
     if isinstance(declarative, list):
         for entry in declarative:
@@ -228,9 +226,7 @@ def resolve_app_manifest(
     ):
         directory = app_root / relative
         if directory.is_dir():
-            category = (
-                "adaptive_cards" if relative.endswith("adaptive-cards") else "plugins"
-            )
+            category = "adaptive_cards" if relative.endswith("adaptive-cards") else "plugins"
             for path in sorted(directory.rglob("*")):
                 if path.is_file():
                     resolved[category].append(
@@ -285,10 +281,7 @@ def main() -> int:
 
     if args.check:
         missing = [
-            entry
-            for entries in resolved.values()
-            for entry in entries
-            if not entry["exists"]
+            entry for entries in resolved.values() for entry in entries if not entry["exists"]
         ]
         return 1 if missing else 0
     return 0

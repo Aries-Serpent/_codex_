@@ -11,6 +11,6 @@
 | `knowledge` | Agent-relative grounded knowledge entries |
 | `conversation_starters` | Short, representative prompts |
 
-Use forward-slash relative paths. Do not add live `actions` or server endpoints
+Use forward-slash relative paths. Do not add live `actions` or external endpoints
 to a design package unless a separate deployment review explicitly approves
 them.

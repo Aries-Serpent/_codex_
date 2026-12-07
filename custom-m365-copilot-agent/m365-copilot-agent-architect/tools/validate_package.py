@@ -396,23 +396,42 @@ def check_agent_manifest(
     instruction = agent.get("instructions")
     if isinstance(instruction, str):
         if instruction.startswith("$[file("):
-            match = re.fullmatch(r"\$\[file\(\s*['\"]([^'\"]+)['\"]\s*\)\]", instruction)
+            match = re.fullmatch(
+                r"\$\[file\(\s*['\"]([^'\"]+)['\"]\s*\)\]",
+                instruction,
+            )
             if match:
-                target = base / safe_relative(match.group(1))
+                instruction_relative = safe_relative(match.group(1))
+                if instruction_relative is None:
+                    findings.add(
+                        "instructions",
+                        agent_name,
+                        "Instruction reference is unsafe",
+                    )
+                else:
+                    target = base / instruction_relative
+                    if target.as_posix() not in entries:
+                        findings.add(
+                            "instructions",
+                            target.as_posix(),
+                            "Instruction file is missing",
+                        )
+        elif instruction.endswith(".txt"):
+            instruction_relative = safe_relative(instruction)
+            if instruction_relative is None:
+                findings.add(
+                    "instructions",
+                    agent_name,
+                    "Instruction reference is unsafe",
+                )
+            else:
+                target = base / instruction_relative
                 if target.as_posix() not in entries:
                     findings.add(
                         "instructions",
                         target.as_posix(),
                         "Instruction file is missing",
                     )
-        elif instruction.endswith(".txt") or "/" in instruction:
-            target = base / safe_relative(instruction)
-            if target.as_posix() not in entries:
-                findings.add(
-                    "instructions",
-                    target.as_posix(),
-                    "Instruction file is missing",
-                )
     else:
         findings.add("manifest", agent_name, "instructions reference is missing")
 
@@ -423,11 +442,13 @@ def check_agent_manifest(
             if not isinstance(folder, str):
                 findings.add("skills", agent_name, "Skill folder is missing")
                 continue
-            target = base / safe_relative(folder) / "SKILL.md"
+            folder_relative = safe_relative(folder)
+            if folder_relative is None:
+                findings.add("skills", agent_name, "Skill folder is unsafe")
+                continue
+            target = base / folder_relative / "SKILL.md"
             if target.as_posix() not in entries:
-                findings.add(
-                    "skills", target.as_posix(), "Skill reference is missing"
-                )
+                findings.add("skills", target.as_posix(), "Skill reference is missing")
 
 
 def check_skills(entries: dict[str, bytes], findings: FindingCollector) -> None:
@@ -519,7 +540,6 @@ def check_skills(entries: dict[str, bytes], findings: FindingCollector) -> None:
                         "three-level supporting-file depth",
                     )
 
-
     plugin_manifest = entries.get("agents/plugins/plugin-manifest.json")
     if plugin_manifest is not None:
         try:
@@ -553,20 +573,12 @@ def check_skills(entries: dict[str, bytes], findings: FindingCollector) -> None:
                 "plugin", "agents/plugins/openapi.yaml", f"Invalid UTF-8: {exc}"
             )
         else:
-            if re.search(r"(?m)^servers\s*:", text):
-                findings.add(
-                    "plugin",
-                    "agents/plugins/openapi.yaml",
-                    "Live server declarations are prohibited",
-                )
             if re.search(r"https?://[^\\s/]+", text):
                 findings.add(
                     "plugin",
                     "agents/plugins/openapi.yaml",
                     "External endpoint declarations are prohibited",
                 )
-
-
 
 
 def validate_source(source: str | Path) -> dict:

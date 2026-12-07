@@ -8,7 +8,7 @@ Import `appPackage/build/m365-copilot-agent-architect.zip` through
 **Microsoft 365 Copilot Chat > Settings > Import agent**.
 
 The package is self-contained. It has no live action, external runtime,
-server configuration, credential configuration, or source-repository reference.
+hosted setup, private configuration, or source-repository reference.
 
 ## Build and validate
 

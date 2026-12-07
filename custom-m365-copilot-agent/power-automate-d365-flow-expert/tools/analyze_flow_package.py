@@ -18,8 +18,7 @@ MAX_INDIVIDUAL_SIZE = 32 * 1024 * 1024
 MAX_TOTAL_SIZE = 128 * 1024 * 1024
 
 GUID_PATTERN = re.compile(
-    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-"
-    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
+    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
 )
 URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
 CONNECTION_KEY_PATTERN = re.compile(
@@ -69,29 +68,19 @@ def read_safe_zip(path: str | Path) -> dict[str, bytes]:
             posix = _safe_relative_name(name)
             normalized = posix.as_posix()
             if normalized in normalized_names:
-                raise UnsafeArchiveError(
-                    f"Duplicate normalized ZIP entry: {normalized}"
-                )
+                raise UnsafeArchiveError(f"Duplicate normalized ZIP entry: {normalized}")
             normalized_names.add(normalized)
 
             if info.flag_bits & 0x1:
-                raise UnsafeArchiveError(
-                    f"Encrypted ZIP entries are prohibited: {name}"
-                )
+                raise UnsafeArchiveError(f"Encrypted ZIP entries are prohibited: {name}")
 
             mode = (info.external_attr >> 16) & 0xFFFF
             if stat.S_ISLNK(mode):
-                raise UnsafeArchiveError(
-                    f"Symbolic-link ZIP entries are prohibited: {name}"
-                )
+                raise UnsafeArchiveError(f"Symbolic-link ZIP entries are prohibited: {name}")
             if mode and stat.S_ISCHR(mode):
-                raise UnsafeArchiveError(
-                    f"Character-device ZIP entries are prohibited: {name}"
-                )
+                raise UnsafeArchiveError(f"Character-device ZIP entries are prohibited: {name}")
             if mode and stat.S_ISBLK(mode):
-                raise UnsafeArchiveError(
-                    f"Block-device ZIP entries are prohibited: {name}"
-                )
+                raise UnsafeArchiveError(f"Block-device ZIP entries are prohibited: {name}")
             if mode and stat.S_ISFIFO(mode):
                 raise UnsafeArchiveError(f"FIFO ZIP entries are prohibited: {name}")
 
@@ -105,25 +94,18 @@ def read_safe_zip(path: str | Path) -> dict[str, bytes]:
                 raise UnsafeArchiveError(f"ZIP entry exceeds 32 MB: {name}")
             total_size += info.file_size
             if total_size > MAX_TOTAL_SIZE:
-                raise UnsafeArchiveError(
-                    "ZIP exceeds the 128 MB decompressed-size limit"
-                )
+                raise UnsafeArchiveError("ZIP exceeds the 128 MB decompressed-size limit")
 
             try:
                 data = archive.read(info)
             except (RuntimeError, zipfile.BadZipFile, OSError) as exc:
-                raise UnsafeArchiveError(
-                    f"Cannot safely read ZIP entry {name}: {exc}"
-                ) from exc
+                raise UnsafeArchiveError(f"Cannot safely read ZIP entry {name}: {exc}") from exc
             if len(data) > MAX_INDIVIDUAL_SIZE:
-                raise UnsafeArchiveError(
-                    f"ZIP entry exceeds 32 MB after decompression: {name}"
-                )
+                raise UnsafeArchiveError(f"ZIP entry exceeds 32 MB after decompression: {name}")
             actual_total += len(data)
             if actual_total > MAX_TOTAL_SIZE:
                 raise UnsafeArchiveError(
-                    "ZIP exceeds the 128 MB decompressed-size limit "
-                    "after decompression"
+                    "ZIP exceeds the 128 MB decompressed-size limit " "after decompression"
                 )
             entries[normalized] = data
 
@@ -144,8 +126,7 @@ def detect_zip_type(entries: Mapping[str, bytes]) -> str:
     if any(re.search(r"(?:^|/)workflows/[^/]+\.json$", name) for name in names):
         return "solution_export"
     if any(
-        re.search(r"(?:^|/)microsoft\.flow/flows/[^/]+/definition\.json$", name)
-        for name in names
+        re.search(r"(?:^|/)microsoft\.flow/flows/[^/]+/definition\.json$", name) for name in names
     ):
         return "legacy_package"
     return "loose_definition"
@@ -216,7 +197,7 @@ def redact_secrets(value: object) -> object:
 
 
 def contains_sensitive_value(value: object) -> bool:
-    """Best-effort check for secret-like keys or credential-shaped strings."""
+    """Best-effort check for sensitive keys or access-shaped strings."""
 
     if isinstance(value, dict):
         for key, child in value.items():
@@ -502,9 +483,7 @@ def _parse_connection_references(
             {
                 "name": str(key),
                 "connectionName": value.get("connectionName"),
-                "displayName": (
-                    "[REDACTED]" if value.get("displayName") else "[REDACTED]"
-                ),
+                "displayName": ("[REDACTED]" if value.get("displayName") else "[REDACTED]"),
                 "apiId": value.get("apiId") or value.get("id"),
             }
         )
@@ -535,18 +514,10 @@ def _collect_environment_variables(
                 continue
             env_scalar = value
             if isinstance(value, dict):
-                env_scalar = (
-                    value.get("defaultValue")
-                    or value.get("value")
-                    or value.get("default")
-                )
+                env_scalar = value.get("defaultValue") or value.get("value") or value.get("default")
             variables[name] = {
                 "name": name,
-                "value": (
-                    "[REDACTED]"
-                    if _is_secret_key(name)
-                    else _redacted_scalar(env_scalar)
-                ),
+                "value": ("[REDACTED]" if _is_secret_key(name) else _redacted_scalar(env_scalar)),
                 "source": "environmentVariables",
             }
 
@@ -571,9 +542,7 @@ def _collect_environment_variables(
             variables[name] = {
                 "name": name,
                 "value": (
-                    "[REDACTED]"
-                    if _is_secret_key(name)
-                    else _redacted_scalar(parameter_scalar)
+                    "[REDACTED]" if _is_secret_key(name) else _redacted_scalar(parameter_scalar)
                 ),
                 "type": value_type,
                 "source": "parameters",
@@ -689,9 +658,7 @@ def parse_flow_definition(
 
     sensitive = contains_sensitive_value(envelope)
     if sensitive:
-        warnings.append(
-            "Secret-like values and connection display names were redacted."
-        )
+        warnings.append("Secret-like values and connection display names were redacted.")
 
     flow: dict[str, object] = {
         "flow_name": flow_name,
@@ -728,9 +695,7 @@ def _status_label(statuses: object) -> str:
     if not isinstance(statuses, list):
         return "runAfter"
     cleaned = [
-        str(status).strip()
-        for status in statuses
-        if isinstance(status, str) and status.strip()
+        str(status).strip() for status in statuses if isinstance(status, str) and status.strip()
     ]
     return ", ".join(cleaned) if cleaned else "runAfter"
 
@@ -760,18 +725,13 @@ def generate_mermaid(flow_or_report: Mapping[str, Any]) -> str:
         if trigger_items:
             trigger = trigger_items[0]
             trigger_name = (
-                str(trigger.get("name", "Trigger"))
-                if isinstance(trigger, dict)
-                else "Trigger"
+                str(trigger.get("name", "Trigger")) if isinstance(trigger, dict) else "Trigger"
             )
             trigger_type = (
-                str(trigger.get("type", "Trigger"))
-                if isinstance(trigger, dict)
-                else "Trigger"
+                str(trigger.get("type", "Trigger")) if isinstance(trigger, dict) else "Trigger"
             )
             lines.append(
-                f'  {start_id}["Trigger: {_label(trigger_name)} '
-                f'({_label(trigger_type)})"]'
+                f'  {start_id}["Trigger: {_label(trigger_name)} ' f'({_label(trigger_type)})"]'
             )
         else:
             lines.append(f'  {start_id}["Start: no trigger detected"]')
@@ -811,8 +771,7 @@ def generate_mermaid(flow_or_report: Mapping[str, Any]) -> str:
                 entry_id = f"{container_id}_entry"
                 node_ids[name] = entry_id
                 lines.append(
-                    f'  subgraph {container_id}["'
-                    f'{_label(action_type)}: {_label(name)}"]'
+                    f'  subgraph {container_id}["' f'{_label(action_type)}: {_label(name)}"]'
                 )
                 lines.append(f'    {entry_id}["{_label(action_type)}: {_label(name)}"]')
 
@@ -1080,9 +1039,7 @@ def _build_report(
 
     report_input: dict[str, object] = {
         "flow_name": (
-            str(first.get("flow_name", "Multiple flows"))
-            if len(flows) == 1
-            else "Multiple flows"
+            str(first.get("flow_name", "Multiple flows")) if len(flows) == 1 else "Multiple flows"
         ),
         "source_format": source_format,
         "zip_type": source_format,
@@ -1169,9 +1126,7 @@ def analyze_package(input_path: str | Path) -> dict[str, Any]:
                 ):
                     envelope = _load_json_bytes(data, name)
                     parts = PurePosixPath(name).parts
-                    fallback = (
-                        parts[-2] if len(parts) >= 2 else PurePosixPath(name).stem
-                    )
+                    fallback = parts[-2] if len(parts) >= 2 else PurePosixPath(name).stem
                     flow = parse_flow_definition(
                         envelope,
                         fallback_name=fallback,

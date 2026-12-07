@@ -15,7 +15,7 @@ Import `appPackage/build/power-automate-d365-flow-expert.zip` through
 hosted runtime, or external setup is required.
 
 The package is self-contained. It has no live action, external runtime,
-credential configuration, or source-repository reference.
+private configuration, or source-repository reference.
 
 ## Build
 
@@ -35,7 +35,7 @@ python -m zipfile -t dist/power-automate-d365-flow-expert.skill.zip
 ```
 
 The app package and standalone skill ZIP are local structural artifacts, not
-proof of Microsoft-hosted validation or tenant authorization.
+proof of Microsoft-hosted validation or tenant approval.
 
 ## Reference links
 

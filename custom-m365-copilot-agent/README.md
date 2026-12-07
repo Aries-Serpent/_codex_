@@ -4,6 +4,11 @@ This directory contains standalone custom Microsoft 365 Copilot agents.
 Every deployable agent is a single M365 app ZIP and does not require a hosted
 runtime, external source repository, or live setup.
 
+These are standalone Microsoft 365 Copilot declarative agents. They do not
+reference this repository, any other source codebase, a cloud account, hosted
+service, or private access value. Importing an agent requires only the deployable
+ZIP under its agent directory.
+
 ## Import contract
 
 1. Open Microsoft 365 Copilot Chat.
@@ -59,6 +64,13 @@ remain outside the ZIP.
 - [App package for Microsoft 365](https://learn.microsoft.com/en-us/office/dev/add-ins/overview/app-package-for-microsoft-365)
 - [Skills in declarative agents](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/declarative-agent-skills)
 - [Upload Microsoft Copilot custom agents](https://learn.microsoft.com/en-us/microsoft-365/copilot/agent-essentials/agent-lifecycle/agent-upload-agents)
+- [Build a declarative agent](https://learn.microsoft.com/en-us/plugins/build-reuse-declarative-agents)
+- [Build or reuse a skill](https://learn.microsoft.com/en-us/plugins/build-reuse-skills)
+- [Work IQ Dev Tools](https://microsoft.github.io/wiqd/)
+
+The Work IQ and Microsoft documentation links are authoring references only.
+They do not make the deployable agent packages depend on Work IQ, an external
+service, or a development environment.
 
 ## Standalone quality checklist
 

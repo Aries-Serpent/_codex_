@@ -5,12 +5,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Iterator
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_APP_MANIFEST = PROJECT_ROOT / "appPackage" / "manifest.json"
+INSTRUCTION_MACRO = re.compile(
+    r"\$\[file\(\s*['\"]([^'\"]+)['\"]\s*\)\]",
+)
 
 
 def load_json(path: Path) -> dict:
@@ -148,7 +152,7 @@ def resolve_app_manifest(app_manifest: Path) -> dict[str, list[dict]]:
                                 "exists": target.is_file(),
                             }
                         )
-                elif instruction.endswith(".txt") or "/" in instruction:
+                elif instruction.endswith(".txt"):
                     target = agent_base / safe_app_relative(instruction)
                     resolved["instructions"].append(
                         {
@@ -157,12 +161,22 @@ def resolve_app_manifest(app_manifest: Path) -> dict[str, list[dict]]:
                             "exists": target.is_file(),
                         }
                     )
+                else:
+                    resolved["instructions"].append(
+                        {
+                            "name": item["name"],
+                            "path": str(path),
+                            "exists": True,
+                        }
+                    )
 
             actions = agent.get("actions")
             if actions:
                 for entry_item in iter_ref_entries(actions):
                     action_target = resolve_entry_file(
-                        agent_base, entry_item, kind="actions"
+                        agent_base,
+                        entry_item,
+                        kind="actions",
                     )
                     if action_target is not None:
                         resolved["actions"].append(
@@ -187,7 +201,6 @@ def resolve_app_manifest(app_manifest: Path) -> dict[str, list[dict]]:
                                 "exists": skill_target.is_file(),
                             }
                         )
-
 
     return resolved
 
