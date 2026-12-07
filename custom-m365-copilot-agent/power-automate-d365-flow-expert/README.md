@@ -14,10 +14,10 @@ Deploy `appPackage/build/power-automate-d365-flow-expert.zip` through a supporte
 Teams custom-app sideload or a tenant administrator's
 **Microsoft 365 admin center > Agents > All agents > Add agent** workflow.
 This package does not have a **Settings > Import agent** installation route.
-No source repository, hosted runtime, or external setup is required.
+No external source, hosted runtime, or external setup is required.
 
 The package is self-contained. It has no live action, external runtime,
-private configuration, or source-repository reference.
+private configuration, or external-source reference.
 
 The included skill is limited to attached or uploaded flow artifacts and
 standard-library analysis. It declares no live API, MCP, server, or credential

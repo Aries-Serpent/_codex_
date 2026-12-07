@@ -16,7 +16,7 @@ Preserve historical standalone M365 app packages and add new skill-upload artifa
 4. Package each repeatable workflow as one independent skill ZIP with exactly
    one root `SKILL.md`.
 5. Do not declare live actions or external runtime dependencies.
-6. Do not reference repository or hosted source files.
+6. Do not reference external or hosted source files.
 7. Keep every package path relative and contained in the ZIP.
 8. Document Teams custom-app sideload or Microsoft 365 admin-center distribution,
    not a Copilot Chat Settings import button.

@@ -6,12 +6,14 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 from typing import cast
 
 try:
     from .build_skill_packages import (
         SkillBuildError,
+        build_all_skill_packages,
         discover_skill_sources,
         validate_skill_source,
         validate_skill_zip,
@@ -19,6 +21,7 @@ try:
 except ImportError:
     from build_skill_packages import (  # type: ignore[no-redef]
         SkillBuildError,
+        build_all_skill_packages,
         discover_skill_sources,
         validate_skill_source,
         validate_skill_zip,
@@ -33,6 +36,58 @@ def validate_catalog(
     zip_directory = Path(zip_root).resolve()
     findings: list[dict[str, str]] = []
     results: list[dict[str, object]] = []
+
+    with tempfile.TemporaryDirectory(prefix="m365-skills-rebuild-") as temp:
+        rebuilt = build_all_skill_packages(source_root, temp)
+        rebuilt_skills = rebuilt.get("skills")
+        rebuilt_by_name: dict[str, Path] = {}
+        if isinstance(rebuilt_skills, list):
+            for skill in rebuilt_skills:
+                if not isinstance(skill, dict):
+                    continue
+                name = str(skill.get("name", "")).strip()
+                output = str(skill.get("output", "")).strip()
+                if name and output:
+                    rebuilt_by_name[f"{name}.skill.zip"] = Path(output)
+
+        current_names = {path.name for path in zip_directory.glob("*.skill.zip") if path.is_file()}
+        expected_names = set(rebuilt_by_name)
+        for extra_name in sorted(current_names - expected_names):
+            findings.append(
+                {
+                    "category": "artifact",
+                    "path": str(zip_directory / extra_name),
+                    "message": "Stale skill ZIP has no matching skill source",
+                }
+            )
+        for missing_name in sorted(expected_names - current_names):
+            findings.append(
+                {
+                    "category": "artifact",
+                    "path": str(zip_directory / missing_name),
+                    "message": "Built skill ZIP is missing",
+                }
+            )
+        for name in sorted(expected_names & current_names):
+            rebuilt_path = rebuilt_by_name[name]
+            current_path = zip_directory / name
+            try:
+                if rebuilt_path.read_bytes() != current_path.read_bytes():
+                    findings.append(
+                        {
+                            "category": "artifact",
+                            "path": str(current_path),
+                            "message": "Skill ZIP drift: rebuild differs from checked-in artifact",
+                        }
+                    )
+            except OSError as exc:
+                findings.append(
+                    {
+                        "category": "artifact",
+                        "path": str(current_path),
+                        "message": f"Cannot compare reproducible skill ZIP: {exc}",
+                    }
+                )
 
     for source in sources:
         try:

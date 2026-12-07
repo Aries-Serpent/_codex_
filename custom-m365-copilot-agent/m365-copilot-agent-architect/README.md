@@ -10,7 +10,7 @@ Teams custom-app sideload or a tenant administrator's
 This package does not have a **Settings > Import agent** installation route.
 
 The package is self-contained. It has no live action, external runtime,
-hosted setup, private configuration, or source-repository reference.
+hosted setup, private configuration, or external-source reference.
 
 It declares exactly eight packaged skills and no live API, MCP, server, or
 credential action. Host-builtin capabilities such as Code Interpreter, image

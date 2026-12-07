@@ -13,6 +13,7 @@ import pytest
 CATALOG_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CATALOG_ROOT))
 
+import tools.state_bundle as state_bundle_module
 from tools.state_bundle import (  # noqa: E402
     LEDGER_NAME,
     MANIFEST_NAME,
@@ -71,6 +72,37 @@ def test_export_verify_rehydrate_round_trip() -> None:
         assert (destination / LEDGER_NAME).is_file()
 
 
+def test_rehydrate_reads_archive_once_and_reuses_verified_entries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        (source / "payload.txt").write_text("verified-original", encoding="utf-8")
+        bundle = root / "state.zip"
+        export_state_bundle(source, bundle, "One-read rehydration")
+
+        real_read = state_bundle_module.read_safe_state_zip
+        calls = 0
+
+        def counted_read(path: str | Path) -> dict[str, bytes]:
+            nonlocal calls
+            calls += 1
+            entries = real_read(path)
+            with zipfile.ZipFile(Path(path), "a") as archive:
+                archive.comment = b"mutated-after-read"
+            return entries
+
+        monkeypatch.setattr(state_bundle_module, "read_safe_state_zip", counted_read)
+        destination = root / "rehydrated"
+        rehydrated = rehydrate_state_bundle(bundle, destination)
+
+        assert calls == 1
+        assert rehydrated["executed_payload"] is False
+        assert (destination / "payload.txt").read_text(encoding="utf-8") == ("verified-original")
+
+
 def test_export_is_deterministic_and_fixed_metadata() -> None:
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
@@ -124,6 +156,29 @@ def test_ledger_append_and_existing_source_ledger() -> None:
         verification = verify_state_bundle(output)
         ledger_entries = cast(list[dict[str, object]], verification["ledger"])
         assert any(entry["event"] == "existing" for entry in ledger_entries)
+
+
+def test_missing_ledger_is_rejected() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        (source / "payload.txt").write_text("payload", encoding="utf-8")
+        bundle = root / "bundle.zip"
+        export_state_bundle(source, bundle, "Missing ledger")
+
+        without_ledger = root / "without-ledger.zip"
+        with zipfile.ZipFile(bundle, "r") as original_archive:
+            staged = {
+                info.filename: original_archive.read(info)
+                for info in original_archive.infolist()
+                if not info.is_dir() and info.filename != LEDGER_NAME
+            }
+        with zipfile.ZipFile(without_ledger, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for name, data in sorted(staged.items()):
+                archive.writestr(name, data)
+        with pytest.raises(StateBundleError, match="ledger.jsonl"):
+            verify_state_bundle(without_ledger)
 
 
 def test_payload_hash_mismatch_is_rejected() -> None:

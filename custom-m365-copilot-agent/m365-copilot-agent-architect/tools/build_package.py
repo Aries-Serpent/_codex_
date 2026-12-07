@@ -9,10 +9,20 @@ import os
 import re
 import sys
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Iterable, Mapping
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+CATALOG_ROOT = PROJECT_ROOT.parent
+CATALOG_TOOLS = CATALOG_ROOT / "tools"
+if str(CATALOG_TOOLS) not in sys.path:
+    sys.path.insert(0, str(CATALOG_TOOLS))
+from skill_validation import (  # type: ignore[no-redef]  # noqa: E402
+    SkillValidationError,
+    parse_skill_markdown,
+    validate_python_script_safety,
+)
+
 DEFAULT_SOURCE = PROJECT_ROOT / "appPackage"
 DEFAULT_OUTPUT = DEFAULT_SOURCE / "build" / "m365-copilot-agent-architect.zip"
 DEFAULT_SKILL_OUTPUT = PROJECT_ROOT / "dist" / "manifest-author.skill.zip"
@@ -29,9 +39,9 @@ SOURCE_ONLY_DIRS = {
     "dist",
     "docs",
     "evals",
+    "fixtures",
     "node_modules",
     "schemas",
-    "templates",
     "tests",
     "tools",
     "venv",
@@ -69,6 +79,7 @@ MAX_SKILL_FILE_BYTES = 25 * 1024 * 1024
 MAX_SKILL_FILES = 350
 MAX_SKILL_FILE_DEPTH = 3
 MAX_SKILL_INSTRUCTION_CHARS = 20_000
+MAX_SKILL_TOTAL_BYTES = 128 * 1024 * 1024
 MAX_SKILL_NAME_CHARS = 64
 MAX_SKILL_DESCRIPTION_CHARS = 1024
 SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
@@ -160,9 +171,8 @@ def is_excluded(relative: Path, extra_excludes: Iterable[str] = ()) -> bool:
     posix = relative.as_posix()
     if relative.parts and relative.parts[0] in SOURCE_ONLY_DIRS:
         return True
-    if relative.parts[:2] != ("agents", "skills"):
-        if any(part in SOURCE_ONLY_DIRS for part in relative.parts):
-            return True
+    if any(part in SOURCE_ONLY_DIRS for part in relative.parts):
+        return True
     if relative.name in SOURCE_ONLY_FILES:
         return True
     if relative.suffix.lower() in SOURCE_ONLY_SUFFIXES:
@@ -188,6 +198,13 @@ def check_script_safety(name: str, data: bytes) -> None:
     if not name.lower().endswith(
         (".py", ".js", ".mjs", ".cjs", ".ts", ".mts", ".sh", ".bash", ".ps1")
     ):
+        return
+    suffix = PurePosixPath(name).suffix.lower()
+    if suffix == ".py":
+        try:
+            validate_python_script_safety(name, text)
+        except SkillValidationError as exc:
+            raise BuildError(str(exc)) from exc
         return
     for pattern in FORBIDDEN_SCRIPT_PATTERNS:
         if pattern.search(text):
@@ -300,6 +317,7 @@ def build_standalone_skill(
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     staged: list[tuple[str, bytes]] = []
+    total_decompressed_size = 0
     for path in sorted(skill_dir.rglob("*")):
         if not path.is_file():
             continue
@@ -319,6 +337,12 @@ def build_standalone_skill(
                 f"Standalone skill file exceeds "
                 f"{MAX_SKILL_FILE_BYTES // (1024 * 1024)} MB: "
                 f"{relative.as_posix()}"
+            )
+        total_decompressed_size += len(data)
+        if total_decompressed_size > MAX_SKILL_TOTAL_BYTES:
+            raise BuildError(
+                f"Standalone skill decompressed size exceeds "
+                f"{MAX_SKILL_TOTAL_BYTES // (1024 * 1024)} MB"
             )
         if len(relative.parts) > 1 + MAX_SKILL_FILE_DEPTH:
             raise BuildError(
@@ -343,41 +367,10 @@ def build_standalone_skill(
             text = skill_text.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise BuildError("SKILL.md must be UTF-8") from exc
-        if text.startswith("\ufeff"):
-            raise BuildError("SKILL.md must not contain a UTF-8 BOM")
-        match = SKILL_FRONTMATTER_PATTERN.match(text)
-        if match is None:
-            raise BuildError("SKILL.md is missing valid YAML front matter")
-        fields: dict[str, str] = {}
-        for line in match.group("yaml").splitlines():
-            if ":" not in line:
-                continue
-            key, value = line.split(":", 1)
-            fields[key.strip()] = value.strip()
-        skill_name = fields.get("name")
-        description = fields.get("description")
-        if not skill_name or skill_name.startswith(("'", '"')) or skill_name.endswith(("'", '"')):
-            raise BuildError("SKILL.md name is missing or quoted")
-        if (
-            not description
-            or description.startswith(("'", '"'))
-            or description.endswith(("'", '"'))
-        ):
-            raise BuildError("SKILL.md description is missing or quoted")
-        if len(skill_name) > MAX_SKILL_NAME_CHARS:
-            raise BuildError(f"SKILL.md name exceeds {MAX_SKILL_NAME_CHARS} characters")
-        if not SKILL_NAME_PATTERN.fullmatch(skill_name) or "--" in skill_name:
-            raise BuildError("SKILL.md name is not valid lowercase hyphenated slug")
-        if len(description) > MAX_SKILL_DESCRIPTION_CHARS:
-            raise BuildError(
-                f"SKILL.md description exceeds " f"{MAX_SKILL_DESCRIPTION_CHARS:,} characters"
-            )
-        body = text[match.end() :].strip()
-        if len(body) >= MAX_SKILL_INSTRUCTION_CHARS:
-            raise BuildError(
-                f"SKILL.md instruction body must be under "
-                f"{MAX_SKILL_INSTRUCTION_CHARS:,} characters"
-            )
+        try:
+            parse_skill_markdown(text)
+        except SkillValidationError as exc:
+            raise BuildError(str(exc)) from exc
 
     with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.comment = b""

@@ -2,9 +2,9 @@
 
 This directory contains standalone custom Microsoft 365 Copilot agents.
 Every deployable agent is a single M365 app ZIP and does not require a hosted
-runtime, external source repository, or live setup.
+runtime, external source, or live setup.
 
-The repository now separates two artifact classes:
+The package catalog now separates two artifact classes:
 
 * **Historical declarative-agent app packages** remain under each agent
   `appPackage/build/` directory. They are reference implementations of the
@@ -16,9 +16,9 @@ The repository now separates two artifact classes:
   can be uploaded personally or attached to a declarative host agent.
 
 These are standalone Microsoft 365 Copilot declarative agents. They do not
-reference this repository, any other source codebase, a cloud account, hosted
+reference this package catalog, any source codebase, a cloud account, hosted
 service, or private access value. They contain no private key, JWT, API key,
-bearer token, GitHub token, AWS value, live server endpoint, or credential
+bearer token, hosted token, AWS value, live server endpoint, or credential
 configuration. The deployable ZIP for each agent is under that agent directory.
 
 ## Distribution and installation contract
@@ -267,7 +267,7 @@ be treated as disposable:
   Those APIs are not supplied by an ordinary declarative-agent app ZIP.
 
 The state-bundle example is a portable workflow for user-managed round trips;
-it does not create a server, repository, cloud account, or private credential
+it does not create a server, source-control account, cloud account, or private credential
 dependency.
 
 The catalog includes a standard-library state-bundle utility at

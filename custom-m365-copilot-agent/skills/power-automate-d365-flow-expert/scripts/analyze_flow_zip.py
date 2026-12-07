@@ -138,17 +138,49 @@ def redact(value: object) -> object:
 def parse_actions(value: object) -> list[dict[str, Any]]:
     if not isinstance(value, dict):
         return []
+
     actions: list[dict[str, Any]] = []
-    for name, item in value.items():
-        if not isinstance(item, dict):
-            continue
-        actions.append(
-            {
-                "name": str(name),
-                "type": str(item.get("type", "Action")),
-                "runAfter": redact(item.get("runAfter", {})),
-            }
-        )
+
+    def visit(action_map: object, branch: str | None = None, depth: int = 0) -> None:
+        if not isinstance(action_map, dict):
+            return
+        for name, item in action_map.items():
+            if not isinstance(item, dict):
+                continue
+            action_type = str(item.get("type", "Action"))
+            actions.append(
+                {
+                    "name": str(name),
+                    "type": action_type,
+                    "runAfter": redact(item.get("runAfter", {})),
+                    "branch": branch,
+                    "depth": depth,
+                }
+            )
+
+            compact_type = action_type.lower()
+            if compact_type == "if":
+                visit(item.get("actions"), "True", depth + 1)
+                else_value = item.get("else")
+                if isinstance(else_value, dict):
+                    visit(else_value.get("actions"), "False", depth + 1)
+            elif compact_type == "switch":
+                cases = item.get("cases")
+                if isinstance(cases, dict):
+                    for case_name, case_value in cases.items():
+                        if isinstance(case_value, dict):
+                            visit(
+                                case_value.get("actions"),
+                                f"Case {case_name}",
+                                depth + 1,
+                            )
+                default_value = item.get("default")
+                if isinstance(default_value, dict):
+                    visit(default_value.get("actions"), "Default", depth + 1)
+            elif compact_type in {"foreach", "until", "scope"}:
+                visit(item.get("actions"), branch, depth + 1)
+
+    visit(value)
     return actions
 
 
@@ -172,18 +204,35 @@ def render_mermaid(
     del flow_name
     lines = ["flowchart TD", '  start["Start"]']
     predecessor = "start"
+    node_ids: dict[str, str] = {}
     for trigger in triggers:
         node = "trigger_" + re.sub(r"[^A-Za-z0-9]", "_", trigger["name"])
+        node_ids[str(trigger["name"])] = node
         label = re.sub(r'["\n]', "'", trigger["name"])
         lines.append(f'  {node}["Trigger: {label}"]')
         lines.append(f"  {predecessor} --> {node}")
         predecessor = node
     for index, action in enumerate(actions, start=1):
         node = f"action_{index}"
+        node_ids[str(action["name"])] = node
         label = re.sub(r'["\n]', "'", action["name"])
         action_type = re.sub(r'["\n]', "'", action["type"])
-        lines.append(f'  {node}["{action_type}: {label}"]')
-        lines.append(f"  {predecessor} --> {node}")
+        branch = action.get("branch")
+        branch_suffix = f" [{branch}]" if branch else ""
+        lines.append(f'  {node}["{action_type}: {label}{branch_suffix}"]')
+        run_after = action.get("runAfter")
+        if isinstance(run_after, dict) and run_after:
+            for predecessor_name, statuses in run_after.items():
+                predecessor_id = node_ids.get(str(predecessor_name))
+                if predecessor_id:
+                    status_label = (
+                        ", ".join(str(status) for status in statuses)
+                        if isinstance(statuses, list)
+                        else str(statuses)
+                    )
+                    lines.append(f"  {predecessor_id} -->|{status_label or 'runAfter'}| {node}")
+        else:
+            lines.append(f"  {predecessor} --> {node}")
         predecessor = node
     lines.append(f'  {predecessor} --> done["End"]')
     return "\n".join(lines) + "\n"
@@ -194,6 +243,7 @@ def analyze(path: Path) -> dict[str, Any]:
     if path.suffix.lower() == ".json":
         envelope = json.loads(path.read_text(encoding="utf-8"))
         source_format = "bare_definition"
+        candidates = [(path.name, json.dumps(envelope).encode("utf-8"))]
     elif zipfile.is_zipfile(path):
         entries = read_safe_zip(path)
         lower_names = [name.lower() for name in entries]
@@ -227,22 +277,60 @@ def analyze(path: Path) -> dict[str, Any]:
             ]
         if not candidates:
             raise UnsafeArchiveError("No supported WDL JSON found")
-        _name, data = candidates[0]
-        envelope = json.loads(data.decode("utf-8"))
     else:
         raise UnsafeArchiveError("Input must be a ZIP or JSON file")
 
-    wdl = unwrap(envelope)
-    if wdl is None:
+    flows: list[dict[str, Any]] = []
+    for candidate_name, data in candidates:
+        try:
+            envelope = json.loads(data.decode("utf-8"))
+        except json.JSONDecodeError as exc:
+            raise UnsafeArchiveError(
+                f"No valid JSON in flow candidate {candidate_name}: {exc}"
+            ) from exc
+        wdl = unwrap(envelope)
+        if wdl is None:
+            continue
+        triggers = parse_triggers(wdl.get("triggers"))
+        actions = parse_actions(wdl.get("actions"))
+        flow_name = candidate_name.rsplit("/", 1)[-1]
+        if flow_name.lower().endswith(".json"):
+            flow_name = flow_name[:-5]
+        flows.append(
+            {
+                "flow_name": flow_name,
+                "triggers": triggers,
+                "actions": actions,
+            }
+        )
+    if not flows:
         raise UnsafeArchiveError("No supported WDL definition found")
-    triggers = parse_triggers(wdl.get("triggers"))
-    actions = parse_actions(wdl.get("actions"))
+
+    first = flows[0]
+    triggers = first["triggers"]
+    actions = first["actions"]
+    if len(flows) == 1:
+        mermaid = render_mermaid(first["flow_name"], triggers, actions)
+    else:
+        aggregate_mermaid = ["flowchart TD"]
+        for index, flow in enumerate(flows, start=1):
+            flow_mermaid = render_mermaid(
+                str(flow["flow_name"]),
+                flow["triggers"],
+                flow["actions"],
+            )
+            aggregate_mermaid.append(f'  subgraph flow_{index}["Flow: {flow["flow_name"]}"]')
+            aggregate_mermaid.extend(f"    {line}" for line in flow_mermaid.splitlines()[1:])
+            aggregate_mermaid.append("  end")
+        mermaid = "\n".join(aggregate_mermaid) + "\n"
     return {
         "source_format": source_format,
-        "flow_name": path.stem,
+        "flow_name": first["flow_name"] if len(flows) == 1 else path.stem,
+        "flow_count": len(flows),
+        "flows": flows,
         "triggers": triggers,
         "actions": actions,
-        "mermaid": render_mermaid(path.stem, triggers, actions),
+        "mermaid": mermaid,
     }
 
 

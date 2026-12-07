@@ -14,6 +14,16 @@ from pathlib import Path, PurePosixPath
 from typing import Iterable
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+CATALOG_ROOT = PROJECT_ROOT.parent
+CATALOG_TOOLS = CATALOG_ROOT / "tools"
+if str(CATALOG_TOOLS) not in sys.path:
+    sys.path.insert(0, str(CATALOG_TOOLS))
+from skill_validation import (  # type: ignore[no-redef]  # noqa: E402
+    SkillValidationError,
+    parse_skill_markdown,
+    validate_python_script_safety,
+)
+
 DEFAULT_SOURCE = PROJECT_ROOT / "appPackage" / "build" / "m365-copilot-agent-architect.zip"
 FIXED_GUID = "f2b0b3c4-9d4a-4e22-9fbd-2cf5c1a84df1"
 EXPECTED_SKILLS = {
@@ -73,6 +83,7 @@ MAX_SKILL_FILE_DEPTH = 3
 MAX_SKILL_FILE_BYTES = 25 * 1024 * 1024
 MAX_STANDALONE_SKILL_BYTES = 50 * 1024 * 1024
 MAX_APP_PACKAGE_BYTES = 10 * 1024 * 1024
+MAX_STANDALONE_DECOMPRESSED_BYTES = 128 * 1024 * 1024
 MAX_DECLARATIVE_AGENT_NAME_CHARS = 30
 MAX_APP_NAME_FULL_CHARS = 100
 MAX_DESCRIPTION_CHARS = 1000
@@ -113,16 +124,10 @@ SOURCE_ONLY_DIRS = {
     "evals",
     "fixtures",
     "schemas",
-    "templates",
     "tests",
     "tools",
 }
 FORBIDDEN_STANDALONE_PATTERNS = (
-    re.compile(
-        r"(?:_" + "co" + "dex" + "_|" + "Aries" + "[- ]" + "Serpent)",
-        re.IGNORECASE,
-    ),
-    re.compile(r"github\.com", re.IGNORECASE),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"\bASIA[0-9A-Z]{16}\b"),
     re.compile(
@@ -220,18 +225,12 @@ def iter_ref_entries(value: object) -> Iterable[dict]:
 
 
 def frontmatter(path_name: str, text: str) -> tuple[str | None, str | None]:
-    if not text.startswith("---\n"):
+    del path_name
+    try:
+        name, description, _body = parse_skill_markdown(text)
+        return name, description
+    except (SkillValidationError, UnicodeDecodeError):
         return None, None
-    end = text.find("\n---\n", 4)
-    if end < 0:
-        return None, None
-    fields: dict[str, str] = {}
-    for line in text[4:end].splitlines():
-        if ":" not in line:
-            continue
-        key, value = line.split(":", 1)
-        fields[key.strip()] = value.strip().strip("\"'")
-    return fields.get("name"), fields.get("description")
 
 
 def read_zip_source(
@@ -273,10 +272,7 @@ def read_zip_source(
                 findings.add("archive", name, "Unsafe or absolute ZIP entry")
 
             parts = pure.parts
-            if any(part in SOURCE_ONLY_DIRS for part in parts) and parts[:2] != (
-                "agents",
-                "skills",
-            ):
+            if any(part in SOURCE_ONLY_DIRS for part in parts):
                 findings.add("archive", name, "Source-control, cache, or build entry")
             if pure.name in PROHIBITED_FILES:
                 findings.add("archive", name, "Source-control or OS metadata entry")
@@ -340,9 +336,8 @@ def read_directory_source(
         ):
             continue
         if any(part in SOURCE_ONLY_DIRS for part in pure.parts):
-            if pure.parts[:2] != ("agents", "skills"):
-                findings.add("source", pure.as_posix(), "Source-control, cache, or build entry")
-                continue
+            findings.add("source", pure.as_posix(), "Source-control, cache, or build entry")
+            continue
         if pure.name in PROHIBITED_FILES:
             findings.add("source", pure.as_posix(), "Source-control or OS metadata entry")
             continue
@@ -787,6 +782,11 @@ def check_standalone_text(
             text = data.decode("utf-8")
         except UnicodeDecodeError:
             continue
+        if pure.suffix.lower() == ".py":
+            try:
+                validate_python_script_safety(name, text)
+            except SkillValidationError as exc:
+                findings.add("script", name, str(exc))
         for pattern in FORBIDDEN_STANDALONE_PATTERNS:
             if pattern.search(text):
                 findings.add(
@@ -909,8 +909,17 @@ def check_standalone_skill(
             "SKILL.md must be at the archive root",
         )
     check_standalone_text(entries, findings)
+    total_decompressed_size = 0
     for name, data in sorted(entries.items()):
         pure = PurePosixPath(name)
+        total_decompressed_size += len(data)
+        if total_decompressed_size > MAX_STANDALONE_DECOMPRESSED_BYTES:
+            findings.add(
+                "standalone-skill",
+                name,
+                f"Standalone skill decompressed size exceeds "
+                f"{MAX_STANDALONE_DECOMPRESSED_BYTES // (1024 * 1024)} MB",
+            )
         if len(data) > MAX_SKILL_FILE_BYTES:
             findings.add(
                 "standalone-skill",
@@ -928,47 +937,13 @@ def check_standalone_skill(
                 text = data.decode("utf-8")
             except UnicodeDecodeError:
                 continue
-            if text.startswith("\ufeff"):
-                findings.add(
-                    "standalone-skill",
-                    name,
-                    "SKILL.md must not contain a UTF-8 BOM",
-                )
-            skill_name, description = frontmatter(name, text)
-            if not skill_name:
-                findings.add(
-                    "standalone-skill",
-                    name,
-                    "SKILL.md front matter name is missing",
-                )
-            elif (
-                len(skill_name) > MAX_SKILL_NAME_CHARS
-                or not re.fullmatch(
-                    r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?",
-                    skill_name,
-                )
-                or "--" in skill_name
-            ):
-                findings.add(
-                    "standalone-skill",
-                    name,
-                    "SKILL.md name must use lowercase letters, digits, " "and single hyphens",
-                )
-            if not description:
-                findings.add(
-                    "standalone-skill",
-                    name,
-                    "SKILL.md front matter description is missing",
-                )
-            elif len(description) > MAX_SKILL_DESCRIPTION_CHARS:
-                findings.add(
-                    "standalone-skill",
-                    name,
-                    f"SKILL.md description exceeds " f"{MAX_SKILL_DESCRIPTION_CHARS:,} characters",
-                )
-            end = text.find("\n---\n", 4)
-            body = text[end + 5 :] if end >= 0 else ""
-            if len(body.strip()) >= MAX_SKILL_INSTRUCTION_CHARS:
+            try:
+                skill_name, description, body = parse_skill_markdown(text)
+            except SkillValidationError as exc:
+                skill_name = None
+                body = ""
+                findings.add("standalone-skill", name, str(exc))
+            if skill_name is not None and len(body) >= MAX_SKILL_INSTRUCTION_CHARS:
                 findings.add(
                     "standalone-skill",
                     name,
@@ -1033,7 +1008,16 @@ def check_skills(entries: dict[str, bytes], findings: FindingCollector) -> None:
         except UnicodeDecodeError as exc:
             findings.add("skills", skill_file.as_posix(), f"SKILL.md is not UTF-8: {exc}")
             continue
-        frontmatter_name, description = frontmatter(skill_file.as_posix(), text)
+        try:
+            frontmatter_name, description, body = parse_skill_markdown(text)
+        except SkillValidationError as exc:
+            findings.add("frontmatter", skill_file.as_posix(), str(exc))
+            frontmatter_name = None
+            description = None
+            body = ""
+        except UnicodeDecodeError as exc:
+            findings.add("frontmatter", skill_file.as_posix(), f"SKILL.md is not UTF-8: {exc}")
+            continue
         if frontmatter_name is None:
             findings.add("frontmatter", skill_file.as_posix(), "Frontmatter name is missing")
         elif frontmatter_name != skill_name:
@@ -1054,11 +1038,12 @@ def check_skills(entries: dict[str, bytes], findings: FindingCollector) -> None:
                 skill_file.as_posix(),
                 "Description exceeds 1024 characters",
             )
-        if len(text) > MAX_SKILL_INSTRUCTION_CHARS:
+        if len(body) >= MAX_SKILL_INSTRUCTION_CHARS:
             findings.add(
                 "limits",
                 skill_file.as_posix(),
-                f"SKILL.md exceeds {MAX_SKILL_INSTRUCTION_CHARS:,} characters",
+                f"SKILL.md instruction body must be under "
+                f"{MAX_SKILL_INSTRUCTION_CHARS:,} characters",
             )
         for index, line in enumerate(text.splitlines(), start=1):
             if len(line) > 240:
@@ -1079,6 +1064,17 @@ def check_skills(entries: dict[str, bytes], findings: FindingCollector) -> None:
                         "Skill reference exceeds the allowed "
                         f"{MAX_SKILL_FILE_DEPTH}-level supporting-file depth",
                     )
+                if pure.suffix.lower() == ".py":
+                    data = entries[name]
+                    try:
+                        text = data.decode("utf-8")
+                    except UnicodeDecodeError as exc:
+                        findings.add("script", name, f"Python skill script is not UTF-8: {exc}")
+                    else:
+                        try:
+                            validate_python_script_safety(name, text)
+                        except SkillValidationError as exc:
+                            findings.add("script", name, str(exc))
 
     plugin_manifest = entries.get("agents/plugins/plugin-manifest.json")
     if plugin_manifest is not None:

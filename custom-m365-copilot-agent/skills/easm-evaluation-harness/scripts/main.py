@@ -15,19 +15,32 @@ heads = [
     "Confidence & Source Assessment",
 ]
 positions = [text.find("## " + heading) for heading in heads]
+heading_occurrences = [
+    len(re.findall(rf"(?m)^##\s+{re.escape(heading)}\s*$", text)) for heading in heads
+]
 errors = []
 if any(position < 0 for position in positions):
     errors.append("missing required heading")
 if all(position >= 0 for position in positions) and positions != sorted(positions):
     errors.append("heading order invalid")
+if any(count != 1 for count in heading_occurrences):
+    errors.append("required heading count invalid")
 numbers = [
     int(value)
     for value in re.findall(
-        r"(?:Known / Verified|Inferred / Observed|Assumed / Unverified):\s*(\d+)%",
+        r"(?m)^\s*(?:-\s*)?"
+        r"(?:Known / Verified|Inferred / Observed|Assumed / Unverified)"
+        r":\s*(\d+)\s*%",
         text,
     )
 ]
-if numbers and sum(numbers[-3:]) != 100:
+labels = re.findall(
+    r"(?m)^\s*(?:-\s*)?" r"(Known / Verified|Inferred / Observed|Assumed / Unverified):",
+    text,
+)
+if len(numbers) != 3 or len(set(labels)) != 3:
+    errors.append("confidence block incomplete")
+elif sum(numbers) != 100:
     errors.append("confidence percentages do not total 100")
 print(
     json.dumps(

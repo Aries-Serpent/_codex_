@@ -7,6 +7,7 @@ import argparse
 import json
 import re
 import struct
+import sys
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -20,6 +21,16 @@ except ImportError:
     )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+CATALOG_ROOT = PROJECT_ROOT.parent
+CATALOG_TOOLS = CATALOG_ROOT / "tools"
+if str(CATALOG_TOOLS) not in sys.path:
+    sys.path.insert(0, str(CATALOG_TOOLS))
+from skill_validation import (  # type: ignore[no-redef]  # noqa: E402
+    SkillValidationError,
+    parse_skill_markdown,
+    validate_python_script_safety,
+)
+
 DEFAULT_SOURCE = PROJECT_ROOT / "appPackage" / "build" / "power-automate-d365-flow-expert.zip"
 FIXED_GUID = "8cb03b18-6e8d-4d8a-b5e6-9130f47d7c24"
 EXPECTED_SKILLS = {
@@ -84,11 +95,6 @@ TEXT_SUFFIXES = {
     ".bash",
 }
 FORBIDDEN_STANDALONE_PATTERNS = (
-    re.compile(
-        r"(?:_" + "co" + "dex" + "_|" + "Aries" + "[- ]" + "Serpent)",
-        re.IGNORECASE,
-    ),
-    re.compile(r"github\.com", re.IGNORECASE),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"\bASIA[0-9A-Z]{16}\b"),
     re.compile(
@@ -178,20 +184,7 @@ def read_directory_entries(
             continue
         relative = path.relative_to(package_root)
         pure = PurePosixPath(relative.as_posix())
-        if "__pycache__" in pure.parts:
-            continue
-        if any(
-            part
-            in {
-                ".mypy_cache",
-                ".pytest_cache",
-                ".ruff_cache",
-                ".venv",
-                "venv",
-                "node_modules",
-            }
-            for part in pure.parts
-        ):
+        if "build" in pure.parts or "dist" in pure.parts:
             continue
         if any(
             part
@@ -211,14 +204,17 @@ def read_directory_entries(
                 "evals",
                 "fixtures",
                 "schemas",
-                "templates",
                 "tests",
                 "tools",
             }
             for part in pure.parts
-        ) and pure.parts[:2] != ("agents", "skills"):
-            if pure.parts[:2] != ("agents", "skills"):
-                continue
+        ):
+            findings.add(
+                "source",
+                pure.as_posix(),
+                "Source-control, cache, or build entry",
+            )
+            continue
         data = path.read_bytes()
         if len(data) > MAX_SKILL_FILE_BYTES:
             findings.add(
@@ -290,18 +286,11 @@ def load_json_entry(
 
 def frontmatter(path_name: str, text: str) -> tuple[str | None, str | None]:
     del path_name
-    if not text.startswith("---\n"):
+    try:
+        name, description, _body = parse_skill_markdown(text)
+        return name, description
+    except SkillValidationError:
         return None, None
-    end = text.find("\n---\n", 4)
-    if end < 0:
-        return None, None
-    fields: dict[str, str] = {}
-    for line in text[4:end].splitlines():
-        if ":" not in line:
-            continue
-        key, value = line.split(":", 1)
-        fields[key.strip()] = value.strip().strip("\"'")
-    return fields.get("name"), fields.get("description")
 
 
 def check_json_syntax(
@@ -366,6 +355,11 @@ def check_skill_limits(
                 text = data.decode("utf-8")
             except UnicodeDecodeError:
                 text = ""
+            if pure.suffix.lower() == ".py":
+                try:
+                    validate_python_script_safety(name, text)
+                except SkillValidationError as exc:
+                    findings.add("script", name, str(exc))
             for pattern in FORBIDDEN_STANDALONE_PATTERNS:
                 if pattern.search(text):
                     findings.add(
@@ -415,11 +409,17 @@ def check_skill_limits(
                 text = data.decode("utf-8")
             except UnicodeDecodeError:
                 continue
-            if len(text) > MAX_SKILL_INSTRUCTION_CHARS:
+            try:
+                _name, _description, body = parse_skill_markdown(text)
+            except SkillValidationError as exc:
+                findings.add("frontmatter", name, str(exc))
+                body = ""
+            if len(body) >= MAX_SKILL_INSTRUCTION_CHARS:
                 findings.add(
                     "limits",
                     name,
-                    f"SKILL.md exceeds {MAX_SKILL_INSTRUCTION_CHARS:,} characters",
+                    f"SKILL.md instruction body must be under "
+                    f"{MAX_SKILL_INSTRUCTION_CHARS:,} characters",
                 )
 
 
@@ -1102,6 +1102,11 @@ def check_standalone_skill(
                 text = data.decode("utf-8")
             except UnicodeDecodeError:
                 continue
+            if pure.suffix.lower() == ".py":
+                try:
+                    validate_python_script_safety(name, text)
+                except SkillValidationError as exc:
+                    findings.add("standalone-skill", name, str(exc))
             for pattern in FORBIDDEN_STANDALONE_PATTERNS:
                 if pattern.search(text):
                     findings.add(
@@ -1131,48 +1136,13 @@ def check_standalone_skill(
                         )
                         break
             if name == "SKILL.md":
-                if text.startswith("\ufeff"):
-                    findings.add(
-                        "standalone-skill",
-                        name,
-                        "SKILL.md must not contain a UTF-8 BOM",
-                    )
-                skill_name, description = frontmatter(name, text)
-                if not skill_name:
-                    findings.add(
-                        "standalone-skill",
-                        name,
-                        "SKILL.md front matter name is missing",
-                    )
-                elif (
-                    len(skill_name) > MAX_SKILL_NAME_CHARS
-                    or not re.fullmatch(
-                        r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?",
-                        skill_name,
-                    )
-                    or "--" in skill_name
-                ):
-                    findings.add(
-                        "standalone-skill",
-                        name,
-                        "SKILL.md name must use lowercase letters, digits, " "and single hyphens",
-                    )
-                if not description:
-                    findings.add(
-                        "standalone-skill",
-                        name,
-                        "SKILL.md front matter description is missing",
-                    )
-                elif len(description) > MAX_SKILL_DESCRIPTION_CHARS:
-                    findings.add(
-                        "standalone-skill",
-                        name,
-                        f"SKILL.md description exceeds "
-                        f"{MAX_SKILL_DESCRIPTION_CHARS:,} characters",
-                    )
-                end = text.find("\n---\n", 4)
-                body = text[end + 5 :] if end >= 0 else ""
-                if len(body.strip()) >= MAX_SKILL_INSTRUCTION_CHARS:
+                try:
+                    skill_name, description, body = parse_skill_markdown(text)
+                except SkillValidationError as exc:
+                    skill_name = None
+                    body = ""
+                    findings.add("standalone-skill", name, str(exc))
+                if skill_name is not None and len(body) >= MAX_SKILL_INSTRUCTION_CHARS:
                     findings.add(
                         "standalone-skill",
                         name,

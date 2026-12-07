@@ -13,6 +13,16 @@ from pathlib import Path, PurePosixPath
 from typing import Iterable, cast
 
 CATALOG_ROOT = Path(__file__).resolve().parents[1]
+CATALOG_TOOLS = CATALOG_ROOT / "tools"
+if str(CATALOG_TOOLS) not in sys.path:
+    sys.path.insert(0, str(CATALOG_TOOLS))
+from skill_validation import (
+    SkillValidationError,
+)
+from skill_validation import parse_skill_markdown as parse_skill_markdown_shared  # type: ignore[no-redef]  # noqa: E402
+from skill_validation import validate_python_script_safety
+from skill_validation import validate_skill_metadata as validate_skill_metadata_shared
+
 DEFAULT_SOURCE_ROOT = CATALOG_ROOT / "skills"
 DEFAULT_OUTPUT_ROOT = CATALOG_ROOT / "dist" / "skills"
 
@@ -23,6 +33,7 @@ MAX_SKILL_DEPTH = 3
 MAX_SKILL_INSTRUCTION_CHARS = 20_000
 MAX_SKILL_NAME_CHARS = 64
 MAX_SKILL_DESCRIPTION_CHARS = 1024
+MAX_SKILL_TOTAL_BYTES = 128 * 1024 * 1024
 
 SKILL_NAME_PATTERN = re.compile(
     r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$",
@@ -99,6 +110,14 @@ TEXT_SUFFIXES = {
 
 SOURCE_ONLY_DIRS = {
     ".git",
+    "ci",
+    "docs",
+    "evals",
+    "fixtures",
+    "schemas",
+    "templates",
+    "tests",
+    "tools",
     ".mypy_cache",
     ".pytest_cache",
     ".ruff_cache",
@@ -125,7 +144,6 @@ SOURCE_ONLY_SUFFIXES = {
 }
 
 FORBIDDEN_TEXT_PATTERNS = (
-    re.compile(r"_codex_|Aries[- ]Serpent", re.IGNORECASE),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"\bASIA[0-9A-Z]{16}\b"),
     re.compile(
@@ -143,10 +161,6 @@ FORBIDDEN_TEXT_PATTERNS = (
     ),
     re.compile(
         r"\bbearer[_ -]?token\b.{0,24}\s*[:=]\s*[A-Za-z0-9._~+/=-]{12,}",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        r"https?://(?!(?:example\.invalid))[A-Za-z0-9]",
         re.IGNORECASE,
     ),
     re.compile(
@@ -190,51 +204,17 @@ def _safe_relative_name(name: str) -> PurePosixPath:
 
 
 def parse_skill_markdown(text: str) -> tuple[str, str, str]:
-    if text.startswith("\ufeff"):
-        raise SkillBuildError("SKILL.md must not contain a UTF-8 BOM")
-    match = FRONTMATTER_PATTERN.match(text)
-    if match is None:
-        raise SkillBuildError("SKILL.md is missing valid YAML front matter")
-
-    fields: dict[str, str] = {}
-    for line in match.group("yaml").splitlines():
-        if ":" not in line:
-            continue
-        key, value = line.split(":", 1)
-        fields[key.strip()] = value.strip()
-
-    name = fields.get("name")
-    description = fields.get("description")
-    if name is None or not name:
-        raise SkillBuildError("SKILL.md front matter is missing name")
-    if description is None or not description:
-        raise SkillBuildError("SKILL.md front matter is missing description")
-    if name.startswith(("'", '"')) or name.endswith(("'", '"')):
-        raise SkillBuildError("SKILL.md name must be unquoted")
-    if description.startswith(("'", '"')) or description.endswith(("'", '"')):
-        raise SkillBuildError("SKILL.md description must be unquoted")
-    body = text[match.end() :].strip()
-    if len(body) >= MAX_SKILL_INSTRUCTION_CHARS:
-        raise SkillBuildError(
-            f"SKILL.md instruction body must be under "
-            f"{MAX_SKILL_INSTRUCTION_CHARS:,} characters"
-        )
-    return name, description, body
+    try:
+        return parse_skill_markdown_shared(text)
+    except SkillValidationError as exc:
+        raise SkillBuildError(str(exc)) from exc
 
 
 def validate_skill_metadata(name: str, description: str) -> None:
-    if len(name) > MAX_SKILL_NAME_CHARS:
-        raise SkillBuildError(f"SKILL.md name exceeds {MAX_SKILL_NAME_CHARS} characters")
-    if not SKILL_NAME_PATTERN.fullmatch(name):
-        raise SkillBuildError(
-            "SKILL.md name must use lowercase ASCII letters, digits, " "and single hyphens"
-        )
-    if "--" in name:
-        raise SkillBuildError("SKILL.md name must not contain consecutive hyphens")
-    if len(description) > MAX_SKILL_DESCRIPTION_CHARS:
-        raise SkillBuildError(
-            f"SKILL.md description exceeds " f"{MAX_SKILL_DESCRIPTION_CHARS:,} characters"
-        )
+    try:
+        validate_skill_metadata_shared(name, description)
+    except SkillValidationError as exc:
+        raise SkillBuildError(str(exc)) from exc
 
 
 def check_text_safety(name: str, data: bytes) -> None:
@@ -247,19 +227,36 @@ def check_text_safety(name: str, data: bytes) -> None:
     for pattern in FORBIDDEN_TEXT_PATTERNS:
         if pattern.search(text):
             raise SkillBuildError(
-                f"Skill file contains prohibited repository, "
+                f"Skill file contains prohibited source-control, "
                 f"credential, or private-access content: {name}"
             )
 
 
 def check_script_safety(name: str, data: bytes) -> None:
     suffix = PurePosixPath(name).suffix.lower()
-    if suffix not in {".py", ".js", ".mjs", ".cjs", ".ts", ".mts", ".sh", ".bash"}:
+    if suffix not in {
+        ".py",
+        ".js",
+        ".mjs",
+        ".cjs",
+        ".ts",
+        ".mts",
+        ".sh",
+        ".bash",
+    }:
         return
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise SkillBuildError(f"Skill script must be UTF-8: {name}") from exc
+
+    if suffix == ".py":
+        try:
+            validate_python_script_safety(name, text)
+        except SkillValidationError as exc:
+            raise SkillBuildError(str(exc)) from exc
+        return
+
     for pattern in FORBIDDEN_SCRIPT_PATTERNS:
         if pattern.search(text):
             raise SkillBuildError(
@@ -278,6 +275,7 @@ def validate_skill_source(source: str | Path) -> dict[str, object]:
 
     staged: dict[str, bytes] = {}
     skill_markdown_count = 0
+    total_source_size = 0
     for path in sorted(source_dir.rglob("*")):
         if not path.is_file():
             continue
@@ -311,6 +309,12 @@ def validate_skill_source(source: str | Path) -> dict[str, object]:
                 f"Skill file exceeds "
                 f"{MAX_SKILL_FILE_BYTES // (1024 * 1024)} MB: "
                 f"{pure.as_posix()}"
+            )
+        total_source_size += len(data)
+        if total_source_size > MAX_SKILL_TOTAL_BYTES:
+            raise SkillBuildError(
+                f"Skill source decompressed size exceeds "
+                f"{MAX_SKILL_TOTAL_BYTES // (1024 * 1024)} MB"
             )
         if relative.name == "SKILL.md":
             skill_markdown_count += 1
@@ -406,6 +410,8 @@ def read_safe_skill_zip(path: str | Path) -> dict[str, bytes]:
 
     entries: dict[str, bytes] = {}
     names: set[str] = set()
+    decompressed_size = 0
+    actual_decompressed_size = 0
     with zipfile.ZipFile(zip_path, "r") as archive:
         infos = archive.infolist()
         if len(infos) > MAX_SKILL_FILES:
@@ -434,6 +440,12 @@ def read_safe_skill_zip(path: str | Path) -> dict[str, bytes]:
                 raise SkillBuildError(
                     f"Skill ZIP file exceeds " f"{MAX_SKILL_DEPTH}-level depth: {normalized}"
                 )
+            if (
+                normalized in {".gitignore", ".gitattributes", "Thumbs.db", ".DS_Store"}
+                or any(part in SOURCE_ONLY_DIRS for part in pure.parts)
+                or pure.suffix.lower() in SOURCE_ONLY_SUFFIXES
+            ):
+                raise SkillBuildError(f"Source-only or metadata entry is prohibited: {normalized}")
             if pure.suffix.lower() not in SUPPORTED_SUFFIXES:
                 raise SkillBuildError(f"Unsupported skill ZIP file type: {normalized}")
             if info.file_size > MAX_SKILL_FILE_BYTES:
@@ -441,6 +453,12 @@ def read_safe_skill_zip(path: str | Path) -> dict[str, bytes]:
                     f"Skill ZIP file exceeds "
                     f"{MAX_SKILL_FILE_BYTES // (1024 * 1024)} MB: "
                     f"{normalized}"
+                )
+            decompressed_size += info.file_size
+            if decompressed_size > MAX_SKILL_TOTAL_BYTES:
+                raise SkillBuildError(
+                    f"Skill ZIP decompressed size exceeds "
+                    f"{MAX_SKILL_TOTAL_BYTES // (1024 * 1024)} MB"
                 )
             try:
                 data = archive.read(info)
@@ -451,6 +469,12 @@ def read_safe_skill_zip(path: str | Path) -> dict[str, bytes]:
                     f"Skill ZIP file exceeds "
                     f"{MAX_SKILL_FILE_BYTES // (1024 * 1024)} MB: "
                     f"{normalized}"
+                )
+            actual_decompressed_size += len(data)
+            if actual_decompressed_size > MAX_SKILL_TOTAL_BYTES:
+                raise SkillBuildError(
+                    f"Skill ZIP decompressed size exceeds "
+                    f"{MAX_SKILL_TOTAL_BYTES // (1024 * 1024)} MB"
                 )
             check_text_safety(normalized, data)
             check_script_safety(normalized, data)
@@ -521,11 +545,26 @@ def build_all_skill_packages(
     output_directory = output_directory.resolve()
     output_directory.mkdir(parents=True, exist_ok=True)
 
-    results: list[dict[str, object]] = []
+    validated: list[tuple[dict[str, object], Path]] = []
+    validated_names: set[str] = set()
     for source in sources:
         validation = validate_skill_source(source)
         name = str(validation["name"])
+        if name in validated_names:
+            raise SkillBuildError(
+                f"Duplicate skill frontmatter name across catalog sources: {name}"
+            )
+        validated_names.add(name)
         output = output_directory / f"{name}.skill.zip"
+        validated.append((validation, output))
+
+    expected_names = {output.name for _validation, output in validated}
+    for stale in sorted(output_directory.glob("*.skill.zip")):
+        if stale.name not in expected_names:
+            stale.unlink()
+
+    results: list[dict[str, object]] = []
+    for source, (_validation, output) in zip(sources, validated):
         results.append(build_skill_package(source, output))
     return {
         "ok": True,

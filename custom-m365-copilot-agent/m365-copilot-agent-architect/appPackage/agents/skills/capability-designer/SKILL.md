@@ -17,7 +17,7 @@ Copilot capabilities from custom plugins and document why each capability exists
 - Reject broad or implicit permissions.
 - Separate host-builtin capabilities from packaged skills and custom actions.
 - Treat Code Interpreter, GraphicArt, Microsoft 365 grounding, and Work IQ as
-  tenant-controlled runtime capabilities, not repository dependencies.
+  tenant-controlled runtime capabilities, not external-source dependencies.
 - Do not declare API plugins or MCP servers without an explicit approved
   workflow and deployment boundary.
 - Capability matrix: declare `CodeInterpreter` for package/data analysis and

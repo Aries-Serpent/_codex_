@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import stat
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -15,6 +17,7 @@ from tools.build_skill_packages import (  # noqa: E402
     SkillBuildError,
     build_all_skill_packages,
     build_skill_package,
+    read_safe_skill_zip,
     validate_skill_source,
     validate_skill_zip,
 )
@@ -45,7 +48,7 @@ def write_skill_source(
     return source
 
 
-def test_catalog_builds_two_uploadable_skill_packages() -> None:
+def test_catalog_builds_six_uploadable_skill_packages() -> None:
     with tempfile.TemporaryDirectory() as temp:
         output = Path(temp) / "dist" / "skills"
         result = build_all_skill_packages(
@@ -76,6 +79,56 @@ def test_catalog_builds_two_uploadable_skill_packages() -> None:
                     not info.filename.startswith("/") and ".." not in Path(info.filename).parts
                     for info in archive.infolist()
                 )
+
+
+def test_duplicate_frontmatter_keys_are_rejected() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "duplicate-key"
+        source.mkdir()
+        (source / "SKILL.md").write_text(
+            "---\n"
+            "name: duplicate-key\n"
+            "name: second-key\n"
+            "description: Duplicate key test. Use for duplicate-key tests.\n"
+            "---\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(SkillBuildError, match="duplicate key"):
+            validate_skill_source(source)
+
+
+def test_duplicate_catalog_skill_names_are_rejected() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        first = root / "first"
+        second = root / "second"
+        first.mkdir()
+        second.mkdir()
+        for source in (first, second):
+            (source / "SKILL.md").write_text(
+                "---\n"
+                "name: duplicate-catalog-name\n"
+                "description: Duplicate catalog test. Use for duplicate-name tests.\n"
+                "---\n",
+                encoding="utf-8",
+            )
+        with pytest.raises(SkillBuildError, match="Duplicate skill"):
+            build_all_skill_packages(root, root / "dist")
+
+
+def test_ast_rejects_subscript_dynamic_execution() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = write_skill_source(root, name="dynamic-execution")
+        scripts = source / "scripts"
+        scripts.mkdir()
+        (scripts / "unsafe.py").write_text(
+            "__builtins__.__dict__['eval']('1+1')\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(SkillBuildError, match="prohibited"):
+            validate_skill_source(source)
 
 
 def test_multi_skill_archive_is_rejected() -> None:
@@ -112,6 +165,61 @@ def test_frontmatter_name_and_description_limits() -> None:
             validate_skill_source(quoted)
 
 
+def test_reference_urls_are_allowed() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = write_skill_source(
+            root,
+            name="reference-url-skill",
+            description=(
+                "Uses an official reference URL. "
+                "Use when asked to inspect Microsoft documentation."
+            ),
+        )
+        (source / "references").mkdir(exist_ok=True)
+        (source / "references" / "links.md").write_text(
+            "# Reference\nhttps://learn.microsoft.com/en-us/microsoft-365/",
+            encoding="utf-8",
+        )
+        validate_skill_source(source)
+
+
+def test_cumulative_decompressed_size_is_rejected() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        archive_path = root / "oversized-decompressed.zip"
+        payload = b"A" * (25 * 1024 * 1024)
+        with zipfile.ZipFile(
+            archive_path,
+            "w",
+            compression=zipfile.ZIP_DEFLATED,
+        ) as archive:
+            for index in range(6):
+                archive.writestr(f"references/file-{index}.txt", payload)
+        with pytest.raises(SkillBuildError, match="decompressed size"):
+            read_safe_skill_zip(archive_path)
+
+
+def test_source_only_and_extra_output_entries_are_rejected() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = write_skill_source(root)
+        (source / "tests").mkdir()
+        (source / "tests" / "sample.txt").write_text("test", encoding="utf-8")
+        with pytest.raises(SkillBuildError, match="Source-control"):
+            validate_skill_source(source)
+
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        output = root / "dist" / "skills"
+        output.mkdir(parents=True)
+        stale = output / "obsolete.skill.zip"
+        with zipfile.ZipFile(stale, "w") as archive:
+            archive.writestr("SKILL.md", "obsolete")
+        build_all_skill_packages(CATALOG_ROOT / "skills", output)
+        assert not stale.exists()
+
+
 def test_bom_is_rejected() -> None:
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
@@ -119,6 +227,32 @@ def test_bom_is_rejected() -> None:
         skill = source / "SKILL.md"
         skill.write_bytes(b"\xef\xbb\xbf" + skill.read_bytes())
         with pytest.raises(SkillBuildError, match="BOM"):
+            validate_skill_source(source)
+
+
+def test_ast_rejects_native_execution_and_ctypes() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = write_skill_source(root)
+        scripts = source / "scripts"
+        scripts.mkdir()
+        (scripts / "unsafe.py").write_text(
+            "import os\nos.spawnl(os.P_WAIT, '/bin/echo', 'echo', 'unsafe')\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(SkillBuildError, match="prohibited"):
+            validate_skill_source(source)
+
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = write_skill_source(root, name="ctypes-skill")
+        scripts = source / "scripts"
+        scripts.mkdir()
+        (scripts / "unsafe.py").write_text(
+            "import ctypes\nctypes.CDLL('/bin/echo')\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(SkillBuildError, match="prohibited"):
             validate_skill_source(source)
 
 
@@ -205,6 +339,279 @@ def test_zip_encryption_and_crc_corruption_are_rejected() -> None:
         crc.write_bytes(raw)
         with pytest.raises(SkillBuildError, match="CRC"):
             validate_skill_zip(crc)
+
+
+def test_easm_context_compiler_emits_json_and_markdown() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "easm.json"
+        source.write_text(
+            json.dumps(
+                {
+                    "canonical_id": "EASM-TEST",
+                    "objective": "Test objective",
+                    "scope": "Test scope",
+                    "sections": [
+                        {"id": "current", "status": "current"},
+                        {"id": "old", "status": "superseded"},
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        output = root / "context.json"
+        script = CATALOG_ROOT / "skills" / "easm-context-compiler" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(source), str(output)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        assert payload["objective"] == "Test objective"
+        assert payload["scope"] == "Test scope"
+        assert payload["excluded_superseded_ids"]
+        markdown = output.with_suffix(".md")
+        assert markdown.is_file()
+        assert "# EASM Context Packet" in markdown.read_text(encoding="utf-8")
+
+
+def test_easm_authority_resolver_prefers_latest_effective_time() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "candidates.json"
+        source.write_text(
+            json.dumps(
+                [
+                    {
+                        "source_id": "old",
+                        "authority_role": "controlling_state",
+                        "effective_time": "2026-01-01T00:00:00Z",
+                        "scope": "test",
+                    },
+                    {
+                        "source_id": "new",
+                        "authority_role": "controlling_state",
+                        "effective_time": "2026-12-01T00:00:00Z",
+                        "scope": "test",
+                    },
+                ]
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-authority-resolver" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(source)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "RESOLVED"
+        assert payload["controlling_source"]["source_id"] == "new"
+
+
+def test_easm_evaluation_harness_confidence_gate() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        response = root / "response.txt"
+        response.write_text(
+            "\n".join(
+                [
+                    "## Direct Answer",
+                    "Answer",
+                    "## Evidence",
+                    "Evidence",
+                    "## Verified Facts",
+                    "Facts",
+                    "## Inferences",
+                    "Inferences",
+                    "## Assumptions",
+                    "Assumptions",
+                    "## Gaps",
+                    "Gaps",
+                    "## Next Actions",
+                    "Actions",
+                    "## Confidence & Source Assessment",
+                    "- Known / Verified: 60%",
+                    "- Inferred / Observed: 30%",
+                    "- Assumed / Unverified: 10%",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-evaluation-harness" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(response)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "PASS"
+
+
+def test_power_automate_standalone_script_handles_multiple_candidates() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        archive_path = root / "solution.zip"
+        with zipfile.ZipFile(
+            archive_path,
+            "w",
+            compression=zipfile.ZIP_DEFLATED,
+        ) as archive:
+            archive.writestr(
+                "workflows/one.json",
+                json.dumps(
+                    {
+                        "triggers": {"One": {"type": "Recurrence"}},
+                        "actions": {"Compose_One": {"type": "Compose"}},
+                    }
+                ),
+            )
+            archive.writestr(
+                "workflows/two.json",
+                json.dumps(
+                    {
+                        "triggers": {"Two": {"type": "Recurrence"}},
+                        "actions": {"Compose_Two": {"type": "Compose"}},
+                    }
+                ),
+            )
+        script = (
+            CATALOG_ROOT
+            / "skills"
+            / "power-automate-d365-flow-expert"
+            / "scripts"
+            / "analyze_flow_zip.py"
+        )
+        result = subprocess.run(
+            [sys.executable, str(script), "--input", str(archive_path)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(result.stdout)
+        assert payload["flow_count"] == 2
+        assert {flow["flow_name"] for flow in payload["flows"]} == {"one", "two"}
+
+
+def test_power_automate_standalone_script_recurses_containers() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        flow = root / "nested.json"
+        flow.write_text(
+            json.dumps(
+                {
+                    "triggers": {"When_started": {"type": "Recurrence"}},
+                    "actions": {
+                        "Check": {
+                            "type": "If",
+                            "runAfter": {},
+                            "actions": {
+                                "True_Action": {
+                                    "type": "Compose",
+                                    "runAfter": {},
+                                }
+                            },
+                            "else": {
+                                "actions": {
+                                    "False_Action": {
+                                        "type": "Scope",
+                                        "runAfter": {},
+                                        "actions": {
+                                            "Nested_Action": {
+                                                "type": "Compose",
+                                                "runAfter": {},
+                                            }
+                                        },
+                                    }
+                                }
+                            },
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        script = (
+            CATALOG_ROOT
+            / "skills"
+            / "power-automate-d365-flow-expert"
+            / "scripts"
+            / "analyze_flow_zip.py"
+        )
+        result = subprocess.run(
+            [sys.executable, str(script), "--input", str(flow)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(result.stdout)
+        action_names = {action["name"] for action in payload["actions"]}
+        assert {"Check", "True_Action", "False_Action", "Nested_Action"} <= action_names
+        true_action = next(
+            action for action in payload["actions"] if action["name"] == "True_Action"
+        )
+        assert true_action["branch"] == "True"
+        nested_action = next(
+            action for action in payload["actions"] if action["name"] == "Nested_Action"
+        )
+        assert nested_action["depth"] >= 2
+
+
+def test_easm_validator_duplicate_and_confidence_checks() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "easm.json"
+        source.write_text(
+            json.dumps(
+                {
+                    "document_type": "easm",
+                    "format_version": "1",
+                    "canonical_id": "EASM-TEST",
+                    "status": "active",
+                    "execution_profile": {},
+                    "copilot_startup_protocol": {},
+                    "response_contract": {},
+                    "source_authority_policy": {},
+                    "sections": [
+                        {"source_id": "one", "status": "active"},
+                        {"source_id": "one", "status": "superseded"},
+                    ],
+                    "validation_summary": {
+                        "known_verified": 60,
+                        "inferred_observed": 30,
+                        "assumed_unverified": 20,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-validator" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(source)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 1
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "FAIL"
+        assert any("duplicate_stable_id" in error for error in payload["errors"])
+        assert any("contradictory_status" in error for error in payload["errors"])
+        assert "confidence_percentages_do_not_total_100" in payload["errors"]
 
 
 def test_deterministic_skill_zip_metadata() -> None:

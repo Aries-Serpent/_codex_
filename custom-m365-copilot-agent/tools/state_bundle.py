@@ -595,12 +595,12 @@ def _validate_manifest(manifest: object) -> dict[str, Any]:
     return manifest_typed
 
 
-def verify_state_bundle(
+def _verify_state_entries(
+    entries: dict[str, bytes],
     bundle: str | Path,
 ) -> dict[str, object]:
-    """Verify a state bundle without extracting or executing any payload."""
+    """Verify already-read state-bundle entries once."""
 
-    entries = read_safe_state_zip(bundle)
     manifest_data = entries.get(MANIFEST_NAME)
     if manifest_data is None:
         raise StateBundleError(f"State bundle is missing {MANIFEST_NAME}")
@@ -631,11 +631,14 @@ def verify_state_bundle(
 
     ledger_entries: list[dict[str, object]] = []
     ledger_data = entries.get(LEDGER_NAME)
+    if ledger_data is None:
+        raise StateBundleError(f"State bundle is missing {LEDGER_NAME}")
+    ledger_digest = manifest.get("ledger_sha256")
+    if not isinstance(ledger_digest, str) or len(ledger_digest) != 64:
+        raise StateBundleError("State manifest is missing ledger SHA-256")
+    if sha256_bytes(ledger_data) != str(ledger_digest).strip().lower():
+        raise StateBundleError("Ledger SHA-256 mismatch")
     if ledger_data is not None:
-        ledger_digest = manifest.get("ledger_sha256")
-        if ledger_digest:
-            if sha256_bytes(ledger_data) != str(ledger_digest).strip().lower():
-                raise StateBundleError("Ledger SHA-256 mismatch")
         try:
             ledger_text = ledger_data.decode("utf-8")
         except UnicodeDecodeError as exc:
@@ -660,6 +663,15 @@ def verify_state_bundle(
     }
 
 
+def verify_state_bundle(
+    bundle: str | Path,
+) -> dict[str, object]:
+    """Verify a state bundle without extracting or executing any payload."""
+
+    entries = read_safe_state_zip(bundle)
+    return _verify_state_entries(entries, bundle)
+
+
 is_valid_state_bundle = verify_state_bundle
 
 
@@ -669,8 +681,8 @@ def rehydrate_state_bundle(
 ) -> dict[str, object]:
     """Verify and safely extract a state bundle without executing payloads."""
 
-    verification = verify_state_bundle(bundle)
     entries = read_safe_state_zip(bundle)
+    verification = _verify_state_entries(entries, bundle)
     destination_path = Path(destination).expanduser()
     if not destination_path.is_absolute():
         destination_path = Path.cwd() / destination_path
