@@ -1,0 +1,10 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/copilot/plugin/v2.4/schema.json",
+  "schema_version": "v2.4",
+  "name_for_human": "Power Automate D365 Flow Expert Design Placeholder",
+  "namespace": "powerAutomateD365FlowExpertDesign",
+  "description_for_human": "No live functions. This placeholder is documentation only.",
+  "description_for_model": "Do not call functions or network endpoints. Use the local ZIP parsing tools instead.",
+  "functions": [],
+  "runtimes": []
+}

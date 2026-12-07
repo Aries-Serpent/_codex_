@@ -11,6 +11,7 @@ rest of `_codex_`.
 | Agent | Purpose | Route | Status | Source | Deployable package |
 |---|---|---|---|---|---|
 | [M365 Copilot Agent Architect](m365-copilot-agent-architect/README.md) | Clarify requirements, generate M365 app-manifest and declarative-agent source, and validate packages | Declarative agent | Available | [Source](m365-copilot-agent-architect/) | [App ZIP](m365-copilot-agent-architect/appPackage/build/m365-copilot-agent-architect.zip) |
+| [Power Automate D365 Flow Expert](power-automate-d365-flow-expert/README.md) | Reverse-engineer solution-aware Power Automate flows for Dynamics 365 Customer Service workspace and produce redacted summaries and Mermaid diagrams | Declarative agent | Available | [Source](power-automate-d365-flow-expert/) | [App ZIP](power-automate-d365-flow-expert/appPackage/build/power-automate-d365-flow-expert.zip) |
 
 Future agents should be appended to this table before they are documented
 elsewhere. A new row should include an owner or purpose, the development route,
@@ -76,6 +77,10 @@ Manifest references must resolve exactly within the package.
 | [Templates](m365-copilot-agent-architect/templates/) | Basic, knowledge, plugin, skill, requirements-review, and package templates |
 | [Evaluation data](m365-copilot-agent-architect/evals/eval-set.jsonl) | Offline agent-evaluation cases |
 | [Package tests](m365-copilot-agent-architect/tests/) | Manifest, skill, ZIP, resolver, and tool tests |
+| [Power Automate D365 Flow Expert README](power-automate-d365-flow-expert/README.md) | Project overview, build commands, and parser usage |
+| [Power Automate D365 Architecture](power-automate-d365-flow-expert/docs/architecture.md) | Component boundaries and package architecture |
+| [Power Automate ZIP Formats](power-automate-d365-flow-expert/docs/zip-formats.md) | Supported solution, legacy, loose, and bare WDL layouts |
+| [Power Automate Standalone Skill](power-automate-d365-flow-expert/dist/power-automate-d365-flow-expert.skill.zip) | Root-SKILL.md package for ZIP solution inspection |
 
 ## Development choices
 

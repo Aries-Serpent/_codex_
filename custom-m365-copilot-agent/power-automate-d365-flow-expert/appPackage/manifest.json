@@ -1,0 +1,43 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.19/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.19",
+  "version": "1.0.0",
+  "id": "8cb03b18-6e8d-4d8a-b5e6-9130f47d7c24",
+  "packageName": "com.codex.powerautomated365flowexpert",
+  "developer": {
+    "name": "Aries-Serpent",
+    "websiteUrl": "https://github.com/Aries-Serpent/_codex_",
+    "privacyUrl": "https://github.com/Aries-Serpent/_codex_/blob/main/SECURITY.md",
+    "termsOfUseUrl": "https://github.com/Aries-Serpent/_codex_/blob/main/LICENSE"
+  },
+  "name": {
+    "short": "Power Automate D365 Expert",
+    "full": "Power Automate D365 Flow Expert"
+  },
+  "description": {
+    "short": "Review and improve solution-aware D365 flows.",
+    "full": "Guides Dynamics 365 administrators through solution-aware Power Automate flow configuration, package review, Mermaid diagrams, dependency checks, and deployment validation."
+  },
+  "icons": {
+    "color": "assets/color.png",
+    "outline": "assets/outline.png"
+  },
+  "accentColor": "#185ABD",
+  "localizationInfo": {
+    "defaultLanguageTag": "en-US",
+    "additionalLanguages": [
+      {
+        "languageTag": "en-US",
+        "file": "loc/en-US.json"
+      }
+    ]
+  },
+  "copilotAgents": {
+    "declarativeAgents": [
+      {
+        "id": "power-automate-d365-flow-expert",
+        "file": "agents/power-automate-d365-flow-expert.json"
+      }
+    ]
+  }
+}

@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+import json
+import struct
+import zipfile
+from pathlib import Path
+
+from tools.build_package import build_app_package, build_standalone_skill
+from tools.resolve_manifest_paths import resolve_app_manifest
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+APP_PACKAGE = PROJECT_ROOT / "appPackage"
+FIXED_GUID = "8cb03b18-6e8d-4d8a-b5e6-9130f47d7c24"
+EXPECTED_SKILLS = {
+    "zip-solution-inspector",
+    "flow-definition-parser",
+    "mermaid-flow-designer",
+    "d365-customer-service-advisor",
+    "connection-and-environment-mapper",
+    "solution-dependency-reviewer",
+    "flow-improvement-reviewer",
+    "deployment-validation-guide",
+}
+
+
+def png_dimensions(path: Path) -> tuple[int, int]:
+    data = path.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    return struct.unpack(">II", data[16:24])
+
+
+def test_exactly_eight_skill_directories() -> None:
+    skill_root = APP_PACKAGE / "agents" / "skills"
+    names = {path.name for path in skill_root.iterdir() if path.is_dir()}
+
+    assert names == EXPECTED_SKILLS
+    assert len(names) == 8
+    for name in names:
+        assert (skill_root / name / "SKILL.md").is_file()
+
+
+def test_manifest_guid_assets_and_resolved_paths() -> None:
+    manifest = json.loads((APP_PACKAGE / "manifest.json").read_text(encoding="utf-8"))
+    declarative = json.loads(
+        (APP_PACKAGE / "agents" / "power-automate-d365-flow-expert.json").read_text(
+            encoding="utf-8"
+        )
+    )
+
+    assert manifest["id"] == FIXED_GUID
+    assert declarative["id"] == FIXED_GUID
+    assert declarative["version"] == "v1.9"
+    assert len(declarative["skills"]) == 8
+    assert png_dimensions(APP_PACKAGE / "assets" / "color.png") == (192, 192)
+    assert png_dimensions(APP_PACKAGE / "assets" / "outline.png") == (32, 32)
+
+    resolved = resolve_app_manifest(APP_PACKAGE / "manifest.json")
+    missing = [
+        entry
+        for entries in resolved.values()
+        for entry in entries
+        if not entry["exists"]
+    ]
+    assert not missing
+
+
+def test_plugin_placeholders_have_no_live_functions_or_servers() -> None:
+    plugin = json.loads(
+        (APP_PACKAGE / "agents" / "plugins" / "plugin-manifest.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    openapi = (APP_PACKAGE / "agents" / "plugins" / "openapi.yaml").read_text(
+        encoding="utf-8"
+    )
+
+    assert plugin["functions"] == []
+    assert plugin["runtimes"] == []
+    assert "servers: []" in openapi
+    assert "paths: {}" in openapi
+
+
+def test_build_app_and_standalone_skill_zips() -> None:
+    app_output = APP_PACKAGE / "build" / "power-automate-d365-flow-expert.zip"
+    skill_output = PROJECT_ROOT / "dist" / "power-automate-d365-flow-expert.skill.zip"
+    app_result = build_app_package(APP_PACKAGE, app_output)
+    skill_result = build_standalone_skill(
+        APP_PACKAGE / "agents" / "skills" / "zip-solution-inspector",
+        skill_output,
+    )
+
+    assert app_result["entries"] > 0
+    assert skill_result["entries"] >= 1
+    with zipfile.ZipFile(app_output, "r") as archive:
+        assert archive.testzip() is None
+        assert "manifest.json" in archive.namelist()
+        declarative = json.loads(
+            archive.read("agents/power-automate-d365-flow-expert.json").decode("utf-8")
+        )
+        assert "$[file(" not in declarative["instructions"]
+    with zipfile.ZipFile(skill_output, "r") as archive:
+        assert archive.testzip() is None
+        assert "SKILL.md" in archive.namelist()

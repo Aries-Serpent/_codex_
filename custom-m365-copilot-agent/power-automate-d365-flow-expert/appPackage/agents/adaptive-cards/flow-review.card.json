@@ -1,0 +1,62 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "size": "Medium",
+      "weight": "Bolder",
+      "text": "Flow Review Inputs"
+    },
+    {
+      "type": "TextBlock",
+      "wrap": true,
+      "text": "Provide synthetic or redacted context only. No credentials or private endpoints."
+    },
+    {
+      "type": "Input.Text",
+      "id": "flowName",
+      "label": "Flow or solution name",
+      "placeholder": "REPLACE_WITH_FLOW_NAME"
+    },
+    {
+      "type": "Input.ChoiceSet",
+      "id": "sourceFormat",
+      "label": "Source format",
+      "value": "unknown",
+      "choices": [
+        {
+          "title": "Solution export",
+          "value": "solution"
+        },
+        {
+          "title": "Legacy flow package",
+          "value": "legacy"
+        },
+        {
+          "title": "Loose or bare JSON",
+          "value": "loose"
+        },
+        {
+          "title": "Not yet known",
+          "value": "unknown"
+        }
+      ]
+    },
+    {
+      "type": "Input.Text",
+      "id": "targetEnvironment",
+      "label": "Target environment",
+      "placeholder": "REPLACE_WITH_SANITIZED_ENVIRONMENT"
+    },
+    {
+      "type": "Input.Text",
+      "id": "reviewGoal",
+      "label": "Review goal",
+      "isMultiline": true,
+      "placeholder": "Design review, deployment readiness, or reliability review"
+    }
+  ],
+  "actions": []
+}

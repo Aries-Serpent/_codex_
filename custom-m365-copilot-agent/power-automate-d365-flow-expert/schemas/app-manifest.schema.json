@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/app-manifest.schema.json",
+  "title": "M365 Copilot App Manifest",
+  "type": "object",
+  "required": [
+    "$schema",
+    "manifestVersion",
+    "version",
+    "id",
+    "name",
+    "description",
+    "icons",
+    "copilotAgents"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "pattern": "MicrosoftTeams\\.schema\\.json"
+    },
+    "manifestVersion": {
+      "const": "1.19"
+    },
+    "version": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F-]{36}$"
+    },
+    "name": {
+      "type": "object"
+    },
+    "description": {
+      "type": "object"
+    },
+    "icons": {
+      "type": "object",
+      "required": [
+        "color",
+        "outline"
+      ]
+    },
+    "copilotAgents": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": true
+}

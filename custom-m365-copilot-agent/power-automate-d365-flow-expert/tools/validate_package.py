@@ -1,0 +1,769 @@
+#!/usr/bin/env python3
+"""Validate source or ZIP packages and exercise local parser fixtures."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import struct
+import zipfile
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+try:
+    from .analyze_flow_package import analyze_package, read_safe_zip
+except ImportError:
+    from analyze_flow_package import (  # type: ignore[no-redef]
+        analyze_package,
+        read_safe_zip,
+    )
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_SOURCE = (
+    PROJECT_ROOT / "appPackage" / "build" / "power-automate-d365-flow-expert.zip"
+)
+FIXED_GUID = "8cb03b18-6e8d-4d8a-b5e6-9130f47d7c24"
+EXPECTED_SKILLS = {
+    "zip-solution-inspector",
+    "flow-definition-parser",
+    "mermaid-flow-designer",
+    "d365-customer-service-advisor",
+    "connection-and-environment-mapper",
+    "solution-dependency-reviewer",
+    "flow-improvement-reviewer",
+    "deployment-validation-guide",
+}
+
+SECRET_PATTERNS = (
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    re.compile(
+        r"(?i)\b(?:api[_-]?key|client[_-]?secret|password|passwd)"
+        r"\b\s*[:=]\s*[^\s,]{8,}"
+    ),
+    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~-]{20,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+)
+
+
+class FindingCollector:
+    def __init__(self) -> None:
+        self.items: list[dict[str, str]] = []
+
+    def add(self, category: str, path: str, message: str) -> None:
+        self.items.append(
+            {
+                "category": category,
+                "path": path,
+                "message": message,
+            }
+        )
+
+
+def png_dimensions(data: bytes) -> tuple[int, int] | None:
+    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    if data[12:16] != b"IHDR":
+        return None
+    return struct.unpack(">II", data[16:24])
+
+
+def resolve_source_directory(source: Path) -> Path:
+    source = source.resolve()
+    if (source / "manifest.json").is_file():
+        return source
+    candidate = source / "appPackage"
+    if (candidate / "manifest.json").is_file():
+        return candidate
+    raise FileNotFoundError(f"No appPackage manifest.json found under {source}")
+
+
+def read_directory_entries(
+    source: Path,
+    findings: FindingCollector,
+) -> dict[str, bytes]:
+    package_root = resolve_source_directory(source)
+    entries: dict[str, bytes] = {}
+    for path in sorted(package_root.rglob("*")):
+        if path.is_symlink():
+            findings.add(
+                "source",
+                str(path.relative_to(package_root)),
+                "Symlinks are prohibited",
+            )
+            continue
+        if not path.is_file():
+            continue
+        relative = path.relative_to(package_root)
+        pure = PurePosixPath(relative.as_posix())
+        if any(
+            part in {"build", "dist", "__pycache__", ".pytest_cache"}
+            for part in pure.parts
+        ):
+            continue
+        entries[pure.as_posix()] = path.read_bytes()
+    return entries
+
+
+def read_source_entries(
+    source: Path,
+    findings: FindingCollector,
+) -> dict[str, bytes]:
+    source = source.resolve()
+    if source.is_dir():
+        return read_directory_entries(source, findings)
+    if not source.is_file():
+        findings.add("source", str(source), "Source or ZIP not found")
+        return {}
+    if zipfile.is_zipfile(source):
+        try:
+            return read_safe_zip(source)
+        except (
+            ValueError,
+            OSError,
+            zipfile.BadZipFile,
+            RuntimeError,
+        ) as exc:
+            findings.add("archive", str(source), f"Unsafe or invalid ZIP: {exc}")
+            return {}
+    if source.suffix.lower() == ".json":
+        return {"manifest.json": source.read_bytes()}
+    findings.add(
+        "source",
+        str(source),
+        "Source must be appPackage, a project directory, or a ZIP",
+    )
+    return {}
+
+
+def load_json_entry(
+    entries: dict[str, bytes],
+    name: str,
+) -> dict[str, object] | None:
+    data = entries.get(name)
+    if data is None:
+        return None
+    try:
+        value = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def frontmatter(path_name: str, text: str) -> tuple[str | None, str | None]:
+    del path_name
+    if not text.startswith("---\n"):
+        return None, None
+    end = text.find("\n---\n", 4)
+    if end < 0:
+        return None, None
+    fields: dict[str, str] = {}
+    for line in text[4:end].splitlines():
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        fields[key.strip()] = value.strip().strip("\"'")
+    return fields.get("name"), fields.get("description")
+
+
+def check_json_syntax(
+    entries: dict[str, bytes],
+    findings: FindingCollector,
+) -> None:
+    for name, data in sorted(entries.items()):
+        if not name.lower().endswith(".json"):
+            continue
+        try:
+            json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            findings.add("json", name, f"Invalid JSON: {exc}")
+
+
+def check_secret_patterns(
+    entries: dict[str, bytes],
+    findings: FindingCollector,
+) -> None:
+    text_suffixes = {
+        ".json",
+        ".txt",
+        ".md",
+        ".yaml",
+        ".yml",
+        ".xml",
+        ".html",
+        ".csv",
+        ".properties",
+    }
+    for name, data in sorted(entries.items()):
+        if PurePosixPath(name).suffix.lower() not in text_suffixes:
+            continue
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        for pattern in SECRET_PATTERNS:
+            if pattern.search(text):
+                findings.add(
+                    "secret",
+                    name,
+                    "Secret-like credential assignment detected",
+                )
+                break
+
+
+def check_app_manifest(
+    entries: dict[str, bytes],
+    findings: FindingCollector,
+) -> dict[str, object] | None:
+    manifest = load_json_entry(entries, "manifest.json")
+    if manifest is None:
+        findings.add(
+            "manifest",
+            "manifest.json",
+            "Root manifest.json is missing or invalid",
+        )
+        return None
+
+    schema = manifest.get("$schema")
+    if not isinstance(schema, str) or "MicrosoftTeams.schema.json" not in schema:
+        findings.add(
+            "manifest",
+            "manifest.json",
+            "App manifest $schema should be the Teams/M365 app manifest schema",
+        )
+    if manifest.get("manifestVersion") != "1.19":
+        findings.add(
+            "manifest",
+            "manifest.json",
+            "manifestVersion must be 1.19",
+        )
+    if manifest.get("id") != FIXED_GUID:
+        findings.add(
+            "manifest",
+            "manifest.json",
+            f"id must be fixed GUID {FIXED_GUID}",
+        )
+
+    icons = manifest.get("icons")
+    if not isinstance(icons, dict):
+        findings.add(
+            "manifest",
+            "manifest.json",
+            "icons must contain color and outline paths",
+        )
+    else:
+        expected = {"color": (192, 192), "outline": (32, 32)}
+        for icon_name, dimensions in expected.items():
+            raw = icons.get(icon_name)
+            if not isinstance(raw, str):
+                findings.add("manifest", icon_name, "Icon path is missing")
+                continue
+            data = entries.get(raw)
+            if data is None:
+                findings.add("manifest", raw, "Icon file is missing")
+                continue
+            actual = png_dimensions(data)
+            if actual != dimensions:
+                findings.add(
+                    "manifest",
+                    raw,
+                    f"Icon dimensions must be {dimensions[0]}x{dimensions[1]}",
+                )
+
+    localization = manifest.get("localizationInfo")
+    if not isinstance(localization, dict):
+        findings.add(
+            "manifest",
+            "manifest.json",
+            "localizationInfo is missing",
+        )
+    else:
+        languages = localization.get("additionalLanguages")
+        if not isinstance(languages, list):
+            findings.add(
+                "manifest",
+                "localizationInfo",
+                "additionalLanguages must be a list",
+            )
+        else:
+            for language in languages:
+                if not isinstance(language, dict):
+                    continue
+                raw = language.get("file")
+                if isinstance(raw, str) and raw not in entries:
+                    findings.add(
+                        "manifest",
+                        raw,
+                        "Localized resource file is missing",
+                    )
+
+    return manifest
+
+
+def check_declarative_manifest(
+    entries: dict[str, bytes],
+    manifest: dict[str, object],
+    findings: FindingCollector,
+) -> dict[str, object] | None:
+    copilot_agents = manifest.get("copilotAgents")
+    if not isinstance(copilot_agents, dict):
+        findings.add(
+            "agent",
+            "manifest.json",
+            "copilotAgents.declarativeAgents is missing",
+        )
+        return None
+    declarative = copilot_agents.get("declarativeAgents")
+    if not isinstance(declarative, list) or len(declarative) != 1:
+        findings.add(
+            "agent",
+            "manifest.json",
+            "Exactly one declarative agent must be declared",
+        )
+        return None
+    entry = declarative[0]
+    if not isinstance(entry, dict) or not isinstance(entry.get("file"), str):
+        findings.add(
+            "agent",
+            "manifest.json",
+            "Declarative agent file reference is missing",
+        )
+        return None
+
+    agent_name = entry["file"]
+    agent = load_json_entry(entries, agent_name)
+    if agent is None:
+        findings.add(
+            "agent",
+            agent_name,
+            "Declarative agent manifest is missing or invalid",
+        )
+        return None
+
+    schema = agent.get("$schema")
+    if not isinstance(schema, str) or "/v1.9/" not in schema:
+        findings.add(
+            "agent",
+            agent_name,
+            "Declarative agent $schema must be v1.9",
+        )
+    if agent.get("version") != "v1.9":
+        findings.add(
+            "agent",
+            agent_name,
+            "Declarative agent version must be v1.9",
+        )
+    if agent.get("id") != FIXED_GUID:
+        findings.add(
+            "agent",
+            agent_name,
+            f"Declarative agent id must be fixed GUID {FIXED_GUID}",
+        )
+
+    instructions = agent.get("instructions")
+    if isinstance(instructions, str):
+        instruction_match = re.fullmatch(
+            r"\$\[file\(\s*['\"]([^'\"]+)['\"]\s*\)\]",
+            instructions.strip(),
+        )
+        if instruction_match:
+            instruction_name = instruction_match.group(1)
+            instruction = entries.get(str(PurePosixPath("agents") / instruction_name))
+            if instruction is None:
+                findings.add(
+                    "agent",
+                    instruction_name,
+                    "Instruction macro target is missing",
+                )
+            else:
+                try:
+                    text = instruction.decode("utf-8")
+                except UnicodeDecodeError:
+                    text = ""
+                if len(text) >= 8000:
+                    findings.add(
+                        "agent",
+                        instruction_name,
+                        "Instructions must be under 8000 characters",
+                    )
+        else:
+            if "$[file(" in instructions:
+                findings.add(
+                    "agent",
+                    agent_name,
+                    "Unresolved instruction macro remains in deployed manifest",
+                )
+            if len(instructions) >= 8000:
+                findings.add(
+                    "agent",
+                    agent_name,
+                    "Inlined instructions must be under 8000 characters",
+                )
+    else:
+        findings.add(
+            "agent",
+            agent_name,
+            "instructions must be a string",
+        )
+
+    if "actions" in agent and agent.get("actions") not in (None, []):
+        findings.add(
+            "agent",
+            agent_name,
+            "Live actions are prohibited",
+        )
+
+    skills = agent.get("skills")
+    if not isinstance(skills, list):
+        findings.add(
+            "agent",
+            agent_name,
+            "Exactly eight agent_skills entries must be declared",
+        )
+    else:
+        if len(skills) != 8:
+            findings.add(
+                "agent",
+                agent_name,
+                "Exactly eight agent_skills entries must be declared",
+            )
+        names: set[str] = set()
+        for skill in skills:
+            if not isinstance(skill, dict):
+                continue
+            name = skill.get("name")
+            raw_file = skill.get("file")
+            if not isinstance(name, str) or not isinstance(raw_file, str):
+                findings.add(
+                    "agent",
+                    agent_name,
+                    "Skill name and file are required",
+                )
+                continue
+            names.add(name)
+            target = str(PurePosixPath("agents") / raw_file)
+            if target not in entries:
+                findings.add(
+                    "skills",
+                    target,
+                    "Skill reference file is missing",
+                )
+        if names != EXPECTED_SKILLS:
+            findings.add(
+                "agent",
+                agent_name,
+                "Skill names do not match the eight required skills",
+            )
+
+    dir_prefix = "agents/skills/"
+    skill_dirs = {
+        PurePosixPath(name).parts[2]
+        for name in entries
+        if name.startswith(dir_prefix) and len(PurePosixPath(name).parts) >= 4
+    }
+    if skill_dirs != EXPECTED_SKILLS:
+        findings.add(
+            "skills",
+            "agents/skills",
+            "Exactly eight skill directories must exist",
+        )
+
+    for skill_name in EXPECTED_SKILLS:
+        skill_path = f"agents/skills/{skill_name}/SKILL.md"
+        data = entries.get(skill_path)
+        if data is None:
+            continue
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        name, description = frontmatter(skill_path, text)
+        if name != skill_name:
+            findings.add(
+                "skills",
+                skill_path,
+                "Skill frontmatter name does not match directory",
+            )
+        if not description:
+            findings.add(
+                "skills",
+                skill_path,
+                "Skill frontmatter description is missing",
+            )
+
+    starters = agent.get("conversation_starters")
+    if not isinstance(starters, list) or not starters:
+        findings.add(
+            "agent",
+            agent_name,
+            "Practical conversation starters are missing",
+        )
+
+    return agent
+
+
+def check_plugin_placeholder(
+    entries: dict[str, bytes],
+    findings: FindingCollector,
+) -> None:
+    plugin = load_json_entry(
+        entries,
+        "agents/plugins/plugin-manifest.json",
+    )
+    if plugin is None:
+        findings.add(
+            "plugin",
+            "agents/plugins/plugin-manifest.json",
+            "Design-only plugin placeholder manifest is missing",
+        )
+    else:
+        if plugin.get("functions") not in (None, []):
+            findings.add(
+                "plugin",
+                "agents/plugins/plugin-manifest.json",
+                "Live plugin functions are prohibited",
+            )
+        if plugin.get("runtimes") not in (None, []):
+            findings.add(
+                "plugin",
+                "agents/plugins/plugin-manifest.json",
+                "Live plugin runtimes are prohibited",
+            )
+
+    openapi = entries.get("agents/plugins/openapi.yaml")
+    if openapi is None:
+        findings.add(
+            "plugin",
+            "agents/plugins/openapi.yaml",
+            "Design-only OpenAPI placeholder is missing",
+        )
+        return
+    try:
+        text = openapi.decode("utf-8")
+    except UnicodeDecodeError:
+        findings.add(
+            "plugin",
+            "agents/plugins/openapi.yaml",
+            "OpenAPI placeholder must be UTF-8",
+        )
+        return
+    if "servers: []" not in text:
+        findings.add(
+            "plugin",
+            "agents/plugins/openapi.yaml",
+            "OpenAPI placeholder must have no live servers",
+        )
+    if "paths: {}" not in text:
+        findings.add(
+            "plugin",
+            "agents/plugins/openapi.yaml",
+            "OpenAPI placeholder must define no live functions",
+        )
+
+
+def check_adaptive_card(
+    entries: dict[str, bytes],
+    findings: FindingCollector,
+) -> None:
+    card = load_json_entry(
+        entries,
+        "agents/adaptive-cards/flow-review.card.json",
+    )
+    if card is None:
+        findings.add(
+            "adaptive-card",
+            "agents/adaptive-cards/flow-review.card.json",
+            "Flow review adaptive card is missing or invalid",
+        )
+        return
+    if card.get("type") != "AdaptiveCard":
+        findings.add(
+            "adaptive-card",
+            "agents/adaptive-cards/flow-review.card.json",
+            "AdaptiveCard type is missing",
+        )
+    if card.get("actions") not in (None, []):
+        findings.add(
+            "adaptive-card",
+            "agents/adaptive-cards/flow-review.card.json",
+            "Adaptive card must not declare live actions",
+        )
+
+
+def check_standalone_skill(
+    findings: FindingCollector,
+) -> None:
+    skill_zip = PROJECT_ROOT / "dist" / "power-automate-d365-flow-expert.skill.zip"
+    if not skill_zip.is_file():
+        findings.add(
+            "standalone-skill",
+            str(skill_zip),
+            "Standalone skill ZIP is missing",
+        )
+        return
+    try:
+        entries = read_safe_zip(skill_zip)
+    except (ValueError, OSError, zipfile.BadZipFile) as exc:
+        findings.add(
+            "standalone-skill",
+            str(skill_zip),
+            f"Unsafe or invalid standalone skill ZIP: {exc}",
+        )
+        return
+    if "SKILL.md" not in entries:
+        findings.add(
+            "standalone-skill",
+            str(skill_zip),
+            "Standalone skill ZIP must contain root SKILL.md",
+        )
+
+
+def check_fixture_reports(
+    findings: FindingCollector,
+    *,
+    include_fixtures: bool,
+) -> None:
+    if not include_fixtures:
+        return
+    fixtures = PROJECT_ROOT / "fixtures"
+    cases = (
+        ("solution-export.zip", "solution_export"),
+        ("legacy-flow-package.zip", "legacy_package"),
+        ("bare-flow.json", "bare_definition"),
+    )
+    for filename, expected_format in cases:
+        fixture = fixtures / filename
+        if not fixture.is_file():
+            findings.add(
+                "fixture",
+                str(fixture),
+                "Required synthetic fixture is missing",
+            )
+            continue
+        try:
+            report = analyze_package(fixture)
+        except (ValueError, OSError, zipfile.BadZipFile) as exc:
+            findings.add(
+                "fixture",
+                filename,
+                f"Fixture parser failed: {exc}",
+            )
+            continue
+        source_format = report.get("source_format")
+        if source_format != expected_format:
+            findings.add(
+                "fixture",
+                filename,
+                f"Expected source_format {expected_format}, got {source_format}",
+            )
+        for required_key in (
+            "flow_name",
+            "triggers",
+            "actions",
+            "connections",
+            "environment_variables",
+            "warnings",
+            "mermaid",
+        ):
+            if required_key not in report:
+                findings.add(
+                    "fixture",
+                    filename,
+                    f"Report is missing required key {required_key}",
+                )
+        dumped = json.dumps(report)
+        for forbidden in (
+            "fixture-secret-value-do-not-report",
+            "Synthetic Dataverse Connection",
+            "Synthetic Teams Connection",
+        ):
+            if forbidden in dumped:
+                findings.add(
+                    "fixture",
+                    filename,
+                    f"Sensitive fixture value leaked: {forbidden}",
+                )
+
+
+def validate_package(
+    source: str | Path,
+    *,
+    include_fixtures: bool = True,
+) -> dict[str, Any]:
+    findings = FindingCollector()
+    entries = read_source_entries(Path(source), findings)
+    check_json_syntax(entries, findings)
+    check_secret_patterns(entries, findings)
+    manifest = check_app_manifest(entries, findings)
+    if manifest is not None:
+        check_declarative_manifest(entries, manifest, findings)
+    check_plugin_placeholder(entries, findings)
+    check_adaptive_card(entries, findings)
+    check_standalone_skill(findings)
+    check_fixture_reports(
+        findings,
+        include_fixtures=include_fixtures,
+    )
+    return {
+        "ok": not findings.items,
+        "findings": findings.items,
+        "source": str(Path(source).resolve()),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "source",
+        nargs="?",
+        default=str(DEFAULT_SOURCE),
+        help="appPackage directory/project or deployable app ZIP",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit machine-readable JSON",
+    )
+    parser.add_argument(
+        "--skip-fixtures",
+        action="store_true",
+        help="Skip synthetic parser fixture checks",
+    )
+    args = parser.parse_args()
+
+    try:
+        result = validate_package(
+            args.source,
+            include_fixtures=not args.skip_fixtures,
+        )
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        result = {
+            "ok": False,
+            "findings": [
+                {
+                    "category": "validator",
+                    "path": str(args.source),
+                    "message": str(exc),
+                }
+            ],
+            "source": str(Path(args.source).resolve()),
+        }
+
+    if args.json:
+        print(json.dumps(result, indent=2, sort_keys=True))
+    else:
+        if result["ok"]:
+            print("Package validation passed")
+        else:
+            print("Package validation found findings:")
+            for finding in result["findings"]:
+                print(
+                    f"- [{finding['category']}] "
+                    f"{finding['path']}: {finding['message']}"
+                )
+    return 0 if result["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
