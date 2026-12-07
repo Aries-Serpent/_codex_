@@ -154,16 +154,22 @@ def resolve_app_manifest(
                 instruction_match = INSTRUCTION_MACRO.fullmatch(instruction.strip())
                 if instruction_match:
                     instruction_name = instruction_match.group(1)
+                    instruction_target = agent_base / safe_app_relative(instruction_name)
+                    resolved["instructions"].append(
+                        {
+                            "name": name,
+                            "path": str(instruction_target),
+                            "exists": instruction_target.is_file(),
+                        }
+                    )
                 else:
-                    instruction_name = instruction
-                instruction_target = agent_base / safe_app_relative(instruction_name)
-                resolved["instructions"].append(
-                    {
-                        "name": name,
-                        "path": str(instruction_target),
-                        "exists": instruction_target.is_file(),
-                    }
-                )
+                    resolved["instructions"].append(
+                        {
+                            "name": name,
+                            "path": str(target),
+                            "exists": True,
+                        }
+                    )
 
             actions = agent.get("actions")
             if isinstance(actions, (dict, list)):

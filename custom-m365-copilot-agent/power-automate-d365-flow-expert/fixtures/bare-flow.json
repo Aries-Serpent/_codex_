@@ -5,7 +5,7 @@
     "ServiceDeskEnvironment": {
       "type": "String",
       "defaultValue": "REPLACE_WITH_D365_ENVIRONMENT"
-    },
+    }
   },
   "triggers": {
     "When_a_Dataverse_row_is_added_or_modified": {
