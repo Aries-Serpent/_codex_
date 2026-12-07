@@ -4,8 +4,10 @@ A standalone M365 Copilot declarative-agent package for designing, packaging,
 and validating other standalone M365 app agents. It has no live action, hosted
 runtime, or external source dependency.
 
-Import `appPackage/build/m365-copilot-agent-architect.zip` through
-**Microsoft 365 Copilot Chat > Settings > Import agent**.
+Deploy `appPackage/build/m365-copilot-agent-architect.zip` through a supported
+Teams custom-app sideload or a tenant administrator's
+**Microsoft 365 admin center > Agents > All agents > Add agent** workflow.
+This package does not have a **Settings > Import agent** installation route.
 
 The package is self-contained. It has no live action, external runtime,
 hosted setup, private configuration, or source-repository reference.

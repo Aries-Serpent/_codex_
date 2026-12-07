@@ -10,9 +10,11 @@ or solution ZIP; the included skill analyzes WDL JSON, redacts password-like
 values and connection display names, summarizes the flow, and produces Mermaid
 `flowchart TD` diagrams.
 
-Import `appPackage/build/power-automate-d365-flow-expert.zip` through
-**Microsoft 365 Copilot Chat > Settings > Import agent**. No source repository,
-hosted runtime, or external setup is required.
+Deploy `appPackage/build/power-automate-d365-flow-expert.zip` through a supported
+Teams custom-app sideload or a tenant administrator's
+**Microsoft 365 admin center > Agents > All agents > Add agent** workflow.
+This package does not have a **Settings > Import agent** installation route.
+No source repository, hosted runtime, or external setup is required.
 
 The package is self-contained. It has no live action, external runtime,
 private configuration, or source-repository reference.

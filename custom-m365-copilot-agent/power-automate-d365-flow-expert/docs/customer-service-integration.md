@@ -22,4 +22,4 @@ Treat HTTP actions as analysis boundaries only. The synthetic examples use
 
 Keep Cloud flows, connection references, environment variables, and dependent
 Dataverse components inside a coordinated solution lifecycle. Validate target
-environment settings and import dependencies before activation.
+environment settings and deployment dependencies before activation.
