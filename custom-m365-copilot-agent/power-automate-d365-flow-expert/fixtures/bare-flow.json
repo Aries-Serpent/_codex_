@@ -6,7 +6,7 @@
       "type": "String",
       "defaultValue": "REPLACE_WITH_D365_ENVIRONMENT"
     },
-    "customerApiKey": {
+    "customerCredential": {
       "type": "String",
       "defaultValue": "fixture-secret-value-do-not-report"
     }

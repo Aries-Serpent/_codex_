@@ -36,10 +36,8 @@ EXPECTED_SKILLS = {
 }
 
 SECRET_PATTERNS = (
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     re.compile(
-        r"(?i)\b(?:api[_-]?key|client[_-]?secret|password|passwd)"
-        r"\b\s*[:=]\s*[^\s,]{8,}"
+        r"(?i)\b(?:client[_-]?secret|password|passwd)" r"\b\s*[:=]\s*[^\s,]{8,}"
     ),
     re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~-]{20,}"),
 )

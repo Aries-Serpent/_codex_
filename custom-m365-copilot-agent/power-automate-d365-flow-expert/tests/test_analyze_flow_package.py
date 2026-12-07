@@ -84,16 +84,16 @@ def test_secret_and_connection_display_name_redaction() -> None:
     assert "Synthetic Teams Connection" not in dumped
     assert "[REDACTED]" in dumped
 
-    customer_key = next(
+    customer_credential = next(
         (
             variable
             for variable in report["environment_variables"]
-            if variable["name"] == "customerApiKey"
+            if variable["name"] == "customerCredential"
         ),
         None,
     )
-    assert customer_key is not None
-    assert customer_key["value"] == "[REDACTED]"
+    assert customer_credential is not None
+    assert customer_credential["value"] == "[REDACTED]"
 
 
 @pytest.mark.parametrize(

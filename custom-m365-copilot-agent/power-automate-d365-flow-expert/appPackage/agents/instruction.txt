@@ -36,8 +36,7 @@ Always:
 - State source format: solution export, legacy package, loose definition, or
   bare WDL.
 - Mask credentials and connection display names. Redact values for keys
-  matching token, password, secret, client_secret, authorization, api_key,
-  credential, and private_key.
+  matching token, password, secret, client_secret, authorization, and credential.
 - Never invent tenant IDs, environment IDs, connection IDs, endpoints,
   credentials, owners, or run history.
 - Use placeholders such as REPLACE_WITH_* and example.invalid for examples.

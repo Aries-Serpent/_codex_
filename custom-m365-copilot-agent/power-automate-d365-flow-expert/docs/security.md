@@ -14,12 +14,10 @@ Reports redact keys matching:
 - password or passwd
 - secret or client secret
 - authorization
-- api key
 - credential
-- private key
 
 Connection display names are replaced with `[REDACTED]`. Environment variable
-values are redacted when the name is secret-like. ****** private-key bodies, and GUID-shaped IDs are treated as
+values are redacted when the name is secret-like. GUID-shaped IDs are treated as
 sensitive.
 
 ## Publication

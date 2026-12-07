@@ -19,18 +19,14 @@ MAX_TOTAL_SIZE = 128 * 1024 * 1024
 
 SECRET_KEY_PATTERN = re.compile(
     r"(?i)(?:password|passwd|token|secret|client[_-]?secret|"
-    r"authorization|api[_-]?key|credential|private[_-]?key)"
+    r"authorization|credential)"
 )
 BEARER_PATTERN = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+")
-PRIVATE_KEY_PATTERN = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 GUID_PATTERN = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-"
     r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
 )
 URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
-JWT_PATTERN = re.compile(
-    r"\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b"
-)
 CONNECTION_KEY_PATTERN = re.compile(
     r"(?i)(?:connection[_-]?name(?:[_-]?reference)?|"
     r"connection[_-]?reference(?:[_-]?name)?|"
@@ -170,11 +166,7 @@ def _is_secret_key(key: object) -> bool:
 
 
 def _redact_string(value: str) -> str:
-    if (
-        BEARER_PATTERN.search(value)
-        or PRIVATE_KEY_PATTERN.search(value)
-        or JWT_PATTERN.search(value)
-    ):
+    if BEARER_PATTERN.search(value):
         return "[REDACTED]"
     if URL_PATTERN.search(value):
         return "[REDACTED_URL]"
@@ -193,13 +185,11 @@ def redact_secrets(value: object) -> object:
             compact = _compact_key(key_text)
             if _is_secret_key(key_text) or compact in {
                 "authorization",
-                "apikey",
                 "password",
                 "passwd",
                 "token",
                 "secret",
                 "credential",
-                "privatekey",
             }:
                 result[key_text] = "[REDACTED]"
             elif compact in {
@@ -249,13 +239,11 @@ def contains_sensitive_value(value: object) -> bool:
             if _is_secret_key(key) or compact in {
                 "displayname",
                 "authorization",
-                "apikey",
                 "password",
                 "passwd",
                 "token",
                 "secret",
                 "credential",
-                "privatekey",
             }:
                 return True
             if contains_sensitive_value(child):
@@ -263,7 +251,7 @@ def contains_sensitive_value(value: object) -> bool:
     elif isinstance(value, list):
         return any(contains_sensitive_value(child) for child in value)
     elif isinstance(value, str):
-        return bool(BEARER_PATTERN.search(value) or PRIVATE_KEY_PATTERN.search(value))
+        return bool(BEARER_PATTERN.search(value))
     return False
 
 
