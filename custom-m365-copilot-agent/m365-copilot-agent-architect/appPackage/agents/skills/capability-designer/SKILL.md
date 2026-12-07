@@ -1,6 +1,6 @@
 ---
 name: capability-designer
-description: "Maps confirmed requirements to minimal M365 capabilities and explicit fallbacks."
+description: Maps confirmed requirements to minimal M365 capabilities and explicit fallbacks.
 ---
 
 # Capability Designer

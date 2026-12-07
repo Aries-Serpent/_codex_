@@ -1,6 +1,6 @@
 ---
 name: connection-and-environment-mapper
-description: "Maps connection references and environment variables in solution-aware flows."
+description: Maps connection references and environment variables in solution-aware flows.
 ---
 
 # Connection and Environment Mapper

@@ -66,6 +66,8 @@ TEXT_SUFFIXES = {
     ".py",
 }
 MAX_SKILL_INSTRUCTION_CHARS = 20_000
+MAX_SKILL_NAME_CHARS = 64
+MAX_SKILL_DESCRIPTION_CHARS = 1024
 MAX_SKILL_FILES = 350
 MAX_SKILL_FILE_DEPTH = 3
 MAX_SKILL_FILE_BYTES = 25 * 1024 * 1024
@@ -878,6 +880,19 @@ def check_standalone_skill(
             str(skill_zip),
             f"Standalone skill exceeds {MAX_SKILL_FILES} files",
         )
+    skill_markdown_count = sum(1 for name in entries if name.rsplit("/", 1)[-1] == "SKILL.md")
+    if skill_markdown_count != 1:
+        findings.add(
+            "standalone-skill",
+            str(skill_zip),
+            "Standalone skill ZIP must contain exactly one SKILL.md",
+        )
+    if "SKILL.md" not in entries:
+        findings.add(
+            "standalone-skill",
+            str(skill_zip),
+            "SKILL.md must be at the archive root",
+        )
     check_standalone_text(entries, findings)
     for name, data in sorted(entries.items()):
         pure = PurePosixPath(name)
@@ -898,11 +913,52 @@ def check_standalone_skill(
                 text = data.decode("utf-8")
             except UnicodeDecodeError:
                 continue
-            if len(text) > MAX_SKILL_INSTRUCTION_CHARS:
+            if text.startswith("\ufeff"):
                 findings.add(
                     "standalone-skill",
                     name,
-                    f"SKILL.md exceeds {MAX_SKILL_INSTRUCTION_CHARS:,} characters",
+                    "SKILL.md must not contain a UTF-8 BOM",
+                )
+            skill_name, description = frontmatter(name, text)
+            if not skill_name:
+                findings.add(
+                    "standalone-skill",
+                    name,
+                    "SKILL.md front matter name is missing",
+                )
+            elif (
+                len(skill_name) > MAX_SKILL_NAME_CHARS
+                or not re.fullmatch(
+                    r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?",
+                    skill_name,
+                )
+                or "--" in skill_name
+            ):
+                findings.add(
+                    "standalone-skill",
+                    name,
+                    "SKILL.md name must use lowercase letters, digits, " "and single hyphens",
+                )
+            if not description:
+                findings.add(
+                    "standalone-skill",
+                    name,
+                    "SKILL.md front matter description is missing",
+                )
+            elif len(description) > MAX_SKILL_DESCRIPTION_CHARS:
+                findings.add(
+                    "standalone-skill",
+                    name,
+                    f"SKILL.md description exceeds " f"{MAX_SKILL_DESCRIPTION_CHARS:,} characters",
+                )
+            end = text.find("\n---\n", 4)
+            body = text[end + 5 :] if end >= 0 else ""
+            if len(body.strip()) >= MAX_SKILL_INSTRUCTION_CHARS:
+                findings.add(
+                    "standalone-skill",
+                    name,
+                    f"SKILL.md instruction body must be under "
+                    f"{MAX_SKILL_INSTRUCTION_CHARS:,} characters",
                 )
 
 

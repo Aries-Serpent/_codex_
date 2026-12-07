@@ -1,6 +1,6 @@
 ---
 name: flow-improvement-reviewer
-description: "Finds bounded Power Automate reliability and maintainability improvements."
+description: Finds bounded Power Automate reliability and maintainability improvements.
 ---
 
 # Flow Improvement Reviewer

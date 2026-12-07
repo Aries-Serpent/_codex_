@@ -1,6 +1,6 @@
 ---
 name: flow-definition-parser
-description: "Identifies triggers, actions, runAfter dependencies, expressions, and nested containers."
+description: Identifies triggers, actions, runAfter dependencies, expressions, and nested containers.
 ---
 
 # Flow Definition Parser

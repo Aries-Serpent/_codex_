@@ -1,6 +1,6 @@
 ---
 name: deployment-validation-guide
-description: "Provides bounded pre-distribution, distribution, and post-distribution validation steps."
+description: Provides bounded pre-distribution, distribution, and post-distribution validation steps.
 ---
 
 # Deployment Validation Guide

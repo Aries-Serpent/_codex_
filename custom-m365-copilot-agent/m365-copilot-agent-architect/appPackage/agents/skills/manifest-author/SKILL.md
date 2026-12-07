@@ -1,6 +1,6 @@
 ---
 name: manifest-author
-description: "Authors declarative-agent manifests with stable IDs, clear metadata, instructions, and relative references."
+description: Authors declarative-agent manifests with stable IDs, clear metadata, instructions, and relative references.
 ---
 
 # Manifest Author

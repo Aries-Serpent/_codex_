@@ -33,6 +33,15 @@ Fail fast unless every dedicated-folder artifact satisfies all conditions:
 - No source-control, test, build, cache, source-only, or unapproved fixture
   entries in deployable app ZIPs.
 - Exactly eight skill directories in each declarative agent.
+- Existing declarative-agent app packages remain historical reference
+  artifacts. Do not delete or replace them; add skill-upload artifacts beside
+  them.
+- Every standalone skill package has exactly one root `SKILL.md`; no
+  multi-`SKILL.md` archive may be published.
+- Skill YAML names are 1–64 lowercase ASCII characters or hyphen-separated
+  segments, and descriptions are 1–1,024 characters with invocation conditions.
+- Agent Builder imports skill ZIP files. It does not directly import a full
+  app ZIP in the end-user chat workflow.
 - Declarative-agent names are at most 30 characters; descriptions are at most
   1,000 characters; instructions are at most 8,000 characters; suggestions are
   capped at six.
@@ -54,6 +63,9 @@ Fail fast unless every dedicated-folder artifact satisfies all conditions:
    and root-relative entries.
 6. Validate JSON syntax, manifest resolution, CRC, archive entry safety,
    script safety, secret patterns, and state-bundle integrity.
+7. Preserve Agent Builder host-agent separation: host identity, instructions,
+   knowledge, Work content, connectors, attachments, and starters stay in the
+   host configuration; portable repeatable tasks become single-skill ZIPs.
 
 ## State carryover
 

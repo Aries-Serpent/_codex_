@@ -25,6 +25,13 @@ MAX_SKILL_FILE_BYTES = 25 * 1024 * 1024
 MAX_SKILL_FILES = 350
 MAX_SKILL_FILE_DEPTH = 3
 MAX_SKILL_INSTRUCTION_CHARS = 20_000
+MAX_SKILL_NAME_CHARS = 64
+MAX_SKILL_DESCRIPTION_CHARS = 1024
+SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
+SKILL_FRONTMATTER_PATTERN = re.compile(
+    r"\A---[ \t]*\r?\n(?P<yaml>.*?)\r?\n---[ \t]*(?:\r?\n|\Z)",
+    re.DOTALL,
+)
 SOURCE_ONLY_DIRS = {
     ".git",
     ".mypy_cache",
@@ -268,14 +275,50 @@ def build_standalone_skill(
     names = [name for name, _ in staged]
     if len(names) > MAX_SKILL_FILES:
         raise BuildError(f"Standalone skill exceeds {MAX_SKILL_FILES} files")
-    if "SKILL.md" not in names:
-        raise BuildError("Standalone skill ZIP must contain root SKILL.md")
+    skill_markdown_count = sum(1 for name in names if name.rsplit("/", 1)[-1] == "SKILL.md")
+    if names.count("SKILL.md") != 1 or skill_markdown_count != 1:
+        raise BuildError("Standalone skill ZIP must contain exactly one root SKILL.md")
     skill_text = dict(staged).get("SKILL.md")
-    if (
-        skill_text is not None
-        and len(skill_text.decode("utf-8", "replace")) > MAX_SKILL_INSTRUCTION_CHARS
-    ):
-        raise BuildError(f"SKILL.md exceeds {MAX_SKILL_INSTRUCTION_CHARS:,} characters")
+    if skill_text is not None:
+        try:
+            text = skill_text.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise BuildError("SKILL.md must be UTF-8") from exc
+        if text.startswith("\ufeff"):
+            raise BuildError("SKILL.md must not contain a UTF-8 BOM")
+        match = SKILL_FRONTMATTER_PATTERN.match(text)
+        if match is None:
+            raise BuildError("SKILL.md is missing valid YAML front matter")
+        fields: dict[str, str] = {}
+        for line in match.group("yaml").splitlines():
+            if ":" not in line:
+                continue
+            key, value = line.split(":", 1)
+            fields[key.strip()] = value.strip()
+        skill_name = fields.get("name")
+        description = fields.get("description")
+        if not skill_name or skill_name.startswith(("'", '"')) or skill_name.endswith(("'", '"')):
+            raise BuildError("SKILL.md name is missing or quoted")
+        if (
+            not description
+            or description.startswith(("'", '"'))
+            or description.endswith(("'", '"'))
+        ):
+            raise BuildError("SKILL.md description is missing or quoted")
+        if len(skill_name) > MAX_SKILL_NAME_CHARS:
+            raise BuildError(f"SKILL.md name exceeds {MAX_SKILL_NAME_CHARS} characters")
+        if not SKILL_NAME_PATTERN.fullmatch(skill_name) or "--" in skill_name:
+            raise BuildError("SKILL.md name is not valid lowercase hyphenated slug")
+        if len(description) > MAX_SKILL_DESCRIPTION_CHARS:
+            raise BuildError(
+                f"SKILL.md description exceeds " f"{MAX_SKILL_DESCRIPTION_CHARS:,} characters"
+            )
+        body = text[match.end() :].strip()
+        if len(body) >= MAX_SKILL_INSTRUCTION_CHARS:
+            raise BuildError(
+                f"SKILL.md instruction body must be under "
+                f"{MAX_SKILL_INSTRUCTION_CHARS:,} characters"
+            )
     result = write_deterministic_zip(output_path, staged)
     if output_path.stat().st_size > MAX_STANDALONE_SKILL_BYTES:
         raise BuildError(

@@ -1,6 +1,6 @@
 ---
 name: package-validator
-description: "Validates package structure, references, icons, secrets, skill limits, and prohibited entries."
+description: Validates package structure, references, icons, secrets, skill limits, and prohibited entries.
 ---
 
 # Package Validator
@@ -17,8 +17,12 @@ Use the smallest failed check to identify root causes first:
 
 Enforce the standalone package limits:
 
+- Historical app package: exactly eight declarative skill directories.
+- Uploadable skill ZIP: exactly one root `SKILL.md`, no other nested SKILL.md.
+- Skill name: 1–64 characters, lowercase, digits, and single hyphens.
+- Skill description: 1–1,024 characters, unquoted, trigger-rich.
+- Skill instruction body: under 20,000 characters.
 - Exactly eight skill directories.
-- `SKILL.md` instructions under 20,000 characters.
 - Up to 350 files across all skills.
 - No individual skill file over 25 MB.
 - Maximum supporting-file depth of three levels.

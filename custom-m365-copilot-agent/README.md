@@ -4,6 +4,17 @@ This directory contains standalone custom Microsoft 365 Copilot agents.
 Every deployable agent is a single M365 app ZIP and does not require a hosted
 runtime, external source repository, or live setup.
 
+The repository now separates two artifact classes:
+
+* **Historical declarative-agent app packages** remain under each agent
+  `appPackage/build/` directory. They are reference implementations of the
+  pre-skill packaging model and are retained for compatibility and provenance.
+  Microsoft 365 Copilot Chat does not provide a general end-user `.zip` import
+  for these full `manifest.json` plus declarative-agent packages.
+* **Uploadable skill packages** are new single-SKILL.md distributions under
+  `skills/` and `dist/skills/`. They follow the open agentskills.io model and
+  can be uploaded personally or attached to a declarative host agent.
+
 These are standalone Microsoft 365 Copilot declarative agents. They do not
 reference this repository, any other source codebase, a cloud account, hosted
 service, or private access value. They contain no private key, JWT, API key,
@@ -11,6 +22,31 @@ bearer token, GitHub token, AWS value, live server endpoint, or credential
 configuration. The deployable ZIP for each agent is under that agent directory.
 
 ## Distribution and installation contract
+
+Agent creation itself remains in Agent Builder: open **Agents > New agent**,
+use **Describe** or **Skip to configure**, configure the host identity,
+instructions, knowledge, Work content, connectors, attachments, and suggested
+prompts, test in **Preview**, then select **Create** or **Update**.
+
+Skill import is a separate operation:
+
+* **Personal skill library:** In Copilot Chat, open **Agents & Skills**,
+  choose **Upload skill**, and upload one standalone `SKILL.md` file or a
+  complete single-skill `.zip` package.
+* **Host-agent skill attachment:** Open or create the agent in Agent Builder,
+  expand **Configure → Agents & Skills → Add → Upload**, and upload the
+  complete single-skill `.zip`.
+
+Do not upload a full declarative-agent app ZIP as a skill. Do not upload an
+archive containing multiple `SKILL.md` files. Every skill ZIP must contain
+exactly one `SKILL.md` at archive root; split multi-skill bundles into
+individual ZIP files or consolidate them into one master skill with routing
+rules and files under `references/` and `scripts/`.
+
+Personal skill use requires a qualifying Microsoft 365 Copilot license and
+tenant permission to open Agents & Skills. Host-agent skill use requires
+qualifying Copilot or metered access. Tenants enforcing Microsoft Purview
+Information Barriers may block personal or end-user uploads.
 
 Microsoft 365 Copilot Chat and Agent Builder do not provide a general
 **Settings > Import agent** flow for these app-package ZIPs. Use the route
@@ -37,8 +73,19 @@ build intermediates, tenant values, or external runtime configuration.
 
 | Agent | Purpose | Deployable ZIP |
 |---|---|---|
-| [M365 Copilot Agent Architect](m365-copilot-agent-architect/README.md) | Design and validate standalone M365 declarative-agent app packages | [Deployable ZIP](m365-copilot-agent-architect/appPackage/build/m365-copilot-agent-architect.zip) |
-| [Power Automate D365 Expert](power-automate-d365-flow-expert/README.md) | Reverse-engineer solution-aware Power Automate flows and produce Mermaid diagrams | [Deployable ZIP](power-automate-d365-flow-expert/appPackage/build/power-automate-d365-flow-expert.zip) |
+| [M365 Copilot Agent Architect](m365-copilot-agent-architect/README.md) | Historical declarative-agent reference | [Historical app ZIP](m365-copilot-agent-architect/appPackage/build/m365-copilot-agent-architect.zip) |
+| [Power Automate D365 Expert](power-automate-d365-flow-expert/README.md) | Historical declarative-agent reference | [Historical app ZIP](power-automate-d365-flow-expert/appPackage/build/power-automate-d365-flow-expert.zip) |
+
+## Uploadable skill catalog
+
+| Skill | Personal upload source | Agent-Scoped ZIP |
+|---|---|---|
+| M365 Copilot Agent Architect | [Standalone SKILL.md](skills/m365-copilot-agent-architect/SKILL.md) | [Skill ZIP](dist/skills/m365-copilot-agent-architect.skill.zip) |
+| Power Automate D365 Flow Expert | [Standalone SKILL.md](skills/power-automate-d365-flow-expert/SKILL.md) | [Skill ZIP](dist/skills/power-automate-d365-flow-expert.skill.zip) |
+
+Each skill uses one root `SKILL.md`, trigger-rich YAML front matter, and
+progressive disclosure through optional `references/`, `assets/`, and
+`scripts/` directories.
 
 ## Standalone package layout
 
@@ -65,6 +112,21 @@ deployable app ZIP. Source tools, tests, schemas, fixtures, documentation,
 standalone skill sources, and build intermediates remain outside the app ZIP
 unless they are explicitly required supporting resources for a skill.
 
+Uploadable skill packages use a separate layout:
+
+```text
+skills/<skill-name>/
+├── SKILL.md
+├── references/
+├── scripts/
+└── assets/
+
+dist/skills/
+└── <skill-name>.skill.zip
+```
+
+The ZIP must contain `SKILL.md` at the root, not inside an outer folder.
+
 ## End-user Agent Builder and Copilot Chat context
 
 End users normally enter Agent Builder from **Agents > New agent** in
@@ -78,6 +140,53 @@ and suggested prompts. Instructions define purpose and workflow; knowledge
 grounds responses in selected URLs or Microsoft 365 content; capabilities such
 as Code Interpreter and image generation are opt-in; and up to six conversation
 starters can be displayed. The **Try it** pane tests a draft before publishing.
+
+### Agent host and skill separation
+
+Full declarative-agent app packages remain useful for historical M365 app
+manifest reference. They are not the primary import format for an end-user
+Agent Builder reconstruction. Reconstruct an agent in the following shape:
+
+1. Create the host agent in **New agent → Describe** or **Configure**.
+2. Set the title, subtitle, icon, instructions, knowledge, Work content,
+   attachments, and suggested prompts on the host.
+3. Upload each repeatable workflow as a separate single-skill `.zip` under
+   **Configure → Agents & Skills → Add → Upload**.
+4. Alternatively, browse an existing personal or organizational skill/agent
+   and attach it to the host.
+5. Test routing in **Preview** and publish only after tenant policy and live
+   capability behavior are verified.
+
+Host-agent instructions should keep orchestration and persona guidance concise
+and delegate task procedures to attached skills. The skill `SKILL.md` should
+carry trigger-rich routing, input contracts, deterministic procedures,
+guardrails, and output schemas. This preserves the agent's identity while
+moving repeatable execution details into progressive-disclosure skills.
+
+### Host-agent Configure blueprint
+
+Use the following controls in the Agent Builder Configure tab:
+
+* **Identity:** select or upload an icon, set a title of no more than 30
+  characters, and enter a concise agent description under
+  **Describe your agent** of no more than 1,000 characters.
+* **Instructions:** stay within 8,000 characters. Put persona, grounding
+  precedence, safety boundaries, and request-to-skill delegation rules here.
+* **Agents & Skills:** use **Add → Upload** for complete single-skill ZIP
+  packages. Use **Add → Browse** for existing personal skills or tenant-enabled
+  organizational agents.
+* **Knowledge:** add SharePoint/OneDrive or Teams/meeting sources, public URLs,
+  or embedded files. Apply strict source-only grounding when the workflow must
+  not infer from unrelated sources. Current stated limits include up to 100
+  SharePoint files, 50 OneDrive files, 5 Teams chats or meetings, 4 public URLs,
+  and 20 embedded local files up to 512 MB each. Tenant/runtime availability
+  remains authoritative.
+* **Work content:** configure Cloud files, Outlook, Teams, Fabric, Copilot
+  connectors, Web search, and Attachments separately. The signed-in user's
+  Microsoft Entra permissions and tenant policies remain authoritative.
+* **Suggested prompts:** configure up to six title/message starter cards.
+* **Preview and publish:** test skill triggering, suggested prompts, and
+  out-of-scope behavior in Preview, then select Create or Update.
 
 After creation, users can invoke an agent from **All agents**, pin it, or use
 `@mention` it in a conversation. `/` context grounding, attachments, inline
@@ -103,9 +212,12 @@ host. They do not implement or embed hosted runtime infrastructure:
   scripts. Agent Builder accepts a skill ZIP up to **50 MB** with
   **25 MB per file**, up to **350 files across all skills**, up to **8 skills**
   per agent, and a maximum **20,000-character** `SKILL.md`. The supporting-file
-  depth limit is **3 levels**. Skills Toolkit directories are subject to the
-  complete app-package limit of **10 MB**. A skill may not install packages at
-  runtime or assume internet access; the host determines available runtimes.
+  depth limit is **3 levels**. A skill ZIP must contain exactly one root
+  `SKILL.md`. YAML `name` is 1–64 characters and uses lowercase ASCII letters,
+  digits, and single hyphens; YAML `description` is 1–1,024 characters and
+  states both the task and invocation conditions. A skill may not install
+  packages at runtime or assume internet access; the host determines available
+  runtimes.
 * **Model selection:** Agent Builder can route through host modes such as
   **Auto**, **General**, and **Deep**. Tenant-enabled third-party models require
   the tenant's explicit administrator and user assignment.
@@ -174,6 +286,8 @@ python3 state_bundle.py rehydrate exported-state.zip ./rehydrated-state
 - [Declarative agents overview](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/overview-declarative-agent)
 - [Create declarative agents with Microsoft 365 Agents Toolkit](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/build-declarative-agents)
 - [Declarative agent manifest 1.9](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/declarative-agent-manifest-1.9)
+- [Add skills to Agent Builder](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/agent-builder-add-skills)
+- [Create and edit skills in Copilot](https://support.microsoft.com/en-us/microsoft-365-copilot/create-edit-skills-copilot)
 - [Microsoft 365 app manifest schema](https://learn.microsoft.com/en-us/microsoft-365/extensibility/schema/)
 - [App package for Microsoft 365](https://learn.microsoft.com/en-us/office/dev/add-ins/overview/app-package-for-microsoft-365)
 - [Skills in declarative agents](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/declarative-agent-skills)
@@ -213,3 +327,19 @@ service, or a development environment.
   dependency.
 - The intended Teams sideload or tenant administrator upload route is documented
   and tested before distribution.
+
+## Standalone skill upload checklist
+
+- Exactly one `SKILL.md` exists and is at ZIP root.
+- `SKILL.md` begins with YAML front matter containing unquoted `name` and
+  `description`.
+- The name matches the lowercase 1–64-character hyphen rule.
+- The description is 1–1,024 characters and states what it does and when to use it.
+- The instruction body is under 20,000 characters.
+- The ZIP is under 50 MB; each file is under 25 MB.
+- At least 350 files are not exceeded and supporting depth is not over 3.
+- The package contains no BOM, duplicate entries, traversal paths, encryption,
+  symlinks, source-only files, unsupported file types, live endpoints,
+  credentials, or dynamic package/network/shell behavior.
+- Personal uploads use **Plugins → Upload skill**; host-agent uploads use
+  **Configure → Agents & Skills → Add → Upload**.

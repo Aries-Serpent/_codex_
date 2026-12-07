@@ -36,6 +36,18 @@ python3 ../state_bundle.py verify exported-state.zip
 python3 ../state_bundle.py rehydrate exported-state.zip ./rehydrated-state
 ```
 
+## Historical app package and new skill package
+
+The declarative-agent app ZIP above is retained as a historical reference.
+It is not a direct end-user import artifact. Create or edit the host agent in
+Agent Builder, then attach:
+
+- [Standalone `SKILL.md`](../skills/power-automate-d365-flow-expert/SKILL.md)
+- [Agent-Scoped skill ZIP](../dist/skills/power-automate-d365-flow-expert.skill.zip)
+
+The standalone skill is a single ZIP entry point with one root `SKILL.md`,
+one offline analysis script, and supporting reference material.
+
 ## Build
 
 ```sh

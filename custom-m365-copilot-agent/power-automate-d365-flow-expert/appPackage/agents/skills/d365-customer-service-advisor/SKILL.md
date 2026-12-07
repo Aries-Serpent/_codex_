@@ -1,6 +1,6 @@
 ---
 name: d365-customer-service-advisor
-description: "Advises on Power Automate flows inside Dynamics 365 Customer Service workspace."
+description: Advises on Power Automate flows inside Dynamics 365 Customer Service workspace.
 ---
 
 # D365 Customer Service Advisor

@@ -1,6 +1,6 @@
 ---
 name: knowledge-designer
-description: "Scopes embedded knowledge, source ownership, freshness, and grounding behavior."
+description: Scopes embedded knowledge, source ownership, freshness, and grounding behavior.
 ---
 
 # Knowledge Designer

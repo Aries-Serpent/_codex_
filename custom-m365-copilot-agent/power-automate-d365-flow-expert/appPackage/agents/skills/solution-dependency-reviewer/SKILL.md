@@ -1,6 +1,6 @@
 ---
 name: solution-dependency-reviewer
-description: "Reviews solution component dependencies and import risk."
+description: Reviews solution component dependencies and import risk.
 ---
 
 # Solution Dependency Reviewer

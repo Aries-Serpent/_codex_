@@ -1,6 +1,6 @@
 ---
 name: requirements-clarifier
-description: "Clarifies agent purpose, users, workflows, boundaries, capabilities, and acceptance criteria."
+description: Clarifies agent purpose, users, workflows, boundaries, capabilities, and acceptance criteria.
 ---
 
 # Requirements Clarifier

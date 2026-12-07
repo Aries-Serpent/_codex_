@@ -1,6 +1,6 @@
 ---
 name: zip-solution-inspector
-description: "Safely inspects standalone Power Automate export ZIPs and emits JSON, Markdown, and Mermaid reports."
+description: Safely inspects standalone Power Automate export ZIPs and emits JSON, Markdown, and Mermaid reports.
 ---
 
 # ZIP Solution Inspector

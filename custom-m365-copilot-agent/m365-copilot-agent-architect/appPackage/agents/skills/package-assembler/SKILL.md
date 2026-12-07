@@ -1,6 +1,6 @@
 ---
 name: package-assembler
-description: "Assembles a root-relative M365 app package and standalone skill ZIP with reproducible entries."
+description: Assembles a root-relative M365 app package and standalone skill ZIP with reproducible entries.
 ---
 
 # Package Assembler

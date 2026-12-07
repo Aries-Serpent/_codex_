@@ -1,6 +1,6 @@
 ---
 name: mermaid-flow-designer
-description: "Creates standalone Mermaid flowchart TD diagrams for Power Automate flows."
+description: Creates standalone Mermaid flowchart TD diagrams for Power Automate flows.
 ---
 
 # Mermaid Flow Designer
