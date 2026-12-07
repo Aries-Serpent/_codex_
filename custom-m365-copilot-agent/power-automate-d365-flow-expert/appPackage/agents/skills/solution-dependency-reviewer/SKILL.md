@@ -12,6 +12,6 @@ Review solution-awareness:
 - Environment variables.
 - Cloud flow dependencies.
 - Import order and unmanaged or managed solution context.
-- Post-import smoke tests.
+- Post-distribution smoke tests.
 
 Do not claim a live dependency exists unless the export proves it.

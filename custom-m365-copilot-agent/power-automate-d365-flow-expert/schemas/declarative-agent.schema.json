@@ -73,6 +73,23 @@
         "additionalProperties": false
       }
     },
+    "capabilities": {
+      "type": "array",
+      "description": "Optional host-managed built-in capabilities.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": true
+      }
+    },
     "actions": {
       "type": "array",
       "maxItems": 0

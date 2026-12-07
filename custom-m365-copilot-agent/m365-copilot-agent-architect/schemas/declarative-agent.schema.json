@@ -31,6 +31,17 @@
         }
       }
     },
+    "capabilities": {
+      "type": "array",
+      "description": "Optional host-managed built-in capabilities such as CodeInterpreter or GraphicArt.",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1}
+        }
+      }
+    },
     "actions": {
       "type": "array",
       "maxItems": 0,

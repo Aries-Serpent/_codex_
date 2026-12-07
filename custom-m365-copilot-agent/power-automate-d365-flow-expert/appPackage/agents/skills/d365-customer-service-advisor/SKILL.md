@@ -10,5 +10,5 @@ Describe solution-aware design concerns for Dynamics 365 Customer Service:
 - Keep required Dataverse tables and connection references in the solution.
 - Use environment variables for target-specific values.
 - Identify command-bar or workspace entry points without inventing runtime IDs.
-- Separate pre-import design checks from live tenant validation.
+- Separate pre-distribution design checks from live tenant validation.
 - Verify least-privilege ownership and use synthetic test records.

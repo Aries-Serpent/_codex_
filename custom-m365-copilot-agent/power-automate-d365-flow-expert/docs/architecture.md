@@ -35,3 +35,9 @@ macros are inlined in the deployable JSON copy.
 
 The standalone skill ZIP contains `SKILL.md` at root for the
 `zip-solution-inspector` skill.
+
+The parser is an offline, user-attached-file tool. It does not persist state
+inside the deployable package and does not provision Work IQ storage, SDK
+journals, Azure sessions, or network access. Any cross-session state should be
+explicitly exported and re-uploaded by the user or managed by a separate
+tenant-approved host feature.

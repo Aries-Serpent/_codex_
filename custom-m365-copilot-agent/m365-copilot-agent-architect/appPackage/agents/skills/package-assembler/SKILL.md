@@ -16,3 +16,4 @@ without writing unresolved macros into deployable JSON.
 - No cache, source-control, temporary, or sensitive entries
 - Fixed date metadata for reproducible output
 - No live plugin endpoints
+- No embedded session state, private credentials, or hosted workspace configuration

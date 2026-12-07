@@ -14,3 +14,12 @@ Use the smallest failed check to identify root causes first:
 3. Skill count, frontmatter, limits, and depth
 4. Sensitive values and prohibited archive entries
 5. Live actions and runtime endpoints
+
+Enforce the standalone package limits:
+
+- Exactly eight skill directories.
+- `SKILL.md` instructions under 20,000 characters.
+- Up to 350 files across all skills.
+- No individual skill file over 25 MB.
+- Maximum supporting-file depth of three levels.
+- Maximum standalone skill ZIP size of 50 MB.

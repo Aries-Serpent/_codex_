@@ -20,9 +20,7 @@ except ImportError:
     )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_SOURCE = (
-    PROJECT_ROOT / "appPackage" / "build" / "power-automate-d365-flow-expert.zip"
-)
+DEFAULT_SOURCE = PROJECT_ROOT / "appPackage" / "build" / "power-automate-d365-flow-expert.zip"
 FIXED_GUID = "8cb03b18-6e8d-4d8a-b5e6-9130f47d7c24"
 EXPECTED_SKILLS = {
     "zip-solution-inspector",
@@ -34,6 +32,41 @@ EXPECTED_SKILLS = {
     "flow-improvement-reviewer",
     "deployment-validation-guide",
 }
+MAX_SKILL_INSTRUCTION_CHARS = 20_000
+MAX_SKILL_FILES = 350
+MAX_SKILL_FILE_DEPTH = 3
+MAX_SKILL_FILE_BYTES = 25 * 1024 * 1024
+MAX_STANDALONE_SKILL_BYTES = 50 * 1024 * 1024
+TEXT_SUFFIXES = {
+    ".json",
+    ".txt",
+    ".md",
+    ".yaml",
+    ".yml",
+    ".xml",
+    ".html",
+    ".csv",
+    ".properties",
+    ".py",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".mts",
+    ".sh",
+    ".bash",
+}
+FORBIDDEN_STANDALONE_PATTERNS = (
+    re.compile(r"_codex_|Aries[- ]Serpent", re.IGNORECASE),
+    re.compile(r"github\.com", re.IGNORECASE),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", re.IGNORECASE),
+    re.compile(r"\bapi[_ -]?key\b", re.IGNORECASE),
+    re.compile(r"\bbearer[_ -]?token\b", re.IGNORECASE),
+)
+
 
 class FindingCollector:
     def __init__(self) -> None:
@@ -85,10 +118,7 @@ def read_directory_entries(
             continue
         relative = path.relative_to(package_root)
         pure = PurePosixPath(relative.as_posix())
-        if any(
-            part in {"build", "dist", "__pycache__", ".pytest_cache"}
-            for part in pure.parts
-        ):
+        if any(part in {"build", "dist", "__pycache__", ".pytest_cache"} for part in pure.parts):
             continue
         entries[pure.as_posix()] = path.read_bytes()
     return entries
@@ -168,6 +198,61 @@ def check_json_syntax(
             findings.add("json", name, f"Invalid JSON: {exc}")
 
 
+def check_skill_limits(
+    entries: dict[str, bytes],
+    findings: FindingCollector,
+) -> None:
+    prefix = PurePosixPath("agents/skills")
+    skill_files = [name for name in entries if name.startswith(prefix.as_posix() + "/")]
+    if len(skill_files) > MAX_SKILL_FILES:
+        findings.add(
+            "limits",
+            prefix.as_posix(),
+            f"Skill resources exceed {MAX_SKILL_FILES} files",
+        )
+
+    for name, data in sorted(entries.items()):
+        pure = PurePosixPath(name)
+        if pure.suffix.lower() in TEXT_SUFFIXES:
+            try:
+                text = data.decode("utf-8")
+            except UnicodeDecodeError:
+                text = ""
+            for pattern in FORBIDDEN_STANDALONE_PATTERNS:
+                if pattern.search(text):
+                    findings.add(
+                        "standalone",
+                        name,
+                        "Repository, credential, or private-access reference is prohibited",
+                    )
+                    break
+        if len(data) > MAX_SKILL_FILE_BYTES:
+            findings.add(
+                "limits",
+                name,
+                f"File exceeds {MAX_SKILL_FILE_BYTES // (1024 * 1024)} MB",
+            )
+        if pure.parts[:2] == prefix.parts and len(pure.parts) > 3:
+            remainder = pure.parts[3:]
+            if len(remainder) > MAX_SKILL_FILE_DEPTH:
+                findings.add(
+                    "depth",
+                    name,
+                    f"Skill reference exceeds the allowed {MAX_SKILL_FILE_DEPTH}-level "
+                    "supporting-file depth",
+                )
+
+        if pure.name == "SKILL.md" and pure.parts[:2] == prefix.parts:
+            try:
+                text = data.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            if len(text) > MAX_SKILL_INSTRUCTION_CHARS:
+                findings.add(
+                    "limits",
+                    name,
+                    f"SKILL.md exceeds {MAX_SKILL_INSTRUCTION_CHARS:,} characters",
+                )
 
 
 def check_app_manifest(
@@ -474,10 +559,7 @@ def check_declarative_manifest(
                     f"Conversation starter {index} must be an object",
                 )
                 continue
-            if (
-                not isinstance(starter.get("title"), str)
-                or not starter["title"].strip()
-            ):
+            if not isinstance(starter.get("title"), str) or not starter["title"].strip():
                 findings.add(
                     "agent",
                     agent_name,
@@ -609,6 +691,52 @@ def check_standalone_skill(
             str(skill_zip),
             "Standalone skill ZIP must contain root SKILL.md",
         )
+        return
+    if skill_zip.stat().st_size > MAX_STANDALONE_SKILL_BYTES:
+        findings.add(
+            "standalone-skill",
+            str(skill_zip),
+            f"Standalone skill ZIP exceeds {MAX_STANDALONE_SKILL_BYTES // (1024 * 1024)} MB",
+        )
+    if len(entries) > MAX_SKILL_FILES:
+        findings.add(
+            "standalone-skill",
+            str(skill_zip),
+            f"Standalone skill exceeds {MAX_SKILL_FILES} files",
+        )
+    for name, data in sorted(entries.items()):
+        pure = PurePosixPath(name)
+        if len(data) > MAX_SKILL_FILE_BYTES:
+            findings.add(
+                "standalone-skill",
+                name,
+                f"Standalone skill file exceeds {MAX_SKILL_FILE_BYTES // (1024 * 1024)} MB",
+            )
+        if len(pure.parts) > 1 + MAX_SKILL_FILE_DEPTH:
+            findings.add(
+                "standalone-skill",
+                name,
+                f"Standalone skill exceeds {MAX_SKILL_FILE_DEPTH}-level directory depth",
+            )
+        if pure.suffix.lower() in TEXT_SUFFIXES:
+            try:
+                text = data.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            for pattern in FORBIDDEN_STANDALONE_PATTERNS:
+                if pattern.search(text):
+                    findings.add(
+                        "standalone-skill",
+                        name,
+                        "Repository, credential, or private-access reference is prohibited",
+                    )
+                    break
+            if name == "SKILL.md" and len(text) > MAX_SKILL_INSTRUCTION_CHARS:
+                findings.add(
+                    "standalone-skill",
+                    name,
+                    f"SKILL.md exceeds {MAX_SKILL_INSTRUCTION_CHARS:,} characters",
+                )
 
 
 def check_fixture_reports(
@@ -689,6 +817,7 @@ def validate_package(
     manifest = check_app_manifest(entries, findings)
     if manifest is not None:
         check_declarative_manifest(entries, manifest, findings)
+    check_skill_limits(entries, findings)
     check_plugin_placeholder(entries, findings)
     check_adaptive_card(entries, findings)
     check_standalone_skill(findings)
@@ -749,10 +878,7 @@ def main() -> int:
         else:
             print("Package validation found findings:")
             for finding in result["findings"]:
-                print(
-                    f"- [{finding['category']}] "
-                    f"{finding['path']}: {finding['message']}"
-                )
+                print(f"- [{finding['category']}] " f"{finding['path']}: {finding['message']}")
     return 0 if result["ok"] else 1
 
 

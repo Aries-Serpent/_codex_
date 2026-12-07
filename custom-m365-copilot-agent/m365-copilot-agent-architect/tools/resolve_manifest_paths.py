@@ -191,7 +191,9 @@ def resolve_app_manifest(app_manifest: Path) -> dict[str, list[dict]]:
             if skills:
                 for entry_item in iter_ref_entries(skills):
                     skill_target = resolve_entry_file(
-                        agent_base, entry_item, kind="skills"
+                        agent_base,
+                        entry_item,
+                        kind="skills",
                     )
                     if skill_target is not None:
                         resolved["skills"].append(
@@ -214,9 +216,7 @@ def main() -> int:
         default=DEFAULT_APP_MANIFEST,
         help="App manifest or appPackage directory",
     )
-    parser.add_argument(
-        "--json", action="store_true", help="Emit machine-readable JSON"
-    )
+    parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
     parser.add_argument(
         "--check",
         action="store_true",
@@ -248,10 +248,7 @@ def main() -> int:
 
     if args.check:
         missing = [
-            entry
-            for entries in resolved.values()
-            for entry in entries
-            if not entry["exists"]
+            entry for entries in resolved.values() for entry in entries if not entry["exists"]
         ]
         return 1 if missing else 0
     return 0

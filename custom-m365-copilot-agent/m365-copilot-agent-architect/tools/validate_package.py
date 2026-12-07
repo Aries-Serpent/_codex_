@@ -14,9 +14,7 @@ from pathlib import Path, PurePosixPath
 from typing import Iterable
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_SOURCE = (
-    PROJECT_ROOT / "appPackage" / "build" / "m365-copilot-agent-architect.zip"
-)
+DEFAULT_SOURCE = PROJECT_ROOT / "appPackage" / "build" / "m365-copilot-agent-architect.zip"
 FIXED_GUID = "f2b0b3c4-9d4a-4e22-9fbd-2cf5c1a84df1"
 EXPECTED_SKILLS = {
     "requirements-clarifier",
@@ -67,6 +65,21 @@ TEXT_SUFFIXES = {
     ".properties",
     ".py",
 }
+MAX_SKILL_INSTRUCTION_CHARS = 20_000
+MAX_SKILL_FILES = 350
+MAX_SKILL_FILE_DEPTH = 3
+MAX_SKILL_FILE_BYTES = 25 * 1024 * 1024
+MAX_STANDALONE_SKILL_BYTES = 50 * 1024 * 1024
+FORBIDDEN_STANDALONE_PATTERNS = (
+    re.compile(r"_codex_|Aries[- ]Serpent", re.IGNORECASE),
+    re.compile(r"github\.com", re.IGNORECASE),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", re.IGNORECASE),
+    re.compile(r"\bapi[_ -]?key\b", re.IGNORECASE),
+    re.compile(r"\bbearer[_ -]?token\b", re.IGNORECASE),
+)
 
 
 class FindingCollector:
@@ -162,12 +175,7 @@ def read_zip_source(
                 findings.add("archive", name, "Symbolic-link entry is prohibited")
 
             pure = PurePosixPath(name.replace("\\", "/"))
-            if (
-                name.startswith("/")
-                or "\\" in name
-                or ".." in pure.parts
-                or pure.is_absolute()
-            ):
+            if name.startswith("/") or "\\" in name or ".." in pure.parts or pure.is_absolute():
                 findings.add("archive", name, "Unsafe or absolute ZIP entry")
 
             parts = pure.parts
@@ -201,9 +209,7 @@ def read_directory_source(
     entries: dict[str, bytes] = {}
     for path in sorted(package_root.rglob("*")):
         if path.is_symlink():
-            findings.add(
-                "source", str(path.relative_to(package_root)), "Symlinks are prohibited"
-            )
+            findings.add("source", str(path.relative_to(package_root)), "Symlinks are prohibited")
             continue
         if not path.is_file():
             continue
@@ -212,14 +218,10 @@ def read_directory_source(
         if "build" in pure.parts or "dist" in pure.parts:
             continue
         if any(part in PROHIBITED_DIRS for part in pure.parts):
-            findings.add(
-                "source", pure.as_posix(), "Source-control, cache, or build entry"
-            )
+            findings.add("source", pure.as_posix(), "Source-control, cache, or build entry")
             continue
         if pure.name in PROHIBITED_FILES:
-            findings.add(
-                "source", pure.as_posix(), "Source-control or OS metadata entry"
-            )
+            findings.add("source", pure.as_posix(), "Source-control or OS metadata entry")
             continue
         if pure.suffix.lower() in PROHIBITED_SUFFIXES:
             findings.add("source", pure.as_posix(), "Temporary or cache file suffix")
@@ -228,9 +230,7 @@ def read_directory_source(
     return entries
 
 
-def get_root_manifest(
-    entries: dict[str, bytes], findings: FindingCollector
-) -> dict | None:
+def get_root_manifest(entries: dict[str, bytes], findings: FindingCollector) -> dict | None:
     data = entries.get("manifest.json")
     if data is None:
         findings.add("manifest", "manifest.json", "Root manifest.json is missing")
@@ -263,9 +263,7 @@ def check_app_manifest(
 ) -> None:
     manifest_id = manifest.get("id")
     if manifest_id and manifest_id != FIXED_GUID:
-        findings.add(
-            "manifest", "manifest.json", "Manifest GUID differs from the fixed GUID"
-        )
+        findings.add("manifest", "manifest.json", "Manifest GUID differs from the fixed GUID")
 
     actions = manifest.get("actions")
     if isinstance(actions, list) and actions:
@@ -296,8 +294,7 @@ def check_app_manifest(
                 findings.add(
                     "icons",
                     name,
-                    f"Expected {dimensions[0]}x{dimensions[1]}, "
-                    f"found {actual[0]}x{actual[1]}",
+                    f"Expected {dimensions[0]}x{dimensions[1]}, " f"found {actual[0]}x{actual[1]}",
                 )
 
     localization = manifest.get("localizationInfo")
@@ -306,9 +303,7 @@ def check_app_manifest(
     else:
         languages = localization.get("additionalLanguages")
         if not isinstance(languages, list) or not languages:
-            findings.add(
-                "manifest", "manifest.json", "No localized language files declared"
-            )
+            findings.add("manifest", "manifest.json", "No localized language files declared")
         else:
             for language in languages:
                 if not isinstance(language, dict):
@@ -322,9 +317,7 @@ def check_app_manifest(
                         "Unsafe localization reference",
                     )
                 elif rel.as_posix() not in entries:
-                    findings.add(
-                        "localization", rel.as_posix(), "Localization file is missing"
-                    )
+                    findings.add("localization", rel.as_posix(), "Localization file is missing")
 
     copilot_agents = manifest.get("copilotAgents")
     if not isinstance(copilot_agents, dict):
@@ -340,9 +333,7 @@ def check_app_manifest(
         raw = agent_entry.get("file")
         rel = safe_relative(raw) if isinstance(raw, str) else None
         if rel is None:
-            findings.add(
-                "manifest", "copilotAgents", "Unsafe declarative-agent reference"
-            )
+            findings.add("manifest", "copilotAgents", "Unsafe declarative-agent reference")
             continue
         agent_name = rel.as_posix()
         data = entries.get(agent_name)
@@ -352,9 +343,7 @@ def check_app_manifest(
         try:
             agent = json.loads(data.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            findings.add(
-                "manifest", agent_name, f"Invalid declarative-agent JSON: {exc}"
-            )
+            findings.add("manifest", agent_name, f"Invalid declarative-agent JSON: {exc}")
             continue
         check_agent_manifest(agent_name, agent, entries, findings)
 
@@ -451,9 +440,117 @@ def check_agent_manifest(
                 findings.add("skills", target.as_posix(), "Skill reference is missing")
 
 
+def check_standalone_text(
+    entries: dict[str, bytes],
+    findings: FindingCollector,
+) -> None:
+    for name, data in sorted(entries.items()):
+        pure = PurePosixPath(name)
+        if pure.suffix.lower() not in TEXT_SUFFIXES:
+            continue
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        for pattern in FORBIDDEN_STANDALONE_PATTERNS:
+            if pattern.search(text):
+                findings.add(
+                    "standalone",
+                    name,
+                    "Repository, credential, or private-access reference is prohibited",
+                )
+                break
+
+
+def check_standalone_skill(
+    findings: FindingCollector,
+) -> None:
+    skill_zip = PROJECT_ROOT / "dist" / "manifest-author.skill.zip"
+    if not skill_zip.is_file():
+        findings.add(
+            "standalone-skill",
+            str(skill_zip),
+            "Standalone skill ZIP is missing",
+        )
+        return
+    if skill_zip.stat().st_size > MAX_STANDALONE_SKILL_BYTES:
+        findings.add(
+            "standalone-skill",
+            str(skill_zip),
+            f"Standalone skill ZIP exceeds {MAX_STANDALONE_SKILL_BYTES // (1024 * 1024)} MB",
+        )
+    try:
+        with zipfile.ZipFile(skill_zip, "r") as archive:
+            entries: dict[str, bytes] = {}
+            for info in archive.infolist():
+                if info.filename.endswith("/"):
+                    continue
+                entries[info.filename] = archive.read(info)
+    except (OSError, zipfile.BadZipFile) as exc:
+        findings.add(
+            "standalone-skill",
+            str(skill_zip),
+            f"Unsafe or invalid standalone skill ZIP: {exc}",
+        )
+        return
+    if "SKILL.md" not in entries:
+        findings.add(
+            "standalone-skill",
+            str(skill_zip),
+            "Standalone skill ZIP must contain root SKILL.md",
+        )
+    if len(entries) > MAX_SKILL_FILES:
+        findings.add(
+            "standalone-skill",
+            str(skill_zip),
+            f"Standalone skill exceeds {MAX_SKILL_FILES} files",
+        )
+    check_standalone_text(entries, findings)
+    for name, data in sorted(entries.items()):
+        pure = PurePosixPath(name)
+        if len(data) > MAX_SKILL_FILE_BYTES:
+            findings.add(
+                "standalone-skill",
+                name,
+                f"Standalone skill file exceeds {MAX_SKILL_FILE_BYTES // (1024 * 1024)} MB",
+            )
+        if len(pure.parts) > 1 + MAX_SKILL_FILE_DEPTH:
+            findings.add(
+                "standalone-skill",
+                name,
+                f"Standalone skill exceeds {MAX_SKILL_FILE_DEPTH}-level directory depth",
+            )
+        if name == "SKILL.md":
+            try:
+                text = data.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            if len(text) > MAX_SKILL_INSTRUCTION_CHARS:
+                findings.add(
+                    "standalone-skill",
+                    name,
+                    f"SKILL.md exceeds {MAX_SKILL_INSTRUCTION_CHARS:,} characters",
+                )
+
+
 def check_skills(entries: dict[str, bytes], findings: FindingCollector) -> None:
     prefix = PurePosixPath("agents/skills")
     skill_dirs: set[str] = set()
+    skill_files = [name for name in entries if name.startswith(prefix.as_posix() + "/")]
+    if len(skill_files) > MAX_SKILL_FILES:
+        findings.add(
+            "limits",
+            prefix.as_posix(),
+            f"Skill resources exceed {MAX_SKILL_FILES} files",
+        )
+    for name, data in sorted(entries.items()):
+        if len(data) > MAX_SKILL_FILE_BYTES:
+            findings.add(
+                "limits",
+                name,
+                f"File exceeds {MAX_SKILL_FILE_BYTES // (1024 * 1024)} MB",
+            )
+
     for name in entries:
         pure = PurePosixPath(name)
         if len(pure.parts) >= 4 and pure.parts[:2] == prefix.parts:
@@ -490,21 +587,16 @@ def check_skills(entries: dict[str, bytes], findings: FindingCollector) -> None:
         try:
             text = text_data.decode("utf-8")
         except UnicodeDecodeError as exc:
-            findings.add(
-                "skills", skill_file.as_posix(), f"SKILL.md is not UTF-8: {exc}"
-            )
+            findings.add("skills", skill_file.as_posix(), f"SKILL.md is not UTF-8: {exc}")
             continue
         frontmatter_name, description = frontmatter(skill_file.as_posix(), text)
         if frontmatter_name is None:
-            findings.add(
-                "frontmatter", skill_file.as_posix(), "Frontmatter name is missing"
-            )
+            findings.add("frontmatter", skill_file.as_posix(), "Frontmatter name is missing")
         elif frontmatter_name != skill_name:
             findings.add(
                 "frontmatter",
                 skill_file.as_posix(),
-                f"Frontmatter name '{frontmatter_name}' differs from "
-                f"directory '{skill_name}'",
+                f"Frontmatter name '{frontmatter_name}' differs from " f"directory '{skill_name}'",
             )
         if description is None:
             findings.add(
@@ -518,8 +610,12 @@ def check_skills(entries: dict[str, bytes], findings: FindingCollector) -> None:
                 skill_file.as_posix(),
                 "Description exceeds 1024 characters",
             )
-        if len(text_data) > 128 * 1024:
-            findings.add("limits", skill_file.as_posix(), "SKILL.md exceeds 128 KiB")
+        if len(text) > MAX_SKILL_INSTRUCTION_CHARS:
+            findings.add(
+                "limits",
+                skill_file.as_posix(),
+                f"SKILL.md exceeds {MAX_SKILL_INSTRUCTION_CHARS:,} characters",
+            )
         for index, line in enumerate(text.splitlines(), start=1):
             if len(line) > 240:
                 findings.add(
@@ -532,12 +628,12 @@ def check_skills(entries: dict[str, bytes], findings: FindingCollector) -> None:
             pure = PurePosixPath(name)
             if pure.parts[:3] == skill_base.parts:
                 remainder = pure.parts[len(skill_base.parts) :]
-                if len(remainder) > 3:
+                if len(remainder) > MAX_SKILL_FILE_DEPTH:
                     findings.add(
                         "depth",
                         name,
                         "Skill reference exceeds the allowed "
-                        "three-level supporting-file depth",
+                        f"{MAX_SKILL_FILE_DEPTH}-level supporting-file depth",
                     )
 
     plugin_manifest = entries.get("agents/plugins/plugin-manifest.json")
@@ -545,9 +641,7 @@ def check_skills(entries: dict[str, bytes], findings: FindingCollector) -> None:
         try:
             manifest = json.loads(plugin_manifest.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            findings.add(
-                "plugin", "agents/plugins/plugin-manifest.json", f"Invalid JSON: {exc}"
-            )
+            findings.add("plugin", "agents/plugins/plugin-manifest.json", f"Invalid JSON: {exc}")
         else:
             functions = manifest.get("functions")
             runtimes = manifest.get("runtimes")
@@ -569,9 +663,7 @@ def check_skills(entries: dict[str, bytes], findings: FindingCollector) -> None:
         try:
             text = openapi.decode("utf-8")
         except UnicodeDecodeError as exc:
-            findings.add(
-                "plugin", "agents/plugins/openapi.yaml", f"Invalid UTF-8: {exc}"
-            )
+            findings.add("plugin", "agents/plugins/openapi.yaml", f"Invalid UTF-8: {exc}")
         else:
             if re.search(r"https?://[^\\s/]+", text):
                 findings.add(
@@ -621,6 +713,8 @@ def validate_source(source: str | Path) -> dict:
     if manifest is not None:
         check_app_manifest(manifest, entries, findings)
     check_skills(entries, findings)
+    check_standalone_text(entries, findings)
+    check_standalone_skill(findings)
 
     if "manifest.json" in entries and not zipfile.is_zipfile(path) and path.is_dir():
         pass
@@ -640,9 +734,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source_path", nargs="?", default=None)
     parser.add_argument("--source", "-s", dest="source_option", default=None)
-    parser.add_argument(
-        "--json", action="store_true", help="Emit machine-readable JSON"
-    )
+    parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
     args = parser.parse_args()
 
     source = args.source_option or args.source_path or str(DEFAULT_SOURCE)
@@ -658,14 +750,9 @@ def main() -> int:
         if result["ok"]:
             print(f"PASS {result['source']} ({result['counts']['files']} files)")
         else:
-            print(
-                f"FAIL {result['source']} " f"({result['counts']['findings']} findings)"
-            )
+            print(f"FAIL {result['source']} " f"({result['counts']['findings']} findings)")
             for finding in result["findings"]:
-                print(
-                    f"- [{finding['category']}] {finding['path']}: "
-                    f"{finding['message']}"
-                )
+                print(f"- [{finding['category']}] {finding['path']}: " f"{finding['message']}")
     return 0 if result["ok"] else 1
 
 

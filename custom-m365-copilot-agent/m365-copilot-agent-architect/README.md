@@ -12,6 +12,11 @@ This package does not have a **Settings > Import agent** installation route.
 The package is self-contained. It has no live action, external runtime,
 hosted setup, private configuration, or source-repository reference.
 
+It declares exactly eight packaged skills and no live API, MCP, server, or
+credential action. Host-builtin capabilities such as Code Interpreter, image
+generation, Microsoft 365 grounding, and Work IQ remain tenant-controlled;
+they are not embedded in this ZIP.
+
 ## Build and validate
 
 ```bash
