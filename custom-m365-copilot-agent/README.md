@@ -1,17 +1,20 @@
 # Custom Microsoft 365 Copilot Agents
 
-This directory is the catalog for custom Microsoft 365 (M365) Copilot agents
-developed or maintained in this repository. Add each new agent as a separate
-subdirectory so that agent-specific manifests, skills, templates, tests,
-documentation, evaluations, and deployable packages do not spread into the
-rest of `_codex_`.
+This directory contains standalone custom Microsoft 365 Copilot agents.
+Each agent is a self-contained M365 app package that can be selected for
+import through Microsoft 365 Copilot Chat.
+
+The packages do not depend on this repository, a hosted server, AWS, GitHub,
+authentication services, or an external runtime. The source folders remain
+available for development and test evidence, but the deployable ZIP is the
+only artifact needed for import.
 
 ## Agent catalog
 
 | Agent | Purpose | Route | Status | Source | Deployable package |
 |---|---|---|---|---|---|
-| [M365 Copilot Agent Architect](m365-copilot-agent-architect/README.md) | Clarify requirements, generate M365 app-manifest and declarative-agent source, and validate packages | Declarative agent | Available | [Source](m365-copilot-agent-architect/) | [App ZIP](m365-copilot-agent-architect/appPackage/build/m365-copilot-agent-architect.zip) |
-| [Power Automate D365 Flow Expert](power-automate-d365-flow-expert/README.md) | Reverse-engineer solution-aware Power Automate flows for Dynamics 365 Customer Service workspace and produce redacted summaries and Mermaid diagrams | Declarative agent | Available | [Source](power-automate-d365-flow-expert/) | [App ZIP](power-automate-d365-flow-expert/appPackage/build/power-automate-d365-flow-expert.zip) |
+| [M365 Copilot Agent Architect](m365-copilot-agent-architect/README.md) | Clarify requirements, generate M365 app-manifest and declarative-agent source, and validate packages | Declarative agent | Available | [Source](m365-copilot-agent-architect/) | [Import ZIP](m365-copilot-agent-architect/appPackage/build/m365-copilot-agent-architect.zip) |
+| [Power Automate D365 Flow Expert](power-automate-d365-flow-expert/README.md) | Reverse-engineer solution-aware Power Automate flows for Dynamics 365 Customer Service workspace and produce redacted summaries and Mermaid diagrams | Declarative agent | Available | [Source](power-automate-d365-flow-expert/) | [Import ZIP](power-automate-d365-flow-expert/appPackage/build/power-automate-d365-flow-expert.zip) |
 
 Future agents should be appended to this table before they are documented
 elsewhere. A new row should include an owner or purpose, the development route,
@@ -61,6 +64,21 @@ For a new declarative agent, the preferred source layout is:
 ├── tests/
 └── tools/
 ```
+
+## Standalone import contract
+
+The deployable app ZIP must be sufficient for a manual import:
+
+1. Open Microsoft 365 Copilot Chat.
+2. Open Settings.
+3. Select Import agent.
+4. Choose the agent ZIP.
+5. Confirm the agent name, icon, and declared capabilities.
+
+The ZIP must contain `manifest.json` at its root and must not depend on files
+outside the archive. Do not include a server URL, AWS configuration,
+authentication data, OAuth state, private source material, or repository
+references.
 
 Keep the deployable ZIP root-relative: `manifest.json` must be at ZIP root.
 Manifest references must resolve exactly within the package.
@@ -147,19 +165,13 @@ and a Copilot Studio solution ZIP have the same structure.
 - [Power Automate export a solution](https://learn.microsoft.com/en-us/power-automate/export-flow-solution)
 - [Automate Dynamics 365 Customer Service workspace tasks](https://learn.microsoft.com/en-us/dynamics365/guidance/resources/cs-pad-automation)
 
-## Source repositories and samples
-
-- [Microsoft 365 Copilot extensibility documentation](https://github.com/MicrosoftDocs/m365copilot-docs)
-- [Copilot Developer Camp](https://github.com/microsoft/copilot-camp)
-- [Microsoft 365 Agent Templates](https://github.com/microsoft/m365-agent-templates)
-- [PnP Copilot pro-development samples](https://github.com/pnp/copilot-pro-dev-samples)
-- [Microsoft 365 Agents Toolkit samples](https://github.com/microsoft/teams-toolkit)
+## Standalone review checklist
 
 Before using a sample, verify:
 
 - the target schema version;
 - tenant and license requirements;
-- authentication and data permissions;
+- no live action or external network dependency;
 - whether the artifact is declarative, custom-engine, plugin, or Copilot Studio;
 - whether generated identifiers, endpoints, and environment values are placeholders;
 - whether the sample has been superseded by newer Microsoft documentation.

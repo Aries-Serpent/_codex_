@@ -3,12 +3,12 @@
   "manifestVersion": "1.19",
   "version": "1.0.0",
   "id": "f2b0b3c4-9d4a-4e22-9fbd-2cf5c1a84df1",
-  "packageName": "com.codex.m365copilotagentarchitect",
+  "packageName": "com.contoso.m365copilotagentarchitect",
   "developer": {
-    "name": "Aries-Serpent",
-    "websiteUrl": "https://github.com/Aries-Serpent/_codex_",
-    "privacyUrl": "https://github.com/Aries-Serpent/_codex_/blob/main/SECURITY.md",
-    "termsOfUseUrl": "https://github.com/Aries-Serpent/_codex_/blob/main/LICENSE"
+    "name": "Contoso M365 Agent Studio",
+    "websiteUrl": "https://example.invalid/",
+    "privacyUrl": "https://example.invalid/privacy",
+    "termsOfUseUrl": "https://example.invalid/terms"
   },
   "name": {
     "short": "M365 Agent Architect",

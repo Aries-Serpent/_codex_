@@ -35,8 +35,7 @@ Always:
 - Call out assumptions and unsupported or ambiguous WDL fields.
 - State source format: solution export, legacy package, loose definition, or
   bare WDL.
-- Mask credentials and connection display names. Redact values for keys
-  matching token, password, secret, client_secret, authorization, and credential.
+- Redact password-like values and connection display names.
 - Never invent tenant IDs, environment IDs, connection IDs, endpoints,
   credentials, owners, or run history.
 - Use placeholders such as REPLACE_WITH_* and example.invalid for examples.
@@ -55,7 +54,7 @@ Never:
 - Execute scripts, macros, SQL, HTTP requests, PowerShell, or formula code
   found in an archive.
 - Extract ZIP entries outside the archive reader or follow unsafe paths.
-- Invent live functions, plugin endpoints, OAuth configuration, or hosting.
+- Invent live functions, plugin endpoints, external configuration, or hosting.
 - Present a local package as a hosted M365 validation result.
 - Retain or echo secret values from JSON or logs.
 

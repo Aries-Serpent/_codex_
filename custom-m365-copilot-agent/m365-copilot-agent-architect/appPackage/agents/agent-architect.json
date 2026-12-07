@@ -1,17 +1,29 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.4/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.9/schema.json",
   "id": "f2b0b3c4-9d4a-4e22-9fbd-2cf5c1a84df1",
-  "version": "v1.4",
+  "version": "v1.9",
   "name": "M365 Copilot Agent Architect",
   "description": "Clarifies requirements and produces a deployable M365 Copilot agent package.",
-  "instructions": "instruction.txt",
+  "instructions": "Clarify the user's audience, outcome, boundaries, required capabilities, and acceptance criteria. Generate a root-relative M365 Copilot app package with a manifest, icons, a v1.9 declarative-agent manifest, and exactly eight focused skill folders. Never declare live actions or external endpoints. Keep all package references inside the ZIP and reject unsafe paths or unrelated source files.",
   "conversation_starters": [
-    "Design a declarative agent for an approval workflow.",
-    "Review an existing manifest and identify missing metadata.",
-    "Create an eight-skill package for a support workspace.",
-    "Validate an app package before deployment."
+    {
+      "title": "Design an agent",
+      "text": "Design a declarative agent for an approval workflow."
+    },
+    {
+      "title": "Review a manifest",
+      "text": "Review an existing manifest and identify missing metadata."
+    },
+    {
+      "title": "Create skills",
+      "text": "Create an eight-skill package for a support workspace."
+    },
+    {
+      "title": "Validate a package",
+      "text": "Validate an app package before deployment."
+    }
   ],
-  "skills": [
+  "agent_skills": [
     {
       "name": "requirements-clarifier",
       "file": "skills/requirements-clarifier/SKILL.md"

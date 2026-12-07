@@ -1,6 +1,0 @@
-openapi: 3.0.3
-info:
-  title: Power Automate D365 Flow Expert Design-Only API
-  version: "1.0.0"
-  description: No live functions or endpoint bindings are defined.
-paths: {}
