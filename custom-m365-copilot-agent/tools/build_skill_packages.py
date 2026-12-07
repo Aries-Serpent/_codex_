@@ -10,7 +10,7 @@ import stat
 import sys
 import zipfile
 from pathlib import Path, PurePosixPath
-from typing import Iterable
+from typing import Iterable, cast
 
 CATALOG_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SOURCE_ROOT = CATALOG_ROOT / "skills"
@@ -584,6 +584,7 @@ def main(argv: Iterable[str] | None = None) -> int:
             source_path = source_path.resolve()
             if source_path.is_dir():
                 result = validate_skill_source(source_path)
+                result = {key: value for key, value in result.items() if key != "staged"}
                 result["ok"] = True
             else:
                 result = validate_skill_zip(source_path)
@@ -601,7 +602,8 @@ def main(argv: Iterable[str] | None = None) -> int:
     else:
         if args.command == "build":
             if "skills" in result:
-                for skill in result["skills"]:
+                skills = cast(list[dict[str, object]], result["skills"])
+                for skill in skills:
                     print(
                         f"Built {skill['output']} "
                         f"({skill['entries']} entries, {skill['size']} bytes)"

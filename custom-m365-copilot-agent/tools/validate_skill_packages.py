@@ -7,6 +7,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import cast
 
 try:
     from .build_skill_packages import (
@@ -113,13 +114,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps(result, indent=2, sort_keys=True))
     else:
-        if result["ok"]:
+        if bool(result["ok"]):
             print("Skill package validation passed")
         else:
             print("Skill package validation found findings:")
-            for finding in result["findings"]:
+            findings = cast(list[dict[str, str]], result["findings"])
+            for finding in findings:
                 print(f"- [{finding['category']}] " f"{finding['path']}: {finding['message']}")
-    return 0 if result["ok"] else 1
+    return 0 if bool(result["ok"]) else 1
 
 
 if __name__ == "__main__":

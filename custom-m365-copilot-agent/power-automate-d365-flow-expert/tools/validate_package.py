@@ -178,6 +178,21 @@ def read_directory_entries(
             continue
         relative = path.relative_to(package_root)
         pure = PurePosixPath(relative.as_posix())
+        if "__pycache__" in pure.parts:
+            continue
+        if any(
+            part
+            in {
+                ".mypy_cache",
+                ".pytest_cache",
+                ".ruff_cache",
+                ".venv",
+                "venv",
+                "node_modules",
+            }
+            for part in pure.parts
+        ):
+            continue
         if any(
             part
             in {

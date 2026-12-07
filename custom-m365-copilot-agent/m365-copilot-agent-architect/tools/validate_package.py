@@ -324,6 +324,21 @@ def read_directory_source(
         pure = PurePosixPath(relative.as_posix())
         if "build" in pure.parts or "dist" in pure.parts:
             continue
+        if "__pycache__" in pure.parts:
+            continue
+        if any(
+            part
+            in {
+                ".mypy_cache",
+                ".pytest_cache",
+                ".ruff_cache",
+                ".venv",
+                "venv",
+                "node_modules",
+            }
+            for part in pure.parts
+        ):
+            continue
         if any(part in SOURCE_ONLY_DIRS for part in pure.parts):
             if pure.parts[:2] != ("agents", "skills"):
                 findings.add("source", pure.as_posix(), "Source-control, cache, or build entry")
