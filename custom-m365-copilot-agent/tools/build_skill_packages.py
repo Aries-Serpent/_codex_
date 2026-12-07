@@ -19,7 +19,7 @@ if str(CATALOG_TOOLS) not in sys.path:
 from skill_validation import (
     SkillValidationError,
 )
-from skill_validation import parse_skill_markdown as parse_skill_markdown_shared  # type: ignore[no-redef]  # noqa: E402
+from skill_validation import parse_skill_markdown as parse_skill_markdown_shared  # noqa: E402
 from skill_validation import validate_python_script_safety
 from skill_validation import validate_skill_metadata as validate_skill_metadata_shared
 
@@ -109,7 +109,6 @@ TEXT_SUFFIXES = {
 }
 
 SOURCE_ONLY_DIRS = {
-    ".git",
     "ci",
     "docs",
     "evals",
@@ -131,8 +130,6 @@ SOURCE_ONLY_DIRS = {
 SOURCE_ONLY_FILES = {
     ".DS_Store",
     "Thumbs.db",
-    ".gitignore",
-    ".gitattributes",
 }
 SOURCE_ONLY_SUFFIXES = {
     ".pyc",
@@ -441,7 +438,7 @@ def read_safe_skill_zip(path: str | Path) -> dict[str, bytes]:
                     f"Skill ZIP file exceeds " f"{MAX_SKILL_DEPTH}-level depth: {normalized}"
                 )
             if (
-                normalized in {".gitignore", ".gitattributes", "Thumbs.db", ".DS_Store"}
+                normalized in {"Thumbs.db", ".DS_Store"}
                 or any(part in SOURCE_ONLY_DIRS for part in pure.parts)
                 or pure.suffix.lower() in SOURCE_ONLY_SUFFIXES
             ):

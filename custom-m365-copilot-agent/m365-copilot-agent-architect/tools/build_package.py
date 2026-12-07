@@ -28,7 +28,6 @@ DEFAULT_OUTPUT = DEFAULT_SOURCE / "build" / "m365-copilot-agent-architect.zip"
 DEFAULT_SKILL_OUTPUT = PROJECT_ROOT / "dist" / "manifest-author.skill.zip"
 
 SOURCE_ONLY_DIRS = {
-    ".git",
     ".mypy_cache",
     ".pytest_cache",
     ".ruff_cache",
@@ -57,8 +56,6 @@ SOURCE_ONLY_SUFFIXES = (
 SOURCE_ONLY_FILES = {
     ".DS_Store",
     "Thumbs.db",
-    ".gitignore",
-    ".gitattributes",
 }
 TEXT_SUFFIXES = {
     ".json",

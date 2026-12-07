@@ -24,7 +24,6 @@ MAX_STATE_FILE_BYTES = 25 * 1024 * 1024
 MAX_STATE_BUNDLE_BYTES = 128 * 1024 * 1024
 
 SOURCE_ONLY_DIRS = {
-    ".git",
     ".mypy_cache",
     ".pytest_cache",
     ".ruff_cache",

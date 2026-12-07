@@ -48,7 +48,7 @@ The skill package contains exactly one root `SKILL.md` and reconstructs the
 agent workflow as progressive-disclosure instructions and references.
 
 For cross-session work, use the catalog state-bundle utility rather than
-repository-session metadata. It writes a neutral `.state/` control plane,
+neutral session metadata. It writes a neutral `.state/` control plane,
 SHA-256 file hashes, and an append-only JSONL ledger into a deterministic ZIP.
 It verifies paths, encryption, symlinks, duplicate entries, CRC values, and
 payload hashes before rehydration and never executes uploaded payload files.

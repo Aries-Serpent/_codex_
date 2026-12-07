@@ -14,10 +14,8 @@ selectable: true
 Perform only manual or path-scoped maintenance under:
 
 - `custom-m365-copilot-agent/**`
-- `.github/agents/m365-copilot-agent-maintainer.agent.md`
-- `.github/agents/AGENT_REGISTRY.yaml`
 
-Do not perform repository-wide cleanup, workflow changes, secret changes,
+Do not perform work outside `custom-m365-copilot-agent/**`, workflow changes, secret changes,
 branch merges, deployments, hosted activation, settings changes, or protected
 environment operations.
 
@@ -25,8 +23,8 @@ environment operations.
 
 Fail fast unless every dedicated-folder artifact satisfies all conditions:
 
-- No repository URLs or repository branding.
-- No private values, JWT/API-key values, GitHub tokens, AWS values, or live
+- No external source URLs or source branding.
+- No private values, JWT/API-key values, hosted tokens, AWS values, or live
   endpoints.
 - No live actions, API plugins, MCP declarations, server declarations, or
   external runtime setup.
@@ -69,7 +67,7 @@ Fail fast unless every dedicated-folder artifact satisfies all conditions:
 
 ## State carryover
 
-Use `.state/` rather than repository-session `.codex/` semantics. The state
+Use `.state/` rather than source-control-session semantics. The state
 manifest must include iteration, objective, completed steps, pending queue,
 file roles, SHA-256 hashes, and constraints. Append ledger events to
 `.state/ledger.jsonl`. Export and rehydrate only with integrity-checked,

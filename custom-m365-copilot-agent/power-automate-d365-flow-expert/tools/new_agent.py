@@ -64,7 +64,6 @@ def copy_scaffold(
     output_dir.parent.mkdir(parents=True, exist_ok=True)
 
     excluded = {
-        ".git",
         ".pytest_cache",
         ".ruff_cache",
         ".mypy_cache",

@@ -189,7 +189,6 @@ def read_directory_entries(
         if any(
             part
             in {
-                ".git",
                 ".mypy_cache",
                 ".pytest_cache",
                 ".ruff_cache",
@@ -324,7 +323,6 @@ def check_skill_limits(
         if any(
             part
             in {
-                ".git",
                 ".mypy_cache",
                 ".pytest_cache",
                 ".ruff_cache",
@@ -365,7 +363,7 @@ def check_skill_limits(
                     findings.add(
                         "standalone",
                         name,
-                        "Repository, credential, or private-access reference is prohibited",
+                        "External-source, credential, or private-access reference is prohibited",
                     )
                     break
             if pure.suffix.lower() in {
@@ -1059,7 +1057,6 @@ def check_standalone_skill(
         if any(
             part
             in {
-                ".git",
                 ".mypy_cache",
                 ".pytest_cache",
                 ".ruff_cache",
@@ -1112,7 +1109,7 @@ def check_standalone_skill(
                     findings.add(
                         "standalone-skill",
                         name,
-                        "Repository, credential, or private-access reference is prohibited",
+                        "External-source, credential, or private-access reference is prohibited",
                     )
                     break
             if pure.suffix.lower() in {

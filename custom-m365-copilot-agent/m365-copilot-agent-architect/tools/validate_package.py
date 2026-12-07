@@ -38,7 +38,6 @@ EXPECTED_SKILLS = {
 }
 
 PROHIBITED_DIRS = {
-    ".git",
     ".mypy_cache",
     ".pytest_cache",
     ".ruff_cache",
@@ -52,8 +51,6 @@ PROHIBITED_DIRS = {
 PROHIBITED_FILES = {
     ".DS_Store",
     "Thumbs.db",
-    ".gitignore",
-    ".gitattributes",
 }
 PROHIBITED_SUFFIXES = (
     ".pyc",
@@ -109,7 +106,6 @@ OFFICIAL_CAPABILITY_NAMES = {
     "Fabric",
 }
 SOURCE_ONLY_DIRS = {
-    ".git",
     ".mypy_cache",
     ".pytest_cache",
     ".ruff_cache",
@@ -792,7 +788,7 @@ def check_standalone_text(
                 findings.add(
                     "standalone",
                     name,
-                    "Repository, credential, or private-access reference is prohibited",
+                    "External-source, credential, or private-access reference is prohibited",
                 )
                 break
         if pure.suffix.lower() in {

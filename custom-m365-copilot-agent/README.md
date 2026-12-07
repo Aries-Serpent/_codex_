@@ -312,7 +312,6 @@ python3 state_bundle.py rehydrate exported-state.zip ./rehydrated-state
 - [Share and manage agents built in Agent Builder](https://learn.microsoft.com/en-us/plugins/agent-builder-share-manage-agents)
 - [Build your own agent with Microsoft Copilot](https://support.microsoft.com/en-us/microsoft-365-copilot/build-your-own-agent-with-microsoft-365-copilot)
 - [Get started with Microsoft 365 Copilot Chat](https://support.microsoft.com/en-us/microsoft-365-copilot/get-started-with-microsoft-365-copilot-chat)
-- [Work IQ Dev Tools](https://microsoft.github.io/wiqd/)
 
 The Work IQ and Microsoft documentation links are authoring references only.
 They do not make the deployable agent packages depend on Work IQ, an external

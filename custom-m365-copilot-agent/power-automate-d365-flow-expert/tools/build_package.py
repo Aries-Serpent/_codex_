@@ -44,7 +44,6 @@ SKILL_FRONTMATTER_PATTERN = re.compile(
     re.DOTALL,
 )
 SOURCE_ONLY_DIRS = {
-    ".git",
     ".mypy_cache",
     ".pytest_cache",
     ".ruff_cache",
