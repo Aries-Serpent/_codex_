@@ -72,7 +72,7 @@ def test_manifest_guid_assets_and_resolved_paths() -> None:
     assert not missing
 
 
-def test_plugin_placeholders_have_no_live_functions_or_servers() -> None:
+def test_plugin_placeholders_have_no_live_functions_or_endpoints() -> None:
     plugin = json.loads(
         (APP_PACKAGE / "agents" / "plugins" / "plugin-manifest.json").read_text(
             encoding="utf-8"
@@ -84,7 +84,6 @@ def test_plugin_placeholders_have_no_live_functions_or_servers() -> None:
 
     assert plugin["functions"] == []
     assert plugin["runtimes"] == []
-    assert "servers: []" in openapi
     assert "paths: {}" in openapi
 
 

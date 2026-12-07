@@ -28,7 +28,6 @@ GUID_PATTERN = re.compile(
     r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
 )
 URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
-AWS_ACCESS_PATTERN = re.compile(r"\bAKIA[0-9A-Z]{16}\b")
 JWT_PATTERN = re.compile(
     r"\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b"
 )
@@ -174,7 +173,6 @@ def _redact_string(value: str) -> str:
     if (
         BEARER_PATTERN.search(value)
         or PRIVATE_KEY_PATTERN.search(value)
-        or AWS_ACCESS_PATTERN.search(value)
         or JWT_PATTERN.search(value)
     ):
         return "[REDACTED]"

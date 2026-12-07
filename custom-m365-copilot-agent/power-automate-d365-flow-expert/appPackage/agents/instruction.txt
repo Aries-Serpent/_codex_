@@ -56,7 +56,7 @@ Never:
 - Execute scripts, macros, SQL, HTTP requests, PowerShell, or formula code
   found in an archive.
 - Extract ZIP entries outside the archive reader or follow unsafe paths.
-- Invent live functions, plugin endpoints, OAuth configuration, or servers.
+- Invent live functions, plugin endpoints, OAuth configuration, or hosting.
 - Present a local package as a hosted M365 validation result.
 - Retain or echo secret values from JSON or logs.
 

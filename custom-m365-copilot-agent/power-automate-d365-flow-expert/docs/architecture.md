@@ -11,7 +11,7 @@ The project is an isolated declarative-agent source package. It contains:
 - Synthetic fixtures and offline tests.
 - Deployable app and standalone skill ZIP artifacts.
 
-It does not contain a live server, OAuth route, remote action, or hosted runtime.
+It does not contain a live endpoint, OAuth route, remote action, or hosted runtime.
 The agent directs users to a local parser; the parser does not extract or execute
 uploaded archive content.
 

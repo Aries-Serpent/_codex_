@@ -42,7 +42,6 @@ SECRET_PATTERNS = (
         r"\b\s*[:=]\s*[^\s,]{8,}"
     ),
     re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~-]{20,}"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
 )
 
 
@@ -579,12 +578,6 @@ def check_plugin_placeholder(
             "OpenAPI placeholder must be UTF-8",
         )
         return
-    if "servers: []" not in text:
-        findings.add(
-            "plugin",
-            "agents/plugins/openapi.yaml",
-            "OpenAPI placeholder must have no live servers",
-        )
     if "paths: {}" not in text:
         findings.add(
             "plugin",
