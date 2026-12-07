@@ -82,10 +82,15 @@ build intermediates, tenant values, or external runtime configuration.
 |---|---|---|
 | M365 Copilot Agent Architect | [Standalone SKILL.md](skills/m365-copilot-agent-architect/SKILL.md) | [Skill ZIP](dist/skills/m365-copilot-agent-architect.skill.zip) |
 | Power Automate D365 Flow Expert | [Standalone SKILL.md](skills/power-automate-d365-flow-expert/SKILL.md) | [Skill ZIP](dist/skills/power-automate-d365-flow-expert.skill.zip) |
+| EASM Authority Resolver | [Standalone SKILL.md](skills/easm-authority-resolver/SKILL.md) | [Skill ZIP](dist/skills/easm-authority-resolver.skill.zip) |
+| EASM Context Compiler | [Standalone SKILL.md](skills/easm-context-compiler/SKILL.md) | [Skill ZIP](dist/skills/easm-context-compiler.skill.zip) |
+| EASM Evaluation Harness | [Standalone SKILL.md](skills/easm-evaluation-harness/SKILL.md) | [Skill ZIP](dist/skills/easm-evaluation-harness.skill.zip) |
+| EASM Validator | [Standalone SKILL.md](skills/easm-validator/SKILL.md) | [Skill ZIP](dist/skills/easm-validator.skill.zip) |
 
 Each skill uses one root `SKILL.md`, trigger-rich YAML front matter, and
 progressive disclosure through optional `references/`, `assets/`, and
 `scripts/` directories.
+
 
 ## Standalone package layout
 

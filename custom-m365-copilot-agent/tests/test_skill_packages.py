@@ -56,6 +56,10 @@ def test_catalog_builds_two_uploadable_skill_packages() -> None:
         assert names == {
             "m365-copilot-agent-architect",
             "power-automate-d365-flow-expert",
+            "easm-authority-resolver",
+            "easm-context-compiler",
+            "easm-evaluation-harness",
+            "easm-validator",
         }
         for skill in result["skills"]:
             zip_path = Path(skill["output"])
