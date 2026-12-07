@@ -5,10 +5,10 @@
   "id": "8cb03b18-6e8d-4d8a-b5e6-9130f47d7c24",
   "packageName": "com.codex.powerautomated365flowexpert",
   "developer": {
-    "name": "Aries-Serpent",
-    "websiteUrl": "https://github.com/Aries-Serpent/_codex_",
-    "privacyUrl": "https://github.com/Aries-Serpent/_codex_/blob/main/SECURITY.md",
-    "termsOfUseUrl": "https://github.com/Aries-Serpent/_codex_/blob/main/LICENSE"
+    "name": "Contoso D365 Flow Operations",
+    "websiteUrl": "https://example.invalid/",
+    "privacyUrl": "https://example.invalid/privacy",
+    "termsOfUseUrl": "https://example.invalid/terms"
   },
   "name": {
     "short": "Power Automate D365 Expert",
