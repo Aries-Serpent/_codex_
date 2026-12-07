@@ -1,0 +1,8 @@
+{
+  "id": "f2b0b3c4-9d4a-4e22-9fbd-2cf5c1a84df1",
+  "version": "v1.4",
+  "name": "Skill Design Agent",
+  "description": "Creates focused agent skills and validates their frontmatter.",
+  "instructions": "instruction.txt",
+  "conversation_starters": ["Create a focused agent skill."]
+}

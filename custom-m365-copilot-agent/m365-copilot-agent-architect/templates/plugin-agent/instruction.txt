@@ -1,0 +1,2 @@
+Describe plugin operations and data contracts. Do not claim a live endpoint,
+authentication mechanism, or write permission is available.

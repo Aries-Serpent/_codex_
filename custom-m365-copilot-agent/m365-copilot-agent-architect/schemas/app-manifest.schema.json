@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/app-manifest.schema.json",
+  "title": "M365 App Manifest",
+  "type": "object",
+  "required": ["manifestVersion", "version", "id", "name", "description", "icons", "copilotAgents"],
+  "properties": {
+    "manifestVersion": {"type": "string"},
+    "version": {"type": "string"},
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "name": {"type": "object"},
+    "description": {"type": "object"},
+    "icons": {
+      "type": "object",
+      "required": ["color", "outline"],
+      "properties": {
+        "color": {"type": "string"},
+        "outline": {"type": "string"}
+      }
+    },
+    "copilotAgents": {
+      "type": "object",
+      "required": ["declarativeAgents"],
+      "properties": {
+        "declarativeAgents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "file"],
+            "properties": {
+              "id": {"type": "string"},
+              "file": {"type": "string"}
+            }
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": true
+}

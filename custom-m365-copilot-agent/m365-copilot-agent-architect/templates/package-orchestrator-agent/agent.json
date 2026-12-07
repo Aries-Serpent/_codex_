@@ -1,0 +1,8 @@
+{
+  "id": "f2b0b3c4-9d4a-4e22-9fbd-2cf5c1a84df1",
+  "version": "v1.4",
+  "name": "Package Orchestrator Agent",
+  "description": "Coordinates requirements, assembly, validation, and deployment review.",
+  "instructions": "instruction.txt",
+  "conversation_starters": ["Build and validate an agent package."]
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/eval-set.schema.json",
+  "title": "Agent Architect Evaluation Case",
+  "type": "object",
+  "required": ["id", "name", "input", "expected_skill", "difficulty"],
+  "properties": {
+    "id": {"type": "string", "minLength": 1},
+    "name": {"type": "string", "minLength": 1},
+    "input": {"type": "string", "minLength": 1},
+    "expected_skill": {"type": "string", "minLength": 1},
+    "difficulty": {"enum": ["easy", "medium", "hard"]}
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.4/schema.json",
+  "id": "f2b0b3c4-9d4a-4e22-9fbd-2cf5c1a84df1",
+  "version": "v1.4",
+  "name": "M365 Copilot Agent Architect",
+  "description": "Clarifies requirements and produces a deployable M365 Copilot agent package.",
+  "instructions": "instruction.txt",
+  "conversation_starters": [
+    "Design a declarative agent for an approval workflow.",
+    "Review an existing manifest and identify missing metadata.",
+    "Create an eight-skill package for a support workspace.",
+    "Validate an app package before deployment."
+  ],
+  "skills": [
+    {
+      "name": "requirements-clarifier",
+      "file": "skills/requirements-clarifier/SKILL.md"
+    },
+    {
+      "name": "manifest-author",
+      "file": "skills/manifest-author/SKILL.md"
+    },
+    {
+      "name": "capability-designer",
+      "file": "skills/capability-designer/SKILL.md"
+    },
+    {
+      "name": "plugin-designer",
+      "file": "skills/plugin-designer/SKILL.md"
+    },
+    {
+      "name": "skill-designer",
+      "file": "skills/skill-designer/SKILL.md"
+    },
+    {
+      "name": "knowledge-designer",
+      "file": "skills/knowledge-designer/SKILL.md"
+    },
+    {
+      "name": "package-assembler",
+      "file": "skills/package-assembler/SKILL.md"
+    },
+    {
+      "name": "package-validator",
+      "file": "skills/package-validator/SKILL.md"
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "Architect placeholder",
+      "file": "knowledge/placeholder.md"
+    }
+  ]
+}
