@@ -7,11 +7,12 @@
   "properties": {
     "id": {"type": "string"},
     "version": {"type": "string"},
-    "name": {"type": "string", "minLength": 1},
-    "description": {"type": "string", "minLength": 1},
-    "instructions": {"type": "string"},
+    "name": {"type": "string", "minLength": 1, "maxLength": 30},
+    "description": {"type": "string", "minLength": 1, "maxLength": 1000},
+    "instructions": {"type": "string", "minLength": 1, "maxLength": 8000},
     "conversation_starters": {
       "type": "array",
+      "maxItems": 6,
       "items": {
         "type": "object",
         "required": ["title", "text"],
@@ -23,6 +24,8 @@
     },
     "agent_skills": {
       "type": "array",
+      "minItems": 8,
+      "maxItems": 8,
       "items": {
         "type": "object",
         "required": ["folder"],
@@ -38,7 +41,26 @@
         "type": "object",
         "required": ["name"],
         "properties": {
-          "name": {"type": "string", "minLength": 1}
+          "name": {
+            "type": "string",
+            "enum": [
+              "WebSearch",
+              "GraphicArt",
+              "CodeInterpreter",
+              "OneDriveAndSharePoint",
+              "GraphConnectors",
+              "TeamsMessages",
+              "EmbeddedKnowledge",
+              "Email",
+              "EmailActions",
+              "People",
+              "Meetings",
+              "MeetingActions",
+              "Dataverse",
+              "ScenarioModels",
+              "Fabric"
+            ]
+          }
         }
       }
     },

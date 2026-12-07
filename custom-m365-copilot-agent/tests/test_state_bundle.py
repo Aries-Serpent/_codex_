@@ -1,0 +1,219 @@
+from __future__ import annotations
+
+import json
+import stat
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+from typing import cast
+
+import pytest
+
+CATALOG_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(CATALOG_ROOT))
+
+from tools.state_bundle import (  # noqa: E402
+    LEDGER_NAME,
+    MANIFEST_NAME,
+    StateBundleError,
+    append_ledger_entry,
+    export_state_bundle,
+    read_ledger,
+    rehydrate_state_bundle,
+    verify_state_bundle,
+)
+
+
+def test_export_verify_rehydrate_round_trip() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        (source / "input.txt").write_text("standalone-state", encoding="utf-8")
+        (source / "nested").mkdir()
+        (source / "nested" / "artifact.json").write_text(
+            '{"ok": true}\n',
+            encoding="utf-8",
+        )
+        output = root / "state.zip"
+
+        result = export_state_bundle(
+            source,
+            output,
+            "Synthetic checkpoint",
+            completed_steps=["capture input"],
+            pending_queue=["generate report"],
+            file_roles={"input.txt": "input", "nested/artifact.json": "artifact"},
+        )
+        verification = verify_state_bundle(output)
+
+        assert result["entries"] == 4
+        assert verification["ok"] is True
+        manifest = cast(dict[str, object], verification["manifest"])
+        files = cast(list[str], verification["files"])
+        assert manifest["iteration"] == 1
+        assert manifest["objective"] == "Synthetic checkpoint"
+        assert manifest["completed_steps"] == ["capture input"]
+        assert manifest["pending_queue"] == ["generate report"]
+        assert set(files) == {"input.txt", "nested/artifact.json"}
+        assert LEDGER_NAME in zipfile.ZipFile(output).namelist()
+        assert MANIFEST_NAME in zipfile.ZipFile(output).namelist()
+
+        destination = root / "rehydrated"
+        rehydrated = rehydrate_state_bundle(output, destination)
+        assert rehydrated["executed_payload"] is False
+        assert (destination / "input.txt").read_text(encoding="utf-8") == ("standalone-state")
+        assert json.loads(
+            (destination / "nested" / "artifact.json").read_text(encoding="utf-8")
+        ) == {"ok": True}
+        assert (destination / MANIFEST_NAME).is_file()
+        assert (destination / LEDGER_NAME).is_file()
+
+
+def test_export_is_deterministic_and_fixed_metadata() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        (source / "payload.txt").write_bytes(b"payload")
+        first = root / "first.zip"
+        second = root / "second.zip"
+        export_state_bundle(source, first, "Deterministic")
+        export_state_bundle(source, second, "Deterministic")
+
+        assert first.read_bytes() == second.read_bytes()
+        with zipfile.ZipFile(first) as archive:
+            assert archive.comment == b""
+            for info in archive.infolist():
+                assert info.date_time == (1980, 1, 1, 0, 0, 0)
+                assert not stat.S_ISLNK(info.external_attr >> 16)
+
+
+def test_ledger_append_and_existing_source_ledger() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "source"
+        state_dir = source / ".state"
+        state_dir.mkdir(parents=True)
+        ledger = state_dir / "ledger.jsonl"
+        ledger.write_text(
+            '{"event":"existing","timestamp":"1980-01-01T00:00:00Z"}\n',
+            encoding="utf-8",
+        )
+        original = ledger.read_bytes()
+        appended = append_ledger_entry(
+            ledger,
+            "checkpoint",
+            {"step": "verified"},
+            iteration=2,
+            timestamp="1980-01-01T00:00:00Z",
+        )
+        assert appended["event"] == "checkpoint"
+        entries = read_ledger(ledger)
+        assert [entry["event"] for entry in entries] == ["existing", "checkpoint"]
+
+        (source / "payload.txt").write_text("payload", encoding="utf-8")
+        output = root / "state.zip"
+        export_state_bundle(source, output, "Ledger round trip")
+
+        assert ledger.read_bytes() == original + (
+            b'{"details":{"step":"verified"},"event":"checkpoint",'
+            b'"iteration":2,"timestamp":"1980-01-01T00:00:00Z"}\n'
+        )
+        verification = verify_state_bundle(output)
+        ledger_entries = cast(list[dict[str, object]], verification["ledger"])
+        assert any(entry["event"] == "existing" for entry in ledger_entries)
+
+
+def test_payload_hash_mismatch_is_rejected() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        (source / "payload.txt").write_text("original", encoding="utf-8")
+        bundle = root / "bundle.zip"
+        export_state_bundle(source, bundle, "Integrity")
+
+        tampered = root / "tampered.zip"
+        with zipfile.ZipFile(bundle, "r") as original_archive:
+            staged = {
+                info.filename: (
+                    b"tampered" if info.filename == "payload.txt" else original_archive.read(info)
+                )
+                for info in original_archive.infolist()
+                if not info.is_dir()
+            }
+        with zipfile.ZipFile(tampered, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for name, data in sorted(staged.items()):
+                archive.writestr(name, data)
+
+        with pytest.raises(StateBundleError, match="SHA-256 mismatch"):
+            verify_state_bundle(tampered)
+
+
+def test_crc_corruption_is_rejected() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        bundle = root / "crc.zip"
+        with zipfile.ZipFile(
+            bundle,
+            "w",
+            compression=zipfile.ZIP_STORED,
+        ) as archive:
+            archive.writestr("payload.txt", b"original")
+
+        with zipfile.ZipFile(bundle, "r") as archive:
+            info = archive.getinfo("payload.txt")
+            data_offset = info.header_offset
+        raw = bytearray(bundle.read_bytes())
+        name_length = int.from_bytes(raw[data_offset + 26 : data_offset + 28], "little")
+        extra_length = int.from_bytes(raw[data_offset + 28 : data_offset + 30], "little")
+        payload_offset = data_offset + 30 + name_length + extra_length
+        raw[payload_offset] ^= 0xFF
+        bundle.write_bytes(raw)
+
+        with pytest.raises(StateBundleError, match="CRC"):
+            verify_state_bundle(bundle)
+
+
+def test_traversal_duplicate_symlink_and_encryption_are_rejected() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+
+        traversal = root / "traversal.zip"
+        with zipfile.ZipFile(traversal, "w") as archive:
+            archive.writestr("../escape.txt", b"escape")
+        with pytest.raises(StateBundleError, match="Unsafe"):
+            verify_state_bundle(traversal)
+
+        duplicate = root / "duplicate.zip"
+        with zipfile.ZipFile(duplicate, "w") as archive:
+            archive.writestr("payload.txt", b"one")
+            archive.writestr("payload.txt", b"two")
+        with pytest.raises(StateBundleError, match="Duplicate"):
+            verify_state_bundle(duplicate)
+
+        symlink = root / "symlink.zip"
+        with zipfile.ZipFile(symlink, "w") as archive:
+            info = zipfile.ZipInfo("link")
+            info.create_system = 3
+            info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            archive.writestr(info, "target")
+        with pytest.raises(StateBundleError, match="Symbolic-link"):
+            verify_state_bundle(symlink)
+
+        encrypted = root / "encrypted.zip"
+        with zipfile.ZipFile(encrypted, "w") as archive:
+            info = zipfile.ZipInfo(MANIFEST_NAME)
+            archive.writestr(info, b"{}")
+        raw = bytearray(encrypted.read_bytes())
+        local = raw.find(b"PK\x03\x04")
+        central = raw.find(b"PK\x01\x02")
+        if local >= 0:
+            raw[local + 6 : local + 8] = (1).to_bytes(2, "little")
+        if central >= 0:
+            raw[central + 8 : central + 10] = (1).to_bytes(2, "little")
+        encrypted.write_bytes(raw)
+        with pytest.raises(StateBundleError, match="Encrypted"):
+            verify_state_bundle(encrypted)

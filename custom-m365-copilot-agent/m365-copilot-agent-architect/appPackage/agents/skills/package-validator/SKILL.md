@@ -23,3 +23,10 @@ Enforce the standalone package limits:
 - No individual skill file over 25 MB.
 - Maximum supporting-file depth of three levels.
 - Maximum standalone skill ZIP size of 50 MB.
+- Maximum app-package ZIP size of 10 MB.
+- App manifest name limits, declarative name limit, six starter limit,
+  description and instruction limits.
+- Capability objects must use official v1.9 capability names and contain no
+  live endpoint, credential, server, plugin, or MCP fields.
+- Archive entries must pass duplicate, traversal, encryption, symlink, device,
+  CRC, source-only, and script-network checks.

@@ -50,6 +50,12 @@ def test_manifest_guid_assets_and_resolved_paths() -> None:
     assert manifest["id"] == FIXED_GUID
     assert declarative["id"] == FIXED_GUID
     assert declarative["version"] == "v1.9"
+    assert len(declarative["name"]) <= 30
+    assert len(declarative["description"]) <= 1000
+    assert len(declarative["instructions"]) <= 8000
+    assert len(declarative["conversation_starters"]) <= 6
+    assert declarative["capabilities"] == [{"name": "CodeInterpreter"}]
+    assert not declarative.get("actions")
     assert len(declarative["agent_skills"]) == 8
     assert all(
         isinstance(skill.get("folder"), str) and skill["folder"].startswith("skills/")
@@ -63,12 +69,7 @@ def test_manifest_guid_assets_and_resolved_paths() -> None:
     assert png_dimensions(APP_PACKAGE / "assets" / "outline.png") == (32, 32)
 
     resolved = resolve_app_manifest(APP_PACKAGE / "manifest.json")
-    missing = [
-        entry
-        for entries in resolved.values()
-        for entry in entries
-        if not entry["exists"]
-    ]
+    missing = [entry for entries in resolved.values() for entry in entries if not entry["exists"]]
     assert not missing
 
 

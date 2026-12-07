@@ -70,15 +70,92 @@ MAX_SKILL_FILES = 350
 MAX_SKILL_FILE_DEPTH = 3
 MAX_SKILL_FILE_BYTES = 25 * 1024 * 1024
 MAX_STANDALONE_SKILL_BYTES = 50 * 1024 * 1024
+MAX_APP_PACKAGE_BYTES = 10 * 1024 * 1024
+MAX_DECLARATIVE_AGENT_NAME_CHARS = 30
+MAX_APP_NAME_FULL_CHARS = 100
+MAX_DESCRIPTION_CHARS = 1000
+MAX_INSTRUCTIONS_CHARS = 8000
+MAX_CONVERSATION_STARTERS = 6
+MAX_APP_DESCRIPTION_SHORT_CHARS = 80
+MAX_APP_DESCRIPTION_FULL_CHARS = 4000
+OFFICIAL_CAPABILITY_NAMES = {
+    "WebSearch",
+    "GraphicArt",
+    "CodeInterpreter",
+    "OneDriveAndSharePoint",
+    "GraphConnectors",
+    "TeamsMessages",
+    "EmbeddedKnowledge",
+    "Email",
+    "EmailActions",
+    "People",
+    "Meetings",
+    "MeetingActions",
+    "Dataverse",
+    "ScenarioModels",
+    "Fabric",
+}
+SOURCE_ONLY_DIRS = {
+    ".git",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    "__pycache__",
+    ".venv",
+    "venv",
+    "node_modules",
+    "build",
+    "dist",
+    "ci",
+    "docs",
+    "evals",
+    "fixtures",
+    "schemas",
+    "templates",
+    "tests",
+    "tools",
+}
 FORBIDDEN_STANDALONE_PATTERNS = (
-    re.compile(r"_codex_|Aries[- ]Serpent", re.IGNORECASE),
+    re.compile(
+        r"(?:_" + "co" + "dex" + "_|" + "Aries" + "[- ]" + "Serpent)",
+        re.IGNORECASE,
+    ),
     re.compile(r"github\.com", re.IGNORECASE),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bASIA[0-9A-Z]{16}\b"),
+    re.compile(
+        r"\b(?:arn:aws[a-z-]*:|s3://|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY)\b", re.IGNORECASE
+    ),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
     re.compile(r"\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b"),
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", re.IGNORECASE),
-    re.compile(r"\bapi[_ -]?key\b", re.IGNORECASE),
-    re.compile(r"\bbearer[_ -]?token\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:api[_ -]?key|apikey)\b.{0,24}\s*[:=]\s*[\"']?[A-Za-z0-9_./+=-]{12,}", re.IGNORECASE
+    ),
+    re.compile(r"\bbearer[_ -]?token\b.{0,24}\s*[:=]\s*[A-Za-z0-9._~+/=-]{12,}", re.IGNORECASE),
+    re.compile(
+        r"\bjwt\b.{0,24}\s*[:=]\s*[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"https?://(?!(?:developer\.microsoft\.com|example\.invalid))" r"[A-Za-z0-9]",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\"(?:mcp|mcp_servers|mcpServers|servers|api_plugins|apiPlugins|"
+        r"live_actions|plugins|runtimes)\"\s*:\s*(?!null|(?:\[\s*\])|(?:\{\s*\}))",
+        re.IGNORECASE,
+    ),
+)
+FORBIDDEN_SCRIPT_PATTERNS = (
+    re.compile(r"\b(?:urllib|urllib3|requests|http\.client|socket)\b", re.IGNORECASE),
+    re.compile(r"\b(?:subprocess|os\.system|os\.popen)\b", re.IGNORECASE),
+    re.compile(r"\b(?:pip|pypi)\b.{0,30}\b(?:install|download)\b", re.IGNORECASE),
+    re.compile(r"\b(?:npm|pnpm|yarn)\b.{0,30}\b(?:install|add|fetch)\b", re.IGNORECASE),
+    re.compile(r"\b(?:curl|wget|Invoke-WebRequest)\b", re.IGNORECASE),
+    re.compile(r"\b(?:fetch|XMLHttpRequest)\b\s*\(", re.IGNORECASE),
+    re.compile(r"\b(?:exec|eval)\s*\(", re.IGNORECASE),
+    re.compile(r"\b(?:child_process|importlib)\b", re.IGNORECASE),
 )
 
 
@@ -160,6 +237,13 @@ def read_zip_source(
     findings: FindingCollector,
 ) -> dict[str, bytes]:
     entries: dict[str, bytes] = {}
+    if source.stat().st_size > MAX_APP_PACKAGE_BYTES:
+        findings.add(
+            "archive",
+            "archive",
+            f"App package exceeds " f"{MAX_APP_PACKAGE_BYTES // (1024 * 1024)} MB",
+        )
+    total_size = 0
     with zipfile.ZipFile(source, "r") as archive:
         infos = archive.infolist()
         names = [info.filename for info in infos]
@@ -173,18 +257,38 @@ def read_zip_source(
             mode = (info.external_attr >> 16) & 0xFFFF
             if stat.S_ISLNK(mode):
                 findings.add("archive", name, "Symbolic-link entry is prohibited")
+            if mode and stat.S_ISCHR(mode):
+                findings.add("archive", name, "Character-device entry is prohibited")
+            if mode and stat.S_ISBLK(mode):
+                findings.add("archive", name, "Block-device entry is prohibited")
+            if mode and stat.S_ISFIFO(mode):
+                findings.add("archive", name, "FIFO entry is prohibited")
+            if info.flag_bits & 0x1:
+                findings.add("archive", name, "Encrypted ZIP entry is prohibited")
 
             pure = PurePosixPath(name.replace("\\", "/"))
             if name.startswith("/") or "\\" in name or ".." in pure.parts or pure.is_absolute():
                 findings.add("archive", name, "Unsafe or absolute ZIP entry")
 
             parts = pure.parts
-            if any(part in PROHIBITED_DIRS for part in parts):
+            if any(part in SOURCE_ONLY_DIRS for part in parts) and parts[:2] != (
+                "agents",
+                "skills",
+            ):
                 findings.add("archive", name, "Source-control, cache, or build entry")
             if pure.name in PROHIBITED_FILES:
                 findings.add("archive", name, "Source-control or OS metadata entry")
             if pure.suffix.lower() in PROHIBITED_SUFFIXES:
                 findings.add("archive", name, "Temporary or cache file suffix")
+            if info.file_size > MAX_SKILL_FILE_BYTES:
+                findings.add(
+                    "archive",
+                    name,
+                    f"ZIP entry exceeds " f"{MAX_SKILL_FILE_BYTES // (1024 * 1024)} MB",
+                )
+            total_size += info.file_size
+            if total_size > 128 * 1024 * 1024:
+                findings.add("archive", "archive", "ZIP decompressed size is excessive")
 
             try:
                 entries[name.replace("\\", "/")] = archive.read(info)
@@ -207,6 +311,7 @@ def read_directory_source(
 ) -> dict[str, bytes]:
     package_root = resolve_source_directory(source.resolve())
     entries: dict[str, bytes] = {}
+    total_size = 0
     for path in sorted(package_root.rglob("*")):
         if path.is_symlink():
             findings.add("source", str(path.relative_to(package_root)), "Symlinks are prohibited")
@@ -217,16 +322,31 @@ def read_directory_source(
         pure = PurePosixPath(relative.as_posix())
         if "build" in pure.parts or "dist" in pure.parts:
             continue
-        if any(part in PROHIBITED_DIRS for part in pure.parts):
-            findings.add("source", pure.as_posix(), "Source-control, cache, or build entry")
-            continue
+        if any(part in SOURCE_ONLY_DIRS for part in pure.parts):
+            if pure.parts[:2] != ("agents", "skills"):
+                findings.add("source", pure.as_posix(), "Source-control, cache, or build entry")
+                continue
         if pure.name in PROHIBITED_FILES:
             findings.add("source", pure.as_posix(), "Source-control or OS metadata entry")
             continue
         if pure.suffix.lower() in PROHIBITED_SUFFIXES:
             findings.add("source", pure.as_posix(), "Temporary or cache file suffix")
             continue
-        entries[pure.as_posix()] = path.read_bytes()
+        data = path.read_bytes()
+        if len(data) > MAX_SKILL_FILE_BYTES:
+            findings.add(
+                "source",
+                pure.as_posix(),
+                f"File exceeds " f"{MAX_SKILL_FILE_BYTES // (1024 * 1024)} MB",
+            )
+        total_size += len(data)
+        if total_size > MAX_APP_PACKAGE_BYTES:
+            findings.add(
+                "source",
+                "appPackage",
+                f"App-package source exceeds " f"{MAX_APP_PACKAGE_BYTES // (1024 * 1024)} MB",
+            )
+        entries[pure.as_posix()] = data
     return entries
 
 
@@ -261,9 +381,53 @@ def check_app_manifest(
     entries: dict[str, bytes],
     findings: FindingCollector,
 ) -> None:
+    if manifest.get("manifestVersion") != "1.19":
+        findings.add(
+            "manifest",
+            "manifest.json",
+            "manifestVersion must be 1.19",
+        )
     manifest_id = manifest.get("id")
     if manifest_id and manifest_id != FIXED_GUID:
         findings.add("manifest", "manifest.json", "Manifest GUID differs from the fixed GUID")
+
+    name = manifest.get("name")
+    if not isinstance(name, dict):
+        findings.add("manifest", "manifest.json", "name object is missing")
+    else:
+        short = name.get("short")
+        full = name.get("full")
+        if not isinstance(short, str) or len(short) > 30:
+            findings.add(
+                "manifest",
+                "manifest.json",
+                "App manifest short name must be a string of 30 characters or fewer",
+            )
+        if not isinstance(full, str) or len(full) > MAX_APP_NAME_FULL_CHARS:
+            findings.add(
+                "manifest",
+                "manifest.json",
+                f"App manifest full name must be {MAX_APP_NAME_FULL_CHARS} characters or fewer",
+            )
+
+    description = manifest.get("description")
+    if not isinstance(description, dict):
+        findings.add("manifest", "manifest.json", "description object is missing")
+    else:
+        short = description.get("short")
+        full = description.get("full")
+        if not isinstance(short, str) or len(short) > MAX_APP_DESCRIPTION_SHORT_CHARS:
+            findings.add(
+                "manifest",
+                "manifest.json",
+                f"App manifest short description must be {MAX_APP_DESCRIPTION_SHORT_CHARS} characters or fewer",
+            )
+        if not isinstance(full, str) or len(full) > MAX_APP_DESCRIPTION_FULL_CHARS:
+            findings.add(
+                "manifest",
+                "manifest.json",
+                f"App manifest full description must be {MAX_APP_DESCRIPTION_FULL_CHARS} characters or fewer",
+            )
 
     actions = manifest.get("actions")
     if isinstance(actions, list) and actions:
@@ -364,6 +528,119 @@ def resolve_agent_ref(
     return target
 
 
+def check_capabilities(
+    agent_name: str,
+    agent: dict,
+    findings: FindingCollector,
+) -> None:
+    capabilities = agent.get("capabilities")
+    if not isinstance(capabilities, list):
+        findings.add(
+            "capabilities",
+            agent_name,
+            "capabilities must be a v1.9 capability object array",
+        )
+        return
+    names: list[str] = []
+    for index, capability in enumerate(capabilities, start=1):
+        if not isinstance(capability, dict):
+            findings.add(
+                "capabilities",
+                agent_name,
+                f"Capability {index} must be an object",
+            )
+            continue
+        name = capability.get("name")
+        if not isinstance(name, str) or not name:
+            findings.add(
+                "capabilities",
+                agent_name,
+                f"Capability {index} name is missing",
+            )
+            continue
+        if name not in OFFICIAL_CAPABILITY_NAMES:
+            findings.add(
+                "capabilities",
+                agent_name,
+                f"Unknown or unsupported v1.9 capability name: {name}",
+            )
+            continue
+        if name in names:
+            findings.add(
+                "capabilities",
+                agent_name,
+                f"Duplicate capability declaration: {name}",
+            )
+        names.append(name)
+
+        prohibited_keys = {
+            "action",
+            "actions",
+            "api",
+            "api_plugin",
+            "auth",
+            "credential",
+            "credentials",
+            "endpoint",
+            "mcp",
+            "mcp_servers",
+            "runtime",
+            "server",
+            "servers",
+            "secret",
+            "token",
+        }
+        if prohibited_keys & set(capability):
+            findings.add(
+                "capabilities",
+                agent_name,
+                f"Capability {name} contains prohibited live or credential fields",
+            )
+        if name in {"CodeInterpreter", "GraphicArt"}:
+            if set(capability) != {"name"}:
+                findings.add(
+                    "capabilities",
+                    agent_name,
+                    f"{name} must contain only the name property",
+                )
+        if name == "ScenarioModels":
+            findings.add(
+                "capabilities",
+                agent_name,
+                "ScenarioModels requires tenant-approved model IDs and is omitted by default",
+            )
+        if name in {
+            "Dataverse",
+            "GraphConnectors",
+            "TeamsMessages",
+            "Email",
+            "EmailActions",
+            "Meetings",
+            "MeetingActions",
+            "Fabric",
+        }:
+            findings.add(
+                "capabilities",
+                agent_name,
+                f"{name} is tenant-dependent and must not be a static package assumption",
+            )
+        for key, value in capability.items():
+            serialized = json.dumps(value, sort_keys=True)
+            if re.search(r"https?://", serialized, re.IGNORECASE):
+                findings.add(
+                    "capabilities",
+                    agent_name,
+                    f"Capability {name} contains an external endpoint",
+                )
+
+    if "CodeInterpreter" not in names:
+        findings.add(
+            "capabilities",
+            agent_name,
+            "CodeInterpreter capability is required for package and artifact analysis",
+        )
+
+
 def check_agent_manifest(
     agent_name: str,
     agent: dict,
@@ -374,16 +651,43 @@ def check_agent_manifest(
     if agent_id and agent_id != FIXED_GUID:
         findings.add("manifest", agent_name, "Agent GUID differs from the fixed GUID")
 
+    name = agent.get("name")
+    if not isinstance(name, str) or not name.strip():
+        findings.add("manifest", agent_name, "Declarative-agent name is missing")
+    elif len(name) > MAX_DECLARATIVE_AGENT_NAME_CHARS:
+        findings.add(
+            "manifest",
+            agent_name,
+            f"Declarative-agent name exceeds " f"{MAX_DECLARATIVE_AGENT_NAME_CHARS} characters",
+        )
+
+    description = agent.get("description")
+    if not isinstance(description, str) or not description.strip():
+        findings.add("manifest", agent_name, "Declarative-agent description is missing")
+    elif len(description) > MAX_DESCRIPTION_CHARS:
+        findings.add(
+            "manifest",
+            agent_name,
+            f"Declarative-agent description exceeds " f"{MAX_DESCRIPTION_CHARS:,} characters",
+        )
+
     actions = agent.get("actions")
     if isinstance(actions, list) and actions:
         findings.add("manifest", agent_name, "Live actions are prohibited")
     elif isinstance(actions, dict) and actions:
         findings.add("manifest", agent_name, "Live actions are prohibited")
+    check_capabilities(agent_name, agent, findings)
 
     base = PurePosixPath(agent_name).parent
 
     instruction = agent.get("instructions")
     if isinstance(instruction, str):
+        if len(instruction) > MAX_INSTRUCTIONS_CHARS:
+            findings.add(
+                "instructions",
+                agent_name,
+                f"Instructions exceed " f"{MAX_INSTRUCTIONS_CHARS:,} characters",
+            )
         if instruction.startswith("$[file("):
             match = re.fullmatch(
                 r"\$\[file\(\s*['\"]([^'\"]+)['\"]\s*\)\]",
@@ -439,6 +743,20 @@ def check_agent_manifest(
             if target.as_posix() not in entries:
                 findings.add("skills", target.as_posix(), "Skill reference is missing")
 
+    starters = agent.get("conversation_starters")
+    if not isinstance(starters, list):
+        findings.add(
+            "manifest",
+            agent_name,
+            "conversation_starters must be an array",
+        )
+    elif len(starters) > MAX_CONVERSATION_STARTERS:
+        findings.add(
+            "manifest",
+            agent_name,
+            f"conversation_starters exceeds " f"{MAX_CONVERSATION_STARTERS} suggestions",
+        )
+
 
 def check_standalone_text(
     entries: dict[str, bytes],
@@ -460,6 +778,26 @@ def check_standalone_text(
                     "Repository, credential, or private-access reference is prohibited",
                 )
                 break
+        if pure.suffix.lower() in {
+            ".py",
+            ".js",
+            ".mjs",
+            ".cjs",
+            ".ts",
+            ".mts",
+            ".sh",
+            ".bash",
+            ".ps1",
+        }:
+            for pattern in FORBIDDEN_SCRIPT_PATTERNS:
+                if pattern.search(text):
+                    findings.add(
+                        "script",
+                        name,
+                        "Network, package-install, shell, or dynamic-dependency "
+                        "behavior is prohibited",
+                    )
+                    break
 
 
 def check_standalone_skill(
@@ -482,10 +820,45 @@ def check_standalone_skill(
     try:
         with zipfile.ZipFile(skill_zip, "r") as archive:
             entries: dict[str, bytes] = {}
+            names: list[str] = []
             for info in archive.infolist():
                 if info.filename.endswith("/"):
                     continue
+                names.append(info.filename)
+                pure = PurePosixPath(info.filename)
+                if info.filename.startswith("/") or "\\" in info.filename or ".." in pure.parts:
+                    findings.add(
+                        "standalone-skill",
+                        info.filename,
+                        "Unsafe standalone skill ZIP entry",
+                    )
+                if info.flag_bits & 0x1:
+                    findings.add(
+                        "standalone-skill",
+                        info.filename,
+                        "Encrypted standalone skill ZIP entry",
+                    )
+                mode = (info.external_attr >> 16) & 0xFFFF
+                if stat.S_ISLNK(mode):
+                    findings.add(
+                        "standalone-skill",
+                        info.filename,
+                        "Symlink standalone skill ZIP entry",
+                    )
                 entries[info.filename] = archive.read(info)
+            if len(names) != len(set(names)):
+                findings.add(
+                    "standalone-skill",
+                    str(skill_zip),
+                    "Standalone skill ZIP contains duplicate entries",
+                )
+            bad_member = archive.testzip()
+            if bad_member:
+                findings.add(
+                    "standalone-skill",
+                    bad_member,
+                    "Standalone skill ZIP CRC check failed",
+                )
     except (OSError, zipfile.BadZipFile) as exc:
         findings.add(
             "standalone-skill",

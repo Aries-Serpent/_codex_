@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "schemas/declarative-agent.schema.json",
-  "title": "Power Automate D365 Flow Expert Declarative Agent",
+  "title": "Power Automate D365 Expert Declarative Agent",
   "type": "object",
   "required": [
     "$schema",
@@ -26,17 +26,22 @@
     },
     "name": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "maxLength": 30
     },
     "description": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "maxLength": 1000
     },
     "instructions": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
     },
     "conversation_starters": {
       "type": "array",
+      "maxItems": 6,
       "items": {
         "type": "object",
         "required": [
@@ -84,7 +89,23 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1
+            "enum": [
+              "WebSearch",
+              "GraphicArt",
+              "CodeInterpreter",
+              "OneDriveAndSharePoint",
+              "GraphConnectors",
+              "TeamsMessages",
+              "EmbeddedKnowledge",
+              "Email",
+              "EmailActions",
+              "People",
+              "Meetings",
+              "MeetingActions",
+              "Dataverse",
+              "ScenarioModels",
+              "Fabric"
+            ]
           }
         },
         "additionalProperties": true

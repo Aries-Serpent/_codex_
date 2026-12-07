@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import zipfile
@@ -31,3 +32,17 @@ def test_validate_real_zip() -> None:
         assert result["ok"], result["findings"]
         with zipfile.ZipFile(output) as archive:
             assert archive.testzip() is None
+
+
+def test_declarative_metadata_and_capability_matrix() -> None:
+    agent = json.loads(
+        (PROJECT_ROOT / "appPackage" / "agents" / "agent-architect.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert len(agent["name"]) <= 30
+    assert len(agent["description"]) <= 1000
+    assert len(agent["instructions"]) <= 8000
+    assert len(agent["conversation_starters"]) <= 6
+    assert agent["capabilities"] == [{"name": "CodeInterpreter"}]
+    assert not agent.get("actions")

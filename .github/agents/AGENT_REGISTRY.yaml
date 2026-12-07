@@ -1,7 +1,7 @@
 version: 2.0.1
-last_updated: '2026-11-08T12:52:47Z'
-total_agents: 121
-active_agents: 102
+last_updated: '2026-12-07T16:25:47Z'
+total_agents: 122
+active_agents: 103
 archived_agents: 19
 enforcement_tier: MIXED
 execution_contract:
@@ -73,6 +73,50 @@ execution_contract:
     completion_gate: final_merge_gate_passed
     description: Final readiness lane that accepts only converged evidence.
 agents:
+- id: m365-copilot-agent-maintainer
+  name: M365 Copilot Agent Maintainer
+  version: 1.0.0
+  directory: .github/agents
+  file: .github/agents/m365-copilot-agent-maintainer.agent.md
+  status: active
+  maturity: production
+  has_prompts: false
+  has_tests: false
+  has_docs: true
+  has_src: false
+  category: m365
+  subcategory: folder_maintenance
+  purpose: Maintain only the standalone M365 agent catalog and maintainer bootstrap.
+  description: >-
+    Performs manual or path-scoped maintenance for custom-m365-copilot-agent
+    packages, scoped registry metadata, package validation, state-bundle
+    integrity, and deterministic standalone ZIP builds. It does not operate
+    repository-wide cleanup, workflows, deployments, secrets, branches, or merges.
+  capabilities:
+  - folder_scoped_maintenance
+  - package_validation
+  - state_bundle_integrity
+  - deterministic_zip_building
+  capability_tags:
+  - m365
+  - declarative-agent
+  - package-validation
+  - state-bundle
+  - standalone
+  integration_points:
+  - custom-m365-copilot-agent/
+  - custom-m365-copilot-agent/tools/state_bundle.py
+  - custom-m365-copilot-agent/m365-copilot-agent-architect/tools/build_package.py
+  - custom-m365-copilot-agent/power-automate-d365-flow-expert/tools/build_package.py
+  tools:
+  - python tools/build_package.py
+  - python tools/validate_package.py
+  priority: high
+  role: specialist
+  selectable: true
+  triggers:
+    events:
+    - manual
 - id: cdx-archive-lifecycle
   name: CDX Archive Lifecycle
   version: 1.0.0

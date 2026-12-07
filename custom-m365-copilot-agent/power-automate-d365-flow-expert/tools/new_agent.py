@@ -56,9 +56,7 @@ def copy_scaffold(
     try:
         destination_root.relative_to(CATALOG_ROOT.resolve())
     except ValueError as exc:
-        raise ValueError(
-            "Destination must remain under custom-m365-copilot-agent/"
-        ) from exc
+        raise ValueError("Destination must remain under custom-m365-copilot-agent/") from exc
 
     output_dir = destination_root / slugify(name)
     if output_dir.exists():
@@ -116,7 +114,7 @@ def main() -> int:
     parser.add_argument(
         "name",
         nargs="?",
-        default="Power Automate D365 Flow Expert",
+        default="Power Automate D365 Expert",
     )
     parser.add_argument(
         "--destination",

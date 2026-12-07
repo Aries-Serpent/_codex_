@@ -34,3 +34,9 @@ The standalone `manifest-author` skill ZIP is
 The sample manifest uses fixed package GUID
 `f2b0b3c4-9d4a-4e22-9fbd-2cf5c1a84df1` and has no live `actions` or runtime
 plugin endpoints.
+
+For cross-session work, use the catalog state-bundle utility rather than
+repository-session metadata. It writes a neutral `.state/` control plane,
+SHA-256 file hashes, and an append-only JSONL ledger into a deterministic ZIP.
+It verifies paths, encryption, symlinks, duplicate entries, CRC values, and
+payload hashes before rehydration and never executes uploaded payload files.

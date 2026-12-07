@@ -11,8 +11,22 @@
       "type": "string",
       "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
     },
-    "name": {"type": "object"},
-    "description": {"type": "object"},
+    "name": {
+      "type": "object",
+      "required": ["short", "full"],
+      "properties": {
+        "short": {"type": "string", "maxLength": 30},
+        "full": {"type": "string", "maxLength": 100}
+      }
+    },
+    "description": {
+      "type": "object",
+      "required": ["short", "full"],
+      "properties": {
+        "short": {"type": "string", "maxLength": 80},
+        "full": {"type": "string", "maxLength": 4000}
+      }
+    },
     "icons": {
       "type": "object",
       "required": ["color", "outline"],

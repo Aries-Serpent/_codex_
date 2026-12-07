@@ -38,7 +38,7 @@ build intermediates, tenant values, or external runtime configuration.
 | Agent | Purpose | Deployable ZIP |
 |---|---|---|
 | [M365 Copilot Agent Architect](m365-copilot-agent-architect/README.md) | Design and validate standalone M365 declarative-agent app packages | [Deployable ZIP](m365-copilot-agent-architect/appPackage/build/m365-copilot-agent-architect.zip) |
-| [Power Automate D365 Flow Expert](power-automate-d365-flow-expert/README.md) | Reverse-engineer solution-aware Power Automate flows and produce Mermaid diagrams | [Deployable ZIP](power-automate-d365-flow-expert/appPackage/build/power-automate-d365-flow-expert.zip) |
+| [Power Automate D365 Expert](power-automate-d365-flow-expert/README.md) | Reverse-engineer solution-aware Power Automate flows and produce Mermaid diagrams | [Deployable ZIP](power-automate-d365-flow-expert/appPackage/build/power-automate-d365-flow-expert.zip) |
 
 ## Standalone package layout
 
@@ -152,6 +152,21 @@ be treated as disposable:
 The state-bundle example is a portable workflow for user-managed round trips;
 it does not create a server, repository, cloud account, or private credential
 dependency.
+
+The catalog includes a standard-library state-bundle utility at
+`tools/state_bundle.py`. It exports deterministic `.zip` bundles with
+`.state/session_startup_packet.json`, `.state/ledger.jsonl`, payload SHA-256
+hashes, 220-second checkpoint constraints, and append-only JSONL ledger entries.
+It verifies archive safety and every payload hash before rehydration. It does
+not execute uploaded scripts, bootstrap routines, flow content, or package
+installers.
+
+```sh
+python3 state_bundle.py export ./.state-input exported-state.zip \
+  --objective "Checkpoint standalone M365 work"
+python3 state_bundle.py verify exported-state.zip
+python3 state_bundle.py rehydrate exported-state.zip ./rehydrated-state
+```
 
 ## Microsoft 365 resources
 

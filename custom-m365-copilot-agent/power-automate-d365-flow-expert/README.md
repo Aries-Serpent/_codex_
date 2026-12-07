@@ -1,4 +1,4 @@
-# Power Automate D365 Flow Expert
+# Power Automate D365 Expert
 
 This isolated project provides a Microsoft 365 Copilot declarative agent for
 Dynamics 365 administrators who design or review solution-aware Power Automate
@@ -23,6 +23,18 @@ The included skill is limited to attached or uploaded flow artifacts and
 standard-library analysis. It declares no live API, MCP, server, or credential
 action. Microsoft 365 grounding and Work IQ remain host-managed and
 user-permission-bounded.
+
+State carryover uses a neutral `.state/` control plane. A state bundle contains
+`.state/session_startup_packet.json`, `.state/ledger.jsonl`, SHA-256 file
+hashes, and checkpoint metadata. Export, verify, and rehydrate it with the
+catalog state-bundle utility; the utility never executes uploaded flow content
+or bootstrap scripts:
+
+```sh
+python3 ../state_bundle.py export . exported-state.zip --objective "Review flow"
+python3 ../state_bundle.py verify exported-state.zip
+python3 ../state_bundle.py rehydrate exported-state.zip ./rehydrated-state
+```
 
 ## Build
 

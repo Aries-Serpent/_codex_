@@ -14,12 +14,54 @@ from typing import Any, Iterable
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SOURCE = PROJECT_ROOT / "appPackage"
 DEFAULT_OUTPUT = DEFAULT_SOURCE / "build" / "power-automate-d365-flow-expert.zip"
-DEFAULT_SKILL_OUTPUT = (
-    PROJECT_ROOT / "dist" / "power-automate-d365-flow-expert.skill.zip"
-)
+DEFAULT_SKILL_OUTPUT = PROJECT_ROOT / "dist" / "power-automate-d365-flow-expert.skill.zip"
 
 MACRO_PATTERN = re.compile(
     r"\$\[file\(\s*['\"]([^'\"]+)['\"]\s*\)\]",
+)
+MAX_APP_PACKAGE_BYTES = 10 * 1024 * 1024
+MAX_STANDALONE_SKILL_BYTES = 50 * 1024 * 1024
+MAX_SKILL_FILE_BYTES = 25 * 1024 * 1024
+MAX_SKILL_FILES = 350
+MAX_SKILL_FILE_DEPTH = 3
+MAX_SKILL_INSTRUCTION_CHARS = 20_000
+SOURCE_ONLY_DIRS = {
+    ".git",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".venv",
+    "__pycache__",
+    "build",
+    "ci",
+    "dist",
+    "docs",
+    "evals",
+    "fixtures",
+    "node_modules",
+    "schemas",
+    "templates",
+    "tests",
+    "tools",
+    "venv",
+}
+SOURCE_ONLY_SUFFIXES = (
+    ".pyc",
+    ".pyo",
+    ".tmp",
+    ".log",
+    ".bak",
+    ".swp",
+)
+FORBIDDEN_SCRIPT_PATTERNS = (
+    re.compile(r"\b(?:urllib|urllib3|requests|http\.client|socket)\b", re.IGNORECASE),
+    re.compile(r"\b(?:subprocess|os\.system|os\.popen)\b", re.IGNORECASE),
+    re.compile(r"\b(?:pip|pypi)\b.{0,30}\b(?:install|download)\b", re.IGNORECASE),
+    re.compile(r"\b(?:npm|pnpm|yarn)\b.{0,30}\b(?:install|add|fetch)\b", re.IGNORECASE),
+    re.compile(r"\b(?:curl|wget|Invoke-WebRequest)\b", re.IGNORECASE),
+    re.compile(r"\b(?:fetch|XMLHttpRequest)\b\s*\(", re.IGNORECASE),
+    re.compile(r"\b(?:exec|eval)\s*\(", re.IGNORECASE),
+    re.compile(r"\b(?:child_process|importlib)\b", re.IGNORECASE),
 )
 
 
@@ -51,9 +93,7 @@ def inline_instruction_macros(text: str, base: Path) -> str:
         try:
             target.relative_to(base.resolve())
         except ValueError as exc:
-            raise BuildError(
-                f"Instruction macro resolves outside agent directory: {raw}"
-            ) from exc
+            raise BuildError(f"Instruction macro resolves outside agent directory: {raw}") from exc
         if not target.is_file():
             raise BuildError(f"Instruction macro target not found: {raw}")
         return target.read_text(encoding="utf-8").strip()
@@ -75,7 +115,6 @@ def inline_macros_in_json(path: Path) -> bytes:
 
     rendered = visit(value)
     return (json.dumps(rendered, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
-
 
 
 def write_deterministic_zip(
@@ -104,6 +143,25 @@ def write_deterministic_zip(
     }
 
 
+def check_script_safety(name: str, data: bytes) -> None:
+    if not data:
+        return
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return
+    if not name.lower().endswith(
+        (".py", ".js", ".mjs", ".cjs", ".ts", ".mts", ".sh", ".bash", ".ps1")
+    ):
+        return
+    for pattern in FORBIDDEN_SCRIPT_PATTERNS:
+        if pattern.search(text):
+            raise BuildError(
+                f"Skill script contains prohibited network, package, shell, "
+                f"or dynamic-dependency behavior: {name}"
+            )
+
+
 def build_app_package(
     source: str | Path,
     output: str | Path,
@@ -118,16 +176,6 @@ def build_app_package(
         raise BuildError("manifest.json must be at the package root")
 
     staged: list[tuple[str, bytes]] = []
-    excluded_names = {
-        "build",
-        "dist",
-        "__pycache__",
-        ".pytest_cache",
-        ".ruff_cache",
-        ".mypy_cache",
-        ".git",
-    }
-
     for path in sorted(source_dir.rglob("*")):
         if not path.is_file():
             continue
@@ -137,7 +185,10 @@ def build_app_package(
                 f"{path.relative_to(source_dir).as_posix()}"
             )
         relative = path.relative_to(source_dir)
-        if any(part in excluded_names for part in relative.parts):
+        if any(part in SOURCE_ONLY_DIRS for part in relative.parts):
+            if relative.parts[:2] != ("agents", "skills"):
+                continue
+        if relative.suffix.lower() in SOURCE_ONLY_SUFFIXES:
             continue
         if path.resolve() == output_path:
             continue
@@ -151,6 +202,7 @@ def build_app_package(
                 ) from exc
         else:
             data = path.read_bytes()
+        check_script_safety(relative.as_posix(), data)
         staged.append((relative.as_posix(), data))
 
     names = [name for name, _ in staged]
@@ -158,6 +210,8 @@ def build_app_package(
         raise BuildError("manifest.json must be at the ZIP root")
 
     result = write_deterministic_zip(output_path, staged)
+    if output_path.stat().st_size > MAX_APP_PACKAGE_BYTES:
+        raise BuildError(f"App package exceeds " f"{MAX_APP_PACKAGE_BYTES // (1024 * 1024)} MB")
     result["source"] = str(source_dir)
     return result
 
@@ -191,12 +245,43 @@ def build_standalone_skill(
                 f"{path.relative_to(skill_dir).as_posix()}"
             )
         relative = path.relative_to(skill_dir)
-        staged.append((relative.as_posix(), path.read_bytes()))
+        if any(part in SOURCE_ONLY_DIRS for part in relative.parts):
+            continue
+        if relative.suffix.lower() in SOURCE_ONLY_SUFFIXES:
+            continue
+        data = path.read_bytes()
+        if len(data) > MAX_SKILL_FILE_BYTES:
+            raise BuildError(
+                f"Standalone skill file exceeds "
+                f"{MAX_SKILL_FILE_BYTES // (1024 * 1024)} MB: "
+                f"{relative.as_posix()}"
+            )
+        if len(relative.parts) > 1 + MAX_SKILL_FILE_DEPTH:
+            raise BuildError(
+                f"Standalone skill exceeds "
+                f"{MAX_SKILL_FILE_DEPTH}-level supporting-file depth: "
+                f"{relative.as_posix()}"
+            )
+        check_script_safety(relative.as_posix(), data)
+        staged.append((relative.as_posix(), data))
 
     names = [name for name, _ in staged]
+    if len(names) > MAX_SKILL_FILES:
+        raise BuildError(f"Standalone skill exceeds {MAX_SKILL_FILES} files")
     if "SKILL.md" not in names:
         raise BuildError("Standalone skill ZIP must contain root SKILL.md")
-    return write_deterministic_zip(output_path, staged)
+    skill_text = dict(staged).get("SKILL.md")
+    if (
+        skill_text is not None
+        and len(skill_text.decode("utf-8", "replace")) > MAX_SKILL_INSTRUCTION_CHARS
+    ):
+        raise BuildError(f"SKILL.md exceeds {MAX_SKILL_INSTRUCTION_CHARS:,} characters")
+    result = write_deterministic_zip(output_path, staged)
+    if output_path.stat().st_size > MAX_STANDALONE_SKILL_BYTES:
+        raise BuildError(
+            f"Standalone skill ZIP exceeds " f"{MAX_STANDALONE_SKILL_BYTES // (1024 * 1024)} MB"
+        )
+    return result
 
 
 def main() -> int:
@@ -223,9 +308,7 @@ def main() -> int:
 
     try:
         app_result = build_app_package(args.source, args.output)
-        skill_source = (
-            resolve_source(args.source) / "agents" / "skills" / "zip-solution-inspector"
-        )
+        skill_source = resolve_source(args.source) / "agents" / "skills" / "zip-solution-inspector"
         skill_result = build_standalone_skill(
             skill_source,
             args.skill_output,

@@ -13,3 +13,7 @@ Parse Workflow Definition Language JSON into a plain-English model:
 4. Preserve status edges and branch labels.
 5. Identify connection keys and environment variable names.
 6. Redact password-like values and connection display names.
+7. Do not execute uploaded flow or solution scripts and do not assume a tenant,
+   Dataverse environment, connection, or endpoint.
+8. For checkpointed work, export a neutral `.state/` manifest and append-only
+   ledger in a deterministic `.zip`; verify SHA-256 hashes before rehydration.

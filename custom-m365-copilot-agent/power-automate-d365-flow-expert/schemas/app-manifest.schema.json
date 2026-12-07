@@ -29,10 +29,20 @@
       "pattern": "^[0-9a-fA-F-]{36}$"
     },
     "name": {
-      "type": "object"
+      "type": "object",
+      "required": ["short", "full"],
+      "properties": {
+        "short": {"type": "string", "maxLength": 30},
+        "full": {"type": "string", "maxLength": 100}
+      }
     },
     "description": {
-      "type": "object"
+      "type": "object",
+      "required": ["short", "full"],
+      "properties": {
+        "short": {"type": "string", "maxLength": 80},
+        "full": {"type": "string", "maxLength": 4000}
+      }
     },
     "icons": {
       "type": "object",

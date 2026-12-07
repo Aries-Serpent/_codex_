@@ -1,0 +1,833 @@
+#!/usr/bin/env python3
+"""Create and safely rehydrate standalone cross-session state bundles."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import shutil
+import stat
+import sys
+import tempfile
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath
+from typing import Any, Iterable, Mapping, cast
+
+STATE_DIR = ".state"
+MANIFEST_NAME = f"{STATE_DIR}/session_startup_packet.json"
+LEDGER_NAME = f"{STATE_DIR}/ledger.jsonl"
+FIXED_TIMESTAMP = "1980-01-01T00:00:00Z"
+MAX_STATE_FILES = 350
+MAX_STATE_FILE_BYTES = 25 * 1024 * 1024
+MAX_STATE_BUNDLE_BYTES = 128 * 1024 * 1024
+
+SOURCE_ONLY_DIRS = {
+    ".git",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".venv",
+    "__pycache__",
+    "build",
+    "dist",
+    "node_modules",
+    "venv",
+}
+SOURCE_ONLY_SUFFIXES = {
+    ".pyc",
+    ".pyo",
+    ".tmp",
+    ".log",
+    ".bak",
+    ".swp",
+}
+
+
+class StateBundleError(ValueError):
+    """Raised when a state bundle or manifest is unsafe or inconsistent."""
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: str | Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _safe_relative_name(name: str) -> PurePosixPath:
+    if not isinstance(name, str) or not name or "\x00" in name or "\\" in name:
+        raise StateBundleError(f"Unsafe state-bundle entry name: {name!r}")
+    if name.startswith("/") or name.startswith("//"):
+        raise StateBundleError(f"Absolute state-bundle entry name: {name}")
+    if len(name) >= 2 and name[1] == ":":
+        raise StateBundleError(f"Absolute state-bundle entry name: {name}")
+    posix = PurePosixPath(name)
+    if posix.is_absolute() or ".." in posix.parts:
+        raise StateBundleError(f"Unsafe state-bundle entry path: {name}")
+    if posix.as_posix() != name.rstrip("/"):
+        raise StateBundleError(f"Non-canonical state-bundle entry name: {name}")
+    return posix
+
+
+def _normalize_role_mapping(
+    file_roles: Mapping[str, object] | Iterable[str] | None,
+) -> dict[str, str]:
+    if file_roles is None:
+        return {}
+    if isinstance(file_roles, Mapping):
+        normalized: dict[str, str] = {}
+        for raw_name, raw_role in file_roles.items():
+            name = _safe_relative_name(str(raw_name)).as_posix()
+            if isinstance(raw_role, Mapping):
+                role = raw_role.get("role")
+            else:
+                role = raw_role
+            normalized[name] = str(role or "artifact").strip() or "artifact"
+        return dict(sorted(normalized.items()))
+    normalized_list: dict[str, str] = {}
+    for item in file_roles:
+        text = str(item)
+        if "=" in text:
+            raw_name, role = text.split("=", 1)
+        else:
+            raw_name, role = text, "artifact"
+        name = _safe_relative_name(raw_name.strip()).as_posix()
+        normalized_list[name] = role.strip() or "artifact"
+    return dict(sorted(normalized_list.items()))
+
+
+def _normalize_strings(values: Iterable[str] | None) -> list[str]:
+    return [str(value).strip() for value in (values or []) if str(value).strip()]
+
+
+def build_state_manifest(
+    objective: str,
+    file_roles: Mapping[str, object] | Iterable[str] | None = None,
+    *,
+    file_hashes: Mapping[str, str] | None = None,
+    files: Mapping[str, bytes] | None = None,
+    iteration: int = 1,
+    completed_steps: Iterable[str] | None = None,
+    pending_queue: Iterable[str] | None = None,
+    constraints: Mapping[str, object] | None = None,
+    ledger_sha256: str | None = None,
+    created_at: str | None = FIXED_TIMESTAMP,
+) -> dict[str, object]:
+    """Build a neutral `.state/` manifest and canonicalize its required fields."""
+
+    objective_text = str(objective).strip()
+    if not objective_text:
+        raise StateBundleError("objective must be non-empty")
+    if isinstance(iteration, bool) or not isinstance(iteration, int) or iteration < 1:
+        raise StateBundleError("iteration must be a positive integer")
+
+    normalized_roles = _normalize_role_mapping(file_roles)
+    normalized_hashes: dict[str, str] = {}
+    if file_hashes:
+        for raw_name, raw_hash in file_hashes.items():
+            name = _safe_relative_name(str(raw_name)).as_posix()
+            digest = str(raw_hash).strip().lower()
+            if len(digest) != 64:
+                raise StateBundleError(f"Invalid SHA-256 for {name}")
+            try:
+                int(digest, 16)
+            except ValueError as exc:
+                raise StateBundleError(f"Invalid SHA-256 for {name}") from exc
+            normalized_hashes[name] = digest
+    if files:
+        for raw_name, data in files.items():
+            name = _safe_relative_name(str(raw_name)).as_posix()
+            if not isinstance(data, bytes):
+                raise StateBundleError(f"File payload must be bytes: {name}")
+            normalized_hashes[name] = sha256_bytes(data)
+            normalized_roles.setdefault(name, "artifact")
+
+    default_constraints: dict[str, object] = {
+        "checkpoint_seconds": 220,
+        "network": False,
+        "package_install": False,
+        "execute_untrusted_archives": False,
+        "bootstrap_execution": "none",
+    }
+    if constraints:
+        default_constraints.update(dict(constraints))
+    checkpoint = default_constraints.get("checkpoint_seconds")
+    if isinstance(checkpoint, bool) or not isinstance(checkpoint, int) or checkpoint > 220:
+        raise StateBundleError("checkpoint_seconds must be an integer no greater than 220")
+
+    manifest: dict[str, object] = {
+        "schema_version": 1,
+        "created_at": created_at or FIXED_TIMESTAMP,
+        "iteration": iteration,
+        "objective": objective_text,
+        "completed_steps": _normalize_strings(completed_steps),
+        "pending_queue": _normalize_strings(pending_queue),
+        "file_roles": dict(sorted(normalized_roles.items())),
+        "file_hashes": dict(sorted(normalized_hashes.items())),
+        "sha256": dict(sorted(normalized_hashes.items())),
+        "constraints": dict(sorted(default_constraints.items())),
+        "ledger": LEDGER_NAME,
+    }
+    if ledger_sha256:
+        digest = str(ledger_sha256).strip().lower()
+        if len(digest) != 64:
+            raise StateBundleError("Invalid ledger SHA-256")
+        try:
+            int(digest, 16)
+        except ValueError as exc:
+            raise StateBundleError("Invalid ledger SHA-256") from exc
+        manifest["ledger_sha256"] = digest
+    return manifest
+
+
+def append_ledger_entry(
+    ledger_path: str | Path,
+    event: str,
+    details: Mapping[str, object] | None = None,
+    *,
+    iteration: int | None = None,
+    timestamp: str | None = None,
+) -> dict[str, object]:
+    """Append one JSON line to an execution ledger without rewriting existing data."""
+
+    event_text = str(event).strip()
+    if not event_text:
+        raise StateBundleError("ledger event must be non-empty")
+    path = Path(ledger_path).expanduser()
+    if path.is_dir():
+        if path.name == STATE_DIR:
+            path = path / "ledger.jsonl"
+        else:
+            path = path / LEDGER_NAME
+    elif path.suffix == "" and not path.name.endswith(".jsonl"):
+        if path.name == STATE_DIR:
+            path = path / "ledger.jsonl"
+        else:
+            path = path / LEDGER_NAME
+    path.parent.mkdir(parents=True, exist_ok=True)
+    entry: dict[str, object] = {
+        "event": event_text,
+        "timestamp": timestamp or utc_now(),
+    }
+    if iteration is not None:
+        if isinstance(iteration, bool) or not isinstance(iteration, int) or iteration < 1:
+            raise StateBundleError("ledger iteration must be a positive integer")
+        entry["iteration"] = iteration
+    if details:
+        entry["details"] = dict(sorted(details.items()))
+    line = json.dumps(entry, sort_keys=True, separators=(",", ":")) + "\n"
+    with path.open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write(line)
+        handle.flush()
+        try:
+            import os
+
+            os.fsync(handle.fileno())
+        except OSError:
+            pass
+    return entry
+
+
+append_execution_ledger = append_ledger_entry
+
+
+def read_ledger(ledger_path: str | Path) -> list[dict[str, object]]:
+    path = Path(ledger_path).expanduser()
+    if path.is_dir():
+        if path.name == STATE_DIR:
+            path = path / "ledger.jsonl"
+        else:
+            path = path / LEDGER_NAME
+    if not path.is_file():
+        return []
+    entries: list[dict[str, object]] = []
+    with path.open("r", encoding="utf-8") as handle:
+        for line_number, line in enumerate(handle, start=1):
+            if not line.strip():
+                continue
+            try:
+                value = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise StateBundleError(f"Invalid JSONL ledger line {line_number}: {exc}") from exc
+            if not isinstance(value, dict):
+                raise StateBundleError(f"Ledger line {line_number} must be a JSON object")
+            entries.append(value)
+    return entries
+
+
+def _collect_directory_payload(
+    source_dir: Path,
+    output_path: Path | None = None,
+) -> dict[str, bytes]:
+    payload: dict[str, bytes] = {}
+    for path in sorted(source_dir.rglob("*")):
+        if not path.is_file():
+            continue
+        if path.is_symlink():
+            raise StateBundleError(
+                f"Symlinks are prohibited in state payload: "
+                f"{path.relative_to(source_dir).as_posix()}"
+            )
+        relative = path.relative_to(source_dir)
+        if relative.parts and relative.parts[0] in SOURCE_ONLY_DIRS:
+            continue
+        if any(part in SOURCE_ONLY_DIRS for part in relative.parts):
+            continue
+        if relative.parts and relative.parts[0] == STATE_DIR:
+            continue
+        if relative.suffix.lower() in SOURCE_ONLY_SUFFIXES:
+            continue
+        if output_path is not None:
+            try:
+                if path.resolve() == output_path.resolve():
+                    continue
+            except OSError:
+                pass
+        data = path.read_bytes()
+        if len(data) > MAX_STATE_FILE_BYTES:
+            raise StateBundleError(
+                f"State payload file exceeds "
+                f"{MAX_STATE_FILE_BYTES // (1024 * 1024)} MB: "
+                f"{relative.as_posix()}"
+            )
+        payload[relative.as_posix()] = data
+    if len(payload) > MAX_STATE_FILES:
+        raise StateBundleError(f"State payload exceeds {MAX_STATE_FILES} files")
+    total = sum(len(data) for data in payload.values())
+    if total > MAX_STATE_BUNDLE_BYTES:
+        raise StateBundleError(
+            f"State payload exceeds " f"{MAX_STATE_BUNDLE_BYTES // (1024 * 1024)} MB"
+        )
+    return payload
+
+
+def _normalize_payload_mapping(
+    source: Mapping[str, bytes],
+) -> dict[str, bytes]:
+    payload: dict[str, bytes] = {}
+    for raw_name, data in source.items():
+        name = _safe_relative_name(str(raw_name)).as_posix()
+        if name.startswith(f"{STATE_DIR}/"):
+            continue
+        if not isinstance(data, bytes):
+            raise StateBundleError(f"State payload must be bytes: {name}")
+        if len(data) > MAX_STATE_FILE_BYTES:
+            raise StateBundleError(
+                f"State payload file exceeds " f"{MAX_STATE_FILE_BYTES // (1024 * 1024)} MB: {name}"
+            )
+        payload[name] = data
+    if len(payload) > MAX_STATE_FILES:
+        raise StateBundleError(f"State payload exceeds {MAX_STATE_FILES} files")
+    total = sum(len(data) for data in payload.values())
+    if total > MAX_STATE_BUNDLE_BYTES:
+        raise StateBundleError(
+            f"State payload exceeds " f"{MAX_STATE_BUNDLE_BYTES // (1024 * 1024)} MB"
+        )
+    return dict(sorted(payload.items()))
+
+
+def _write_deterministic_zip(
+    output: Path,
+    staged: Mapping[str, bytes],
+) -> dict[str, object]:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    names = list(sorted(staged))
+    if len(names) != len(set(names)):
+        raise StateBundleError("Duplicate state-bundle entries detected")
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.comment = b""
+        for name in names:
+            _safe_relative_name(name)
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3
+            info.external_attr = (stat.S_IFREG | 0o100644) << 16
+            archive.writestr(info, staged[name])
+    if output.stat().st_size > MAX_STATE_BUNDLE_BYTES:
+        raise StateBundleError(
+            f"State bundle exceeds " f"{MAX_STATE_BUNDLE_BYTES // (1024 * 1024)} MB"
+        )
+    return {
+        "output": str(output),
+        "entries": len(names),
+        "size": output.stat().st_size,
+        "sha256": sha256_file(output),
+    }
+
+
+def export_state_bundle(
+    source: str | Path | Mapping[str, bytes],
+    output: str | Path,
+    objective: str,
+    *,
+    iteration: int = 1,
+    completed_steps: Iterable[str] | None = None,
+    pending_queue: Iterable[str] | None = None,
+    file_roles: Mapping[str, object] | Iterable[str] | None = None,
+    constraints: Mapping[str, object] | None = None,
+    ledger_entries: Iterable[Mapping[str, object]] | None = None,
+    timestamp: str | None = FIXED_TIMESTAMP,
+) -> dict[str, object]:
+    """Export a deterministic, integrity-checked `.zip` state bundle."""
+
+    output_path = Path(output).expanduser()
+    if not output_path.is_absolute():
+        output_path = Path.cwd() / output_path
+    output_path = output_path.resolve()
+
+    if isinstance(source, Mapping):
+        payload = _normalize_payload_mapping(source)
+        existing_ledger = source.get(LEDGER_NAME)
+        if not isinstance(existing_ledger, bytes):
+            existing_ledger = None
+    else:
+        source_dir = Path(source).expanduser()
+        if not source_dir.is_absolute():
+            source_dir = Path.cwd() / source_dir
+        source_dir = source_dir.resolve()
+        if not source_dir.is_dir():
+            raise StateBundleError(f"State source directory not found: {source_dir}")
+        payload = _collect_directory_payload(source_dir, output_path)
+        ledger_path = source_dir / LEDGER_NAME
+        existing_ledger = ledger_path.read_bytes() if ledger_path.is_file() else None
+
+    ledger_lines: list[str] = []
+    if existing_ledger:
+        try:
+            existing_text = existing_ledger.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise StateBundleError("Existing ledger must be UTF-8") from exc
+        for line_number, line in enumerate(existing_text.splitlines(), start=1):
+            if not line.strip():
+                continue
+            try:
+                value = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise StateBundleError(
+                    f"Invalid existing ledger line {line_number}: {exc}"
+                ) from exc
+            if not isinstance(value, dict):
+                raise StateBundleError(f"Existing ledger line {line_number} must be a JSON object")
+            ledger_lines.append(json.dumps(value, sort_keys=True, separators=(",", ":")))
+
+    ledger_lines.append(
+        json.dumps(
+            {
+                "event": "state_bundle_export",
+                "iteration": iteration,
+                "objective": str(objective).strip(),
+                "timestamp": timestamp or FIXED_TIMESTAMP,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+    )
+    for supplied in ledger_entries or []:
+        if not isinstance(supplied, Mapping):
+            raise StateBundleError("Ledger entries must be JSON objects")
+        entry = dict(supplied)
+        entry.setdefault("timestamp", timestamp or FIXED_TIMESTAMP)
+        event = str(entry.get("event", "")).strip()
+        if not event:
+            raise StateBundleError("Supplied ledger entry is missing event")
+        ledger_lines.append(json.dumps(entry, sort_keys=True, separators=(",", ":")))
+    ledger_data = ("\n".join(ledger_lines) + "\n").encode("utf-8")
+
+    normalized_roles = _normalize_role_mapping(file_roles)
+    for name in payload:
+        normalized_roles.setdefault(name, "artifact")
+    manifest = build_state_manifest(
+        objective,
+        normalized_roles,
+        files=payload,
+        iteration=iteration,
+        completed_steps=completed_steps,
+        pending_queue=pending_queue,
+        constraints=constraints,
+        ledger_sha256=sha256_bytes(ledger_data),
+        created_at=timestamp or FIXED_TIMESTAMP,
+    )
+    manifest_data = (
+        json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    ).encode("utf-8")
+
+    staged = dict(payload)
+    staged[MANIFEST_NAME] = manifest_data
+    staged[LEDGER_NAME] = ledger_data
+    result = _write_deterministic_zip(output_path, staged)
+    result["manifest"] = manifest
+    result["source"] = (
+        str(Path(source).resolve()) if not isinstance(source, Mapping) else "<mapping>"
+    )
+    return result
+
+
+create_state_bundle = export_state_bundle
+
+
+def read_safe_state_zip(path: str | Path) -> dict[str, bytes]:
+    """Read a state bundle with structural and integrity checks."""
+
+    zip_path = Path(path).expanduser()
+    if not zip_path.is_absolute():
+        zip_path = Path.cwd() / zip_path
+    zip_path = zip_path.resolve()
+    if not zip_path.is_file():
+        raise StateBundleError(f"State bundle not found: {zip_path}")
+    if zip_path.stat().st_size > MAX_STATE_BUNDLE_BYTES:
+        raise StateBundleError(
+            f"State bundle exceeds " f"{MAX_STATE_BUNDLE_BYTES // (1024 * 1024)} MB"
+        )
+
+    entries: dict[str, bytes] = {}
+    normalized_names: set[str] = set()
+    total_size = 0
+    with zipfile.ZipFile(zip_path, "r") as archive:
+        if len(archive.infolist()) > MAX_STATE_FILES + 2:
+            raise StateBundleError(f"State bundle exceeds {MAX_STATE_FILES + 2} entries")
+        for info in archive.infolist():
+            name = info.filename
+            posix = _safe_relative_name(name)
+            normalized = posix.as_posix()
+            if normalized in normalized_names:
+                raise StateBundleError(f"Duplicate state-bundle entry: {normalized}")
+            normalized_names.add(normalized)
+            if info.flag_bits & 0x1:
+                raise StateBundleError(f"Encrypted state-bundle entries are prohibited: {name}")
+            mode = (info.external_attr >> 16) & 0xFFFF
+            if stat.S_ISLNK(mode):
+                raise StateBundleError(f"Symbolic-link state-bundle entries are prohibited: {name}")
+            if mode and stat.S_ISCHR(mode):
+                raise StateBundleError(f"Character-device entries are prohibited: {name}")
+            if mode and stat.S_ISBLK(mode):
+                raise StateBundleError(f"Block-device entries are prohibited: {name}")
+            if mode and stat.S_ISFIFO(mode):
+                raise StateBundleError(f"FIFO entries are prohibited: {name}")
+            if info.is_dir():
+                raise StateBundleError(f"Directory entries are prohibited in state bundles: {name}")
+            if info.file_size > MAX_STATE_FILE_BYTES:
+                raise StateBundleError(
+                    f"State-bundle entry exceeds "
+                    f"{MAX_STATE_FILE_BYTES // (1024 * 1024)} MB: {name}"
+                )
+            total_size += info.file_size
+            if total_size > MAX_STATE_BUNDLE_BYTES:
+                raise StateBundleError(
+                    f"State bundle exceeds " f"{MAX_STATE_BUNDLE_BYTES // (1024 * 1024)} MB"
+                )
+            try:
+                data = archive.read(info)
+            except (RuntimeError, zipfile.BadZipFile, OSError) as exc:
+                raise StateBundleError(
+                    f"Cannot safely read state-bundle entry {name}: {exc}"
+                ) from exc
+            if len(data) > MAX_STATE_FILE_BYTES:
+                raise StateBundleError(
+                    f"State-bundle entry exceeds "
+                    f"{MAX_STATE_FILE_BYTES // (1024 * 1024)} MB: {name}"
+                )
+            entries[normalized] = data
+        try:
+            bad_member = archive.testzip()
+        except zipfile.BadZipFile as exc:
+            raise StateBundleError(f"Bad state bundle: {exc}") from exc
+        if bad_member:
+            raise StateBundleError(f"State-bundle CRC check failed for entry: {bad_member}")
+    return entries
+
+
+def _validate_manifest(manifest: object) -> dict[str, Any]:
+    if not isinstance(manifest, dict):
+        raise StateBundleError("State manifest root must be a JSON object")
+    manifest_typed = cast(dict[str, Any], manifest)
+    required = (
+        "iteration",
+        "objective",
+        "completed_steps",
+        "pending_queue",
+        "file_roles",
+        "file_hashes",
+        "constraints",
+    )
+    missing = [key for key in required if key not in manifest]
+    if missing:
+        raise StateBundleError("State manifest is missing required fields: " + ", ".join(missing))
+    iteration = manifest["iteration"]
+    if isinstance(iteration, bool) or not isinstance(iteration, int) or iteration < 1:
+        raise StateBundleError("State manifest iteration must be a positive integer")
+    if not isinstance(manifest["objective"], str) or not manifest["objective"].strip():
+        raise StateBundleError("State manifest objective must be non-empty")
+    for key in ("completed_steps", "pending_queue"):
+        if not isinstance(manifest[key], list):
+            raise StateBundleError(f"State manifest {key} must be a list")
+    if not isinstance(manifest["file_roles"], dict):
+        raise StateBundleError("State manifest file_roles must be an object")
+    if not isinstance(manifest["constraints"], dict):
+        raise StateBundleError("State manifest constraints must be an object")
+    checkpoint = manifest["constraints"].get("checkpoint_seconds")
+    if isinstance(checkpoint, bool) or not isinstance(checkpoint, int):
+        raise StateBundleError("State manifest checkpoint_seconds must be an integer")
+    if checkpoint > 220:
+        raise StateBundleError("State manifest checkpoint_seconds must be no greater than 220")
+    hashes = manifest["file_hashes"]
+    if not isinstance(hashes, dict):
+        raise StateBundleError("State manifest file_hashes must be an object")
+    for raw_name, raw_hash in hashes.items():
+        name = _safe_relative_name(str(raw_name)).as_posix()
+        digest = str(raw_hash).strip().lower()
+        if len(digest) != 64:
+            raise StateBundleError(f"Invalid SHA-256 for manifest file: {name}")
+        try:
+            int(digest, 16)
+        except ValueError as exc:
+            raise StateBundleError(f"Invalid SHA-256 for manifest file: {name}") from exc
+    return manifest_typed
+
+
+def verify_state_bundle(
+    bundle: str | Path,
+) -> dict[str, object]:
+    """Verify a state bundle without extracting or executing any payload."""
+
+    entries = read_safe_state_zip(bundle)
+    manifest_data = entries.get(MANIFEST_NAME)
+    if manifest_data is None:
+        raise StateBundleError(f"State bundle is missing {MANIFEST_NAME}")
+    try:
+        manifest = json.loads(manifest_data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise StateBundleError(f"Invalid state manifest JSON: {exc}") from exc
+    manifest = _validate_manifest(manifest)
+
+    hashes = manifest["file_hashes"]
+    payload_names = sorted(name for name in entries if not name.startswith(f"{STATE_DIR}/"))
+    if set(payload_names) != set(hashes):
+        missing = sorted(set(hashes) - set(payload_names))
+        extra = sorted(set(payload_names) - set(hashes))
+        details: list[str] = []
+        if missing:
+            details.append("missing payload entries: " + ", ".join(missing))
+        if extra:
+            details.append("undeclared payload entries: " + ", ".join(extra))
+        raise StateBundleError(
+            "State manifest payload does not match bundle (" + "; ".join(details) + ")"
+        )
+    for name in payload_names:
+        actual = sha256_bytes(entries[name])
+        expected = str(hashes[name]).strip().lower()
+        if actual != expected:
+            raise StateBundleError(f"SHA-256 mismatch for state payload: {name}")
+
+    ledger_entries: list[dict[str, object]] = []
+    ledger_data = entries.get(LEDGER_NAME)
+    if ledger_data is not None:
+        ledger_digest = manifest.get("ledger_sha256")
+        if ledger_digest:
+            if sha256_bytes(ledger_data) != str(ledger_digest).strip().lower():
+                raise StateBundleError("Ledger SHA-256 mismatch")
+        try:
+            ledger_text = ledger_data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise StateBundleError("Ledger must be UTF-8") from exc
+        for line_number, line in enumerate(ledger_text.splitlines(), start=1):
+            if not line.strip():
+                continue
+            try:
+                ledger_entry = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise StateBundleError(f"Invalid ledger JSONL line {line_number}: {exc}") from exc
+            if not isinstance(ledger_entry, dict):
+                raise StateBundleError(f"Ledger JSONL line {line_number} must be a JSON object")
+            ledger_entries.append(ledger_entry)
+
+    return {
+        "ok": True,
+        "bundle": str(Path(bundle).resolve()),
+        "manifest": manifest,
+        "ledger": ledger_entries,
+        "files": payload_names,
+    }
+
+
+is_valid_state_bundle = verify_state_bundle
+
+
+def rehydrate_state_bundle(
+    bundle: str | Path,
+    destination: str | Path,
+) -> dict[str, object]:
+    """Verify and safely extract a state bundle without executing payloads."""
+
+    verification = verify_state_bundle(bundle)
+    entries = read_safe_state_zip(bundle)
+    destination_path = Path(destination).expanduser()
+    if not destination_path.is_absolute():
+        destination_path = Path.cwd() / destination_path
+    destination_path = destination_path.resolve()
+    if destination_path.exists() and not destination_path.is_dir():
+        raise StateBundleError(f"Rehydration destination is not a directory: {destination_path}")
+    if destination_path.exists() and any(destination_path.iterdir()):
+        raise StateBundleError(f"Rehydration destination must be empty: {destination_path}")
+
+    destination_path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(
+        prefix=".state-rehydrate-",
+        dir=destination_path.parent,
+    ) as temporary:
+        temporary_path = Path(temporary)
+        for name in sorted(entries):
+            posix = _safe_relative_name(name)
+            target = temporary_path.joinpath(*posix.parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(entries[name])
+        if destination_path.exists():
+            for path in sorted(temporary_path.rglob("*")):
+                if not path.is_file():
+                    continue
+                relative = path.relative_to(temporary_path)
+                target = destination_path / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(path), str(target))
+        else:
+            Path(temporary).replace(destination_path)
+
+    return {
+        "ok": True,
+        "destination": str(destination_path),
+        "manifest": verification["manifest"],
+        "ledger": verification["ledger"],
+        "files": verification["files"],
+        "executed_payload": False,
+    }
+
+
+rehydrate = rehydrate_state_bundle
+
+
+def _append_cli(args: argparse.Namespace) -> dict[str, object]:
+    details: dict[str, object] = {}
+    if args.detail:
+        try:
+            parsed = json.loads(args.detail)
+        except json.JSONDecodeError as exc:
+            raise StateBundleError(f"Invalid ledger detail JSON: {exc}") from exc
+        if not isinstance(parsed, dict):
+            raise StateBundleError("Ledger detail JSON must be an object")
+        details = parsed
+    entry = append_ledger_entry(
+        args.ledger,
+        args.event,
+        details,
+        iteration=args.iteration,
+        timestamp=args.timestamp,
+    )
+    return {"ok": True, "ledger": str(Path(args.ledger).resolve()), "entry": entry}
+
+
+def build_argument_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    export = subparsers.add_parser("export", help="Export a state bundle")
+    export.add_argument("source", help="Source directory or mapping is CLI-directory-only")
+    export.add_argument("output", help="Output .zip path")
+    export.add_argument("--objective", default="Cross-session standalone M365 work")
+    export.add_argument("--iteration", type=int, default=1)
+    export.add_argument("--completed", action="append", default=[], metavar="STEP")
+    export.add_argument("--pending", action="append", default=[], metavar="STEP")
+    export.add_argument(
+        "--file-role",
+        action="append",
+        default=[],
+        metavar="RELATIVE_PATH=ROLE",
+    )
+    export.add_argument("--timestamp", default=FIXED_TIMESTAMP)
+    export.add_argument("--json", action="store_true")
+
+    rehydrate = subparsers.add_parser("rehydrate", help="Verify and rehydrate a bundle")
+    rehydrate.add_argument("bundle")
+    rehydrate.add_argument("destination")
+    rehydrate.add_argument("--json", action="store_true")
+
+    verify = subparsers.add_parser("verify", help="Verify a bundle without extraction")
+    verify.add_argument("bundle")
+    verify.add_argument("--json", action="store_true")
+
+    ledger = subparsers.add_parser("ledger-append", help="Append to a JSONL ledger")
+    ledger.add_argument("ledger")
+    ledger.add_argument("--event", required=True)
+    ledger.add_argument("--iteration", type=int)
+    ledger.add_argument("--timestamp")
+    ledger.add_argument("--detail", help="Optional JSON object")
+    ledger.add_argument("--json", action="store_true")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_argument_parser()
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "export":
+            result = export_state_bundle(
+                args.source,
+                args.output,
+                args.objective,
+                iteration=args.iteration,
+                completed_steps=args.completed,
+                pending_queue=args.pending,
+                file_roles=args.file_role,
+                timestamp=args.timestamp,
+            )
+        elif args.command == "rehydrate":
+            result = rehydrate_state_bundle(args.bundle, args.destination)
+        elif args.command == "verify":
+            result = verify_state_bundle(args.bundle)
+        elif args.command == "ledger-append":
+            result = _append_cli(args)
+        else:
+            raise StateBundleError("Unknown state-bundle command")
+    except (
+        StateBundleError,
+        OSError,
+        json.JSONDecodeError,
+        zipfile.BadZipFile,
+        ValueError,
+    ) as exc:
+        result = {"ok": False, "error": str(exc)}
+        if getattr(args, "json", False):
+            print(json.dumps(result, indent=2, sort_keys=True))
+        else:
+            print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+    if getattr(args, "json", False):
+        print(json.dumps(result, indent=2, sort_keys=True))
+    else:
+        if args.command == "export":
+            print(
+                f"Exported {result['output']} "
+                f"({result['entries']} entries, {result['size']} bytes)"
+            )
+        elif args.command == "rehydrate":
+            files = cast(list[str], result["files"])
+            print(f"Rehydrated {result['destination']} " f"({len(files)} verified payload files)")
+        elif args.command == "verify":
+            print(f"Verified state bundle: {result['bundle']}")
+        else:
+            print(f"Appended ledger entry: {result['ledger']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

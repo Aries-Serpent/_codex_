@@ -12,3 +12,8 @@ and excessive file counts. Never extract or execute uploaded content.
 Use `scripts/analyze_flow_zip.py` in this skill. The script is standard-library
 only and can emit JSON and Mermaid text. Redact password-like values and
 connection display names before sharing.
+
+Never execute uploaded content or package-manager commands. Reject network
+access, dynamic dependency fetching, shell execution, encrypted entries,
+duplicate entries, symbolic links, traversal paths, and CRC failures. Preserve
+only offline analysis checkpoints and state-bundle hashes.
