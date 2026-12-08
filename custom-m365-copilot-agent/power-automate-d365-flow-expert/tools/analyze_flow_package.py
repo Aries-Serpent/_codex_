@@ -13,9 +13,10 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable, Mapping
 
-MAX_FILES = 500
-MAX_INDIVIDUAL_SIZE = 32 * 1024 * 1024
+MAX_FILES = 350
+MAX_INDIVIDUAL_SIZE = 25 * 1024 * 1024
 MAX_TOTAL_SIZE = 128 * 1024 * 1024
+MAX_ZIP_SIZE = 50 * 1024 * 1024
 
 GUID_PATTERN = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
@@ -26,7 +27,18 @@ CONNECTION_KEY_PATTERN = re.compile(
     r"connection[_-]?reference(?:[_-]?name)?|"
     r"connection[_-]?key)"
 )
-CONTAINER_TYPES = {"if", "switch", "foreach", "until", "scope"}
+CONTAINER_TYPES = {
+    "if",
+    "switch",
+    "foreach",
+    "foreachloop",
+    "applytoeach",
+    "until",
+    "dountil",
+    "dowhile",
+    "scope",
+    "repeat",
+}
 
 
 class UnsafeArchiveError(ValueError):
@@ -53,6 +65,10 @@ def read_safe_zip(path: str | Path) -> dict[str, bytes]:
     zip_path = Path(path).expanduser().resolve()
     if not zip_path.is_file():
         raise FileNotFoundError(f"ZIP not found: {zip_path}")
+    if zip_path.stat().st_size > MAX_ZIP_SIZE:
+        raise UnsafeArchiveError(
+            f"ZIP exceeds the {MAX_ZIP_SIZE // (1024 * 1024)} MB archive limit"
+        )
 
     entries: dict[str, bytes] = {}
     total_size = 0
@@ -91,7 +107,9 @@ def read_safe_zip(path: str | Path) -> dict[str, bytes]:
             if file_count > MAX_FILES:
                 raise UnsafeArchiveError(f"ZIP exceeds the {MAX_FILES}-file limit")
             if info.file_size > MAX_INDIVIDUAL_SIZE:
-                raise UnsafeArchiveError(f"ZIP entry exceeds 32 MB: {name}")
+                raise UnsafeArchiveError(
+                    f"ZIP entry exceeds " f"{MAX_INDIVIDUAL_SIZE // (1024 * 1024)} MB: {name}"
+                )
             total_size += info.file_size
             if total_size > MAX_TOTAL_SIZE:
                 raise UnsafeArchiveError("ZIP exceeds the 128 MB decompressed-size limit")
@@ -101,7 +119,11 @@ def read_safe_zip(path: str | Path) -> dict[str, bytes]:
             except (RuntimeError, zipfile.BadZipFile, OSError) as exc:
                 raise UnsafeArchiveError(f"Cannot safely read ZIP entry {name}: {exc}") from exc
             if len(data) > MAX_INDIVIDUAL_SIZE:
-                raise UnsafeArchiveError(f"ZIP entry exceeds 32 MB after decompression: {name}")
+                raise UnsafeArchiveError(
+                    f"ZIP entry exceeds "
+                    f"{MAX_INDIVIDUAL_SIZE // (1024 * 1024)} MB "
+                    f"after decompression: {name}"
+                )
             actual_total += len(data)
             if actual_total > MAX_TOTAL_SIZE:
                 raise UnsafeArchiveError(
@@ -399,6 +421,12 @@ def _parse_action(name: str, data: Mapping[str, object]) -> dict[str, object]:
         nested = {"cases": case_items, "default": default_actions}
         children.extend(default_actions)
     elif compact_type in {"foreach", "until", "scope"}:
+        scoped_actions = _parse_action_map(data.get("actions"))
+        nested = {"actions": scoped_actions}
+        children = scoped_actions
+    elif isinstance(data.get("actions"), dict):
+        # Generic WDL containers (for example Do Until variants) expose
+        # nested actions under the same `actions` member.
         scoped_actions = _parse_action_map(data.get("actions"))
         nested = {"actions": scoped_actions}
         children = scoped_actions
@@ -762,7 +790,7 @@ def generate_mermaid(flow_or_report: Mapping[str, Any]) -> str:
             compact_type = action_type.lower()
             node_ids[name] = ""
 
-            if compact_type in CONTAINER_TYPES:
+            if compact_type in CONTAINER_TYPES or bool(action.get("nested")):
                 container_id = _safe_id(
                     compact_type,
                     name,

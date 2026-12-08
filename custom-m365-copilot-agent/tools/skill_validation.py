@@ -5,11 +5,15 @@ from __future__ import annotations
 
 import ast
 import re
-from typing import Any
 
 MAX_SKILL_NAME_CHARS = 64
 MAX_SKILL_DESCRIPTION_CHARS = 1024
 MAX_SKILL_INSTRUCTION_CHARS = 20_000
+MAX_SKILL_ZIP_BYTES = 50 * 1024 * 1024
+MAX_SKILL_FILE_BYTES = 25 * 1024 * 1024
+MAX_SKILL_FILES = 350
+MAX_SKILL_DEPTH = 3
+MAX_SKILL_TOTAL_BYTES = 128 * 1024 * 1024
 
 SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
 FRONTMATTER_PATTERN = re.compile(
@@ -36,10 +40,14 @@ def parse_skill_markdown(text: str) -> tuple[str, str, str]:
     fields: dict[str, str] = {}
     seen_keys: set[str] = set()
     for line in match.group("yaml").splitlines():
-        if ":" not in line:
+        if not line.strip():
             continue
+        if ":" not in line:
+            raise SkillValidationError("SKILL.md front matter contains a malformed YAML line")
         key, value = line.split(":", 1)
         normalized_key = key.strip()
+        if not normalized_key or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", normalized_key):
+            raise SkillValidationError("SKILL.md front matter contains an invalid YAML key")
         if normalized_key in seen_keys:
             raise SkillValidationError(
                 f"SKILL.md front matter contains duplicate key: {normalized_key}"
@@ -58,9 +66,10 @@ def parse_skill_markdown(text: str) -> tuple[str, str, str]:
     if description.startswith(("'", '"')) or description.endswith(("'", '"')):
         raise SkillValidationError("SKILL.md description must be unquoted")
 
-    body = text[match.end() :].strip()
+    body_raw = text[match.end() :]
+    body = body_raw.strip()
     validate_skill_metadata(name, description)
-    if len(body) >= MAX_SKILL_INSTRUCTION_CHARS:
+    if len(body_raw) >= MAX_SKILL_INSTRUCTION_CHARS:
         raise SkillValidationError(
             "SKILL.md instruction body must be under " f"{MAX_SKILL_INSTRUCTION_CHARS:,} characters"
         )
@@ -97,30 +106,44 @@ def validate_python_script_safety(name: str, text: str) -> None:
         raise SkillValidationError(f"Python skill script is not valid syntax: {name}") from exc
 
     denied_import_roots = {
+        "aiohttp",
+        "asyncio",
         "ctypes",
         "ftplib",
         "http",
         "httpx",
         "importlib",
+        "marshal",
         "multiprocessing",
         "os",
+        "paramiko",
+        "pickle",
         "requests",
         "runpy",
+        "shutil",
         "socket",
         "smtplib",
+        "ssl",
         "subprocess",
         "telnetlib",
         "urllib",
         "urllib3",
+        "websocket",
+        "websockets",
+        "yaml",
     }
     denied_roots = {
         "builtins",
         "ctypes",
         "importlib",
+        "marshal",
         "os",
+        "pickle",
         "runpy",
+        "shutil",
         "socket",
         "subprocess",
+        "yaml",
     }
 
     def dotted_name(node: ast.AST) -> str:
@@ -182,6 +205,29 @@ def validate_python_script_safety(name: str, text: str) -> None:
                 raise SkillValidationError(
                     f"Python skill script uses prohibited dynamic execution " f"{call_name}: {name}"
                 )
+            if call_name in {
+                "shutil.rmtree",
+                "shutil.unpack_archive",
+                "pickle.loads",
+                "pickle.load",
+                "marshal.loads",
+                "yaml.load",
+                "yaml.load_all",
+                "pathlib.Path.unlink",
+                "pathlib.Path.rmdir",
+                "os.remove",
+                "os.removedirs",
+                "os.rmdir",
+                "os.unlink",
+                "sys.exit",
+                "sys.modules",
+                "sys.meta_path",
+                "sys.path_hooks",
+            }:
+                raise SkillValidationError(
+                    f"Python skill script uses prohibited destructive or "
+                    f"dynamic-dependency API {call_name}: {name}"
+                )
             if root in denied_roots:
                 raise SkillValidationError(
                     f"Python skill script uses prohibited execution/network "
@@ -189,20 +235,40 @@ def validate_python_script_safety(name: str, text: str) -> None:
                 )
 
 
-def parse_frontmatter(text: str) -> tuple[str | None, str | None]:
-    """Best-effort parser used by legacy app-package validators."""
+FORBIDDEN_TEXT_SCRIPT_PATTERNS = (
+    re.compile(r"\b(?:urllib|urllib3|requests|aiohttp|httpx|socket|http\.client)\b", re.I),
+    re.compile(r"\b(?:subprocess|os\.system|os\.popen|child_process|Deno\.Command)\b", re.I),
+    re.compile(r"\b(?:pip|pypi|poetry|conda)\b.{0,40}\b(?:install|download|fetch|add)\b", re.I),
+    re.compile(r"\b(?:npm|pnpm|yarn)\b.{0,40}\b(?:install|add|fetch|ci)\b", re.I),
+    re.compile(r"\b(?:curl|wget|Invoke-WebRequest|Invoke-RestMethod)\b", re.I),
+    re.compile(r"\b(?:fetch|XMLHttpRequest|WebSocket|EventSource)\b\s*\(", re.I),
+    re.compile(r"\b(?:axios|node-fetch|got)\b", re.I),
+    re.compile(r"\brequire\s*\(", re.I),
+    re.compile(r"\bimport\s*\(\s*[\"']", re.I),
+    re.compile(r"\b(?:exec|eval)\s*\(", re.I),
+    re.compile(r"\b(?:spawn|spawnSync|execFile|popen)\b\s*\(", re.I),
+    re.compile(r"(?:^|[;&|]\s*)(?:/bin/)?(?:ba)?sh\s+(?:-c\b|[^-\n])", re.I | re.M),
+    re.compile(r"\b(?:bash|sh|python|python3|powershell|pwsh)\s+-c\b", re.I),
+    re.compile(r"(?:`[^`]+`|\$\([^)]*\))", re.I),
+)
 
-    if not isinstance(text, str) or not text.startswith("---\n"):
+
+def validate_text_script_safety(name: str, text: str) -> None:
+    """Apply bounded textual checks to JavaScript, TypeScript, and shell scripts."""
+
+    for pattern in FORBIDDEN_TEXT_SCRIPT_PATTERNS:
+        if pattern.search(text):
+            raise SkillValidationError(
+                "Skill script contains prohibited network, package, shell, "
+                f"or dynamic-execution behavior: {name}"
+            )
+
+
+def parse_frontmatter(text: str) -> tuple[str | None, str | None]:
+    """Compatibility wrapper returning strict shared frontmatter values."""
+
+    try:
+        name, description, _body = parse_skill_markdown(text)
+        return name, description
+    except (SkillValidationError, UnicodeDecodeError):
         return None, None
-    end = text.find("\n---\n", 4)
-    if end < 0:
-        return None, None
-    fields: dict[str, str] = {}
-    for line in text[4:end].splitlines():
-        if ":" not in line:
-            continue
-        key, value = line.split(":", 1)
-        fields[key.strip()] = value.strip()
-    name = fields.get("name")
-    description = fields.get("description")
-    return name, description

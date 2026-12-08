@@ -1,13 +1,15 @@
+#!/usr/bin/env python3
+"""Resolve EASM authority candidates with explicit scope and integrity guards."""
+
+from __future__ import annotations
+
 import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
-items = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-if not isinstance(items, list):
-    raise ValueError("Candidate evidence input must be a JSON array")
-items = [item for item in items if isinstance(item, dict)]
-rank = {
+AUTHORITY_RANK = {
     "user_direction": 0,
     "controlling_state": 1,
     "system_of_record": 2,
@@ -33,54 +35,278 @@ def parse_boolean(value: object, default: bool) -> bool:
     return default
 
 
-active = [
-    item
-    for item in items
-    if not parse_boolean(item.get("superseded"), False)
-    and parse_boolean(item.get("applicable"), True)
-]
-
-
-def effective_epoch(item: dict[str, object]) -> float:
-    raw = item.get("effective_time")
-    if not isinstance(raw, str) or not raw:
-        return 0.0
+def parse_effective_time(value: object) -> float | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
     try:
-        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.timestamp()
     except (TypeError, ValueError):
-        return 0.0
+        return None
 
 
-active.sort(
-    key=lambda item: (
-        rank.get(item.get("authority_role"), 99),
-        -effective_epoch(item),
-        str(item.get("source_id", "")),
+def source_id(item: dict[str, Any]) -> str:
+    for key in ("source_id", "stable_id", "canonical_id", "record_id", "id"):
+        value = item.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def candidate_scope(item: dict[str, Any]) -> set[str]:
+    values: set[str] = set()
+    for key in ("objective_scope", "scope", "environment"):
+        raw = item.get(key)
+        if isinstance(raw, str) and raw.strip():
+            values.add(raw.strip().lower())
+        elif isinstance(raw, list):
+            values.update(
+                str(value).strip().lower()
+                for value in raw
+                if isinstance(value, (str, int, float)) and str(value).strip()
+            )
+    return values
+
+
+def is_superseded(item: dict[str, Any]) -> bool:
+    if parse_boolean(item.get("superseded"), False):
+        return True
+    status = str(item.get("status", "")).strip().lower()
+    return status in {"superseded", "obsolete", "replaced"}
+
+
+def is_retrieval_integrity_eligible(item: dict[str, Any]) -> bool:
+    for key in ("integrity_status", "integrity", "verification_status"):
+        if key in item:
+            value = str(item.get(key, "")).strip().lower()
+            if value in {"failed", "tampered", "invalid", "unverified"}:
+                return False
+    for key in ("approval_status", "approval"):
+        if key in item:
+            value = str(item.get(key, "")).strip().lower()
+            if value in {"rejected", "denied", "revoked", "not_approved"}:
+                return False
+    for key in ("retrieval_complete", "complete", "retrievalComplete"):
+        if key in item:
+            if not parse_boolean(item.get(key), True):
+                return False
+    return True
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2:
+        print(
+            json.dumps(
+                {
+                    "status": "ERROR",
+                    "error": "Usage: main.py CANDIDATES.json",
+                }
+            )
+        )
+        return 2
+
+    payload = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+    query_scope: str | None = None
+    query_effective_time: float | None = None
+    if isinstance(payload, list):
+        candidates = payload
+    elif isinstance(payload, dict):
+        raw_candidates = payload.get("candidates")
+        candidates = raw_candidates if isinstance(raw_candidates, list) else []
+        for key in ("objective_scope", "scope", "environment"):
+            raw_scope = payload.get(key)
+            if isinstance(raw_scope, str) and raw_scope.strip():
+                query_scope = raw_scope.strip().lower()
+                break
+        query_effective_time = parse_effective_time(
+            payload.get("effective_time") or payload.get("as_of")
+        )
+    else:
+        candidates = []
+
+    normalized = [item for item in candidates if isinstance(item, dict)]
+    superseded = [item for item in normalized if is_superseded(item)]
+    active: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
+    for item in normalized:
+        if is_superseded(item):
+            rejected.append(
+                {
+                    "source_id": source_id(item),
+                    "reason": "superseded",
+                    "superseded_by": item.get("superseded_by"),
+                }
+            )
+            continue
+        if not parse_boolean(item.get("applicable"), True):
+            rejected.append(
+                {
+                    "source_id": source_id(item),
+                    "reason": "not_applicable",
+                }
+            )
+            continue
+        if not source_id(item):
+            rejected.append(
+                {
+                    "source_id": "",
+                    "reason": "missing_source_identity",
+                }
+            )
+            continue
+        if not candidate_scope(item):
+            rejected.append(
+                {
+                    "source_id": source_id(item),
+                    "reason": "missing_objective_scope",
+                }
+            )
+            continue
+        if not is_retrieval_integrity_eligible(item):
+            rejected.append(
+                {
+                    "source_id": source_id(item),
+                    "reason": "retrieval_integrity_or_approval_blocked",
+                }
+            )
+            continue
+
+        scopes = candidate_scope(item)
+        if query_scope:
+            if scopes and "*" not in scopes and "all" not in scopes and query_scope not in scopes:
+                rejected.append(
+                    {
+                        "source_id": source_id(item),
+                        "reason": "scope_not_applicable",
+                        "candidate_scope": sorted(scopes),
+                    }
+                )
+                continue
+
+        effective = parse_effective_time(
+            item.get("effective_time") or item.get("effectiveTime") or item.get("effective_at")
+        )
+        if effective is None:
+            rejected.append(
+                {
+                    "source_id": source_id(item),
+                    "reason": "missing_effective_time",
+                }
+            )
+            continue
+        if query_effective_time is not None:
+            if effective is None or effective > query_effective_time:
+                rejected.append(
+                    {
+                        "source_id": source_id(item),
+                        "reason": "effective_time_not_applicable",
+                    }
+                )
+                continue
+        active.append(item)
+
+    active.sort(
+        key=lambda item: (
+            AUTHORITY_RANK.get(str(item.get("authority_role", "")).strip().lower(), 99),
+            -(
+                parse_effective_time(
+                    item.get("effective_time")
+                    or item.get("effectiveTime")
+                    or item.get("effective_at")
+                )
+                or 0.0
+            ),
+            source_id(item),
+        )
     )
-)
-scopes = {str(item.get("objective_scope") or item.get("scope") or "") for item in active}
-top_rank = rank.get(active[0].get("authority_role"), 99) if active else 99
-top_effective = effective_epoch(active[0]) if active else 0.0
-top = [
-    item
-    for item in active
-    if rank.get(item.get("authority_role"), 99) == top_rank
-    and effective_epoch(item) == top_effective
-]
-top_ids = {str(item.get("source_id", "")) for item in top}
-has_unresolved_conflict = len(active) > 1 and (len(top) > 1 or len(scopes) > 1)
-resolved = bool(active) and not has_unresolved_conflict
-result = {
-    "status": "RESOLVED" if resolved else "UNRESOLVED",
-    "controlling_source": active[0] if resolved else None,
-    "candidates_considered": len(items),
-    "top_rank": top_rank if active else None,
-    "top_source_ids": sorted(top_ids),
-    "scopes_considered": sorted(scope for scope in scopes if scope),
-    "unresolved_conflict": has_unresolved_conflict,
-    "note": "Automated rank is advisory; scope and conflict sufficiency require review.",
-}
-print(json.dumps(result, indent=2))
+
+    top_rank = (
+        AUTHORITY_RANK.get(str(active[0].get("authority_role", "")).strip().lower(), 99)
+        if active
+        else None
+    )
+    top_effective = 0.0
+    if active:
+        effective_values = [
+            parse_effective_time(
+                item.get("effective_time") or item.get("effectiveTime") or item.get("effective_at")
+            )
+            for item in active
+            if AUTHORITY_RANK.get(
+                str(item.get("authority_role", "")).strip().lower(),
+                99,
+            )
+            == top_rank
+        ]
+        valid_effective = [value for value in effective_values if value is not None]
+        top_effective = max(valid_effective) if valid_effective else 0.0
+
+    top = [
+        item
+        for item in active
+        if AUTHORITY_RANK.get(str(item.get("authority_role", "")).strip().lower(), 99) == top_rank
+        and (
+            top_effective == 0.0
+            or parse_effective_time(
+                item.get("effective_time") or item.get("effectiveTime") or item.get("effective_at")
+            )
+            == top_effective
+        )
+    ]
+    top_ids = sorted({source_id(item) for item in top if source_id(item)})
+    scopes = sorted(
+        scope for scope in {scope for item in top for scope in candidate_scope(item)} if scope
+    )
+    if len(top) == 1:
+        resolved = True
+    elif len(top_ids) == 1:
+        resolved = False
+    else:
+        resolved = False
+    if query_scope and len(scopes) > 1:
+        resolved = False
+
+    unresolved_reason = None
+    if not active:
+        unresolved_reason = "NO_ACTIVE_CANDIDATE"
+    elif not resolved:
+        unresolved_reason = "UNRESOLVED CONTROLLING CONFLICT"
+
+    result = {
+        "status": "RESOLVED" if resolved else "UNRESOLVED",
+        "controlling_source": top[0] if resolved else None,
+        "candidates_considered": len(normalized),
+        "active_candidates": len(active),
+        "top_rank": top_rank,
+        "top_source_ids": top_ids,
+        "scopes_considered": scopes,
+        "rejected_candidates": rejected,
+        "superseded_candidates": [
+            {
+                "source_id": source_id(item),
+                "superseded_by": item.get("superseded_by"),
+            }
+            for item in superseded
+        ],
+        "unresolved_conflict": unresolved_reason is not None,
+        "unresolved_reason": unresolved_reason,
+        "confidence": 100 if resolved else 0,
+        "required_follow_up": (
+            []
+            if resolved
+            else [
+                "Confirm applicable objective scope.",
+                "Supply effective time and retrieval-complete evidence.",
+                "Resolve the controlling-source conflict or authoritative decision.",
+            ]
+        ),
+        "note": "Automated authority ranking is advisory; scope and conflict sufficiency require review.",
+    }
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

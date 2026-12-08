@@ -272,3 +272,60 @@ def test_traversal_duplicate_symlink_and_encryption_are_rejected() -> None:
         encrypted.write_bytes(raw)
         with pytest.raises(StateBundleError, match="Encrypted"):
             verify_state_bundle(encrypted)
+
+
+def test_rehydrate_rejects_destination_symlink() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        (source / "payload.txt").write_text("payload", encoding="utf-8")
+        bundle = root / "state.zip"
+        export_state_bundle(source, bundle, "Symlink destination")
+
+        outside = root / "outside"
+        outside.mkdir()
+        destination = root / "destination"
+        destination.symlink_to(outside, target_is_directory=True)
+
+        with pytest.raises(StateBundleError, match="symbolic link"):
+            rehydrate_state_bundle(bundle, destination)
+
+
+def test_source_only_mapping_and_extra_state_entry_are_rejected() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        with pytest.raises(StateBundleError, match="[Ss]ource-only"):
+            export_state_bundle(
+                {".git/config": b"source-control"},
+                root / "source-only.zip",
+                "Reject source metadata",
+            )
+
+        with pytest.raises(StateBundleError, match="[Ss]ource-only"):
+            export_state_bundle(
+                {"cache.tmp": b"temporary"},
+                root / "temporary.zip",
+                "Reject cache",
+            )
+
+        source = root / "source"
+        source.mkdir()
+        (source / "payload.txt").write_text("payload", encoding="utf-8")
+        bundle = root / "state.zip"
+        export_state_bundle(source, bundle, "Extra state")
+
+        tampered = root / "extra-state.zip"
+        with zipfile.ZipFile(bundle, "r") as original:
+            staged = {
+                info.filename: original.read(info)
+                for info in original.infolist()
+                if not info.is_dir()
+            }
+        staged[".state/extra.json"] = b"{}"
+        with zipfile.ZipFile(tampered, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for name, data in sorted(staged.items()):
+                archive.writestr(name, data)
+
+        with pytest.raises(StateBundleError, match="Unexpected state-control"):
+            verify_state_bundle(tampered)

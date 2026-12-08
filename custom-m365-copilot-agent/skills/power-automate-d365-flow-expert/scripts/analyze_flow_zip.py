@@ -11,9 +11,10 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-MAX_FILES = 500
-MAX_INDIVIDUAL_SIZE = 32 * 1024 * 1024
+MAX_FILES = 350
+MAX_INDIVIDUAL_SIZE = 25 * 1024 * 1024
 MAX_TOTAL_SIZE = 128 * 1024 * 1024
+MAX_ZIP_SIZE = 50 * 1024 * 1024
 URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
 GUID_PATTERN = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
@@ -36,9 +37,16 @@ def safe_relative(name: str) -> PurePosixPath:
 
 
 def read_safe_zip(path: Path) -> dict[str, bytes]:
+    if not path.is_file():
+        raise UnsafeArchiveError(f"ZIP not found: {path}")
+    if path.stat().st_size > MAX_ZIP_SIZE:
+        raise UnsafeArchiveError(
+            f"ZIP exceeds the {MAX_ZIP_SIZE // (1024 * 1024)} MB archive limit"
+        )
     entries: dict[str, bytes] = {}
     names: set[str] = set()
     total = 0
+    actual_total = 0
     with zipfile.ZipFile(path, "r") as archive:
         if len(archive.infolist()) > MAX_FILES:
             raise UnsafeArchiveError(f"ZIP exceeds {MAX_FILES} entries")
@@ -63,7 +71,9 @@ def read_safe_zip(path: Path) -> dict[str, bytes]:
             if mode and stat.S_ISFIFO(mode):
                 raise UnsafeArchiveError(f"FIFO ZIP entries are prohibited: {normalized}")
             if info.file_size > MAX_INDIVIDUAL_SIZE:
-                raise UnsafeArchiveError(f"ZIP entry exceeds 32 MB: {normalized}")
+                raise UnsafeArchiveError(
+                    f"ZIP entry exceeds " f"{MAX_INDIVIDUAL_SIZE // (1024 * 1024)} MB: {normalized}"
+                )
             total += info.file_size
             if total > MAX_TOTAL_SIZE:
                 raise UnsafeArchiveError("ZIP exceeds the 128 MB decompressed-size limit")
@@ -73,6 +83,17 @@ def read_safe_zip(path: Path) -> dict[str, bytes]:
                 raise UnsafeArchiveError(
                     f"Cannot safely read ZIP entry {normalized}: {exc}"
                 ) from exc
+            if len(data) > MAX_INDIVIDUAL_SIZE:
+                raise UnsafeArchiveError(
+                    f"ZIP entry exceeds "
+                    f"{MAX_INDIVIDUAL_SIZE // (1024 * 1024)} MB "
+                    f"after decompression: {normalized}"
+                )
+            actual_total += len(data)
+            if actual_total > MAX_TOTAL_SIZE:
+                raise UnsafeArchiveError(
+                    "ZIP exceeds the 128 MB decompressed-size limit after decompression"
+                )
             entries[normalized] = data
         bad_member = archive.testzip()
         if bad_member:
@@ -178,6 +199,8 @@ def parse_actions(value: object) -> list[dict[str, Any]]:
                 if isinstance(default_value, dict):
                     visit(default_value.get("actions"), "Default", depth + 1)
             elif compact_type in {"foreach", "until", "scope"}:
+                visit(item.get("actions"), branch, depth + 1)
+            elif isinstance(item.get("actions"), dict):
                 visit(item.get("actions"), branch, depth + 1)
 
     visit(value)

@@ -24,6 +24,8 @@ MAX_STATE_FILE_BYTES = 25 * 1024 * 1024
 MAX_STATE_BUNDLE_BYTES = 128 * 1024 * 1024
 
 SOURCE_ONLY_DIRS = {
+    ".git",
+    ".github",
     ".mypy_cache",
     ".pytest_cache",
     ".ruff_cache",
@@ -319,6 +321,14 @@ def _normalize_payload_mapping(
         name = _safe_relative_name(str(raw_name)).as_posix()
         if name.startswith(f"{STATE_DIR}/"):
             continue
+        if any(part in SOURCE_ONLY_DIRS for part in PurePosixPath(name).parts):
+            raise StateBundleError(
+                f"Source-control, cache, or source-only entry is prohibited: {name}"
+            )
+        if PurePosixPath(name).suffix.lower() in SOURCE_ONLY_SUFFIXES:
+            raise StateBundleError(
+                f"Source-only, temporary, or cache file suffix is prohibited: {name}"
+            )
         if not isinstance(data, bytes):
             raise StateBundleError(f"State payload must be bytes: {name}")
         if len(data) > MAX_STATE_FILE_BYTES:
@@ -492,6 +502,7 @@ def read_safe_state_zip(path: str | Path) -> dict[str, bytes]:
     entries: dict[str, bytes] = {}
     normalized_names: set[str] = set()
     total_size = 0
+    actual_total = 0
     with zipfile.ZipFile(zip_path, "r") as archive:
         if len(archive.infolist()) > MAX_STATE_FILES + 2:
             raise StateBundleError(f"State bundle exceeds {MAX_STATE_FILES + 2} entries")
@@ -515,6 +526,21 @@ def read_safe_state_zip(path: str | Path) -> dict[str, bytes]:
                 raise StateBundleError(f"FIFO entries are prohibited: {name}")
             if info.is_dir():
                 raise StateBundleError(f"Directory entries are prohibited in state bundles: {name}")
+            if (
+                normalized in {"Thumbs.db", ".DS_Store"}
+                or any(part in SOURCE_ONLY_DIRS for part in posix.parts)
+                or posix.suffix.lower() in SOURCE_ONLY_SUFFIXES
+            ):
+                raise StateBundleError(
+                    f"Source-control, cache, or source-only entry is prohibited: {normalized}"
+                )
+            if normalized.startswith(f"{STATE_DIR}/") and normalized not in {
+                MANIFEST_NAME,
+                LEDGER_NAME,
+            }:
+                raise StateBundleError(
+                    f"Unexpected state-control entry is prohibited: {normalized}"
+                )
             if info.file_size > MAX_STATE_FILE_BYTES:
                 raise StateBundleError(
                     f"State-bundle entry exceeds "
@@ -535,6 +561,13 @@ def read_safe_state_zip(path: str | Path) -> dict[str, bytes]:
                 raise StateBundleError(
                     f"State-bundle entry exceeds "
                     f"{MAX_STATE_FILE_BYTES // (1024 * 1024)} MB: {name}"
+                )
+            actual_total += len(data)
+            if actual_total > MAX_STATE_BUNDLE_BYTES:
+                raise StateBundleError(
+                    f"State bundle exceeds "
+                    f"{MAX_STATE_BUNDLE_BYTES // (1024 * 1024)} MB "
+                    "after decompression"
                 )
             entries[normalized] = data
         try:
@@ -591,6 +624,17 @@ def _validate_manifest(manifest: object) -> dict[str, Any]:
             int(digest, 16)
         except ValueError as exc:
             raise StateBundleError(f"Invalid SHA-256 for manifest file: {name}") from exc
+    roles = manifest["file_roles"]
+    for raw_name in roles:
+        _safe_relative_name(str(raw_name))
+    if "sha256" in manifest:
+        alias = manifest["sha256"]
+        if not isinstance(alias, dict) or alias != hashes:
+            raise StateBundleError("State manifest sha256 alias does not match file_hashes")
+    if "ledger_sha256" in manifest:
+        ledger_digest = manifest["ledger_sha256"]
+        if not isinstance(ledger_digest, str) or len(ledger_digest) != 64:
+            raise StateBundleError("State manifest ledger_sha256 must be a SHA-256 digest")
     return manifest_typed
 
 
@@ -622,6 +666,9 @@ def _verify_state_entries(
         raise StateBundleError(
             "State manifest payload does not match bundle (" + "; ".join(details) + ")"
         )
+    roles = manifest["file_roles"]
+    if set(str(name) for name in roles) != set(payload_names):
+        raise StateBundleError("State manifest file_roles does not match declared payload entries")
     for name in payload_names:
         actual = sha256_bytes(entries[name])
         expected = str(hashes[name]).strip().lower()
@@ -685,6 +732,15 @@ def rehydrate_state_bundle(
     destination_path = Path(destination).expanduser()
     if not destination_path.is_absolute():
         destination_path = Path.cwd() / destination_path
+    current = destination_path
+    while True:
+        if current.is_symlink():
+            raise StateBundleError(
+                f"Rehydration destination path must not contain symbolic links: " f"{current}"
+            )
+        if current == current.parent:
+            break
+        current = current.parent
     destination_path = destination_path.resolve()
     if destination_path.exists() and not destination_path.is_dir():
         raise StateBundleError(f"Rehydration destination is not a directory: {destination_path}")
@@ -708,6 +764,14 @@ def rehydrate_state_bundle(
                     continue
                 relative = path.relative_to(temporary_path)
                 target = destination_path / relative
+                if target.is_symlink():
+                    raise StateBundleError(
+                        f"Rehydration destination changed to a symlink: {target}"
+                    )
+                if target.exists():
+                    raise StateBundleError(
+                        f"Rehydration destination changed after verification: {target}"
+                    )
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.move(str(path), str(target))
         else:

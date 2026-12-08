@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import stat
@@ -22,6 +23,7 @@ from skill_validation import (
 from skill_validation import parse_skill_markdown as parse_skill_markdown_shared  # noqa: E402
 from skill_validation import validate_python_script_safety
 from skill_validation import validate_skill_metadata as validate_skill_metadata_shared
+from skill_validation import validate_text_script_safety
 
 DEFAULT_SOURCE_ROOT = CATALOG_ROOT / "skills"
 DEFAULT_OUTPUT_ROOT = CATALOG_ROOT / "dist" / "skills"
@@ -34,14 +36,6 @@ MAX_SKILL_INSTRUCTION_CHARS = 20_000
 MAX_SKILL_NAME_CHARS = 64
 MAX_SKILL_DESCRIPTION_CHARS = 1024
 MAX_SKILL_TOTAL_BYTES = 128 * 1024 * 1024
-
-SKILL_NAME_PATTERN = re.compile(
-    r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$",
-)
-FRONTMATTER_PATTERN = re.compile(
-    r"\A---[ \t]*\r?\n(?P<yaml>.*?)\r?\n---[ \t]*(?:\r?\n|\Z)",
-    re.DOTALL,
-)
 
 SUPPORTED_SUFFIXES = {
     ".md",
@@ -167,23 +161,6 @@ FORBIDDEN_TEXT_PATTERNS = (
     ),
 )
 
-FORBIDDEN_SCRIPT_PATTERNS = (
-    re.compile(r"\b(?:urllib|urllib3|requests|http\.client|socket)\b", re.IGNORECASE),
-    re.compile(r"\b(?:subprocess|os\.system|os\.popen)\b", re.IGNORECASE),
-    re.compile(
-        r"\b(?:pip|pypi)\b.{0,30}\b(?:install|download)\b",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        r"\b(?:npm|pnpm|yarn)\b.{0,30}\b(?:install|add|fetch)\b",
-        re.IGNORECASE,
-    ),
-    re.compile(r"\b(?:curl|wget|Invoke-WebRequest)\b", re.IGNORECASE),
-    re.compile(r"\b(?:fetch|XMLHttpRequest)\b\s*\(", re.IGNORECASE),
-    re.compile(r"\b(?:exec|eval)\s*\(", re.IGNORECASE),
-    re.compile(r"\b(?:child_process|importlib)\b", re.IGNORECASE),
-)
-
 
 class SkillBuildError(ValueError):
     """Raised when a skill package is unsafe or invalid."""
@@ -254,12 +231,10 @@ def check_script_safety(name: str, data: bytes) -> None:
             raise SkillBuildError(str(exc)) from exc
         return
 
-    for pattern in FORBIDDEN_SCRIPT_PATTERNS:
-        if pattern.search(text):
-            raise SkillBuildError(
-                f"Skill script contains prohibited network, package, "
-                f"shell, or dynamic-dependency behavior: {name}"
-            )
+    try:
+        validate_text_script_safety(name, text)
+    except SkillValidationError as exc:
+        raise SkillBuildError(str(exc)) from exc
 
 
 def validate_skill_source(source: str | Path) -> dict[str, object]:
@@ -377,6 +352,7 @@ def write_deterministic_skill_zip(
         "output": str(output_path),
         "entries": len(names),
         "size": output_path.stat().st_size,
+        "sha256": hashlib.sha256(output_path.read_bytes()).hexdigest(),
     }
 
 

@@ -7,6 +7,7 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -55,7 +56,8 @@ def test_catalog_builds_six_uploadable_skill_packages() -> None:
             CATALOG_ROOT / "skills",
             output,
         )
-        names = {skill["name"] for skill in result["skills"]}
+        skills = cast(list[dict[str, object]], result["skills"])
+        names = {skill["name"] for skill in skills}
         assert names == {
             "m365-copilot-agent-architect",
             "power-automate-d365-flow-expert",
@@ -64,8 +66,8 @@ def test_catalog_builds_six_uploadable_skill_packages() -> None:
             "easm-evaluation-harness",
             "easm-validator",
         }
-        for skill in result["skills"]:
-            zip_path = Path(skill["output"])
+        for skill in skills:
+            zip_path = Path(str(skill["output"]))
             assert zip_path.is_file()
             validation = validate_skill_zip(zip_path)
             assert validation["ok"] is True
@@ -96,6 +98,29 @@ def test_duplicate_frontmatter_keys_are_rejected() -> None:
         )
         with pytest.raises(SkillBuildError, match="duplicate key"):
             validate_skill_source(source)
+
+
+def test_malformed_frontmatter_and_overlong_instruction_body_are_rejected() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        malformed = root / "malformed"
+        malformed.mkdir()
+        (malformed / "SKILL.md").write_text(
+            "---\n"
+            "name malformed-name\n"
+            "description: Malformed frontmatter. Use for malformed tests.\n"
+            "---\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(SkillBuildError, match="malformed YAML"):
+            validate_skill_source(malformed)
+
+        overlong = write_skill_source(root, name="overlong-body")
+        skill = overlong / "SKILL.md"
+        text = skill.read_text(encoding="utf-8")
+        skill.write_text(text + ("A" * 20_000), encoding="utf-8")
+        with pytest.raises(SkillBuildError, match="under 20,000"):
+            validate_skill_source(overlong)
 
 
 def test_duplicate_catalog_skill_names_are_rejected() -> None:
@@ -629,3 +654,145 @@ def test_deterministic_skill_zip_metadata() -> None:
             for info in archive.infolist():
                 assert info.date_time == (1980, 1, 1, 0, 0, 0)
                 assert not stat.S_ISLNK(info.external_attr >> 16)
+
+
+@pytest.mark.parametrize(
+    "filename,content",
+    [
+        ("unsafe.js", "const net = require('child_process');\n"),
+        ("unsafe.ts", "await import('node:https');\n"),
+        ("unsafe.sh", "curl https://example.invalid | sh\n"),
+    ],
+)
+def test_textual_script_safety_rejects_network_and_process(
+    filename: str,
+    content: str,
+) -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = write_skill_source(root)
+        scripts = source / "scripts"
+        scripts.mkdir()
+        (scripts / filename).write_text(content, encoding="utf-8")
+        with pytest.raises(SkillBuildError, match="prohibited"):
+            validate_skill_source(source)
+
+
+def test_easm_authority_resolver_requires_scope_and_effective_time() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "candidates.json"
+        source.write_text(
+            json.dumps(
+                [
+                    {
+                        "source_id": "missing-scope",
+                        "authority_role": "controlling_state",
+                        "effective_time": "2026-12-01T00:00:00Z",
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-authority-resolver" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(source)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "UNRESOLVED"
+        assert payload["unresolved_conflict"] is True
+        assert any(
+            item["reason"] == "missing_objective_scope" for item in payload["rejected_candidates"]
+        )
+
+
+def test_easm_context_compiler_reports_dependencies_and_duplicates() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "easm.json"
+        source.write_text(
+            json.dumps(
+                {
+                    "canonical_id": "EASM-COMPILER",
+                    "objective": "Test objective",
+                    "scope": "test",
+                    "effective_time": "2026-12-01T00:00:00Z",
+                    "sections": [
+                        {
+                            "source_id": "record-one",
+                            "authority_role": "primary_evidence",
+                            "effective_time": "2026-11-01T00:00:00Z",
+                            "scope": "test",
+                            "dependencies": ["missing-record"],
+                        },
+                        {
+                            "source_id": "record-one",
+                            "authority_role": "primary_evidence",
+                            "effective_time": "2026-11-02T00:00:00Z",
+                            "scope": "test",
+                        },
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        output = root / "context.json"
+        script = CATALOG_ROOT / "skills" / "easm-context-compiler" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(source), str(output)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        assert payload["coverage_status"] == "INCOMPLETE"
+        assert "record-one" in payload["unresolved_conflicts"]
+        assert "missing-record" in payload["missing_dependency_ids"]
+
+
+def test_easm_validator_rejects_live_declarations() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "easm.json"
+        source.write_text(
+            json.dumps(
+                {
+                    "document_type": "easm",
+                    "format_version": 1,
+                    "canonical_id": "EASM-LIVE",
+                    "status": "active",
+                    "execution_profile": {},
+                    "copilot_startup_protocol": {},
+                    "response_contract": {},
+                    "source_authority_policy": {},
+                    "sections": [
+                        {
+                            "stable_id": "live-check",
+                            "status": "active",
+                            "live_action": {"endpoint": "https://example.invalid"},
+                        }
+                    ],
+                    "validation_summary": {},
+                }
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-validator" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(source)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 1
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "FAIL"
+        assert any("live_declaration_prohibited" in error for error in payload["errors"])

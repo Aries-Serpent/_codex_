@@ -1,8 +1,9 @@
 # Custom Microsoft 365 Copilot Agents
 
-This directory contains standalone custom Microsoft 365 Copilot agents.
-Every deployable agent is a single M365 app ZIP and does not require a hosted
-runtime, external source, or live setup.
+This directory contains standalone custom Microsoft 365 Copilot agent
+reference packages and uploadable single-skill workflows. Historical M365 app
+ZIPs and standalone skill ZIPs are separate artifact classes; neither requires
+a hosted runtime, external source, or live setup.
 
 The package catalog now separates two artifact classes:
 
@@ -199,6 +200,27 @@ citations, source lists, and feedback controls remain part of the Copilot Chat
 experience. Responses and data access remain subject to the signed-in user's
 Microsoft Entra permissions and tenant data protection policies.
 
+### Copy-paste Agent Builder fields
+
+The following values reconstruct the two dedicated host agents. They are
+offline authoring guidance, not live tenant configuration.
+
+| Field | M365 Copilot Agent Architect | Power Automate D365 Expert |
+|---|---|---|
+| Icon | `m365-copilot-agent-architect/appPackage/assets/color.png` | `power-automate-d365-flow-expert/appPackage/assets/color.png` |
+| Title | M365 Copilot Agent Architect | Power Automate D365 Expert |
+| Description | Clarifies requirements and produces a deployable M365 Copilot agent package. | Guides Dynamics 365 administrators through solution-aware Power Automate flow configuration and validation. |
+| Instructions | Clarify audience, outcome, boundaries, capabilities, and acceptance criteria. Reconstruct the host in Agent Builder, keep orchestration concise, and attach repeatable workflows as separate root-`SKILL.md` ZIP uploads. Never present a full app ZIP as a chat import or declare live actions, API plugins, MCP servers, endpoints, credentials, or external dependencies. | Explain that the app-package ZIP is historical reference. In Agent Builder, inspect only attached WDL JSON or solution exports, identify triggers, actions, dependencies, containers, connections, and variables, then summarize safely and optionally render Mermaid. Never execute uploaded content or declare live actions, endpoints, credentials, or tenant assumptions. |
+| Knowledge scope | No default external knowledge. Use only tenant-approved attachments or sources for the user's actual task. | No default external knowledge. Use only tenant-approved attachments or flow JSON/ZIP exports supplied by the user. |
+| Work content | Attachments and tenant-approved Cloud files only. | Attachments and tenant-approved Cloud files only. |
+| Capabilities | Add `Code Interpreter` only after tenant/license authorization. | Add `Code Interpreter` only after tenant/license authorization. |
+| Suggested prompts | Design an agent; Review a manifest; Create skills; Validate a package. | Analyze an exported package; Explain the flow; Draw the Mermaid diagram; Review dependencies; Check deployment readiness. |
+| Agents & Skills | Attach `dist/skills/m365-copilot-agent-architect.skill.zip`. | Attach `dist/skills/power-automate-d365-flow-expert.skill.zip`. |
+
+Do not combine multiple workflows into one ZIP. Each Agent & Skills attachment
+must contain exactly one root `SKILL.md`, and no attachment may be a historical
+declarative-agent app ZIP.
+
 ## Runtime tools, skills, and model context
 
 These declarative-agent packages are scoped to the capabilities provided by the
@@ -316,6 +338,14 @@ python3 state_bundle.py rehydrate exported-state.zip ./rehydrated-state
 The Work IQ and Microsoft documentation links are authoring references only.
 They do not make the deployable agent packages depend on Work IQ, an external
 service, or a development environment.
+
+## External live-follow-up status
+
+Live tenant validation, administrator upload, Copilot license eligibility,
+tenant capability authorization, source/knowledge permission, and end-to-end
+Agent Builder skill triggering remain explicit external follow-ups. The
+deterministic rebuild and structural validation in this directory do not claim
+that any of those hosted checks succeeded.
 
 ## Standalone quality checklist
 

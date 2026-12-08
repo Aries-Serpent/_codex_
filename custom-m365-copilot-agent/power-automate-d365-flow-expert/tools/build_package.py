@@ -20,6 +20,7 @@ from skill_validation import (  # type: ignore[no-redef]  # noqa: E402
     SkillValidationError,
     parse_skill_markdown,
     validate_python_script_safety,
+    validate_text_script_safety,
 )
 
 DEFAULT_SOURCE = PROJECT_ROOT / "appPackage"
@@ -36,13 +37,6 @@ MAX_SKILL_FILES = 350
 MAX_SKILL_FILE_DEPTH = 3
 MAX_SKILL_INSTRUCTION_CHARS = 20_000
 MAX_SKILL_TOTAL_BYTES = 128 * 1024 * 1024
-MAX_SKILL_NAME_CHARS = 64
-MAX_SKILL_DESCRIPTION_CHARS = 1024
-SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
-SKILL_FRONTMATTER_PATTERN = re.compile(
-    r"\A---[ \t]*\r?\n(?P<yaml>.*?)\r?\n---[ \t]*(?:\r?\n|\Z)",
-    re.DOTALL,
-)
 SOURCE_ONLY_DIRS = {
     ".mypy_cache",
     ".pytest_cache",
@@ -68,16 +62,6 @@ SOURCE_ONLY_SUFFIXES = (
     ".log",
     ".bak",
     ".swp",
-)
-FORBIDDEN_SCRIPT_PATTERNS = (
-    re.compile(r"\b(?:urllib|urllib3|requests|http\.client|socket)\b", re.IGNORECASE),
-    re.compile(r"\b(?:subprocess|os\.system|os\.popen)\b", re.IGNORECASE),
-    re.compile(r"\b(?:pip|pypi)\b.{0,30}\b(?:install|download)\b", re.IGNORECASE),
-    re.compile(r"\b(?:npm|pnpm|yarn)\b.{0,30}\b(?:install|add|fetch)\b", re.IGNORECASE),
-    re.compile(r"\b(?:curl|wget|Invoke-WebRequest)\b", re.IGNORECASE),
-    re.compile(r"\b(?:fetch|XMLHttpRequest)\b\s*\(", re.IGNORECASE),
-    re.compile(r"\b(?:exec|eval)\s*\(", re.IGNORECASE),
-    re.compile(r"\b(?:child_process|importlib)\b", re.IGNORECASE),
 )
 
 
@@ -177,12 +161,10 @@ def check_script_safety(name: str, data: bytes) -> None:
         except SkillValidationError as exc:
             raise BuildError(str(exc)) from exc
         return
-    for pattern in FORBIDDEN_SCRIPT_PATTERNS:
-        if pattern.search(text):
-            raise BuildError(
-                f"Skill script contains prohibited network, package, shell, "
-                f"or dynamic-dependency behavior: {name}"
-            )
+    try:
+        validate_text_script_safety(name, text)
+    except SkillValidationError as exc:
+        raise BuildError(str(exc)) from exc
 
 
 def build_app_package(

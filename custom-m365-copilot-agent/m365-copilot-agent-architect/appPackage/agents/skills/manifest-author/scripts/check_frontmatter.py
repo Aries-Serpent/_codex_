@@ -7,23 +7,24 @@ import argparse
 import sys
 from pathlib import Path
 
+CATALOG_ROOT = Path(__file__).resolve().parents[6]
+CATALOG_TOOLS = CATALOG_ROOT / "tools"
+if str(CATALOG_TOOLS) not in sys.path:
+    sys.path.insert(0, str(CATALOG_TOOLS))
+
+from skill_validation import (  # type: ignore[import-not-found]  # noqa: E402
+    SkillValidationError,
+    parse_skill_markdown,
+)
+
 
 def parse_frontmatter(path: Path) -> tuple[str, str]:
     text = path.read_text(encoding="utf-8")
-    if not text.startswith("---\n"):
-        raise ValueError(f"{path}: missing opening frontmatter")
-    end = text.find("\n---\n", 4)
-    if end < 0:
-        raise ValueError(f"{path}: missing closing frontmatter")
-    fields: dict[str, str] = {}
-    for line in text[4:end].splitlines():
-        if ":" not in line:
-            continue
-        key, value = line.split(":", 1)
-        fields[key.strip()] = value.strip().strip("\"'")
-    if "name" not in fields or "description" not in fields:
-        raise ValueError(f"{path}: name and description are required")
-    return fields["name"], fields["description"]
+    try:
+        name, description, _body = parse_skill_markdown(text)
+        return name, description
+    except SkillValidationError as exc:
+        raise ValueError(f"{path}: {exc}") from exc
 
 
 def main() -> int:

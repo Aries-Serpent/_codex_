@@ -38,8 +38,7 @@ def test_legacy_package_fixture() -> None:
     assert report["flow_name"] == "Legacy Customer Service Synthetic Flow"
     assert report["triggers"]
     assert any(
-        connection["name"] == "shared_commondataverse"
-        for connection in report["connections"]
+        connection["name"] == "shared_commondataverse" for connection in report["connections"]
     )
 
 
@@ -83,9 +82,7 @@ def test_connection_display_name_redaction() -> None:
     assert "[REDACTED]" in dumped
 
 
-@pytest.mark.parametrize(
-    "unsafe_name", ["../escape.json", "/absolute.json", "C:/escape.json"]
-)
+@pytest.mark.parametrize("unsafe_name", ["../escape.json", "/absolute.json", "C:/escape.json"])
 def test_absolute_or_traversal_zip_is_rejected(unsafe_name: str) -> None:
     scratch = PROJECT_ROOT / "fixtures" / "unsafe-zip-test.zip"
     try:
@@ -107,5 +104,48 @@ def test_symlink_zip_is_rejected() -> None:
             archive.writestr(info, "escape-target")
         with pytest.raises(PackageSecurityError):
             read_safe_zip(scratch)
+    finally:
+        scratch.unlink(missing_ok=True)
+
+
+def test_generic_nested_container_and_multiple_flow_candidates() -> None:
+    scratch = PROJECT_ROOT / "fixtures" / "nested-multi-flow-test.zip"
+    try:
+        with zipfile.ZipFile(scratch, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr(
+                "workflows/first.json",
+                json.dumps(
+                    {
+                        "triggers": {"When_started": {"type": "Recurrence"}},
+                        "actions": {
+                            "Repeat_Until_Ready": {
+                                "type": "Do Until",
+                                "runAfter": {},
+                                "actions": {
+                                    "Inner_Compose": {
+                                        "type": "Compose",
+                                        "runAfter": {},
+                                    }
+                                },
+                            }
+                        },
+                    }
+                ),
+            )
+            archive.writestr(
+                "workflows/second.json",
+                json.dumps(
+                    {
+                        "triggers": {"Second_started": {"type": "Recurrence"}},
+                        "actions": {"Second_Action": {"type": "Compose"}},
+                    }
+                ),
+            )
+
+        report = analyze_package(scratch)
+        assert report["source_format"] == "solution_export"
+        assert report["flow_count"] == 2
+        assert any(action["type"] == "Do Until" for action in report["actions"])
+        assert "Inner_Compose" in json.dumps(report)
     finally:
         scratch.unlink(missing_ok=True)

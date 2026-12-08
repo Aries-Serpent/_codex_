@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import tempfile
@@ -72,7 +73,9 @@ def validate_catalog(
             rebuilt_path = rebuilt_by_name[name]
             current_path = zip_directory / name
             try:
-                if rebuilt_path.read_bytes() != current_path.read_bytes():
+                rebuilt_hash = hashlib.sha256(rebuilt_path.read_bytes()).hexdigest()
+                current_hash = hashlib.sha256(current_path.read_bytes()).hexdigest()
+                if rebuilt_hash != current_hash:
                     findings.append(
                         {
                             "category": "artifact",

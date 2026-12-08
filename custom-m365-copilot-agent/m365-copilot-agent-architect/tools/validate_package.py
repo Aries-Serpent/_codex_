@@ -22,6 +22,7 @@ from skill_validation import (  # type: ignore[no-redef]  # noqa: E402
     SkillValidationError,
     parse_skill_markdown,
     validate_python_script_safety,
+    validate_text_script_safety,
 )
 
 DEFAULT_SOURCE = PROJECT_ROOT / "appPackage" / "build" / "m365-copilot-agent-architect.zip"
@@ -150,16 +151,6 @@ FORBIDDEN_STANDALONE_PATTERNS = (
         re.IGNORECASE,
     ),
 )
-FORBIDDEN_SCRIPT_PATTERNS = (
-    re.compile(r"\b(?:urllib|urllib3|requests|http\.client|socket)\b", re.IGNORECASE),
-    re.compile(r"\b(?:subprocess|os\.system|os\.popen)\b", re.IGNORECASE),
-    re.compile(r"\b(?:pip|pypi)\b.{0,30}\b(?:install|download)\b", re.IGNORECASE),
-    re.compile(r"\b(?:npm|pnpm|yarn)\b.{0,30}\b(?:install|add|fetch)\b", re.IGNORECASE),
-    re.compile(r"\b(?:curl|wget|Invoke-WebRequest)\b", re.IGNORECASE),
-    re.compile(r"\b(?:fetch|XMLHttpRequest)\b\s*\(", re.IGNORECASE),
-    re.compile(r"\b(?:exec|eval)\s*\(", re.IGNORECASE),
-    re.compile(r"\b(?:child_process|importlib)\b", re.IGNORECASE),
-)
 
 
 class FindingCollector:
@@ -241,6 +232,7 @@ def read_zip_source(
             f"App package exceeds " f"{MAX_APP_PACKAGE_BYTES // (1024 * 1024)} MB",
         )
     total_size = 0
+    actual_total = 0
     with zipfile.ZipFile(source, "r") as archive:
         infos = archive.infolist()
         names = [info.filename for info in infos]
@@ -285,9 +277,20 @@ def read_zip_source(
                 findings.add("archive", "archive", "ZIP decompressed size is excessive")
 
             try:
-                entries[name.replace("\\", "/")] = archive.read(info)
+                data = archive.read(info)
             except (RuntimeError, zipfile.BadZipFile, OSError) as exc:
                 findings.add("archive", name, f"Cannot read ZIP entry: {exc}")
+            else:
+                actual_total += len(data)
+                if actual_total > MAX_STANDALONE_DECOMPRESSED_BYTES:
+                    findings.add(
+                        "archive",
+                        "archive",
+                        "ZIP decompressed size exceeds "
+                        f"{MAX_STANDALONE_DECOMPRESSED_BYTES // (1024 * 1024)} MB "
+                        "after decompression",
+                    )
+                entries[name.replace("\\", "/")] = data
 
         try:
             bad_member = archive.testzip()
@@ -802,15 +805,10 @@ def check_standalone_text(
             ".bash",
             ".ps1",
         }:
-            for pattern in FORBIDDEN_SCRIPT_PATTERNS:
-                if pattern.search(text):
-                    findings.add(
-                        "script",
-                        name,
-                        "Network, package-install, shell, or dynamic-dependency "
-                        "behavior is prohibited",
-                    )
-                    break
+            try:
+                validate_text_script_safety(name, text)
+            except SkillValidationError as exc:
+                findings.add("script", name, str(exc))
 
 
 def check_standalone_skill(
@@ -1071,6 +1069,20 @@ def check_skills(entries: dict[str, bytes], findings: FindingCollector) -> None:
                             validate_python_script_safety(name, text)
                         except SkillValidationError as exc:
                             findings.add("script", name, str(exc))
+                elif pure.suffix.lower() in {
+                    ".js",
+                    ".mjs",
+                    ".cjs",
+                    ".ts",
+                    ".mts",
+                    ".sh",
+                    ".bash",
+                    ".ps1",
+                }:
+                    try:
+                        validate_text_script_safety(name, text)
+                    except SkillValidationError as exc:
+                        findings.add("script", name, str(exc))
 
     plugin_manifest = entries.get("agents/plugins/plugin-manifest.json")
     if plugin_manifest is not None:

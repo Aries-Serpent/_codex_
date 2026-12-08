@@ -29,6 +29,7 @@ from skill_validation import (  # type: ignore[no-redef]  # noqa: E402
     SkillValidationError,
     parse_skill_markdown,
     validate_python_script_safety,
+    validate_text_script_safety,
 )
 
 DEFAULT_SOURCE = PROJECT_ROOT / "appPackage" / "build" / "power-automate-d365-flow-expert.zip"
@@ -120,16 +121,6 @@ FORBIDDEN_STANDALONE_PATTERNS = (
         r"live_actions|plugins|runtimes)\"\s*:\s*(?!null|(?:\[\s*\])|(?:\{\s*\}))",
         re.IGNORECASE,
     ),
-)
-FORBIDDEN_SCRIPT_PATTERNS = (
-    re.compile(r"\b(?:urllib|urllib3|requests|http\.client|socket)\b", re.IGNORECASE),
-    re.compile(r"\b(?:subprocess|os\.system|os\.popen)\b", re.IGNORECASE),
-    re.compile(r"\b(?:pip|pypi)\b.{0,30}\b(?:install|download)\b", re.IGNORECASE),
-    re.compile(r"\b(?:npm|pnpm|yarn)\b.{0,30}\b(?:install|add|fetch)\b", re.IGNORECASE),
-    re.compile(r"\b(?:curl|wget|Invoke-WebRequest)\b", re.IGNORECASE),
-    re.compile(r"\b(?:fetch|XMLHttpRequest)\b\s*\(", re.IGNORECASE),
-    re.compile(r"\b(?:exec|eval)\s*\(", re.IGNORECASE),
-    re.compile(r"\b(?:child_process|importlib)\b", re.IGNORECASE),
 )
 
 
@@ -377,15 +368,10 @@ def check_skill_limits(
                 ".bash",
                 ".ps1",
             }:
-                for pattern in FORBIDDEN_SCRIPT_PATTERNS:
-                    if pattern.search(text):
-                        findings.add(
-                            "script",
-                            name,
-                            "Network, package-install, shell, or dynamic-dependency "
-                            "behavior is prohibited",
-                        )
-                        break
+                try:
+                    validate_text_script_safety(name, text)
+                except SkillValidationError as exc:
+                    findings.add("script", name, str(exc))
         if len(data) > MAX_SKILL_FILE_BYTES:
             findings.add(
                 "limits",
@@ -1123,15 +1109,10 @@ def check_standalone_skill(
                 ".bash",
                 ".ps1",
             }:
-                for pattern in FORBIDDEN_SCRIPT_PATTERNS:
-                    if pattern.search(text):
-                        findings.add(
-                            "standalone-skill",
-                            name,
-                            "Network, package-install, shell, or dynamic-dependency "
-                            "behavior is prohibited",
-                        )
-                        break
+                try:
+                    validate_text_script_safety(name, text)
+                except SkillValidationError as exc:
+                    findings.add("standalone-skill", name, str(exc))
             if name == "SKILL.md":
                 try:
                     skill_name, description, body = parse_skill_markdown(text)

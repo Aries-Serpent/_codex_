@@ -97,6 +97,9 @@ agents:
   - package_validation
   - state_bundle_integrity
   - deterministic_zip_building
+  - host_agent_field_generation
+  - single_skill_packaging
+  - archive_isolation
   capability_tags:
   - m365
   - declarative-agent
