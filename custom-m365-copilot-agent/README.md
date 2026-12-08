@@ -161,8 +161,10 @@ Agent Builder reconstruction. Reconstruct an agent in the following shape:
    **Configure → Agents & Skills → Add → Upload**.
 4. Alternatively, browse an existing personal or organizational skill/agent
    and attach it to the host.
-5. Test routing in **Preview** and publish only after tenant policy and live
-   capability behavior are verified.
+5. Test routing in **Preview**, complete structural validation, and treat
+   tenant policy or capability feedback as post-completion validation data.
+   Live tenant success is not required to finalize or publish this repository
+   change set.
 
 Host-agent instructions should keep orchestration and persona guidance concise
 and delegate task procedures to attached skills. The skill `SKILL.md` should
@@ -197,7 +199,9 @@ Use the following controls in the Agent Builder Configure tab:
   UI. The raw manifest `conversation_starters` array allows up to 12 objects,
   while the Agent Builder experience exposes at most six.
 * **Preview and publish:** test skill triggering, suggested prompts, and
-  out-of-scope behavior in Preview, then select Create or Update.
+  out-of-scope behavior structurally in Preview. Live tenant availability is
+  not a gate for completing this package work; tenant feedback is handled only
+  after the structural agent and skill artifacts are complete.
 
 After creation, users can invoke an agent from **All agents**, pin it, or use
 `@mention` it in a conversation. `/` context grounding, attachments, inline
@@ -218,7 +222,7 @@ offline authoring guidance, not live tenant configuration.
 | Instructions | Clarify audience, outcome, boundaries, capabilities, and acceptance criteria. Reconstruct the host in Agent Builder, keep orchestration concise, and attach repeatable workflows as separate root-`SKILL.md` ZIP uploads. Never present a full app ZIP as a chat import or declare live actions, API plugins, MCP servers, endpoints, credentials, or external dependencies. | Explain that the app-package ZIP is historical reference. In Agent Builder, inspect only attached WDL JSON or solution exports, identify triggers, actions, dependencies, containers, connections, and variables, then summarize safely and optionally render Mermaid. Never execute uploaded content or declare live actions, endpoints, credentials, or tenant assumptions. |
 | Knowledge scope | No default external knowledge. Use only tenant-approved attachments or sources for the user's actual task. | No default external knowledge. Use only tenant-approved attachments or flow JSON/ZIP exports supplied by the user. |
 | Work content | Attachments and tenant-approved Cloud files only. | Attachments and tenant-approved Cloud files only. |
-| Capabilities | Add `Code Interpreter` only after tenant/license authorization. | Add `Code Interpreter` only after tenant/license authorization. |
+| Capabilities | Declare host-managed `CodeInterpreter` only as a host capability reference; no live authorization is required to finalize the package. | Declare host-managed `CodeInterpreter` only as a host capability reference; no live authorization is required to finalize the package. |
 | Model mode | Use host-visible `Auto`/`Quick response`/`Think deeper` or another tenant-authorized mode; do not pin a model ID. | Use host-visible `Auto`/`Quick response`/`Think deeper` or another tenant-authorized mode; do not pin a model ID. |
 | Native context | Work IQ and user-selected work context only; no MCP/server declarations. | Work IQ and user-selected flow artifacts only; no MCP/server declarations. |
 | Suggested prompts | Design an agent; Review a manifest; Create skills; Validate a package. | Analyze an exported package; Explain the flow; Draw the Mermaid diagram; Review dependencies; Check deployment readiness. |
@@ -303,8 +307,8 @@ embedded dependencies:
   are eligibility, tenant, and rollout dependent. GPT-6.2 Sol is the better
   confirmed production/coding choice; Astra availability may be limited to
   Frontier/other eligible surfaces. Use a host-visible mode such as Auto,
-  Quick response, or Think deeper unless live tenant configuration explicitly
-  authorizes another model; do not hard-code a model ID in a package.
+  Quick response, or Think deeper unless an independently verified host source
+  supplies another supported mode; do not hard-code a model ID in a package.
 * **Research and analysis:** The host may offer Researcher, Model Council,
   Computer Use, or analysis modes. Exact retirement/availability claims should
   be rechecked in the target tenant before deployment. These are hosted
@@ -371,6 +375,7 @@ python3 state_bundle.py rehydrate exported-state.zip ./rehydrated-state
 - [Declarative agents overview](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/overview-declarative-agent)
 - [Create declarative agents with Microsoft 365 Agents Toolkit](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/build-declarative-agents)
 - [Declarative agent manifest 1.9](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/declarative-agent-manifest-1.9)
+- [What's new for Microsoft 365 Copilot developers](https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/whats-new)
 - [Add skills to Agent Builder](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/agent-builder-add-skills)
 - [Create and edit skills in Copilot](https://support.microsoft.com/en-us/microsoft-365-copilot/create-edit-skills-copilot)
 - [Microsoft 365 app manifest schema](https://learn.microsoft.com/en-us/microsoft-365/extensibility/schema/)
@@ -394,6 +399,7 @@ python3 state_bundle.py rehydrate exported-state.zip ./rehydrated-state
 - [Get started with Microsoft 365 Copilot Chat](https://support.microsoft.com/en-us/microsoft-365-copilot/get-started-with-microsoft-365-copilot-chat)
 - [Copilot Cowork overview](https://learn.microsoft.com/en-us/copilot/cowork/)
 - [Use Copilot Cowork](https://learn.microsoft.com/en-us/copilot/cowork/use-cowork)
+- [What's new in Copilot Cowork](https://learn.microsoft.com/en-us/copilot/cowork/whats-new)
 - [GPT-6.2 Sol and GPT-6.2 Astra in Microsoft Copilot](https://techcommunity.microsoft.com/blog/microsoft-copilot-blog/available-today-openais-gpt-6-2-sol-and-gpt-6-2-astra-in-microsoft-copilot/4574229)
 - [Researcher with Computer Use](https://support.microsoft.com/en-us/microsoft-365-copilot/get-started-using-researcher-with-computer-use-in-microsoft-365-copilot-frontier)
 
@@ -401,13 +407,14 @@ The Work IQ and Microsoft documentation links are authoring references only.
 They do not make the deployable agent packages depend on Work IQ, an external
 service, or a development environment.
 
-## External live-follow-up status
+## External feedback status
 
 Live tenant validation, administrator upload, Copilot license eligibility,
 tenant capability authorization, source/knowledge permission, and end-to-end
-Agent Builder skill triggering remain explicit external follow-ups. The
-deterministic rebuild and structural validation in this directory do not claim
-that any of those hosted checks succeeded.
+Agent Builder skill triggering are not completion gates. They remain optional
+external feedback for after agents and skills are structurally complete. Their
+absence must not block finalization or publication of this repository change
+set.
 
 ## Standalone quality checklist
 

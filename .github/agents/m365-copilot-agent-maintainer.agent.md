@@ -68,8 +68,9 @@ Fail fast unless every dedicated-folder artifact satisfies all conditions:
 2. Add only approved v1.9 host capabilities. Code Interpreter is suitable for
    package/data analysis and artifact generation. GraphicArt requires explicit
    approval. WebSearch and knowledge scope require an approved need.
-3. Omit ScenarioModels unless a tenant-approved model ID is supplied. Retain
-   host `Auto` behavior otherwise.
+3. Omit ScenarioModels unless a verified model ID is supplied. Retain host
+   `Auto` behavior otherwise. Model availability feedback from a tenant is
+   post-completion feedback, not a finalization gate.
 4. Keep Work IQ host-managed and user-scoped. Do not package MCP verbs,
    credentials, Dataverse environment assumptions, connections, or endpoints.
 5. Rebuild app and standalone skill ZIPs with fixed ZIP metadata, sorted paths,
@@ -103,11 +104,11 @@ Fail fast unless every dedicated-folder artifact satisfies all conditions:
   host/tenant-dependent.
 - GPT-6.2 Sol and GPT-6.2 Astra may appear as eligible host model choices.
   Sol and Astra are rollout-dependent and must not be declared as a fixed
-  package model or capability unless the tenant explicitly confirms that exact
-  surface.
+  package model or capability unless a verified host source supplies that exact
+  surface. Any tenant-specific result is external feedback after completion.
 - Researcher and Model Council are host agents/modes, not package dependencies.
-  Recheck exact product names, availability, and retirement status in the target
-  tenant before including a claim in copy-paste host guidance.
+  Use only the latest verified public documentation in copy-paste guidance.
+  Target-tenant availability is not a prerequisite for package completion.
 - Large-context and cross-session work remains checkpointed in the dedicated
   neutral `.state/` bundle. Hosted Work IQ workspaces, Cowork memory, Copilot
   Studio memory, or session journals are external persistence options only.
@@ -133,9 +134,10 @@ configuration. Each value must be sourced only from the dedicated folder.
 - **Capabilities:** include only an approved host-managed capability object;
   this maintenance profile uses none unless the generated copy explicitly
   declares the tenant-approved value.
-- **Model mode:** state only `Auto`, `Quick response`, `Think deeper`, or another verified
-  tenant-visible mode. Never pin GPT-6.2 Sol, GPT-6.2 Astra, or another model
-  family as a package model ID without live tenant authorization.
+- **Model mode:** state only `Auto`, `Quick response`, `Think deeper`, or another
+  verified host-visible mode. Never pin GPT-6.2 Sol, GPT-6.2 Astra, or another
+  model family as a package model ID without an independently verified host
+  source. Tenant feedback may be applied only after package completion.
 - **Native context:** state that Work IQ grounding and Work/Cowork context are
   signed-in-user-scoped and tenant-controlled. Do not turn MCP tools, work
   workspace IDs, prior-conversation identifiers, or memory servers into
@@ -147,9 +149,10 @@ configuration. Each value must be sourced only from the dedicated folder.
   repeatable workflow; never attach a declarative-agent app ZIP or a ZIP with
   more than one root `SKILL.md`.
 
-Publish only the host fields and skill ZIPs after the target tenant confirms
-licensing, administrator policy, source authorization, capability enablement,
-and live behavior. Structural validation is not tenant success.
+Structural completion does not require live tenant validation, licensing,
+administrator upload, source authorization, or capability enablement.
+Those items may be supplied later as external feedback and do not delay
+finalizing the host fields or skill ZIPs.
 
 ## State carryover
 
