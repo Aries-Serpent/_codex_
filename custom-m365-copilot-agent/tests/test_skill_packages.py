@@ -482,6 +482,48 @@ def test_easm_evaluation_harness_confidence_gate() -> None:
         assert payload["status"] == "PASS"
 
 
+def test_easm_evaluation_harness_confidence_must_be_in_contract_section() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        response = root / "response.txt"
+        response.write_text(
+            "\n".join(
+                [
+                    "## Direct Answer",
+                    "Answer",
+                    "## Evidence",
+                    "- Known / Verified: 60%",
+                    "- Inferred / Observed: 30%",
+                    "- Assumed / Unverified: 10%",
+                    "## Verified Facts",
+                    "Facts",
+                    "## Inferences",
+                    "Inferences",
+                    "## Assumptions",
+                    "Assumptions",
+                    "## Gaps",
+                    "Gaps",
+                    "## Next Actions",
+                    "Actions",
+                    "## Confidence & Source Assessment",
+                    "No confidence block.",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-evaluation-harness" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(response)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 1
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "FAIL"
+
+
 def test_power_automate_standalone_script_handles_multiple_candidates() -> None:
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
@@ -593,6 +635,53 @@ def test_power_automate_standalone_script_recurses_containers() -> None:
             action for action in payload["actions"] if action["name"] == "Nested_Action"
         )
         assert nested_action["depth"] >= 2
+
+
+def test_shipped_power_automate_app_skill_script_recurses_containers() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        flow = root / "nested.json"
+        flow.write_text(
+            json.dumps(
+                {
+                    "triggers": {"When_started": {"type": "Recurrence"}},
+                    "actions": {
+                        "Outer": {
+                            "type": "Scope",
+                            "runAfter": {},
+                            "actions": {
+                                "Inner": {
+                                    "type": "Compose",
+                                    "runAfter": {},
+                                }
+                            },
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        script = (
+            CATALOG_ROOT
+            / "power-automate-d365-flow-expert"
+            / "appPackage"
+            / "agents"
+            / "skills"
+            / "zip-solution-inspector"
+            / "scripts"
+            / "analyze_flow_zip.py"
+        )
+        result = subprocess.run(
+            [sys.executable, str(script), "--input", str(flow)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(result.stdout)
+        action_names = {action["name"] for action in payload["actions"]}
+        assert {"Outer", "Inner"} <= action_names
 
 
 def test_easm_validator_duplicate_and_confidence_checks() -> None:
@@ -757,6 +846,42 @@ def test_easm_context_compiler_reports_dependencies_and_duplicates() -> None:
         assert "missing-record" in payload["missing_dependency_ids"]
 
 
+def test_easm_context_compiler_excludes_missing_scope_records() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "easm.json"
+        source.write_text(
+            json.dumps(
+                {
+                    "objective": "Test objective",
+                    "scope": "test",
+                    "effective_time": "2026-12-01T00:00:00Z",
+                    "sections": [
+                        {
+                            "source_id": "unknown-scope",
+                            "authority_role": "primary_evidence",
+                            "effective_time": "2026-11-01T00:00:00Z",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        output = root / "context.json"
+        script = CATALOG_ROOT / "skills" / "easm-context-compiler" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(source), str(output)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        assert "unknown-scope" in payload["excluded_scope_ids"]
+        assert payload["coverage_status"] == "INCOMPLETE"
+
+
 def test_easm_validator_rejects_live_declarations() -> None:
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
@@ -776,7 +901,7 @@ def test_easm_validator_rejects_live_declarations() -> None:
                         {
                             "stable_id": "live-check",
                             "status": "active",
-                            "live_action": {"endpoint": "https://example.invalid"},
+                            "mcp_servers": ["https://example.invalid"],
                         }
                     ],
                     "validation_summary": {},

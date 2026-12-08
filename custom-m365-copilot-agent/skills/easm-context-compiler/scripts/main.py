@@ -105,16 +105,11 @@ def is_scope_applicable(
     )
     if isinstance(record_scope, list):
         normalized = {str(value).strip().lower() for value in record_scope if str(value).strip()}
-        return (
-            not normalized
-            or "*" in normalized
-            or "all" in normalized
-            or requested_scope in normalized
-        )
+        return "*" in normalized or "all" in normalized or requested_scope in normalized
     if isinstance(record_scope, str):
         normalized = record_scope.strip().lower()
-        return not normalized or normalized in {"*", "all"} or requested_scope == normalized
-    return True
+        return normalized in {"*", "all"} or requested_scope == normalized
+    return False
 
 
 def main(argv: list[str]) -> int:
@@ -172,6 +167,7 @@ def main(argv: list[str]) -> int:
             excluded_superseded.append(record)
             continue
         if not is_scope_applicable(record, requested_scope):
+            coverage_gaps.append(f"{identifier}: objective scope is missing or not applicable")
             excluded_scope.append(record)
             continue
         record_effective = parse_time(

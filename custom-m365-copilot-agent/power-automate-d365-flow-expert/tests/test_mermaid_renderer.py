@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from tools.analyze_flow_package import (
+    _flatten_actions,
     analyze_package,
     generate_mermaid,
     parse_flow_definition,
@@ -84,6 +85,8 @@ def test_switch_container_renderer() -> None:
     assert "subgraph switch_" in mermaid
     assert "Case A" in mermaid
     assert "Default" in mermaid
+    flattened_names = {action["name"] for action in _flatten_actions(flow["actions"])}
+    assert {"Choose_Path", "Case_Action", "Default_Action"} <= flattened_names
 
 
 def test_render_mermaid_accepts_json_report() -> None:

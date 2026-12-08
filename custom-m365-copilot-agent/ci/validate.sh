@@ -5,7 +5,11 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 
 cd "$ROOT"
 export PYTHONDONTWRITEBYTECODE=1
-export PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/m365-copilot-pycache"
+TMP_ROOT="$ROOT/.ci-tmp"
+mkdir -p "$TMP_ROOT"
+trap 'rm -rf "$TMP_ROOT"' EXIT HUP INT TERM
+export TMPDIR="$TMP_ROOT"
+export PYTHONPYCACHEPREFIX="$TMP_ROOT/pycache"
 python3 -m compileall -q tools tests
 python3 -m pytest -q tests/test_skill_packages.py tests/test_state_bundle.py
 python3 tools/build_skill_packages.py build --source skills --output dist/skills

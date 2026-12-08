@@ -22,6 +22,24 @@ ALLOWED_STATUSES = {
     "replaced",
     "deprecated",
 }
+LIVE_DECLARATION_KEYS = {
+    "endpoint",
+    "liveendpoint",
+    "server",
+    "servers",
+    "serverdeclaration",
+    "serverdeclarations",
+    "mcpserver",
+    "mcpservers",
+    "apiplugin",
+    "apiplugins",
+    "liveaction",
+    "liveactions",
+    "plugin",
+    "plugins",
+    "runtime",
+    "runtimes",
+}
 
 
 def schema_type_matches(value: object, expected: str) -> bool:
@@ -195,14 +213,7 @@ def main(argv: list[str]) -> int:
                 stable_ids.setdefault(stable_marker, []).append(status_value)
 
             compact_hint = re.sub(r"[^a-z]", "", key_hint.lower())
-            if compact_hint in {
-                "endpoint",
-                "liveendpoint",
-                "server",
-                "mcpserver",
-                "apiplugin",
-                "liveaction",
-            }:
+            if compact_hint in LIVE_DECLARATION_KEYS:
                 if item:
                     live_declarations.append(key_hint)
 
@@ -222,14 +233,7 @@ def main(argv: list[str]) -> int:
                         )
                         if match:
                             confidence_values.append(int(float(match.group(1))))
-                if compact in {
-                    "endpoint",
-                    "liveendpoint",
-                    "server",
-                    "mcpserver",
-                    "apiplugin",
-                    "liveaction",
-                }:
+                if compact in LIVE_DECLARATION_KEYS:
                     if value not in (None, "", [], {}):
                         live_declarations.append(str(key))
                 visit(value, str(key))
@@ -238,18 +242,7 @@ def main(argv: list[str]) -> int:
                 visit(value, key_hint)
         elif isinstance(item, str) and key_hint:
             compact_hint = re.sub(r"[^a-z]", "", key_hint.lower())
-            if (
-                compact_hint
-                in {
-                    "endpoint",
-                    "liveendpoint",
-                    "server",
-                    "mcpserver",
-                    "apiplugin",
-                    "liveaction",
-                }
-                and item.strip()
-            ):
+            if compact_hint in LIVE_DECLARATION_KEYS and item.strip():
                 live_declarations.append(key_hint)
 
     visit(data)

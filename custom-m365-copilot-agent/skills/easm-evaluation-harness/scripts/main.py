@@ -60,18 +60,19 @@ def main(argv: list[str]) -> int:
         errors.append("required heading count invalid")
         critical_failures.append("required headings must appear exactly once")
 
+    confidence_text = section_text(text, "Confidence & Source Assessment")
     numbers = [
         int(value)
         for value in re.findall(
             r"(?m)^\s*(?:-\s*)?"
             r"(?:Known / Verified|Inferred / Observed|Assumed / Unverified)"
             r":\s*(\d+)\s*%",
-            text,
+            confidence_text,
         )
     ]
     labels = re.findall(
         r"(?m)^\s*(?:-\s*)?" r"(Known / Verified|Inferred / Observed|Assumed / Unverified):",
-        text,
+        confidence_text,
     )
     if len(numbers) != 3 or len(set(labels)) != 3:
         errors.append("confidence block incomplete")

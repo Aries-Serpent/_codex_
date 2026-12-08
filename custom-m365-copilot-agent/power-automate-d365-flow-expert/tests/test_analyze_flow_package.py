@@ -149,3 +149,29 @@ def test_generic_nested_container_and_multiple_flow_candidates() -> None:
         assert "Inner_Compose" in json.dumps(report)
     finally:
         scratch.unlink(missing_ok=True)
+
+
+def test_secret_environment_and_parameter_values_are_redacted() -> None:
+    scratch = PROJECT_ROOT / "fixtures" / "secret-values-test.json"
+    try:
+        scratch.write_text(
+            json.dumps(
+                {
+                    "triggers": {"When_started": {"type": "Recurrence"}},
+                    "actions": {"Compose": {"type": "Compose", "runAfter": {}}},
+                    "parameters": {
+                        "ClientSecret": {
+                            "type": "SecureString",
+                            "defaultValue": "hunter2",
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        report = analyze_package(scratch)
+        dumped = json.dumps(report)
+        assert "hunter2" not in dumped
+        assert "[REDACTED]" in dumped
+    finally:
+        scratch.unlink(missing_ok=True)

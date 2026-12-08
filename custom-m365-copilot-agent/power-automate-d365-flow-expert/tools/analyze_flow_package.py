@@ -159,7 +159,35 @@ def _compact_key(key: object) -> str:
 
 
 def _is_secret_key(key: object) -> bool:
-    return False
+    compact = _compact_key(key)
+    if compact in {
+        "password",
+        "passwd",
+        "secret",
+        "clientsecret",
+        "secretkey",
+        "apikey",
+        "privatekey",
+        "accesstoken",
+        "refreshtoken",
+        "bearertoken",
+        "sharedsecret",
+        "connectionkey",
+    }:
+        return True
+    return any(
+        marker in compact
+        for marker in (
+            "password",
+            "passwd",
+            "secret",
+            "apikey",
+            "privatekey",
+            "accesstoken",
+            "refreshtoken",
+            "bearertoken",
+        )
+    )
 
 
 def _redact_string(value: str) -> str:
@@ -915,12 +943,12 @@ def _flatten_actions(actions: object) -> list[dict[str, object]]:
         nested = action.get("nested")
         if isinstance(nested, dict):
             for key, value in nested.items():
-                if isinstance(value, list):
-                    flattened.extend(_flatten_actions(value))
-                elif key == "cases" and isinstance(value, list):
+                if key == "cases" and isinstance(value, list):
                     for case in value:
                         if isinstance(case, dict):
                             flattened.extend(_flatten_actions(case.get("actions")))
+                elif isinstance(value, list):
+                    flattened.extend(_flatten_actions(value))
     return flattened
 
 

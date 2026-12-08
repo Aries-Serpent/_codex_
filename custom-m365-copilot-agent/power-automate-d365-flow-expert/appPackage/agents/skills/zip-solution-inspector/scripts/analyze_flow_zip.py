@@ -11,14 +11,24 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+MAX_FILES = 350
+MAX_INDIVIDUAL_SIZE = 25 * 1024 * 1024
+MAX_TOTAL_SIZE = 128 * 1024 * 1024
+MAX_ZIP_SIZE = 50 * 1024 * 1024
+
 
 def read_zip(path: Path) -> dict[str, bytes]:
+    if not path.is_file():
+        raise ValueError(f"ZIP not found: {path}")
+    if path.stat().st_size > MAX_ZIP_SIZE:
+        raise ValueError(f"archive exceeds the {MAX_ZIP_SIZE // (1024 * 1024)} MB ZIP limit")
     entries: dict[str, bytes] = {}
     total = 0
+    actual_total = 0
     normalized_names: set[str] = set()
     with zipfile.ZipFile(path) as archive:
-        if len(archive.infolist()) > 500:
-            raise ValueError("archive exceeds 500 entries")
+        if len(archive.infolist()) > MAX_FILES:
+            raise ValueError(f"archive exceeds {MAX_FILES} entries")
         for info in archive.infolist():
             if info.is_dir():
                 continue
@@ -43,12 +53,27 @@ def read_zip(path: Path) -> dict[str, bytes]:
                 raise ValueError(f"block-device entries are prohibited: {name}")
             if mode and stat.S_ISFIFO(mode):
                 raise ValueError(f"FIFO entries are prohibited: {name}")
-            if info.file_size > 32 * 1024 * 1024:
-                raise ValueError(f"entry exceeds 32 MB: {name}")
+            if info.file_size > MAX_INDIVIDUAL_SIZE:
+                raise ValueError(
+                    f"entry exceeds " f"{MAX_INDIVIDUAL_SIZE // (1024 * 1024)} MB: {name}"
+                )
             total += info.file_size
-            if total > 128 * 1024 * 1024:
+            if total > MAX_TOTAL_SIZE:
                 raise ValueError("archive exceeds 128 MB")
-            entries[normalized] = archive.read(info)
+            try:
+                data = archive.read(info)
+            except (RuntimeError, zipfile.BadZipFile, OSError) as exc:
+                raise ValueError(f"cannot safely read ZIP entry {name}: {exc}") from exc
+            if len(data) > MAX_INDIVIDUAL_SIZE:
+                raise ValueError(
+                    f"entry exceeds "
+                    f"{MAX_INDIVIDUAL_SIZE // (1024 * 1024)} MB "
+                    f"after decompression: {name}"
+                )
+            actual_total += len(data)
+            if actual_total > MAX_TOTAL_SIZE:
+                raise ValueError("archive exceeds 128 MB after decompression")
+            entries[normalized] = data
         bad_member = archive.testzip()
         if bad_member:
             raise ValueError(f"ZIP CRC check failed: {bad_member}")
@@ -73,27 +98,80 @@ def parse_actions(value: object) -> list[dict[str, Any]]:
     if not isinstance(value, dict):
         return []
     result: list[dict[str, Any]] = []
-    for name, item in value.items():
-        if not isinstance(item, dict):
-            continue
-        result.append(
-            {
-                "name": str(name),
-                "type": str(item.get("type", "Action")),
-                "runAfter": item.get("runAfter", {}),
-            }
-        )
+
+    def visit(action_map: object, branch: str | None = None, depth: int = 0) -> None:
+        if not isinstance(action_map, dict):
+            return
+        for name, item in action_map.items():
+            if not isinstance(item, dict):
+                continue
+            action_type = str(item.get("type", "Action"))
+            result.append(
+                {
+                    "name": str(name),
+                    "type": action_type,
+                    "runAfter": item.get("runAfter", {}),
+                    "branch": branch,
+                    "depth": depth,
+                }
+            )
+            compact_type = action_type.lower()
+            if compact_type == "if":
+                visit(item.get("actions"), "True", depth + 1)
+                else_value = item.get("else")
+                if isinstance(else_value, dict):
+                    visit(else_value.get("actions"), "False", depth + 1)
+            elif compact_type == "switch":
+                cases = item.get("cases")
+                if isinstance(cases, dict):
+                    for case_name, case_value in cases.items():
+                        if isinstance(case_value, dict):
+                            visit(case_value.get("actions"), f"Case {case_name}", depth + 1)
+                default_value = item.get("default")
+                if isinstance(default_value, dict):
+                    visit(default_value.get("actions"), "Default", depth + 1)
+            elif compact_type in {
+                "foreach",
+                "until",
+                "scope",
+                "dountil",
+                "dowhile",
+                "repeat",
+                "applytoeach",
+            }:
+                visit(item.get("actions"), branch, depth + 1)
+            elif isinstance(item.get("actions"), dict):
+                visit(item.get("actions"), branch, depth + 1)
+
+    visit(value)
     return result
 
 
 def mermaid(flow_name: str, actions: list[dict[str, Any]]) -> str:
+    del flow_name
     lines = ["flowchart TD", '  start["Start"]']
     predecessor = "start"
+    node_ids: dict[str, str] = {}
     for index, action in enumerate(actions, start=1):
         node = f"action_{index}"
+        node_ids[str(action["name"])] = node
         label = re.sub(r'["\n]', "'", str(action["name"]))
-        lines.append(f'  {node}["{action["type"]}: {label}"]')
-        lines.append(f"  {predecessor} --> {node}")
+        branch = action.get("branch")
+        branch_suffix = f" [{branch}]" if branch else ""
+        lines.append(f'  {node}["{action["type"]}: {label}{branch_suffix}"]')
+        run_after = action.get("runAfter")
+        if isinstance(run_after, dict) and run_after:
+            for predecessor_name, statuses in run_after.items():
+                predecessor_id = node_ids.get(str(predecessor_name))
+                if predecessor_id:
+                    status_label = (
+                        ", ".join(str(status) for status in statuses)
+                        if isinstance(statuses, list)
+                        else str(statuses)
+                    )
+                    lines.append(f"  {predecessor_id} -->|" f"{status_label or 'runAfter'}| {node}")
+        else:
+            lines.append(f"  {predecessor} --> {node}")
         predecessor = node
     return "\n".join(lines) + "\n"
 
@@ -102,6 +180,7 @@ def analyze(path: Path) -> dict[str, Any]:
     if path.suffix.lower() == ".json":
         envelope = json.loads(path.read_text(encoding="utf-8"))
         source_format = "bare_definition"
+        candidates = [(path.name, json.dumps(envelope).encode("utf-8"))]
     elif zipfile.is_zipfile(path):
         entries = read_zip(path)
         lower_names = [name.lower() for name in entries]
@@ -132,21 +211,53 @@ def analyze(path: Path) -> dict[str, Any]:
             ]
         if not candidates:
             raise ValueError("No supported WDL JSON found")
-        name, data = candidates[0]
-        envelope = json.loads(data.decode("utf-8"))
     else:
         raise ValueError("Input must be a ZIP or JSON file")
 
-    wdl = unwrap(envelope)
-    if wdl is None:
+    flows: list[dict[str, Any]] = []
+    for candidate_name, data in candidates:
+        try:
+            envelope = json.loads(data.decode("utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"No valid JSON in flow candidate {candidate_name}: {exc}") from exc
+        wdl = unwrap(envelope)
+        if wdl is None:
+            continue
+        actions = parse_actions(wdl.get("actions"))
+        flow_name = candidate_name.rsplit("/", 1)[-1]
+        if flow_name.lower().endswith(".json"):
+            flow_name = flow_name[:-5]
+        flows.append(
+            {
+                "flow_name": flow_name,
+                "triggers": wdl.get("triggers", {}),
+                "actions": actions,
+            }
+        )
+    if not flows:
         raise ValueError("No supported WDL definition found")
-    actions = parse_actions(wdl.get("actions"))
-    flow_name = path.stem
+
+    first = flows[0]
+    if len(flows) == 1:
+        aggregate_mermaid = mermaid(first["flow_name"], first["actions"])
+    else:
+        aggregate_mermaid_lines = ["flowchart TD"]
+        for index, flow in enumerate(flows, start=1):
+            flow_mermaid = mermaid(str(flow["flow_name"]), flow["actions"])
+            aggregate_mermaid_lines.append(f'  subgraph flow_{index}["Flow: {flow["flow_name"]}"]')
+            aggregate_mermaid_lines.extend(f"    {line}" for line in flow_mermaid.splitlines()[1:])
+            aggregate_mermaid_lines.append("  end")
+        aggregate_mermaid = "\n".join(aggregate_mermaid_lines) + "\n"
+    aggregate_actions = [
+        action for flow in flows for action in flow["actions"] if isinstance(action, dict)
+    ]
     return {
         "source_format": source_format,
-        "flow_name": flow_name,
-        "actions": actions,
-        "mermaid": mermaid(flow_name, actions),
+        "flow_name": first["flow_name"] if len(flows) == 1 else path.stem,
+        "flow_count": len(flows),
+        "flows": flows,
+        "actions": aggregate_actions,
+        "mermaid": aggregate_mermaid,
     }
 
 
