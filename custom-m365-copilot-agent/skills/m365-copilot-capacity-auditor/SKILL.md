@@ -49,23 +49,59 @@ bearer token, repository path, or core-repository file as evidence.
 
 1. **Bind the request**
    - Record tenant scope, user/group scope, objective, accepted evidence types,
-     source cutoff, and requested capabilities.
+     an explicit evidence cutoff, freshness window, and requested capabilities.
+   - Record the next verification test before returning a finding.
    - Reject mixed tenant contexts or stale evidence instead of averaging them.
 
 2. **Normalize the capability catalog**
    - One row per capability and scope.
    - Preserve original evidence separately from normalized conclusions.
 
-3. **Assess each dimension**
-   - Entitlement
-   - Tenant policy
-   - User/group assignment
-   - Availability
-   - Billing
-   - Knowledge and permissions
-   - Lifecycle
+3. **Assess entitlement and license evidence**
+   - Capture the assigned license or paid entitlement, the eligible product,
+     available-license count, update-channel prerequisite, and readiness export
+     date.
+   - Treat a readiness candidate or available-license count as readiness only;
+     never promote it to an assigned or enabled entitlement.
 
-4. **Select an outcome**
+4. **Assess tenant policy**
+   - Capture the exact admin control, export, or copied setting for the
+     capability and scope.
+   - Preserve disabled, partially enabled, conflicted, and
+     rollout-dependent policies separately from entitlement.
+
+5. **Assess assignment**
+   - Record all-users scope or specific users/groups; confirm the intended
+     tenant identity and deny unknown or missing assignment.
+   - License plus missing assignment yields
+     `LICENSE_PRESENT_ASSIGNMENT_MISSING`, not enablement.
+
+6. **Assess availability and rollout**
+   - Record generally available, Frontier preview, region/mobile restriction,
+     or unsupported status from source and tenant evidence.
+   - Do not treat public preview availability as tenant availability.
+
+7. **Assess billing and spend controls**
+   - Record included entitlement, required pay-as-you-go/Copilot Credits,
+     spending-policy scope, service-principal/billing prerequisites, and
+     per-user or policy budget evidence.
+   - A low credit limit can still grant Cowork access; the spending-policy
+     scope and Cowork selection are separate from the limit.
+
+8. **Assess knowledge, connectors, and permissions**
+   - Record SharePoint/OneDrive, Teams/outlook/meeting, Copilot Connector,
+     public, cross-tenant, or blocked source scope.
+   - Require connector deployment, admin consent, service-account authority,
+     source permissions, Purview controls, and Information Barrier evidence
+     when relevant.
+
+9. **Assess lifecycle**
+   - Record available, requested, approved, deployed/assigned, blocked,
+     removed, soft-deleted, restored, or permanently deleted state.
+   - An upload or screenshot never proves a publish, assignment, block, removal,
+     restore, or permanent-delete state.
+
+10. **Select an outcome**
    - `CONFIRMED_ENABLED`
    - `CONFIRMED_DISABLED`
    - `LICENSE_PRESENT_FEATURE_DISABLED`
@@ -78,17 +114,17 @@ bearer token, repository path, or core-repository file as evidence.
    - `NOT_APPLICABLE`
    - `INSUFFICIENT_EVIDENCE`
 
-5. **Preserve contradiction**
+11. **Preserve contradiction**
    - Never hide a conflicting source.
    - Use `INSUFFICIENT_EVIDENCE` or `ROLLOUT_DEPENDENT` when evidence does not
      support a stronger conclusion.
 
-6. **Identify the next verification**
+12. **Identify the next verification**
    - State the exact tenant report, control, screenshot, export, or source
      that could resolve the finding.
    - Separate tenant action from package change.
 
-7. **Prepare Agent Architect handoff**
+13. **Prepare Agent Architect handoff**
    - Identify the target agent or skill.
    - For this package, default the target to
      `m365-copilot-agent-architect`.
@@ -125,7 +161,20 @@ Audit:
 - Regional and mobile availability
 - Existing M365 Agent Architect and Power Automate D365 integration points
 
-Keep Cowork limits separate from Agent Builder and standalone ZIP limits.
+## Surface segregation
+
+- **Personal/standalone skills:** users upload a SKILL.md or one complete skill
+  ZIP directly in Copilot Chat. Keep chat-skill limits separate from
+  declarative-agent host attachment limits.
+- **Agent Builder:** a declarative host may attach up to eight complete skill
+  ZIPs. Each ZIP is 50 MB maximum, with 25 MB per file, 350 files across all
+  skills, and three supporting-file levels.
+- **Cowork:** Cowork is not Agent Builder. Its own custom-skill route includes
+  50 custom skills, 250,000-character prompt guidance, 10 MB compressed
+  archive, 50 MB uncompressed archive, and 100-file guidance.
+- **Copilot Studio:** it has its own authoring, integration, publishing,
+  workflow, and deployment model. Do not infer Studio capacity or tenancy from
+  Agent Builder evidence or package structure.
 
 ## Guardrails
 

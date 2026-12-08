@@ -10,6 +10,7 @@ import json
 import math
 import re
 import sys
+from datetime import datetime
 from typing import Any, Iterable
 
 OUTCOME_STATES = {
@@ -101,12 +102,47 @@ SECRET_PATTERNS = (
         re.IGNORECASE,
     ),
     re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,})\b"),
+    re.compile(
+        r"\b(?:password|passwd|client[_ -]?secret|license[_ -]?key)\b.{0,24}"
+        r"\s*[:=]\s*[A-Za-z0-9._~+/=-]{8,}",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
+    re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
 )
 
 FORBIDDEN_PATHS = (
     "/.git/",
     "/.github/",
     "/.codex/",
+    "/.vscode/",
+)
+
+FORBIDDEN_PATH_PATTERNS = (
+    re.compile(r"/(?:home|workspace|workspaces)/[^/\s]+/[^/\s]+/", re.IGNORECASE),
+    re.compile(r"[A-Za-z0-9-]+[/\\]_[A-Za-z0-9_-]+_", re.IGNORECASE),
+    re.compile(r"(?:^|[/\\])(?:\.git|\.github|\.codex|\.vscode)(?:[/\\]|$)", re.IGNORECASE),
+)
+
+OFFICIAL_SOURCE_HOSTS = {
+    "learn.microsoft.com",
+    "support.microsoft.com",
+    "techcommunity.microsoft.com",
+    "www.microsoft.com",
+    "microsoft.com",
+}
+
+PRIVATE_URL_PATTERNS = (
+    re.compile(
+        r"\bhttps?://(?:localhost|127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|"
+        r"192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})(?::\d+)?\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bhttps?://[^/\s]*(?:\.sharepoint\.com|\.office\.com|\.office365\.com|"
+        r"\.windows\.net|\.azure\.com|\.powerplatform\.com|graph\.microsoft\.com)\b",
+        re.IGNORECASE,
+    ),
 )
 
 
@@ -157,9 +193,48 @@ def _reject_sensitive_text(value: Any, location: str) -> None:
     for forbidden in FORBIDDEN_PATHS:
         if forbidden.lower() in lower:
             raise ValueError(f"{location} contains a forbidden repository or core path")
+    for pattern in FORBIDDEN_PATH_PATTERNS:
+        if pattern.search(value):
+            raise ValueError(f"{location} contains a forbidden repository or core path")
+    for pattern in PRIVATE_URL_PATTERNS:
+        if pattern.search(value):
+            raise ValueError(f"{location} contains a private or credential-bearing URL")
     for pattern in SECRET_PATTERNS:
         if pattern.search(value):
             raise ValueError(f"{location} contains secret-shaped content")
+
+
+def _official_source_urls(values: Iterable[str]) -> tuple[list[str], list[str]]:
+    official: list[str] = []
+    rejected: list[str] = []
+    for value in values:
+        text = value.strip()
+        match = re.match(r"https?://([^/]+)", text, re.IGNORECASE)
+        if not match:
+            rejected.append(text)
+            continue
+        host = match.group(1).lower().split("@", 1)[-1].split(":", 1)[0]
+        if host not in OFFICIAL_SOURCE_HOSTS:
+            rejected.append(text)
+            continue
+        if text.lower().startswith("http://"):
+            rejected.append(text)
+            continue
+        official.append(text)
+    return list(dict.fromkeys(official)), list(dict.fromkeys(rejected))
+
+
+def _parse_iso_date(value: str) -> datetime | None:
+    text = _text(value)
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if parsed.tzinfo is not None:
+            parsed = parsed.replace(tzinfo=None)
+        return parsed
+    except (TypeError, ValueError):
+        return None
 
 
 def _normalize_evidence_row(item: dict[str, Any], index: int) -> dict[str, Any]:
@@ -187,13 +262,49 @@ def _normalize_evidence_row(item: dict[str, Any], index: int) -> dict[str, Any]:
         explicit_outcome = "unknown"
 
     evidence_refs = _string_list(item.get("evidence_refs") or item.get("evidence"))
-    source_urls = _string_list(item.get("source_urls") or item.get("source_url"))
+    raw_source_urls = _string_list(item.get("source_urls") or item.get("source_url"))
+    source_urls, rejected_source_urls = _official_source_urls(raw_source_urls)
     contradictory = _string_list(item.get("contradictory_evidence") or item.get("contradictions"))
+    for rejected_url in rejected_source_urls:
+        contradictory.append(f"Unverified or unsupported source URL: {rejected_url}")
+    contradictory = list(dict.fromkeys(contradictory))
+
+    attribution = _normalized(item.get("attribution"))
+    if attribution not in {"supplied", "observed", "documented", "unknown"}:
+        attribution = "unknown"
+
+    evidence_source = _text(item.get("evidence_source")) or ""
+    tenant_scope = _text(item.get("tenant_scope")) or ""
+    evidence_date = _text(item.get("evidence_date")) or ""
+    evidence_type = _text(item.get("evidence_type")) or "unknown"
+    freshness = _text(item.get("freshness")) or "unknown"
+
+    missing_required_fields: list[str] = []
+    for field_name, value in (
+        ("capability", _text(item.get("capability"))),
+        ("scope", _text(item.get("scope"))),
+        ("entitlement", entitlement),
+        ("tenant_policy", tenant_policy),
+        ("assignment", assignment),
+        ("availability", availability),
+        ("billing", billing),
+        ("knowledge_permissions", knowledge_permissions),
+        ("lifecycle", lifecycle),
+        ("evidence_source", evidence_source),
+        ("evidence_date", evidence_date),
+        ("evidence_type", evidence_type),
+        ("attribution", attribution),
+        ("freshness", freshness),
+    ):
+        if not value or value == "unknown":
+            missing_required_fields.append(field_name)
 
     return {
         "id": _text(item.get("id")) or f"CAP-{index:03d}",
         "capability": _text(item.get("capability")) or "unknown",
         "scope": _text(item.get("scope")) or "unknown",
+        "evidence_source": evidence_source,
+        "tenant_scope": tenant_scope,
         "entitlement": entitlement,
         "tenant_policy": tenant_policy,
         "assignment": assignment,
@@ -205,11 +316,12 @@ def _normalize_evidence_row(item: dict[str, Any], index: int) -> dict[str, Any]:
         "confidence": _confidence(item.get("confidence")),
         "evidence_refs": evidence_refs,
         "source_urls": source_urls,
-        "evidence_date": _text(item.get("evidence_date")) or "",
-        "evidence_type": _text(item.get("evidence_type")) or "unknown",
-        "attribution": _normalized(item.get("attribution")),
+        "evidence_date": evidence_date,
+        "evidence_type": evidence_type,
+        "attribution": attribution,
         "contradictory_evidence": contradictory,
-        "freshness": _text(item.get("freshness")) or "unknown",
+        "freshness": freshness,
+        "missing_required_fields": missing_required_fields,
         "required_tenant_action": _string_list(
             item.get("required_tenant_action") or item.get("tenant_action_required")
         ),
@@ -218,23 +330,95 @@ def _normalize_evidence_row(item: dict[str, Any], index: int) -> dict[str, Any]:
     }
 
 
-def classify(row: dict[str, Any]) -> str:
-    explicit = row["outcome"]
-    if explicit != "unknown":
-        return explicit
+def _evidence_is_fresh(
+    row: dict[str, Any],
+    source_cutoff: str,
+    freshness_window_days: int,
+) -> bool:
+    freshness = _normalized(row["freshness"])
+    if freshness in {"stale", "expired", "outdated"}:
+        return False
+    evidence_date = _parse_iso_date(row["evidence_date"])
+    cutoff = _parse_iso_date(source_cutoff)
+    if evidence_date is None or cutoff is None:
+        return False
+    if evidence_date > cutoff:
+        return False
+    age_days = (cutoff - evidence_date).total_seconds() / 86400
+    return age_days <= max(1, freshness_window_days)
 
-    evidence_present = bool(
-        row["evidence_refs"]
-        or row["source_urls"]
-        or row["evidence_type"] != "unknown"
-        or row["confidence"] != "unknown"
+
+def _has_discriminating_evidence(
+    row: dict[str, Any],
+    source_cutoff: str,
+    freshness_window_days: int,
+) -> bool:
+    evidence_present = bool(row["evidence_refs"] or row["source_urls"])
+    provenance_present = bool(
+        row["evidence_source"]
+        and row["evidence_type"] != "unknown"
+        and row["attribution"] != "unknown"
     )
+    dated_and_fresh = _evidence_is_fresh(row, source_cutoff, freshness_window_days)
+    no_contradiction = not bool(row["contradictory_evidence"])
+    required_dimensions_present = not bool(row["missing_required_fields"])
+    return (
+        evidence_present
+        and provenance_present
+        and dated_and_fresh
+        and no_contradiction
+        and required_dimensions_present
+    )
+
+
+def _confirmed_enabled_supported(row: dict[str, Any]) -> bool:
+    entitled = row["entitlement"] in ENTITLEMENT_VALUES - {"no_license", "unknown"}
+    policy_enabled = row["tenant_policy"] == "enabled"
+    assigned = row["assignment"] in {"all_users", "specific_users_groups"}
+    availability_supported = row["availability"] in {
+        "generally_available",
+        "frontier_preview",
+    }
+    billing_supported = row["billing"] not in {"unknown", "budget_limit"}
+    knowledge_supported = row["knowledge_permissions"] not in {
+        "unknown",
+        "permission_blocked",
+        "cross_tenant_external",
+    }
+    lifecycle_supported = row["lifecycle"] in {
+        "available",
+        "approved",
+        "deployed_assigned",
+    }
+    return (
+        entitled
+        and policy_enabled
+        and assigned
+        and availability_supported
+        and billing_supported
+        and knowledge_supported
+        and lifecycle_supported
+    )
+
+
+def classify(
+    row: dict[str, Any],
+    source_cutoff: str = "unknown",
+    freshness_window_days: int = 90,
+) -> str:
+    explicit = row["outcome"]
     contradiction = bool(row["contradictory_evidence"])
 
     if contradiction:
         return "INSUFFICIENT_EVIDENCE"
-    if not evidence_present:
+    if not _has_discriminating_evidence(row, source_cutoff, freshness_window_days):
         return "INSUFFICIENT_EVIDENCE"
+    if explicit == "CONFIRMED_ENABLED":
+        if _confirmed_enabled_supported(row):
+            return "CONFIRMED_ENABLED"
+        return "INSUFFICIENT_EVIDENCE"
+    if explicit != "unknown":
+        return explicit
     if row["tenant_policy"] == "policy_conflict":
         return "POLICY_BLOCKED"
     if row["tenant_policy"] == "admin_action_required":
@@ -285,11 +469,14 @@ def build_matrix(payload: dict[str, Any]) -> dict[str, Any]:
     tenant_scope = _text(payload.get("tenant_scope")) or "unknown"
     user_scope = _text(payload.get("user_scope")) or "unknown"
     source_cutoff = _text(payload.get("source_cutoff")) or "unknown"
+    freshness_window_days = payload.get("freshness_window_days")
+    if type(freshness_window_days) is not int or freshness_window_days <= 0:
+        freshness_window_days = 90
 
     rows: list[dict[str, Any]] = []
     for index, raw in enumerate(_list_payload(payload), 1):
         row = _normalize_evidence_row(raw, index)
-        row["outcome"] = classify(row)
+        row["outcome"] = classify(row, source_cutoff, freshness_window_days)
         rows.append(row)
 
     counts = {state: 0 for state in OUTCOME_STATES}
@@ -396,6 +583,8 @@ def load_payload(value: str | None) -> dict[str, Any]:
             lower_value = value.lower()
             if any(marker in lower_value for marker in FORBIDDEN_PATHS):
                 raise ValueError("Input path must remain outside the repository core")
+            if any(pattern.search(value) for pattern in FORBIDDEN_PATH_PATTERNS):
+                raise ValueError("Input path must remain outside the repository core")
             with open(value, "r", encoding="utf-8") as handle:
                 raw = handle.read()
     else:
@@ -455,6 +644,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     print(f"- Objective: {result.get('objective', 'unknown')}")
     print(f"- Tenant scope: {result.get('tenant_scope', 'unknown')}")
     print(f"- User scope: {result.get('user_scope', 'unknown')}")
+    print(f"- Source cutoff: {result.get('source_cutoff', 'unknown')}")
     print(f"- Status: {result.get('status', 'unknown')}")
     if result.get("error"):
         print(f"- Error: {result['error']}")
@@ -462,22 +652,31 @@ def main(argv: Iterable[str] | None = None) -> int:
     print("## Capability matrix")
     print()
     print(
-        "| Capability | Outcome | Entitlement | Tenant policy | Assignment | Availability | Billing | Lifecycle |"
+        "| Capability | Scope | Outcome | Entitlement | Tenant policy | Assignment "
+        "| Availability | Billing | Knowledge permissions | Lifecycle "
+        "| Evidence date | Evidence type | Attribution | Evidence refs | Source URLs |"
     )
-    print("|---|---|---|---|---|---|---|---|")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for row in result.get("capability_matrix", []):
         print(
             "| "
             + " | ".join(
                 [
                     str(row.get("capability", "unknown")),
+                    str(row.get("scope", "unknown")),
                     str(row.get("outcome", "INSUFFICIENT_EVIDENCE")),
                     str(row.get("entitlement", "unknown")),
                     str(row.get("tenant_policy", "unknown")),
                     str(row.get("assignment", "unknown")),
                     str(row.get("availability", "unknown")),
                     str(row.get("billing", "unknown")),
+                    str(row.get("knowledge_permissions", "unknown")),
                     str(row.get("lifecycle", "unknown")),
+                    str(row.get("evidence_date", "unknown")),
+                    str(row.get("evidence_type", "unknown")),
+                    str(row.get("attribution", "unknown")),
+                    "<br>".join(str(ref) for ref in row.get("evidence_refs", [])) or "none",
+                    "<br>".join(str(url) for url in row.get("source_urls", [])) or "none",
                 ]
             )
             + " |"

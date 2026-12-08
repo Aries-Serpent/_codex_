@@ -38,6 +38,11 @@ authorization. Structural completion is complete only at the package level;
 tenant licensing, administrator upload, capability enablement, and Preview
 results remain external tenant evidence.
 
+The maintainer scope includes capacity-auditor source, evidence taxonomy,
+source-register, host-routing, tests, fixture data, state bundles, skill ZIP,
+catalog documentation, and drift/CRC checks. Live tenant proof remains external
+and is not a prerequisite for package maintenance or structural completion.
+
 An existing repository maintainer profile outside this directory declares
 `execute` and `edit` tools even while its mission disallows process execution
 and writes outside the M365 catalog. It was not modified during this scoped
@@ -62,6 +67,25 @@ Verified from Microsoft Learn on 2026-12-08:
   and 100 files. These values do not replace Agent Builder or standalone ZIP limits.
 - Work IQ is user/tenant-scoped and MCP/server resources remain host-runtime
   functions; package files do not embed tools, endpoints, or credentials.
+
+### M365 Capacity Auditor official-source alignment
+
+The capacity auditor source register is validated against Microsoft Learn:
+
+- [Microsoft 365 agent management](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/manage-copilot-agents-integrated-apps)
+- [Microsoft 365 readiness report](https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/microsoft-365-copilot-readiness)
+- [Agent Builder](https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/agent-builder)
+- [Declarative-agent skills](https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/declarative-agent-skills)
+- [Manifest v1.9](https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/declarative-agent-manifest-1.9)
+- [Behavior overrides](https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/declarative-agent-best-practices)
+- [Code Interpreter](https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/code-interpreter)
+- [Work IQ](https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/work-iq/)
+- [Enable Work IQ](https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/work-iq/enable-work-iq)
+- [Manage Cowork](https://learn.microsoft.com/en-us/copilot/cowork/cowork-admin-governance)
+- [Customize Cowork](https://learn.microsoft.com/en-us/copilot/cowork/copilot/cowork/cowork-customize)
+- [Manage plugins, skills, and MCP servers](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/manage-plugins-skills-mcp-servers)
+- [Copilot connectors](https://learn.microsoft.com/en-us/microsoft-365/copilot/connectors/deployment-overview)
+- [Purview DLP for Copilot](https://learn.microsoft.com/en-us/purview/dlp-microsoft365-copilot-location-learn-about)
 
 ## Distribution and installation contract
 

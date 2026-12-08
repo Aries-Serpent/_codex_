@@ -1,0 +1,212 @@
+{
+  "objective": "Fixture matrix for capacity evidence taxonomy",
+  "tenant_scope": "fixture-tenant",
+  "source_cutoff": "2026-12-08",
+  "freshness_window_days": 90,
+  "accessed_at": "2026-12-08",
+  "capabilities": [
+    {
+      "capability": "No evidence",
+      "scope": "tenant",
+      "outcome": "CONFIRMED_ENABLED"
+    },
+    {
+      "capability": "Partial evidence",
+      "scope": "tenant",
+      "entitlement": "per_user_license",
+      "evidence_refs": ["fixture:license-only"]
+    },
+    {
+      "capability": "Conflicting evidence",
+      "scope": "tenant",
+      "evidence_refs": ["fixture:enabled", "fixture:disabled"],
+      "evidence_source": "fixture-admin-exports",
+      "evidence_date": "2026-12-07",
+      "evidence_type": "admin_control_export",
+      "attribution": "supplied",
+      "freshness": "fresh",
+      "contradictory_evidence": ["enabled and disabled reports conflict"]
+    },
+    {
+      "capability": "Stale evidence",
+      "scope": "tenant",
+      "outcome": "CONFIRMED_ENABLED",
+      "evidence_refs": ["fixture:stale-export"],
+      "evidence_source": "fixture-admin-export",
+      "evidence_date": "2025-12-08",
+      "evidence_type": "admin_control_export",
+      "attribution": "supplied",
+      "freshness": "stale"
+    },
+    {
+      "capability": "License present feature disabled",
+      "scope": "tenant",
+      "outcome": "LICENSE_PRESENT_FEATURE_DISABLED",
+      "evidence_refs": ["fixture:license-feature-export"],
+      "evidence_source": "fixture-admin-export",
+      "evidence_date": "2026-12-07",
+      "evidence_type": "admin_control_export",
+      "attribution": "supplied",
+      "freshness": "fresh"
+    },
+    {
+      "capability": "License present assignment missing",
+      "scope": "tenant",
+      "outcome": "LICENSE_PRESENT_ASSIGNMENT_MISSING",
+      "evidence_refs": ["fixture:license-assignment-export"],
+      "evidence_source": "fixture-admin-export",
+      "evidence_date": "2026-12-07",
+      "evidence_type": "license_assignment_export",
+      "attribution": "supplied",
+      "freshness": "fresh"
+    },
+    {
+      "capability": "Admin action required",
+      "scope": "Work IQ",
+      "outcome": "ADMIN_ACTION_REQUIRED",
+      "evidence_refs": ["fixture:work-iq-admin-export"],
+      "evidence_source": "fixture-admin-export",
+      "evidence_date": "2026-12-07",
+      "evidence_type": "admin_control_export",
+      "attribution": "supplied",
+      "freshness": "fresh"
+    },
+    {
+      "capability": "Billing required",
+      "scope": "Cowork",
+      "outcome": "BILLING_REQUIRED",
+      "billing": "spending_policy_required",
+      "evidence_refs": ["fixture:cowork-spending-policy"],
+      "evidence_source": "fixture-admin-export",
+      "evidence_date": "2026-12-07",
+      "evidence_type": "billing_policy_export",
+      "attribution": "supplied",
+      "freshness": "fresh"
+    },
+    {
+      "capability": "Policy blocked",
+      "scope": "Copilot connector",
+      "outcome": "POLICY_BLOCKED",
+      "tenant_policy": "disabled",
+      "evidence_refs": ["fixture:policy-export"],
+      "evidence_source": "fixture-admin-export",
+      "evidence_date": "2026-12-07",
+      "evidence_type": "policy_export",
+      "attribution": "supplied",
+      "freshness": "fresh"
+    },
+    {
+      "capability": "Rollout dependent",
+      "scope": "model",
+      "outcome": "ROLLOUT_DEPENDENT",
+      "availability": "rollout_dependent",
+      "evidence_refs": ["fixture:model-rollout-export"],
+      "evidence_source": "fixture-admin-export",
+      "evidence_date": "2026-12-07",
+      "evidence_type": "model_availability_export",
+      "attribution": "supplied",
+      "freshness": "fresh"
+    },
+    {
+      "capability": "Source permission blocked",
+      "scope": "Copilot connector",
+      "outcome": "PERMISSION_BLOCKED",
+      "knowledge_permissions": "permission_blocked",
+      "evidence_refs": ["fixture:connector-permission-report"],
+      "evidence_source": "fixture-admin-export",
+      "evidence_date": "2026-12-07",
+      "evidence_type": "connector_permission_report",
+      "attribution": "supplied",
+      "freshness": "fresh"
+    },
+    {
+      "capability": "Cowork spending-policy access",
+      "scope": "group",
+      "outcome": "CONFIRMED_DISABLED",
+      "billing": "spending_policy_required",
+      "tenant_policy": "disabled",
+      "assignment": "no_users",
+      "evidence_refs": ["fixture:cowork-access-export"],
+      "evidence_source": "fixture-admin-export",
+      "evidence_date": "2026-12-07",
+      "evidence_type": "spending_policy_export",
+      "attribution": "supplied",
+      "freshness": "fresh"
+    },
+    {
+      "capability": "Work IQ",
+      "scope": "tenant",
+      "outcome": "ADMIN_ACTION_REQUIRED",
+      "billing": "paygo_required",
+      "evidence_refs": ["fixture:work-iq-billing-service-principal"],
+      "evidence_source": "fixture-admin-export",
+      "evidence_date": "2026-12-07",
+      "evidence_type": "billing_and_principal_export",
+      "attribution": "supplied",
+      "freshness": "fresh"
+    },
+    {
+      "capability": "Agent Builder",
+      "scope": "group",
+      "outcome": "ROLLOUT_DEPENDENT",
+      "availability": "rollout_dependent",
+      "evidence_refs": ["fixture:agent-builder-rollout"],
+      "evidence_source": "fixture-admin-export",
+      "evidence_date": "2026-12-07",
+      "evidence_type": "availability_export",
+      "attribution": "supplied",
+      "freshness": "fresh"
+    },
+    {
+      "capability": "Code Interpreter",
+      "scope": "declarative-agent",
+      "outcome": "CONFIRMED_DISABLED",
+      "tenant_policy": "disabled",
+      "evidence_refs": ["fixture:code-interpreter-export"],
+      "evidence_source": "fixture-admin-export",
+      "evidence_date": "2026-12-07",
+      "evidence_type": "admin_control_export",
+      "attribution": "supplied",
+      "freshness": "fresh"
+    },
+    {
+      "capability": "Copilot connector",
+      "scope": "tenant",
+      "outcome": "ADMIN_ACTION_REQUIRED",
+      "lifecycle": "requested",
+      "evidence_refs": ["fixture:connector-consent-deployment"],
+      "evidence_source": "fixture-admin-export",
+      "evidence_date": "2026-12-07",
+      "evidence_type": "connector_deployment_export",
+      "attribution": "supplied",
+      "freshness": "fresh"
+    },
+    {
+      "capability": "Purview and Information Barriers",
+      "scope": "tenant",
+      "outcome": "INSUFFICIENT_EVIDENCE",
+      "tenant_policy": "unknown",
+      "evidence_refs": ["fixture:purview-partial"],
+      "evidence_source": "fixture-admin-export",
+      "evidence_date": "2026-12-07",
+      "evidence_type": "purview_export",
+      "attribution": "supplied",
+      "freshness": "fresh"
+    },
+    {
+      "capability": "Unknown model availability",
+      "scope": "tenant",
+      "outcome": "ROLLOUT_DEPENDENT",
+      "availability": "unknown",
+      "evidence_refs": ["fixture:model-unavailable"],
+      "evidence_source": "fixture-official-source",
+      "evidence_date": "2026-12-07",
+      "evidence_type": "official_document",
+      "attribution": "documented",
+      "freshness": "fresh",
+      "source_urls": [
+        "https://learn.microsoft.com/en-us/microsoft-copilot-studio/prompt-model-availability"
+      ]
+    }
+  ]
+}

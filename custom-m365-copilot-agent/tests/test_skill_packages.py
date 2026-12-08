@@ -49,7 +49,7 @@ def write_skill_source(
     return source
 
 
-def test_catalog_builds_eight_uploadable_skill_packages() -> None:
+def test_catalog_builds_all_uploadable_skill_packages() -> None:
     with tempfile.TemporaryDirectory() as temp:
         output = Path(temp) / "dist" / "skills"
         result = build_all_skill_packages(
@@ -140,16 +140,44 @@ def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
     assert "approval_authority" in script_text
     assert "**Title:** M365 Capacity Auditor" in host_text
     assert "No live action or MCP declaration" in host_text
+    assert "No fixed model ID" in host_text
+
+    catalog_text = (source / "references" / "capability-catalog.md").read_text(encoding="utf-8")
+    for official_url in (
+        "https://learn.microsoft.com/en-us/microsoft-agent-365/admin/manage-copilot-agents-integrated-apps",
+        "https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/microsoft-365-copilot-readiness",
+        "https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/agent-builder",
+        "https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/declarative-agent-skills",
+        "https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/declarative-agent-manifest-1.9",
+        "https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/declarative-agent-best-practices",
+        "https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/code-interpreter",
+        "https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/work-iq/",
+        "https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/work-iq/enable-work-iq",
+        "https://learn.microsoft.com/en-us/copilot/cowork/cowork-admin-governance",
+        "https://learn.microsoft.com/en-us/copilot/cowork/copilot/cowork/cowork-customize",
+        "https://learn.microsoft.com/en-us/microsoft-agent-365/admin/manage-plugins-skills-mcp-servers",
+        "https://learn.microsoft.com/en-us/microsoft-365/copilot/connectors/deployment-overview",
+        "https://learn.microsoft.com/en-us/purview/dlp-microsoft365-copilot-location-learn-about",
+    ):
+        assert official_url in catalog_text
 
     payload = json.dumps(
         {
             "objective": "Audit Code Interpreter enablement",
             "tenant_scope": "fixture-tenant",
             "user_scope": "specific-users",
+            "source_cutoff": "2026-12-08",
+            "freshness_window_days": 90,
+            "accessed_at": "2026-12-08",
             "capabilities": [
                 {
                     "capability": "Code Interpreter",
                     "scope": "declarative-agent",
+                    "evidence_source": "fixture-admin-export",
+                    "evidence_date": "2026-12-07",
+                    "evidence_type": "admin_control_export",
+                    "attribution": "supplied",
+                    "freshness": "fresh",
                     "entitlement": "per_user_license",
                     "tenant_policy": "enabled",
                     "assignment": "specific_users_groups",
@@ -177,6 +205,7 @@ def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
     assert result["handoff"]["target_agent_or_skill"] == "m365-copilot-agent-architect"
     assert result["authorization"]["live_mutation"] is False
     assert result["authorization"]["approval_authority"] is False
+    assert result["status"] == "pass"
 
     secret_payload = json.dumps(
         {
@@ -200,6 +229,165 @@ def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
     secret_result = json.loads(secret_run.stdout)
     assert secret_result["status"] == "unknown"
     assert "secret-shaped" in secret_result["error"]
+
+    def run_capacity(payload: dict[str, object]) -> dict[str, object]:
+        completed_case = subprocess.run(
+            [sys.executable, str(script), "--json"],
+            input=json.dumps(payload),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert completed_case.returncode == 0, completed_case.stderr
+        return cast(dict[str, object], json.loads(completed_case.stdout))
+
+    no_evidence = run_capacity(
+        {
+            "source_cutoff": "2026-12-08",
+            "capabilities": [
+                {
+                    "capability": "No Evidence",
+                    "scope": "tenant",
+                    "outcome": "CONFIRMED_ENABLED",
+                }
+            ],
+        }
+    )
+    no_evidence_rows = cast(list[dict[str, object]], no_evidence["capability_matrix"])
+    assert no_evidence_rows[0]["outcome"] == "INSUFFICIENT_EVIDENCE"
+
+    stale_evidence = run_capacity(
+        {
+            "source_cutoff": "2026-12-08",
+            "freshness_window_days": 30,
+            "capabilities": [
+                {
+                    "capability": "Stale Evidence",
+                    "scope": "tenant",
+                    "outcome": "CONFIRMED_ENABLED",
+                    "entitlement": "per_user_license",
+                    "tenant_policy": "enabled",
+                    "assignment": "all_users",
+                    "availability": "generally_available",
+                    "billing": "included",
+                    "knowledge_permissions": "public",
+                    "lifecycle": "deployed_assigned",
+                    "evidence_refs": ["fixture:stale-export"],
+                    "evidence_source": "fixture-admin-export",
+                    "evidence_date": "2026-10-01",
+                    "evidence_type": "admin_control_export",
+                    "attribution": "supplied",
+                    "freshness": "stale",
+                }
+            ],
+        }
+    )
+    stale_rows = cast(list[dict[str, object]], stale_evidence["capability_matrix"])
+    assert stale_rows[0]["outcome"] == "INSUFFICIENT_EVIDENCE"
+
+    conflicting_evidence = run_capacity(
+        {
+            "source_cutoff": "2026-12-08",
+            "capabilities": [
+                {
+                    "capability": "Conflicting Evidence",
+                    "scope": "tenant",
+                    "evidence_refs": ["fixture:enabled-export", "fixture:disabled-export"],
+                    "evidence_source": "fixture-admin-export",
+                    "evidence_date": "2026-12-07",
+                    "evidence_type": "admin_control_export",
+                    "attribution": "supplied",
+                    "freshness": "fresh",
+                    "contradictory_evidence": ["Enabled report and disabled report conflict"],
+                    "outcome": "CONFIRMED_ENABLED",
+                }
+            ],
+        }
+    )
+    conflicting_rows = cast(list[dict[str, object]], conflicting_evidence["capability_matrix"])
+    assert conflicting_rows[0]["outcome"] == "INSUFFICIENT_EVIDENCE"
+
+    assignment_missing = run_capacity(
+        {
+            "source_cutoff": "2026-12-08",
+            "capabilities": [
+                {
+                    "capability": "License Present Assignment Missing",
+                    "scope": "tenant",
+                    "outcome": "LICENSE_PRESENT_ASSIGNMENT_MISSING",
+                    "entitlement": "per_user_license",
+                    "tenant_policy": "enabled",
+                    "assignment": "not_assigned",
+                    "availability": "generally_available",
+                    "billing": "included",
+                    "knowledge_permissions": "public",
+                    "lifecycle": "available",
+                    "evidence_refs": ["fixture:license-export"],
+                    "evidence_source": "fixture-admin-export",
+                    "evidence_date": "2026-12-07",
+                    "evidence_type": "license_export",
+                    "attribution": "supplied",
+                    "freshness": "fresh",
+                }
+            ],
+        }
+    )
+    assignment_rows = cast(list[dict[str, object]], assignment_missing["capability_matrix"])
+    assert assignment_rows[0]["outcome"] == "LICENSE_PRESENT_ASSIGNMENT_MISSING"
+
+    core_path = run_capacity(
+        {
+            "capabilities": [
+                {
+                    "capability": "Boundary",
+                    "scope": "/home/runner/work/_codex_/.github/workflows/ci.yml",
+                }
+            ]
+        }
+    )
+    assert core_path["status"] == "unknown"
+    assert "forbidden repository or core path" in str(core_path["error"])
+
+    private_url = run_capacity(
+        {
+            "capabilities": [
+                {
+                    "capability": "Private Source",
+                    "source_urls": ["https://tenant.sharepoint.com/sites/private"],
+                }
+            ]
+        }
+    )
+    assert private_url["status"] == "unknown"
+    assert "private or credential-bearing URL" in str(private_url["error"])
+
+    fixture_json = (CATALOG_ROOT / "tests" / "fixtures" / "evidence-taxonomy.json").read_text(
+        encoding="utf-8"
+    )
+    json_fixture_run = subprocess.run(
+        [sys.executable, str(script), "--json"],
+        input=fixture_json,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert json_fixture_run.returncode == 0, json_fixture_run.stderr
+    json_fixture_result = json.loads(json_fixture_run.stdout)
+    assert len(json_fixture_result["capability_matrix"]) >= 18
+
+    fixture_csv = (CATALOG_ROOT / "tests" / "fixtures" / "evidence-taxonomy.csv").read_text(
+        encoding="utf-8"
+    )
+    csv_fixture_run = subprocess.run(
+        [sys.executable, str(script), "--json"],
+        input=fixture_csv,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert csv_fixture_run.returncode == 0, csv_fixture_run.stderr
+    csv_fixture_result = json.loads(csv_fixture_run.stdout)
+    assert len(csv_fixture_result["capability_matrix"]) >= 10
 
     with tempfile.TemporaryDirectory() as temp:
         zip_path = Path(temp) / "m365-copilot-capacity-auditor.skill.zip"
@@ -226,6 +414,7 @@ def test_m365_catalog_declares_maintenance_and_host_limit_segregation() -> None:
         "merge",
         "## Official source verification snapshot",
         "discourage_model_knowledge",
+        "M365 Capacity Auditor official-source alignment",
     ):
         assert required in readme
     for required in (

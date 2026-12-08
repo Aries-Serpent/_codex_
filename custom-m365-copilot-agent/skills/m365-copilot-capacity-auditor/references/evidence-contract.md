@@ -25,6 +25,25 @@ Every evidence row should contain:
 - `freshness`
 - `next_verification`
 
+The submitted payload should also contain:
+
+- `source_cutoff` — the explicit date through which evidence is current.
+- `freshness_window_days` — optional bounded freshness policy; default 90.
+- `accessed_at` — the date or timestamp of evidence collection.
+
+An evidence row cannot promote `CONFIRMED_ENABLED` without:
+
+- A concrete evidence reference or official Microsoft Learn source URL.
+- `evidence_date`
+- `evidence_type`
+- `attribution`
+- A source cutoff that proves freshness.
+- Entitlement, tenant policy, assignment, availability, billing, knowledge,
+  and lifecycle values that do not contradict one another.
+
+A stale, missing, future-dated, contradictory, or insufficiently attributable
+row is preserved as `INSUFFICIENT_EVIDENCE`.
+
 ## Attribution
 
 Use one of:
@@ -59,9 +78,11 @@ Never accept or include:
 
 - Passwords
 - API keys
-- ****** JWT tokens
+- JWT tokens
 - License keys
+- Client secrets
 - Private URLs
+- Credential-bearing localhost, SharePoint, Graph, Azure, and tenant URLs
 - Repository core paths
 - GitHub workflow paths
 - Tenant identity values that are unnecessary for the finding
