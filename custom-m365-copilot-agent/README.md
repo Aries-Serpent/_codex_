@@ -131,6 +131,7 @@ build intermediates, tenant values, or external runtime configuration.
 | EASM Evaluation Harness | [Standalone SKILL.md](skills/easm-evaluation-harness/SKILL.md) | [Skill ZIP](dist/skills/easm-evaluation-harness.skill.zip) |
 | EASM Validator | [Standalone SKILL.md](skills/easm-validator/SKILL.md) | [Skill ZIP](dist/skills/easm-validator.skill.zip) |
 | Rubber-Duck Adversarial | [Standalone SKILL.md](skills/rubber-duck-adversarial/SKILL.md) | [Skill ZIP](dist/skills/rubber-duck-adversarial.skill.zip) |
+| M365 Copilot Capacity Auditor | [Standalone SKILL.md](skills/m365-copilot-capacity-auditor/SKILL.md) | [Skill ZIP](dist/skills/m365-copilot-capacity-auditor.skill.zip) |
 
 Each skill uses one root `SKILL.md`, trigger-rich YAML front matter, and
 progressive disclosure through optional `references/`, `assets/`, and
@@ -158,6 +159,28 @@ Agent Builder host:
 
 The detailed copy-paste fields are in
 `skills/rubber-duck-adversarial/references/m365-host-routing.md`.
+
+### M365 Copilot Capacity Auditor host blueprint
+
+Use the standalone skill as an evidence-first capacity and enablement reviewer
+attached to an Agent Builder host:
+
+* **Title:** M365 Capacity Auditor
+* **Description:** Audits M365 Copilot licensing, policy, assignment,
+  availability, billing, knowledge, lifecycle, and enablement evidence.
+* **Knowledge:** only uploaded exports, administrator-provided reports,
+  approved attachments, and official source extracts.
+* **Work content:** attachments and approved Cloud files only.
+* **Skills:** attach
+  `dist/skills/m365-copilot-capacity-auditor.skill.zip` once.
+* **Capabilities:** no live action or MCP declaration. A host may enable
+  Code Interpreter only when the tenant explicitly authorizes it.
+* **Suggested prompts:** audit licensing readiness, identify enabled and disabled
+  capabilities, audit Agent Builder and skill limits, audit Work IQ billing,
+  audit Cowork spending-policy access, and prepare an Agent Architect handoff.
+
+The detailed copy-paste fields are in
+`skills/m365-copilot-capacity-auditor/references/m365-host-routing.md`.
 
 ### Existing dedicated-agent review status
 

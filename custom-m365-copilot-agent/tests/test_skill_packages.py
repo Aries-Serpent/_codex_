@@ -49,7 +49,7 @@ def write_skill_source(
     return source
 
 
-def test_catalog_builds_seven_uploadable_skill_packages() -> None:
+def test_catalog_builds_eight_uploadable_skill_packages() -> None:
     with tempfile.TemporaryDirectory() as temp:
         output = Path(temp) / "dist" / "skills"
         result = build_all_skill_packages(
@@ -66,6 +66,7 @@ def test_catalog_builds_seven_uploadable_skill_packages() -> None:
             "easm-evaluation-harness",
             "easm-validator",
             "rubber-duck-adversarial",
+            "m365-copilot-capacity-auditor",
         }
         for skill in skills:
             zip_path = Path(str(skill["output"]))
@@ -120,6 +121,96 @@ def test_rubber_duck_adversarial_skill_is_advisory_and_read_only() -> None:
                 "references/output-contract.md",
                 "references/reasoning-protocol.md",
             }
+
+
+def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
+    source = CATALOG_ROOT / "skills" / "m365-copilot-capacity-auditor"
+    validation = validate_skill_source(source)
+    assert validation["name"] == "m365-copilot-capacity-auditor"
+    assert validation["files"] == 8
+
+    skill_text = (source / "SKILL.md").read_text(encoding="utf-8")
+    script_text = (source / "scripts" / "capacity_matrix.py").read_text(encoding="utf-8")
+    host_text = (source / "references" / "m365-host-routing.md").read_text(encoding="utf-8")
+
+    assert "M365 Copilot Capacity Auditor" in skill_text
+    assert "INSUFFICIENT_EVIDENCE" in skill_text
+    assert "m365-copilot-agent-architect" in skill_text
+    assert "live_mutation" not in script_text or "False" in script_text
+    assert "approval_authority" in script_text
+    assert "**Title:** M365 Capacity Auditor" in host_text
+    assert "No live action or MCP declaration" in host_text
+
+    payload = json.dumps(
+        {
+            "objective": "Audit Code Interpreter enablement",
+            "tenant_scope": "fixture-tenant",
+            "user_scope": "specific-users",
+            "capabilities": [
+                {
+                    "capability": "Code Interpreter",
+                    "scope": "declarative-agent",
+                    "entitlement": "per_user_license",
+                    "tenant_policy": "enabled",
+                    "assignment": "specific_users_groups",
+                    "availability": "generally_available",
+                    "billing": "included",
+                    "knowledge_permissions": "sharepoint_onedrive",
+                    "lifecycle": "deployed_assigned",
+                    "confidence": 0.9,
+                    "evidence_refs": ["fixture:admin-export"],
+                }
+            ],
+        }
+    )
+    script = source / "scripts" / "capacity_matrix.py"
+    completed = subprocess.run(
+        [sys.executable, str(script), "--json"],
+        input=payload,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    result = json.loads(completed.stdout)
+    assert result["schema"] == "m365.capacity-auditor.v1"
+    assert result["handoff"]["target_agent_or_skill"] == "m365-copilot-agent-architect"
+    assert result["authorization"]["live_mutation"] is False
+    assert result["authorization"]["approval_authority"] is False
+
+    secret_payload = json.dumps(
+        {
+            "capabilities": [
+                {
+                    "capability": "Work IQ",
+                    "tenant_policy": "enabled",
+                    "evidence_refs": ["api_key=ABCD1234EFGH5678"],
+                }
+            ]
+        }
+    )
+    secret_run = subprocess.run(
+        [sys.executable, str(script), "--json"],
+        input=secret_payload,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert secret_run.returncode == 0
+    secret_result = json.loads(secret_run.stdout)
+    assert secret_result["status"] == "unknown"
+    assert "secret-shaped" in secret_result["error"]
+
+    with tempfile.TemporaryDirectory() as temp:
+        zip_path = Path(temp) / "m365-copilot-capacity-auditor.skill.zip"
+        result = build_skill_package(source, zip_path)
+        validation = validate_skill_zip(zip_path)
+        assert validation["ok"] is True
+        assert result["name"] == "m365-copilot-capacity-auditor"
+        with zipfile.ZipFile(zip_path, "r") as archive:
+            assert "SKILL.md" in archive.namelist()
+            assert sum(entry.rsplit("/", 1)[-1] == "SKILL.md" for entry in archive.namelist()) == 1
+            assert "scripts/capacity_matrix.py" in archive.namelist()
 
 
 def test_m365_catalog_declares_maintenance_and_host_limit_segregation() -> None:
