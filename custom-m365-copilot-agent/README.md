@@ -9,7 +9,8 @@ The package catalog now separates two artifact classes:
 
 * **Historical declarative-agent app packages** remain under each agent
   `appPackage/build/` directory. They are reference implementations of the
-  pre-skill packaging model and are retained for compatibility and provenance.
+  full declarative-agent app-package model (Teams app manifest plus
+  declarative-agent JSON) and are retained for compatibility and provenance.
   Microsoft 365 Copilot Chat does not provide a general end-user `.zip` import
   for these full `manifest.json` plus declarative-agent packages.
 * **Uploadable skill packages** are new single-SKILL.md distributions under
@@ -175,7 +176,9 @@ Use the following controls in the Agent Builder Configure tab:
 
 * **Identity:** select or upload an icon, set a title of no more than 30
   characters, and enter a concise agent description under
-  **Describe your agent** of no more than 1,000 characters.
+  **Describe your agent** of no more than 1,000 characters. The underlying
+  manifest's raw `name` field allows up to 100 characters, but Agent Builder's
+  Configure UI retains the stricter 30-character title limit.
 * **Instructions:** stay within 8,000 characters. Put persona, grounding
   precedence, safety boundaries, and request-to-skill delegation rules here.
 * **Agents & Skills:** use **Add → Upload** for complete single-skill ZIP
@@ -190,7 +193,9 @@ Use the following controls in the Agent Builder Configure tab:
 * **Work content:** configure Cloud files, Outlook, Teams, Fabric, Copilot
   connectors, Web search, and Attachments separately. The signed-in user's
   Microsoft Entra permissions and tenant policies remain authoritative.
-* **Suggested prompts:** configure up to six title/message starter cards.
+* **Suggested prompts:** configure up to six title/message starter cards in the
+  UI. The raw manifest `conversation_starters` array allows up to 12 objects,
+  while the Agent Builder experience exposes at most six.
 * **Preview and publish:** test skill triggering, suggested prompts, and
   out-of-scope behavior in Preview, then select Create or Update.
 
@@ -214,6 +219,8 @@ offline authoring guidance, not live tenant configuration.
 | Knowledge scope | No default external knowledge. Use only tenant-approved attachments or sources for the user's actual task. | No default external knowledge. Use only tenant-approved attachments or flow JSON/ZIP exports supplied by the user. |
 | Work content | Attachments and tenant-approved Cloud files only. | Attachments and tenant-approved Cloud files only. |
 | Capabilities | Add `Code Interpreter` only after tenant/license authorization. | Add `Code Interpreter` only after tenant/license authorization. |
+| Model mode | Use host-visible `Auto`/`Quick response`/`Think deeper` or another tenant-authorized mode; do not pin a model ID. | Use host-visible `Auto`/`Quick response`/`Think deeper` or another tenant-authorized mode; do not pin a model ID. |
+| Native context | Work IQ and user-selected work context only; no MCP/server declarations. | Work IQ and user-selected flow artifacts only; no MCP/server declarations. |
 | Suggested prompts | Design an agent; Review a manifest; Create skills; Validate a package. | Analyze an exported package; Explain the flow; Draw the Mermaid diagram; Review dependencies; Check deployment readiness. |
 | Agents & Skills | Attach `dist/skills/m365-copilot-agent-architect.skill.zip`. | Attach `dist/skills/power-automate-d365-flow-expert.skill.zip`. |
 
@@ -245,9 +252,17 @@ host. They do not implement or embed hosted runtime infrastructure:
   states both the task and invocation conditions. A skill may not install
   packages at runtime or assume internet access; the host determines available
   runtimes.
+* **Skill mechanisms in 2026:** Standalone skills in Microsoft 365 Copilot Chat
+  reached GA in November 2026. Declarative-agent manifest v1.9 also supports a
+  first-class `agent_skills` array, with up to eight folder objects. These are
+  distinct from Agent Builder's personal/agent-scoped skill ZIP attachment
+  flow. This repository preserves all three mechanisms only as
+  correctly-scoped reference formats.
 * **Model selection:** Agent Builder can route through host modes such as
-  **Auto**, **General**, and **Deep**. Tenant-enabled third-party models require
-  the tenant's explicit administrator and user assignment.
+  **Auto** (default), **Quick response**, and **Think deeper**. The current
+  manifest exposes `default_response_mode` with exactly those three values;
+  tenant-enabled third-party models require the tenant's explicit
+  administrator and user assignment.
 * **Manifest capabilities:** Host-managed capability objects can include web
   search, SharePoint/OneDrive, Teams messages, email, meetings, people,
   Microsoft 365 connectors, Dataverse, Fabric, Code Interpreter, GraphicArt,
@@ -258,6 +273,47 @@ host. They do not implement or embed hosted runtime infrastructure:
   enterprise context layer. Work IQ MCP tools and resources are host-runtime
   functions, not files or credentials to package. Any action must run with the
   signed-in user's delegated identity and tenant policy controls.
+  The generic Work IQ MCP surface includes fetch/fetch_blob,
+  create/update/delete entity tools, do_action, call_function, ask/retrieve,
+  list_agents, and runtime schema/search helpers. It is user/tenant governed
+  and can also expose Copilot Pages and Workspaces in eligible deployments.
+
+### 2026 native host-surface updates
+
+The following host surfaces are current authoring/research context, not
+embedded dependencies:
+
+* **Work IQ:** The 2026 Work IQ MCP surface exposes read/create/update/delete
+  entity tools, action/function calls, Copilot grounding/retrieval, and agent
+  discovery through host-managed authorization. Work IQ resources remain
+  user-scoped and policy-controlled. Do not package MCP server definitions,
+  tool verbs, endpoints, credentials, or broad tenant assumptions.
+* **Code Interpreter:** The host can run Python in an isolated sandbox,
+  analyze Word, Excel, PowerPoint, PDF, CSV/TSV, and TXT/UTF8 inputs, and
+  generate downloadable Office documents, PDF, charts, images, data, or
+  processed files. Package scripts must still reject network/process behavior
+  and must not depend on arbitrary outbound access.
+* **Cowork and cross-session context:** Copilot Cowork can reuse selected prior
+  Copilot Chat conversations and Cowork tasks, browse organization context,
+  manage files, create or edit Office/PDF artifacts, and discover custom skills
+  at session start. Availability and skill capacity are host/tenant-dependent;
+  this does not change the Agent Builder declarative-host limit of eight skills.
+* **Model choices:** GPT-6.2 Sol and GPT-6.2 Astra are official 2026 Microsoft
+  Copilot/Foundry model choices, but deployment and in-product availability
+  are eligibility, tenant, and rollout dependent. GPT-6.2 Sol is the better
+  confirmed production/coding choice; Astra availability may be limited to
+  Frontier/other eligible surfaces. Use a host-visible mode such as Auto,
+  Quick response, or Think deeper unless live tenant configuration explicitly
+  authorizes another model; do not hard-code a model ID in a package.
+* **Research and analysis:** The host may offer Researcher, Model Council,
+  Computer Use, or analysis modes. Exact retirement/availability claims should
+  be rechecked in the target tenant before deployment. These are hosted
+  experiences, not portable package capabilities.
+* **Cross-chat continuity:** Explicitly selected prior conversations/tasks can
+  become context for a new Cowork request. This is distinct from a neutral
+  export/import state bundle. The dedicated `.state/` format remains the
+  portable, integrity-checked carryover mechanism and never executes payload
+  scripts or bootstrap code.
 
 Tenant licensing, admin enablement, sensitivity labels, permissions, and data
 loss prevention determine whether a capability is available. Structural package
@@ -268,9 +324,11 @@ validation is not proof that a capability or tenant action was authorized.
 Code Interpreter and Agent Skill execution environments are isolated and should
 be treated as disposable:
 
-* Individual execution steps can have short hard ceilings; the Azure Container
-  Apps Code Interpreter session API documents a 220-second maximum execution
-  time. Large work should be split into checkpointed steps.
+* Execution can have host-imposed short ceilings. Do not assume a fixed
+  Agent Builder or Code Interpreter timeout: a 220-second ceiling is
+  documented by Azure Container Apps dynamic sessions for a separate Azure
+  product, while this repository uses 220 seconds only as an internal
+  state-bundle checkpoint design constant.
 * Runtime storage is ephemeral. Checkpoint intermediate data after discrete
   steps instead of relying only on in-memory variables.
 * For a standalone cross-session workflow, export a re-ingestible `.zip` state
@@ -328,12 +386,16 @@ python3 state_bundle.py rehydrate exported-state.zip ./rehydrated-state
 - [Work IQ MCP tool reference](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/work-iq/mcp/tool-reference)
 - [Work IQ overview](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/work-iq/)
 - [Dynamic sessions in Azure Container Apps](https://learn.microsoft.com/en-us/azure/container-apps/sessions)
-- [Serverless Code Interpreter sessions](https://learn.microsoft.com/en-us/azure/container-apps/sessions-code-interpreter)
+- [Azure Container Apps dynamic sessions (separate Azure 220-second product, not M365 Agent Builder)](https://learn.microsoft.com/en-us/azure/container-apps/sessions-code-interpreter)
 - [Build agents in Agent Builder](https://learn.microsoft.com/en-us/plugins/agent-builder-build-agents)
 - [Add knowledge sources to an agent](https://learn.microsoft.com/en-us/plugins/agent-builder-add-knowledge)
 - [Share and manage agents built in Agent Builder](https://learn.microsoft.com/en-us/plugins/agent-builder-share-manage-agents)
 - [Build your own agent with Microsoft Copilot](https://support.microsoft.com/en-us/microsoft-365-copilot/build-your-own-agent-with-microsoft-365-copilot)
 - [Get started with Microsoft 365 Copilot Chat](https://support.microsoft.com/en-us/microsoft-365-copilot/get-started-with-microsoft-365-copilot-chat)
+- [Copilot Cowork overview](https://learn.microsoft.com/en-us/copilot/cowork/)
+- [Use Copilot Cowork](https://learn.microsoft.com/en-us/copilot/cowork/use-cowork)
+- [GPT-6.2 Sol and GPT-6.2 Astra in Microsoft Copilot](https://techcommunity.microsoft.com/blog/microsoft-copilot-blog/available-today-openais-gpt-6-2-sol-and-gpt-6-2-astra-in-microsoft-copilot/4574229)
+- [Researcher with Computer Use](https://support.microsoft.com/en-us/microsoft-365-copilot/get-started-using-researcher-with-computer-use-in-microsoft-365-copilot-frontier)
 
 The Work IQ and Microsoft documentation links are authoring references only.
 They do not make the deployable agent packages depend on Work IQ, an external

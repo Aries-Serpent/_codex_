@@ -79,6 +79,38 @@ Fail fast unless every dedicated-folder artifact satisfies all conditions:
 7. Preserve Agent Builder host-agent separation: host identity, instructions,
    knowledge, Work content, connectors, attachments, and starters stay in the
    host configuration; portable repeatable tasks become single-skill ZIPs.
+8. Treat host-native surfaces as tenant-controlled: Code Interpreter,
+   Work IQ, Copilot Cowork, and model selection do not become credentials,
+   endpoints, MCP declarations, or fixed model IDs in the package.
+
+## 2026 host-surface updates
+
+- Agent Builder declarative agents can attach up to eight skill packages, each
+  as a complete ZIP up to 50 MB. The ZIP rules remain root `SKILL.md`, 25 MB
+  per file, 350 files across all skills, and three supporting-file levels.
+- Declarative manifest v1.9 also has a first-class `agent_skills` array with up
+  to eight folder objects. Standalone skills in Copilot Chat are a separate
+  GA host mechanism; do not merge its catalog or plugin rules into a ZIP
+  upload or this folder's historical app layout.
+- Work IQ is the permission-aware Microsoft 365 context layer. Its host MCP
+  surface can fetch, create, update, and act on signed-in-user-accessible
+  resources, retrieve Copilot grounding, and discover agents/connectors.
+  Package files must not embed Work IQ servers, verbs, credentials, or policy
+  assumptions.
+- Copilot Cowork can build on selected earlier Copilot Chat conversations and
+  Cowork tasks. It discovers custom skills at session start and can create or
+  edit work artifacts. Availability, skill count, and action authorization are
+  host/tenant-dependent.
+- GPT-6.2 Sol and GPT-6.2 Astra may appear as eligible host model choices.
+  Sol and Astra are rollout-dependent and must not be declared as a fixed
+  package model or capability unless the tenant explicitly confirms that exact
+  surface.
+- Researcher and Model Council are host agents/modes, not package dependencies.
+  Recheck exact product names, availability, and retirement status in the target
+  tenant before including a claim in copy-paste host guidance.
+- Large-context and cross-session work remains checkpointed in the dedicated
+  neutral `.state/` bundle. Hosted Work IQ workspaces, Cowork memory, Copilot
+  Studio memory, or session journals are external persistence options only.
 
 ## Agent Builder reconstruction fields
 
@@ -87,7 +119,8 @@ configuration. Each value must be sourced only from the dedicated folder.
 
 - **Icon:** use the approved PNG under `appPackage/assets/` or the
   Agent Builder upload control; never embed repository or organization branding.
-- **Title:** 30 characters or fewer.
+- **Title:** 30 characters or fewer in Agent Builder (the raw manifest `name`
+  field allows up to 100 characters).
 - **Description:** 1,000 characters or fewer.
 - **Instructions:** 8,000 characters or fewer; keep persona, grounding
   precedence, safety boundaries, and request-to-skill routing here.
@@ -100,7 +133,16 @@ configuration. Each value must be sourced only from the dedicated folder.
 - **Capabilities:** include only an approved host-managed capability object;
   this maintenance profile uses none unless the generated copy explicitly
   declares the tenant-approved value.
-- **Suggested prompts:** provide no more than six title/message starter cards.
+- **Model mode:** state only `Auto`, `Quick response`, `Think deeper`, or another verified
+  tenant-visible mode. Never pin GPT-6.2 Sol, GPT-6.2 Astra, or another model
+  family as a package model ID without live tenant authorization.
+- **Native context:** state that Work IQ grounding and Work/Cowork context are
+  signed-in-user-scoped and tenant-controlled. Do not turn MCP tools, work
+  workspace IDs, prior-conversation identifiers, or memory servers into
+  deployable credentials or endpoints.
+- **Suggested prompts:** provide no more than six title/message starter cards
+  in Agent Builder (the raw manifest allows up to 12 `conversation_starters`
+  objects).
 - **Agents & Skills attachments:** attach one complete `.skill.zip` per
   repeatable workflow; never attach a declarative-agent app ZIP or a ZIP with
   more than one root `SKILL.md`.
@@ -117,6 +159,8 @@ file roles, SHA-256 hashes, and constraints. Append ledger events to
 `.state/ledger.jsonl`. Export and rehydrate only with integrity-checked,
 standard-library ZIP operations. Reject traversal, duplicates, encryption,
 symlinks, oversize entries, hash mismatches, and checkpoints over 220 seconds.
+The 220-second value is this repository's own checkpoint policy, not a
+Microsoft-documented Agent Builder/Code Interpreter execution-time guarantee.
 Never execute uploaded scripts or arbitrary bootstrap code.
 
 ## Validation
