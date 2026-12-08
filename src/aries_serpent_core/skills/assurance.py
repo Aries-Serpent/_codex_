@@ -234,11 +234,7 @@ def _normalize_confidence(value: Any) -> float | str:
 
 def _text_items(value: Any) -> list[Any]:
     if isinstance(value, list):
-        return [
-            item
-            for item in value
-            if (_nonempty_text(item) or isinstance(item, dict))
-        ]
+        return [item for item in value if (_nonempty_text(item) or isinstance(item, dict))]
     if _nonempty_text(value):
         return [value]
     if isinstance(value, dict):
@@ -254,13 +250,7 @@ def _hypothesis_spaces(payload: dict[str, Any]) -> list[dict[str, Any]]:
         supplied = payload.get("hypothesis")
     items = _text_items(supplied)
     if not items:
-        objective = payload.get("objective", "")
-        items = [
-            f"Main hypothesis: {objective or 'the stated objective is supported'}",
-            "Strongest alternative: the observations have a plausible competing explanation",
-            "Missing-evidence hypothesis: the available evidence is insufficient to discriminate",
-            "Falsifying hypothesis: a negative, boundary, regression or holdout result falsifies the claim",
-        ]
+        return []
 
     result: list[dict[str, Any]] = []
     for index, item in enumerate(items, 1):
@@ -288,65 +278,38 @@ def _hypothesis_spaces(payload: dict[str, Any]) -> list[dict[str, Any]]:
         evidence_refs = [
             ref
             for ref in _text_items(
-                item.get("evidence_refs")
-                or item.get("evidence")
-                or item.get("evidence_used")
+                item.get("evidence_refs") or item.get("evidence") or item.get("evidence_used")
             )
             if isinstance(ref, str)
         ]
         contradictions = [
-            ref
-            for ref in _text_items(item.get("contradictions"))
-            if isinstance(ref, str)
+            ref for ref in _text_items(item.get("contradictions")) if isinstance(ref, str)
         ]
         result.append(
             {
                 "id": _nonempty_text(item.get("id")) and item["id"] or f"H{index}",
                 "statement": statement,
                 "reasoning_chain": _text_items(
-                    item.get("reasoning_chain")
-                    or item.get("reasoning_steps")
-                    or []
+                    item.get("reasoning_chain") or item.get("reasoning_steps") or []
                 ),
                 "evidence_refs": evidence_refs,
                 "contradictions": contradictions,
-                "status": (
-                    item["status"]
-                    if _nonempty_text(item.get("status"))
-                    else "untested"
-                ),
+                "status": (item["status"] if _nonempty_text(item.get("status")) else "untested"),
                 "confidence": _normalize_confidence(item.get("confidence")),
             }
         )
     return result
 
 
-def _reasoning_steps(payload: dict[str, Any]) -> list[dict[str, Any]]:
+def _reasoning_steps(
+    payload: dict[str, Any],
+) -> list[dict[str, Any]]:
     supplied = payload.get("reasoning_steps")
     if supplied is None:
         supplied = payload.get("reasoning_chain")
     items = _text_items(supplied)
     if not items:
-        evidence_refs = [
-            evidence["id"]
-            for evidence in payload.get("_normalized_evidence", [])
-            if isinstance(evidence, dict) and _nonempty_text(evidence.get("id"))
-        ]
-        items = [
-            {
-                "id": "step-1",
-                "premise": payload.get("objective", "The objective was not supplied"),
-                "inference": "Step-by-step reasoning was not supplied; independent evidence is incomplete",
-                "evidence_refs": evidence_refs,
-                "assumptions": _text_items(payload.get("assumptions")),
-                "dependencies": _text_items(payload.get("dependencies")),
-                "alternatives": _text_items(payload.get("alternative_explanations")),
-                "contradictory_observation": "",
-                "observation_confidence": "unknown",
-                "inference_confidence": "unknown",
-                "falsification_test": payload.get("falsification", ""),
-            }
-        ]
+        return []
 
     result: list[dict[str, Any]] = []
     for index, item in enumerate(items, 1):
@@ -378,9 +341,7 @@ def _reasoning_steps(payload: dict[str, Any]) -> list[dict[str, Any]]:
         evidence_refs = [
             ref
             for ref in _text_items(
-                item.get("evidence_refs")
-                or item.get("evidence")
-                or item.get("evidence_used")
+                item.get("evidence_refs") or item.get("evidence") or item.get("evidence_used")
             )
             if isinstance(ref, str)
         ]
@@ -393,13 +354,10 @@ def _reasoning_steps(payload: dict[str, Any]) -> list[dict[str, Any]]:
                 "assumptions": _text_items(item.get("assumptions")),
                 "dependencies": _text_items(item.get("dependencies")),
                 "alternatives": _text_items(
-                    item.get("alternatives")
-                    or item.get("alternatives_considered")
+                    item.get("alternatives") or item.get("alternatives_considered")
                 ),
                 "contradictory_observation": item.get("contradictory_observation", ""),
-                "observation_confidence": _normalize_confidence(
-                    item.get("observation_confidence")
-                ),
+                "observation_confidence": _normalize_confidence(item.get("observation_confidence")),
                 "inference_confidence": _normalize_confidence(
                     item.get("inference_confidence")
                     if "inference_confidence" in item
@@ -467,9 +425,7 @@ def _normalized_evidence(payload: dict[str, Any]) -> list[dict[str, Any]]:
                 "relation": relation,
                 "status": item.get("status", "unknown"),
                 "coverage": _text_items(item.get("coverage")),
-                "clearance_conditions": _text_items(
-                    item.get("clearance_conditions")
-                ),
+                "clearance_conditions": _text_items(item.get("clearance_conditions")),
             }
         )
     return result
@@ -489,37 +445,27 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
     rollback = payload.get("rollback", "")
     falsification = payload.get("falsification", "")
     alternative_explanations = _text_items(
-        payload.get("alternative_explanations")
-        or payload.get("alternatives")
+        payload.get("alternative_explanations") or payload.get("alternatives")
     )
     discriminating_tests = _text_items(
-        payload.get("discriminating_tests")
-        or payload.get("discriminating_evidence")
+        payload.get("discriminating_tests") or payload.get("discriminating_evidence")
     )
     clearance_conditions = _text_items(payload.get("clearance_conditions"))
     dissent = _text_items(payload.get("dissent"))
-    minority_findings = _text_items(
-        payload.get("minority_findings")
-        or payload.get("minority")
-    )
+    minority_findings = _text_items(payload.get("minority_findings") or payload.get("minority"))
     uncertainty = _text_items(payload.get("uncertainty"))
     if not uncertainty:
         uncertainty = _text_items(payload.get("unknowns"))
 
     evidence = _normalized_evidence(payload)
-    payload["_normalized_evidence"] = evidence
     hypothesis_spaces = _hypothesis_spaces(payload)
     reasoning_steps = _reasoning_steps(payload)
 
     supporting_evidence = [
-        item
-        for item in evidence
-        if item.get("relation") in ("supports", "consistent")
+        item for item in evidence if item.get("relation") in ("supports", "consistent")
     ]
     contradictory_evidence = [
-        item
-        for item in evidence
-        if item.get("relation") in ("contradicts", "inconsistent")
+        item for item in evidence if item.get("relation") in ("contradicts", "inconsistent")
     ]
 
     review = rubber_duck_review(
@@ -545,9 +491,8 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
     candidate_error = None
     if isinstance(payload.get("candidate_manifest"), dict):
         candidate_manifest = payload["candidate_manifest"]
-    elif (
-        isinstance(payload.get("candidate"), dict)
-        and isinstance(payload["candidate"].get("manifest"), dict)
+    elif isinstance(payload.get("candidate"), dict) and isinstance(
+        payload["candidate"].get("manifest"), dict
     ):
         candidate_manifest = payload["candidate"]["manifest"]
 
@@ -615,11 +560,11 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
     if candidate_manifest is not None and institutional_review is not None:
         try:
             manifest_data = institutional_review._manifest(candidate_manifest)
-            candidate_binding = candidate_manifest["payload"]["data"]["context_digest"] if (
-                candidate_manifest.get("payload", {})
-                .get("data", {})
-                .get("context_digest")
-            ) else manifest_data.get("context_digest")
+            candidate_binding = (
+                candidate_manifest["payload"]["data"]["context_digest"]
+                if (candidate_manifest.get("payload", {}).get("data", {}).get("context_digest"))
+                else manifest_data.get("context_digest")
+            )
             if not candidate_binding:
                 from codex.institutional.core import digest
 
@@ -629,6 +574,7 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
             candidate_manifest = None
 
     plan_error = None
+    source_binding_error = None
     institutional_reconciliation = None
     recommendation_plan = None
     lane_outputs: list[dict[str, Any]] = []
@@ -767,15 +713,14 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
                             "id": finding.get("id") or f"f{finding_index}",
                             "source_quote": quote,
                             "normalized": finding.get("normalized") or finding.get("text") or quote,
-                            "kind": finding.get("kind")
-                            if finding.get("kind") in ("observation", "inference")
-                            else "observation",
+                            "kind": (
+                                finding.get("kind")
+                                if finding.get("kind") in ("observation", "inference")
+                                else "observation"
+                            ),
                             "confidence": _normalize_confidence(finding.get("confidence")),
-                            "coverage": _text_items(finding.get("coverage"))
-                            or lane["coverage"],
-                            "clearance_conditions": _text_items(
-                                finding.get("clearance_conditions")
-                            )
+                            "coverage": _text_items(finding.get("coverage")) or lane["coverage"],
+                            "clearance_conditions": _text_items(finding.get("clearance_conditions"))
                             or ["supply-bound-evidence"],
                         }
                     else:
@@ -783,7 +728,10 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
                     if not _nonempty_text(normalized["source_quote"]):
                         continue
                     if normalized["source_quote"] not in output_source:
-                        output_source = f"{output_source}\n{normalized['source_quote']}"
+                        source_binding_error = (
+                            "lane finding source_quote is absent from the supplied bound source"
+                        )
+                        continue
                     normalized_findings.append(normalized)
                 lane_outputs.append(
                     institutional_review.lane_output(
@@ -803,9 +751,6 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
             institutional_reconciliation = recommendation["payload"]["data"]
         except (Rejected, ValueError, TypeError, KeyError) as exc:
             plan_error = f"invalid institutional review plan or reconciliation: {exc}"
-    elif candidate_manifest is None:
-        candidate_error = candidate_error or "candidate source or candidate manifest is required"
-
     required_checks = payload.get("required_checks")
     checks = payload.get("checks")
     validation_payload = payload.get("validation")
@@ -836,6 +781,9 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
         "checks": checks,
     }
     adversarial_assessment = adversarial_validation(validation_payload)
+
+    if source_binding_error and plan_error is None:
+        plan_error = source_binding_error
 
     evidence_gaps: list[str] = []
     if not evidence:
@@ -914,10 +862,7 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
     if budget_seconds is not None and not _finite_number(budget_seconds):
         budget_seconds = 0
     cycle_exhausted = cycle_count >= max_cycles
-    budget_exhausted = (
-        budget_seconds is not None
-        and budget_seconds <= 0
-    )
+    budget_exhausted = budget_seconds is not None and budget_seconds <= 0
 
     if cycle_exhausted or budget_exhausted:
         blocker_items.append(
@@ -987,6 +932,7 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
         "convergence": convergence,
         "convergence_state": convergence,
         "next_status": convergence,
+        "convergence_meaning": "readiness_for_authorized_decision_not_approval",
         "objective": objective,
         "acceptance_criteria": acceptance_criteria,
         "non_goals": non_goals,

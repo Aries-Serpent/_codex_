@@ -1,5 +1,6 @@
 """Deterministic skill discovery and offline evidence-to-validation fixtures."""
 
+import json
 from copy import deepcopy
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from aries_serpent_core.skills import assurance
 from aries_serpent_core.skills.envelope import ExecutionEnvelope
 from aries_serpent_core.skills.models import SkillManifest
 from aries_serpent_core.skills.registry import SkillRegistry
+from scripts.ci.orchestrator_routing import select_specialist
 
 SHA = "a" * 40
 ROOT = Path(assurance.__file__).parent
@@ -121,6 +123,12 @@ def unified_review_payload(validation=None):
         "objective": "Review the supplied fixture safely",
         "acceptance_criteria": ["Contradictions and dissent remain visible"],
         "source": "fixture:source",
+        "hypotheses": [
+            "The fixture observation supports the proposed conclusion",
+            "A competing explanation also fits the fixture",
+            "Missing evidence prevents discrimination",
+            "A negative or boundary check falsifies the proposal",
+        ],
         "assumptions": ["The fixture represents the complete candidate context"],
         "dependencies": ["Independent evidence must precede convergence"],
         "alternative_explanations": ["The observations may support a competing explanation"],
@@ -309,6 +317,18 @@ def test_unified_review_contradictory_evidence_blocks():
     assert result["contradictory_evidence"]
 
 
+def test_unified_review_rejects_unbound_source_quotes():
+    payload = unified_review_payload()
+    payload["lane_outputs"][0]["findings"][0]["source_quote"] = "invented:outside-source"
+    payload["lane_outputs"][0]["findings"][0]["normalized"] = "Invented observation"
+    result = assurance.rubber_duck_adversarial_review(payload)
+    assert result["status"] == "blocked"
+    assert any(
+        blocker.get("pending_requirement") == "institutional-review-plan"
+        for blocker in result["blockers"]
+    )
+
+
 def test_unified_review_repeated_cycle_is_irreducible_uncertainty():
     payload = unified_review_payload()
     payload["repeated_cycle"] = True
@@ -320,11 +340,19 @@ def test_unified_review_repeated_cycle_is_irreducible_uncertainty():
     assert result["convergence"] == "irreducible_uncertainty"
 
 
+def test_unified_review_cycle_budget_exhaustion_blocks():
+    payload = unified_review_payload()
+    payload["cycle_count"] = 3
+    payload["max_correction_cycles"] = 3
+    result = assurance.rubber_duck_adversarial_review(payload)
+    assert result["status"] == "blocked"
+    assert result["cycle"]["cycle_exhausted"]
+    assert result["convergence"] == "stop_safely"
+
+
 def test_unified_review_schemas_accept_and_validate_bundle():
     manifest = SkillManifest.model_validate(
-        yaml.safe_load(
-            (ROOT / "rubber_duck_adversarial_review" / "manifest.yaml").read_text()
-        )
+        yaml.safe_load((ROOT / "rubber_duck_adversarial_review" / "manifest.yaml").read_text())
     )
     registry = SkillRegistry()
     registered = registry.register(
@@ -362,6 +390,13 @@ def test_local_reconciler_profile_is_read_only():
     assert profile["execution"]["may_approve_deployments"] is False
     assert profile["execution"]["may_claim_production_proof"] is False
     assert profile["skills"][0]["id"] == "rubber.duck.adversarial.review"
+
+
+def test_orchestrator_routes_rubber_duck_requests_locally():
+    assert (
+        select_specialist("perform parallel hypothesis and adversarial reasoning review")
+        == "rubber-duck-reconciler"
+    )
 
 
 def test_offline_signal_brief_review_validation_bundle(monkeypatch):

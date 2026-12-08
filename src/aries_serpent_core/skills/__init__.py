@@ -26,8 +26,8 @@ Quick start::
 
 from __future__ import annotations
 
-from .assurance import rubber_duck_adversarial_review
 from .aais import AAISScorer, score_text
+from .assurance import rubber_duck_adversarial_review
 from .compression import CompressionResult, compress_skill, install_skill
 from .doc_loader import load_agent_docs_as_skills
 from .envelope import ExecutionEnvelope, PolicyViolation

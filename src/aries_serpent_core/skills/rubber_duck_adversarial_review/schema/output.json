@@ -5,6 +5,7 @@
   "required": [
     "status",
     "convergence",
+    "convergence_meaning",
     "objective",
     "hypothesis_spaces",
     "reasoning_steps",
@@ -35,6 +36,10 @@
         "stop_safely",
         "irreducible_uncertainty"
       ]
+    },
+    "convergence_meaning": {
+      "type": "string",
+      "const": "readiness_for_authorized_decision_not_approval"
     },
     "convergence_state": {"type": "string"},
     "next_status": {"type": "string"},
