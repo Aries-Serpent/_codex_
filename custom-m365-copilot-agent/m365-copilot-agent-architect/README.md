@@ -74,7 +74,9 @@ Use these values to reconstruct the host agent:
 | Instructions | Clarify audience, outcome, boundaries, capabilities, knowledge scope, and acceptance criteria. Reconstruct the host in Agent Builder and attach repeatable workflows as separate single-skill ZIP uploads. Never present the historical app ZIP as a direct chat import or declare live actions, API plugins, MCP servers, credentials, endpoints, or external dependencies. |
 | Knowledge | Use only tenant-approved SharePoint, OneDrive, Teams, meeting, URL, or attached sources; preserve source-only grounding. |
 | Work content | Attachments and tenant-approved Cloud files only. |
+| Source grounding | Set `behavior_overrides.special_instructions.discourage_model_knowledge=true` and reinforce source-only instructions. |
 | Skills | Attach `dist/skills/m365-copilot-agent-architect.skill.zip`. |
+| Source grounding | Set `behavior_overrides.special_instructions.discourage_model_knowledge` to `true` and reinforce source-only behavior in instructions. |
 | Capabilities | No live action or MCP declaration. Enable only tenant-hosted capabilities the target host route explicitly exposes. |
 | Suggested prompts | Design an agent; Review a manifest; Create skills; Validate a package. |
 

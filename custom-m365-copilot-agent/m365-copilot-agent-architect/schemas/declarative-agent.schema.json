@@ -17,6 +17,20 @@
         "default_response_mode": {
           "type": "string",
           "enum": ["Auto", "Quick response", "Think deeper"]
+        },
+        "suggestions": {
+          "type": "object",
+          "properties": {
+            "disabled": {"type": "boolean"}
+          },
+          "additionalProperties": true
+        },
+        "special_instructions": {
+          "type": "object",
+          "properties": {
+            "discourage_model_knowledge": {"type": "boolean"}
+          },
+          "additionalProperties": true
         }
       },
       "additionalProperties": true

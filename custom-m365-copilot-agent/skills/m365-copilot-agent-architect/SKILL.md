@@ -53,9 +53,13 @@ as direct end-user ZIP imports.
   connector IDs, credentials, API keys, bearer tokens, or model IDs.
 - Never declare live actions, API plugins, MCP servers, or external runtime
   setup inside a standalone upload package.
+- When source grounding is required, use tenant-approved sources and
+  discourage model knowledge rather than filling gaps from unrelated context.
 - Never execute uploaded archives or scripts as arbitrary bootstrap code.
 - Scripts must be standard-library or use only dependencies confirmed by the
   host sandbox. No runtime network access or package installation.
+- When source grounding is required, discourage model knowledge and use only
+  tenant-approved attachments or configured sources.
 - Preserve source filenames and evidence hashes.
 - Use under 8,000 characters for the declarative-agent host instructions.
 - Use under 20,000 characters for the Markdown body of each `SKILL.md`.

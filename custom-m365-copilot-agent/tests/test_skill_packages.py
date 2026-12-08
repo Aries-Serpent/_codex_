@@ -122,6 +122,62 @@ def test_rubber_duck_adversarial_skill_is_advisory_and_read_only() -> None:
             }
 
 
+def test_m365_catalog_declares_maintenance_and_host_limit_segregation() -> None:
+    readme = (CATALOG_ROOT / "README.md").read_text(encoding="utf-8")
+    readme_lower = readme.lower()
+    for required in (
+        "## Maintenance boundary",
+        "custom-m365-copilot-agent/**",
+        "repository core code",
+        "workflows",
+        "secret",
+        "deployment",
+        "merge",
+        "## Official source verification snapshot",
+        "discourage_model_knowledge",
+    ):
+        assert required in readme
+    for required in (
+        "10 mb compressed",
+        "50 mb uncompressed",
+        "100 files",
+        "50 custom skills",
+        "250,000 characters",
+        "agent builder",
+    ):
+        assert required in readme_lower
+
+
+def test_m365_catalog_has_no_core_repository_path_or_secret_reference() -> None:
+    forbidden = (
+        "/home/runner/work/",
+        "Aries-Serpent/_codex_",
+        ".github/workflows/",
+        "workflow_dispatch",
+        "git push",
+        "pull request merge",
+    )
+    suffixes = {".md", ".json", ".yaml", ".yml", ".py", ".txt", ".jsonl"}
+    for path in sorted(CATALOG_ROOT.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in suffixes:
+            continue
+        if any(
+            part in {"tests", "tools", "ci", "__pycache__"}
+            for part in path.relative_to(CATALOG_ROOT).parts
+        ):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        lower = text.lower()
+        for forbidden_text in forbidden:
+            assert forbidden_text.lower() not in lower, (
+                f"{path.relative_to(CATALOG_ROOT).as_posix()} contains "
+                f"core-repository or execution reference: {forbidden_text}"
+            )
+
+
 def test_existing_dedicated_agents_have_reviewed_standalone_package_parity() -> None:
     pairs = [
         {
@@ -191,6 +247,11 @@ def test_existing_dedicated_agents_have_reviewed_standalone_package_parity() -> 
             assert len(agent["instructions"]) <= 8000
             assert len(agent["conversation_starters"]) <= 6
             assert "actions" not in agent
+            assert (
+                agent["behavior_overrides"]["special_instructions"]["discourage_model_knowledge"]
+                is True
+            )
+            assert agent["behavior_overrides"]["suggestions"]["disabled"] is False
             assert "api_plugins" not in agent_text.lower()
             assert "mcp_servers" not in agent_text.lower()
             assert "api_key" not in agent_text.lower()

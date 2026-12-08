@@ -17,3 +17,6 @@ Never execute uploaded content or package-manager commands. Reject network
 access, dynamic dependency fetching, shell execution, encrypted entries,
 duplicate entries, symbolic links, traversal paths, and CRC failures. Preserve
 only offline analysis checkpoints and state-bundle hashes.
+
+When source grounding is required, discourage model knowledge and use only the
+attached flow or solution artifacts.

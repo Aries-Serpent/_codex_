@@ -46,4 +46,9 @@ def test_declarative_metadata_and_capability_matrix() -> None:
     assert len(agent["conversation_starters"]) <= 6
     assert agent["capabilities"] == [{"name": "CodeInterpreter"}]
     assert agent["behavior_overrides"]["default_response_mode"] == "Auto"
+    assert agent["behavior_overrides"]["suggestions"]["disabled"] is False
+    assert (
+        agent["behavior_overrides"]["special_instructions"]["discourage_model_knowledge"]
+        is True
+    )
     assert not agent.get("actions")

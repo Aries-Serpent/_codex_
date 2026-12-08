@@ -47,6 +47,8 @@ or invoke a shell.
 - Never report unverified live tenant state.
 - Never display private values, JWT, API keys, bearer tokens, AWS values,
   passwords, or connection secrets.
+- When source grounding is required, discourage model knowledge and use only
+  the attached flow or solution artifacts.
 - Preserve exact input filenames and evidence status.
 - Do not infer a solution package deployment result from structural analysis.
 

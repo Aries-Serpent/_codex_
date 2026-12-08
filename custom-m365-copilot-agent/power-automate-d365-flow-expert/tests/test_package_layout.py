@@ -57,6 +57,13 @@ def test_manifest_guid_assets_and_resolved_paths() -> None:
     assert len(declarative["conversation_starters"]) <= 6
     assert declarative["capabilities"] == [{"name": "CodeInterpreter"}]
     assert declarative["behavior_overrides"]["default_response_mode"] == "Auto"
+    assert declarative["behavior_overrides"]["suggestions"]["disabled"] is False
+    assert (
+        declarative["behavior_overrides"]["special_instructions"][
+            "discourage_model_knowledge"
+        ]
+        is True
+    )
     assert not declarative.get("actions")
     assert len(declarative["agent_skills"]) == 8
     assert all(
@@ -71,7 +78,12 @@ def test_manifest_guid_assets_and_resolved_paths() -> None:
     assert png_dimensions(APP_PACKAGE / "assets" / "outline.png") == (32, 32)
 
     resolved = resolve_app_manifest(APP_PACKAGE / "manifest.json")
-    missing = [entry for entries in resolved.values() for entry in entries if not entry["exists"]]
+    missing = [
+        entry
+        for entries in resolved.values()
+        for entry in entries
+        if not entry["exists"]
+    ]
     assert not missing
 
 
@@ -102,7 +114,9 @@ def test_build_app_and_standalone_skill_zips() -> None:
             assert archive.testzip() is None
             assert "manifest.json" in archive.namelist()
             declarative = json.loads(
-                archive.read("agents/power-automate-d365-flow-expert.json").decode("utf-8")
+                archive.read("agents/power-automate-d365-flow-expert.json").decode(
+                    "utf-8"
+                )
             )
             assert "$[file(" not in declarative["instructions"]
         with zipfile.ZipFile(skill_output, "r") as archive:

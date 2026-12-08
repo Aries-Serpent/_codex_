@@ -76,7 +76,9 @@ Use these values to reconstruct the host agent:
 | Instructions | Ask the user to attach a solution export, flow ZIP, or WDL JSON. Inspect only the attached flow data, identify triggers, actions, runAfter dependencies, containers, connection references, and environment variables, and produce a plain-English summary plus Mermaid flowchart TD. Never execute archive content, call remote endpoints, assume a live tenant environment, or store private values or credentials. |
 | Knowledge | Use only tenant-approved attachments and supplied flow or solution exports. Default to source-only grounding. |
 | Work content | Attachments and tenant-approved Cloud files only. |
+| Source grounding | Set `behavior_overrides.special_instructions.discourage_model_knowledge=true` and reinforce attached-source-only inspection. |
 | Skills | Attach `dist/skills/power-automate-d365-flow-expert.skill.zip`. |
+| Source grounding | Set `behavior_overrides.special_instructions.discourage_model_knowledge` to `true` and reinforce attached-source-only inspection in instructions. |
 | Capabilities | No live action or MCP declaration. Enable only tenant-hosted capabilities the target host route explicitly exposes. |
 | Suggested prompts | Analyze an exported package; Explain the flow; Draw the Mermaid diagram; Review dependencies; Check deployment readiness. |
 

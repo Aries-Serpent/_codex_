@@ -23,6 +23,46 @@ service, or private access value. They contain no private key, JWT, API key,
 bearer token, hosted token, AWS value, live server endpoint, or credential
 configuration. The deployable ZIP for each agent is under that agent directory.
 
+## Maintenance boundary
+
+All review, package, documentation, test, and state-bundle work for this
+catalog is segregated to `custom-m365-copilot-agent/**`. Generated files,
+temporary data, caches, package outputs, and rehydration payloads must remain
+under that directory.
+
+Maintenance must not modify repository core code, GitHub workflows, secret
+configuration, branch/ref state, deployments, protected environments, or pull
+request and merge state. It must not execute uploaded scripts or flow content,
+install packages, open network/process endpoints, or infer live tenant
+authorization. Structural completion is complete only at the package level;
+tenant licensing, administrator upload, capability enablement, and Preview
+results remain external tenant evidence.
+
+An existing repository maintainer profile outside this directory declares
+`execute` and `edit` tools even while its mission disallows process execution
+and writes outside the M365 catalog. It was not modified during this scoped
+review. Resolving that profile contradiction requires a separate repository
+governance decision and is not authorized from this maintenance boundary.
+
+## Official source verification snapshot
+
+Verified from Microsoft Learn on 2026-12-08:
+
+- Agent Builder skill attachment uses one complete ZIP per repeatable workflow;
+  Agent Builder supports up to eight skills, 50 MB ZIP, 25 MB per file, 350
+  files, and three supporting-file levels.
+- Code Interpreter is a host-managed sandbox capability. It rejects arbitrary
+  network access and package installation assumptions and can return generated
+  Office, PDF, chart, image, and data artifacts.
+- Declarative-agent behavior overrides include source-grounding controls.
+  Source-critical packages set
+  `behavior_overrides.special_instructions.discourage_model_knowledge=true`.
+- Cowork uses a distinct skill/skill-archive limit: up to 50 custom skills,
+  250,000 prompt characters, 10 MB compressed archive, 50 MB uncompressed,
+  and 100 files. These values do not replace Agent Builder or standalone ZIP limits.
+- Work IQ is user/tenant-scoped and MCP/server resources remain host-runtime
+  functions; package files do not embed tools, endpoints, or credentials.
+
 ## Distribution and installation contract
 
 Agent creation itself remains in Agent Builder: open **Agents > New agent**,
@@ -45,10 +85,11 @@ exactly one `SKILL.md` at archive root; split multi-skill bundles into
 individual ZIP files or consolidate them into one master skill with routing
 rules and files under `references/` and `scripts/`.
 
-Personal skill use requires Microsoft Copilot (Premium) and
-tenant permission to open Agents & Skills. Host-agent skill use requires
-qualifying Copilot or metered access. Tenants enforcing Microsoft Purview
-Information Barriers may block personal or end-user uploads.
+Personal skill use requires a qualifying Microsoft 365 Copilot license or
+available tenant route and tenant permission to open Agents & Skills.
+Host-agent skill use requires qualifying Copilot or metered access. Tenants
+enforcing Microsoft Purview Information Barriers may block personal or
+end-user uploads.
 
 Microsoft 365 Copilot Chat and Agent Builder do not provide a general
 **Settings > Import agent** flow for these app-package ZIPs. Use the route
@@ -264,6 +305,7 @@ offline authoring guidance, not live tenant configuration.
 | Instructions | Clarify audience, outcome, boundaries, capabilities, and acceptance criteria. Reconstruct the host in Agent Builder, keep orchestration concise, and attach repeatable workflows as separate root-`SKILL.md` ZIP uploads. Never present a full app ZIP as a chat import or declare live actions, API plugins, MCP servers, endpoints, credentials, or external dependencies. | Explain that the app-package ZIP is historical reference. In Agent Builder, inspect only attached WDL JSON or solution exports, identify triggers, actions, dependencies, containers, connections, and variables, then summarize safely and optionally render Mermaid. Never execute uploaded content or declare live actions, endpoints, credentials, or tenant assumptions. |
 | Knowledge scope | No default external knowledge. Use only explicitly scoped attachments or sources supplied by the user. | No default external knowledge. Use only explicitly scoped attachments or flow JSON/ZIP exports supplied by the user. |
 | Work content | Attachments and explicitly selected Cloud files only. | Attachments and explicitly selected Cloud files only. |
+| Source grounding | Set `behavior_overrides.special_instructions.discourage_model_knowledge=true` for source-critical tasks and reinforce source-only instructions. | Set `behavior_overrides.special_instructions.discourage_model_knowledge=true` for attached-flow analysis and reinforce source-only inspection. |
 | Capabilities | Declare host-managed `CodeInterpreter` only as a host capability reference; no live authorization is required to finalize the package. | Declare host-managed `CodeInterpreter` only as a host capability reference; no live authorization is required to finalize the package. |
 | Model mode | Use host-visible `Auto`/`Quick response`/`Think deeper` or another independently verified host mode; do not pin a model ID. | Use host-visible `Auto`/`Quick response`/`Think deeper` or another independently verified host mode; do not pin a model ID. |
 | Native context | Work IQ and user-selected work context only; no MCP/server declarations. | Work IQ and user-selected flow artifacts only; no MCP/server declarations. |
@@ -345,8 +387,10 @@ embedded dependencies:
   manage files, create or edit Office/PDF artifacts, and discover custom skills
   at session start. Availability and skill capacity are host/tenant-dependent;
   Cowork now documents support for up to 50 custom skills and prompts up to
-  250,000 characters. These limits do not change the Agent Builder
-  declarative-host skill limit of eight or the standalone skill ZIP limits.
+  250,000 characters. A Cowork skill archive is documented at up to 10 MB
+  compressed, 50 MB uncompressed, and 100 files. These limits are distinct from
+  the Agent Builder declarative-host limit of eight skills and the standalone
+  skill ZIP limit of 50 MB with 25 MB per file, 350 files, and three levels.
 * **Model choices:** GPT-6.2 Sol and GPT-6.2 Astra are official 2026 Microsoft
   Copilot/Foundry model choices, but deployment and in-product availability
   are eligibility, tenant, and rollout dependent. GPT-6.2 Sol is the better
