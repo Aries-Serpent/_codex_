@@ -26,7 +26,7 @@
     "name": {
       "type": "string",
       "minLength": 1,
-      "maxLength": 30
+      "maxLength": 100
     },
     "description": {
       "type": "string",
@@ -57,7 +57,7 @@
     },
     "conversation_starters": {
       "type": "array",
-      "maxItems": 6,
+      "maxItems": 12,
       "items": {
         "type": "object",
         "required": [
@@ -79,7 +79,6 @@
     },
     "agent_skills": {
       "type": "array",
-      "minItems": 8,
       "maxItems": 8,
       "items": {
         "type": "object",

@@ -39,12 +39,13 @@ as direct end-user ZIP imports.
 5. For personal reuse, upload `SKILL.md` or the skill ZIP in the Agents &
    Skills personal library. For a host agent, upload the complete ZIP through
    Configure, Agents & Skills, Add, Upload.
-6. Keep model selection on host `Auto` unless the tenant explicitly approves a
-   ScenarioModels model ID.
+6. Keep model selection on host `Auto` unless an independently verified host
+   source supplies an approved ScenarioModels model ID. Tenant feedback is
+   post-completion optional feedback, not a finalization gate.
 7. Validate the skill front matter, instructions, file types, depth, ZIP
    safety, script safety, and every manifest reference before publishing.
-8. Test each suggested prompt in Preview and document tenant-dependent results
-   separately from structural validation.
+8. Test each suggested prompt structurally in Preview. Optional tenant-dependent
+   results are external post-completion feedback, not structural validation gates.
 
 ## Guardrails
 

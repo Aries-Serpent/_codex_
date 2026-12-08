@@ -11,6 +11,8 @@ import tempfile
 from pathlib import Path
 from typing import cast
 
+CATALOG_ROOT = Path(__file__).resolve().parents[1]
+
 try:
     from .build_skill_packages import (
         SkillBuildError,
@@ -38,7 +40,12 @@ def validate_catalog(
     findings: list[dict[str, str]] = []
     results: list[dict[str, object]] = []
 
-    with tempfile.TemporaryDirectory(prefix="m365-skills-rebuild-") as temp:
+    rebuild_directory = CATALOG_ROOT / "dist" / ".ci-tmp"
+    rebuild_directory.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(
+        prefix="m365-skills-rebuild-",
+        dir=rebuild_directory,
+    ) as temp:
         rebuilt = build_all_skill_packages(source_root, temp)
         rebuilt_skills = rebuilt.get("skills")
         rebuilt_by_name: dict[str, Path] = {}

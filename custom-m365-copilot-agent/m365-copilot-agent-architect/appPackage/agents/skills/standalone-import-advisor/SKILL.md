@@ -22,8 +22,9 @@ Preserve historical standalone M365 app packages and add new skill-upload artifa
    not a Copilot Chat Settings import button.
 9. Do not include private keys, JWT, API keys, bearer tokens, cloud account
    configuration, or live server endpoints.
-10. State that tenant behavior requires an approved distribution smoke test.
+10. If external tenant feedback is later supplied, record optional post-distribution
+    smoke-test evidence. Never make live tenant success a package finalization gate.
 11. Do not assume sandbox disk, memory variables, or context windows persist.
 12. For cross-session work, recommend a user-managed `.zip` state bundle with a
-    `.state/` manifest, file hashes, pending queue, bootstrap routine, and
-    append-only execution ledger rather than a hidden server dependency.
+    `.state/` manifest, file hashes, pending queue, and append-only ledger.
+    Never include or execute a bootstrap script or package installer.

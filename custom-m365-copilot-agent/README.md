@@ -45,7 +45,7 @@ exactly one `SKILL.md` at archive root; split multi-skill bundles into
 individual ZIP files or consolidate them into one master skill with routing
 rules and files under `references/` and `scripts/`.
 
-Personal skill use requires a qualifying Microsoft 365 Copilot license and
+Personal skill use requires Microsoft Copilot (Premium) and
 tenant permission to open Agents & Skills. Host-agent skill use requires
 qualifying Copilot or metered access. Tenants enforcing Microsoft Purview
 Information Barriers may block personal or end-user uploads.
@@ -56,7 +56,8 @@ approved for the target tenant:
 
 1. For an individual Teams sideload, open Microsoft Teams on a supported desktop
    platform, then use **Apps > Manage your apps > Upload an app > Upload a
-   custom app**. Teams sideloading is not supported on macOS.
+   custom app**. Teams sideloading availability can vary by desktop/web client,
+   tenant policy, and rollout; verify the target client before distribution.
 2. For organization-wide deployment, an administrator can use
    **Microsoft 365 admin center > Agents > All agents > Add agent**.
 3. When a ZIP is created through Agent Builder, it can be downloaded from
@@ -222,8 +223,8 @@ offline authoring guidance, not live tenant configuration.
 | Title | M365 Copilot Agent Architect | Power Automate D365 Expert |
 | Description | Clarifies requirements and produces a deployable M365 Copilot agent package. | Guides Dynamics 365 administrators through solution-aware Power Automate flow configuration and validation. |
 | Instructions | Clarify audience, outcome, boundaries, capabilities, and acceptance criteria. Reconstruct the host in Agent Builder, keep orchestration concise, and attach repeatable workflows as separate root-`SKILL.md` ZIP uploads. Never present a full app ZIP as a chat import or declare live actions, API plugins, MCP servers, endpoints, credentials, or external dependencies. | Explain that the app-package ZIP is historical reference. In Agent Builder, inspect only attached WDL JSON or solution exports, identify triggers, actions, dependencies, containers, connections, and variables, then summarize safely and optionally render Mermaid. Never execute uploaded content or declare live actions, endpoints, credentials, or tenant assumptions. |
-| Knowledge scope | No default external knowledge. Use only tenant-approved attachments or sources for the user's actual task. | No default external knowledge. Use only tenant-approved attachments or flow JSON/ZIP exports supplied by the user. |
-| Work content | Attachments and tenant-approved Cloud files only. | Attachments and tenant-approved Cloud files only. |
+| Knowledge scope | No default external knowledge. Use only explicitly scoped attachments or sources supplied by the user. | No default external knowledge. Use only explicitly scoped attachments or flow JSON/ZIP exports supplied by the user. |
+| Work content | Attachments and explicitly selected Cloud files only. | Attachments and explicitly selected Cloud files only. |
 | Capabilities | Declare host-managed `CodeInterpreter` only as a host capability reference; no live authorization is required to finalize the package. | Declare host-managed `CodeInterpreter` only as a host capability reference; no live authorization is required to finalize the package. |
 | Model mode | Use host-visible `Auto`/`Quick response`/`Think deeper` or another independently verified host mode; do not pin a model ID. | Use host-visible `Auto`/`Quick response`/`Think deeper` or another independently verified host mode; do not pin a model ID. |
 | Native context | Work IQ and user-selected work context only; no MCP/server declarations. | Work IQ and user-selected flow artifacts only; no MCP/server declarations. |
@@ -246,8 +247,8 @@ host. They do not implement or embed hosted runtime infrastructure:
   TXT/UTF8 support; additional formats are host-dependent and must not be
   assumed. A package should not assume arbitrary network access or credentials.
 * **Image generation:** GraphicArt creates inline raster assets from text and,
-  when supported, visual attachments. This is a host capability, not a packaged
-  binary or server.
+  when supported, visual attachments. Availability varies by product route and
+  tenant policy; this is a host capability, not a packaged binary or server.
 * **Declarative skills:** A skill is a `SKILL.md` plus optional resources and
   scripts. Agent Builder accepts a skill ZIP up to **50 MB** with
   **25 MB per file**, up to **350 files across all skills**, up to **8 skills**
@@ -259,7 +260,8 @@ host. They do not implement or embed hosted runtime infrastructure:
   packages at runtime or assume internet access; the host determines available
   runtimes.
 * **Skill mechanisms in 2026:** Standalone skills in Microsoft 365 Copilot Chat
-  reached GA in November 2026. Declarative-agent manifest v1.9 also supports a
+  reached generally available status as their rollout completed in November
+  2026 after beginning earlier in October. Declarative-agent manifest v1.9 also supports a
   first-class `agent_skills` array, with up to eight folder objects. These are
   distinct from Agent Builder's personal/agent-scoped skill ZIP attachment
   flow. This repository preserves all three mechanisms only as
@@ -343,17 +345,18 @@ be treated as disposable:
 * For a standalone cross-session workflow, export a re-ingestible `.zip` state
   bundle. A neutral control plane such as `.state/session_startup_packet.json`
   can track iteration, objective, completed and pending steps, file roles,
-  hashes, and constraints; a bootstrap script can validate and restore files,
-  and an append-only ledger can record completed actions.
+  hashes, constraints, and an append-only ledger. The provided utility validates
+  and restores only verified payload files and never executes bootstrap scripts.
 * Vendored dependencies and offline packages may be included only when the
   target Agent Builder or skill quota permits. Do not assume package-manager
   access or outbound network access inside the sandbox.
 * Work IQ Workspaces, Copilot Cowork, and Copilot Studio memory are hosted
   persistence options. They require tenant configuration and are not embedded
   dependencies of these ZIP packages.
-* The Microsoft Copilot SDK 2.0 uses durable abstractions such as session
-  journals and pluggable session filesystems in custom enterprise runtimes.
-  Those APIs are not supplied by an ordinary declarative-agent app ZIP.
+* Microsoft Copilot SDK session journal, session filesystem, and enterprise
+  runtime APIs are external custom-runtime abstractions. They are not supplied
+  by an ordinary declarative-agent app ZIP and must not be inferred from the
+  standalone package layout.
 
 The state-bundle example is a portable workflow for user-managed round trips;
 it does not create a server, source-control account, cloud account, or private credential

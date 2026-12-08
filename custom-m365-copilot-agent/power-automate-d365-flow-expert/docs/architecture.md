@@ -40,4 +40,4 @@ The parser is an offline, user-attached-file tool. It does not persist state
 inside the deployable package and does not provision Work IQ storage, SDK
 journals, Azure sessions, or network access. Any cross-session state should be
 explicitly exported and re-uploaded by the user or managed by a separate
-tenant-approved host feature.
+  verified host feature. Any target-tenant behavior is optional post-completion feedback.

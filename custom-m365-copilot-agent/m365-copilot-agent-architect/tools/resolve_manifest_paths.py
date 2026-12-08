@@ -118,7 +118,10 @@ def resolve_app_manifest(app_manifest: Path) -> dict[str, list[dict]]:
                         }
                     )
 
-    declarative = manifest.get("copilotAgents", {}).get("declarativeAgents", [])
+    copilot_agents = manifest.get("copilotAgents")
+    declarative = (
+        copilot_agents.get("declarativeAgents", []) if isinstance(copilot_agents, dict) else []
+    )
     if isinstance(declarative, list):
         for entry in declarative:
             if not isinstance(entry, dict):

@@ -68,11 +68,11 @@ Fail fast unless every dedicated-folder artifact satisfies all conditions:
 1. Preserve fixed GUIDs, manifest-relative references, icons, localization,
    and the existing eight-skill baseline for the two cataloged app packages.
    Generalize new manifests only when intentionally validated within 1–8 skills.
-2. Add only approved v1.9 host capabilities. Code Interpreter is suitable for
-   package/data analysis and artifact generation. GraphicArt requires explicit
-   approval. WebSearch and knowledge scope require an approved need.
+2. Add only verified v1.9 host capabilities. Code Interpreter is suitable for
+   package/data analysis and artifact generation. GraphicArt and WebSearch vary
+   by product route and tenant policy; verify and do not embed assumptions.
 3. Omit ScenarioModels unless a verified model ID is supplied. Retain host
-   `Auto` behavior otherwise. Model availability feedback from a tenant is
+   `Auto` behavior otherwise. Model availability feedback is
    post-completion feedback, not a finalization gate.
 4. Keep Work IQ host-managed and user-scoped. Do not package MCP verbs,
    credentials, Dataverse environment assumptions, connections, or endpoints.
@@ -138,9 +138,9 @@ configuration. Each value must be sourced only from the dedicated folder.
   `.xls` and `.xlsx` are limited to 30 MB.
 - **Work content:** choose only explicitly approved Cloud files, Outlook,
   Teams, Fabric, Copilot connectors, Web search, and Attachments values.
-- **Capabilities:** include only an approved host-managed capability object;
+- **Capabilities:** include only a verified host-managed capability object;
   this maintenance profile uses none unless the generated copy explicitly
-  declares the tenant-approved value.
+  declares a supported verified value.
 - **Model mode:** state only `Auto`, `Quick response`, `Think deeper`, or another
   verified host-visible mode. Never pin GPT-6.2 Sol, GPT-6.2 Astra, or another
   model family as a package model ID without an independently verified host

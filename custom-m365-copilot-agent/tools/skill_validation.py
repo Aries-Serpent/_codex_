@@ -245,6 +245,21 @@ def validate_python_script_safety(name: str, text: str) -> None:
                 )
 
 
+RENDERED_SECRET_PATTERNS = (
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bASIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", re.IGNORECASE),
+    re.compile(
+        r"\b(?:api[_ -]?key|apikey)\b.{0,24}\s*[:=]\s*[\"']?[A-Za-z0-9_./+=-]{12,}",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bbearer[_ -]?token\b.{0,24}\s*[:=]\s*[A-Za-z0-9._~+/=-]{12,}",
+        re.IGNORECASE,
+    ),
+)
+
 FORBIDDEN_TEXT_SCRIPT_PATTERNS = (
     re.compile(r"\b(?:urllib|urllib3|requests|aiohttp|httpx|socket|http\.client)\b", re.I),
     re.compile(r"\b(?:subprocess|os\.system|os\.popen|child_process|Deno\.Command)\b", re.I),
@@ -267,6 +282,16 @@ FORBIDDEN_TEXT_SCRIPT_PATTERNS = (
     re.compile(r"\b(?:nc|ncat|netcat)\b\s+", re.I),
     re.compile(r"(?:`[^`]+`|\$\([^)]*\))", re.I),
 )
+
+
+def validate_rendered_text_safety(name: str, text: str) -> None:
+    """Reject credential-shaped values in rendered app-package text."""
+
+    for pattern in RENDERED_SECRET_PATTERNS:
+        if pattern.search(text):
+            raise SkillValidationError(
+                f"Rendered app content contains prohibited credential-shaped value: {name}"
+            )
 
 
 def validate_text_script_safety(name: str, text: str) -> None:

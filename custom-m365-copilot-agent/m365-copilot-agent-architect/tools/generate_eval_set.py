@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+CATALOG_ROOT = PROJECT_ROOT.parent
 DEFAULT_OUTPUT = PROJECT_ROOT / "evals" / "eval-set.jsonl"
 
 
@@ -84,6 +85,10 @@ def write_eval_set(output: str | Path, count: int, seed: int = 0) -> dict[str, o
     if not path.is_absolute():
         path = Path.cwd() / path
     path = path.resolve()
+    try:
+        path.relative_to(CATALOG_ROOT.resolve())
+    except ValueError as exc:
+        raise ValueError("Evaluation output must remain under custom-m365-copilot-agent/") from exc
     path.parent.mkdir(parents=True, exist_ok=True)
     cases = generate_eval_set(count, seed)
     with path.open("w", encoding="utf-8", newline="\n") as handle:

@@ -19,6 +19,10 @@ URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
 GUID_PATTERN = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
 )
+URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
+GUID_PATTERN = re.compile(
+    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
+)
 
 
 class UnsafeArchiveError(ValueError):
@@ -184,7 +188,10 @@ def parse_actions(value: object) -> list[dict[str, Any]]:
                 visit(item.get("actions"), "True", depth + 1)
                 else_value = item.get("else")
                 if isinstance(else_value, dict):
-                    visit(else_value.get("actions"), "False", depth + 1)
+                    if "actions" in else_value:
+                        visit(else_value.get("actions"), "False", depth + 1)
+                    else:
+                        visit(else_value, "False", depth + 1)
             elif compact_type == "switch":
                 cases = item.get("cases")
                 if isinstance(cases, dict):
@@ -197,7 +204,10 @@ def parse_actions(value: object) -> list[dict[str, Any]]:
                             )
                 default_value = item.get("default")
                 if isinstance(default_value, dict):
-                    visit(default_value.get("actions"), "Default", depth + 1)
+                    if "actions" in default_value:
+                        visit(default_value.get("actions"), "Default", depth + 1)
+                    else:
+                        visit(default_value, "Default", depth + 1)
             elif compact_type in {"foreach", "until", "scope"}:
                 visit(item.get("actions"), branch, depth + 1)
             elif isinstance(item.get("actions"), dict):
@@ -243,6 +253,17 @@ def is_secret_name(name: str) -> bool:
     } or any(marker in compact for marker in SECRET_MARKERS)
 
 
+def redact_scalar(value: Any) -> Any:
+    if isinstance(value, str):
+        redacted = URL_PATTERN.sub("[REDACTED_URL]", value)
+        return GUID_PATTERN.sub("[REDACTED_ID]", redacted)
+    if isinstance(value, dict):
+        return {str(key): redact_scalar(child) for key, child in value.items()}
+    if isinstance(value, list):
+        return [redact_scalar(child) for child in value]
+    return value
+
+
 def collect_connections(envelope: dict[str, Any]) -> list[dict[str, Any]]:
     references: dict[str, Any] = {}
     wdl = unwrap(envelope)
@@ -280,7 +301,7 @@ def collect_environment_variables(envelope: dict[str, Any]) -> list[dict[str, An
                         scalar = value.get("value")
                 variables[str(name)] = {
                     "name": str(name),
-                    "value": "[REDACTED]" if is_secret_name(str(name)) else scalar,
+                    "value": ("[REDACTED]" if is_secret_name(str(name)) else redact_scalar(scalar)),
                     "source": "parameters",
                 }
         environment = wdl.get("environmentVariables")
@@ -291,8 +312,25 @@ def collect_environment_variables(envelope: dict[str, Any]) -> list[dict[str, An
                     scalar = value.get("defaultValue") or value.get("value") or value.get("default")
                 variables[str(name)] = {
                     "name": str(name),
-                    "value": "[REDACTED]" if is_secret_name(str(name)) else scalar,
+                    "value": ("[REDACTED]" if is_secret_name(str(name)) else redact_scalar(scalar)),
                     "source": "environmentVariables",
+                }
+    properties = envelope.get("properties")
+    if isinstance(properties, dict):
+        parameters = properties.get("parameters")
+        if isinstance(parameters, dict):
+            for name, value in parameters.items():
+                if str(name) in variables:
+                    continue
+                scalar: Any = value
+                if isinstance(value, dict):
+                    scalar = value.get("defaultValue")
+                    if scalar is None:
+                        scalar = value.get("value")
+                variables[str(name)] = {
+                    "name": str(name),
+                    "value": ("[REDACTED]" if is_secret_name(str(name)) else redact_scalar(scalar)),
+                    "source": "properties.parameters",
                 }
     return [variables[name] for name in sorted(variables)]
 

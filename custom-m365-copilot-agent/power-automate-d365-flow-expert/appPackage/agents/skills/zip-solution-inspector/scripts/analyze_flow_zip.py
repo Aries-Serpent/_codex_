@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Safely summarize a Power Automate export for a standalone M365 skill."""
+"""Safely summarize uploaded Power Automate flow exports."""
 
 from __future__ import annotations
 
@@ -15,68 +15,93 @@ MAX_FILES = 350
 MAX_INDIVIDUAL_SIZE = 25 * 1024 * 1024
 MAX_TOTAL_SIZE = 128 * 1024 * 1024
 MAX_ZIP_SIZE = 50 * 1024 * 1024
+URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
+GUID_PATTERN = re.compile(
+    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
+)
+URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
+GUID_PATTERN = re.compile(
+    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
+)
 
 
-def read_zip(path: Path) -> dict[str, bytes]:
+class UnsafeArchiveError(ValueError):
+    """Raised when an uploaded archive is unsafe."""
+
+
+def safe_relative(name: str) -> PurePosixPath:
+    if not name or "\x00" in name or "\\" in name:
+        raise UnsafeArchiveError(f"Unsafe ZIP entry name: {name!r}")
+    if name.startswith("/") or re.match(r"^[A-Za-z]:/", name):
+        raise UnsafeArchiveError(f"Absolute ZIP entry name: {name}")
+    posix = PurePosixPath(name)
+    if posix.is_absolute() or ".." in posix.parts:
+        raise UnsafeArchiveError(f"Unsafe ZIP entry path: {name}")
+    return posix
+
+
+def read_safe_zip(path: Path) -> dict[str, bytes]:
     if not path.is_file():
-        raise ValueError(f"ZIP not found: {path}")
+        raise UnsafeArchiveError(f"ZIP not found: {path}")
     if path.stat().st_size > MAX_ZIP_SIZE:
-        raise ValueError(f"archive exceeds the {MAX_ZIP_SIZE // (1024 * 1024)} MB ZIP limit")
+        raise UnsafeArchiveError(
+            f"ZIP exceeds the {MAX_ZIP_SIZE // (1024 * 1024)} MB archive limit"
+        )
     entries: dict[str, bytes] = {}
+    names: set[str] = set()
     total = 0
     actual_total = 0
-    normalized_names: set[str] = set()
-    with zipfile.ZipFile(path) as archive:
+    with zipfile.ZipFile(path, "r") as archive:
         if len(archive.infolist()) > MAX_FILES:
-            raise ValueError(f"archive exceeds {MAX_FILES} entries")
+            raise UnsafeArchiveError(f"ZIP exceeds {MAX_FILES} entries")
         for info in archive.infolist():
             if info.is_dir():
                 continue
-            name = info.filename
-            if name.startswith("/") or "\\" in name:
-                raise ValueError(f"unsafe archive path: {name}")
-            posix = PurePosixPath(name)
-            if posix.is_absolute() or ".." in posix.parts:
-                raise ValueError(f"unsafe archive path: {name}")
-            normalized = posix.as_posix()
-            if normalized in normalized_names:
-                raise ValueError(f"duplicate archive entry: {normalized}")
-            normalized_names.add(normalized)
+            normalized = safe_relative(info.filename).as_posix()
+            if normalized in names:
+                raise UnsafeArchiveError(f"Duplicate normalized ZIP entry: {normalized}")
+            names.add(normalized)
             if info.flag_bits & 0x1:
-                raise ValueError("encrypted entries are not supported")
+                raise UnsafeArchiveError(f"Encrypted ZIP entries are prohibited: {normalized}")
             mode = (info.external_attr >> 16) & 0xFFFF
             if stat.S_ISLNK(mode):
-                raise ValueError(f"symbolic-link entries are prohibited: {name}")
+                raise UnsafeArchiveError(f"Symbolic-link ZIP entries are prohibited: {normalized}")
             if mode and stat.S_ISCHR(mode):
-                raise ValueError(f"character-device entries are prohibited: {name}")
+                raise UnsafeArchiveError(
+                    f"Character-device ZIP entries are prohibited: {normalized}"
+                )
             if mode and stat.S_ISBLK(mode):
-                raise ValueError(f"block-device entries are prohibited: {name}")
+                raise UnsafeArchiveError(f"Block-device ZIP entries are prohibited: {normalized}")
             if mode and stat.S_ISFIFO(mode):
-                raise ValueError(f"FIFO entries are prohibited: {name}")
+                raise UnsafeArchiveError(f"FIFO ZIP entries are prohibited: {normalized}")
             if info.file_size > MAX_INDIVIDUAL_SIZE:
-                raise ValueError(
-                    f"entry exceeds " f"{MAX_INDIVIDUAL_SIZE // (1024 * 1024)} MB: {name}"
+                raise UnsafeArchiveError(
+                    f"ZIP entry exceeds " f"{MAX_INDIVIDUAL_SIZE // (1024 * 1024)} MB: {normalized}"
                 )
             total += info.file_size
             if total > MAX_TOTAL_SIZE:
-                raise ValueError("archive exceeds 128 MB")
+                raise UnsafeArchiveError("ZIP exceeds the 128 MB decompressed-size limit")
             try:
                 data = archive.read(info)
             except (RuntimeError, zipfile.BadZipFile, OSError) as exc:
-                raise ValueError(f"cannot safely read ZIP entry {name}: {exc}") from exc
+                raise UnsafeArchiveError(
+                    f"Cannot safely read ZIP entry {normalized}: {exc}"
+                ) from exc
             if len(data) > MAX_INDIVIDUAL_SIZE:
-                raise ValueError(
-                    f"entry exceeds "
+                raise UnsafeArchiveError(
+                    f"ZIP entry exceeds "
                     f"{MAX_INDIVIDUAL_SIZE // (1024 * 1024)} MB "
-                    f"after decompression: {name}"
+                    f"after decompression: {normalized}"
                 )
             actual_total += len(data)
             if actual_total > MAX_TOTAL_SIZE:
-                raise ValueError("archive exceeds 128 MB after decompression")
+                raise UnsafeArchiveError(
+                    "ZIP exceeds the 128 MB decompressed-size limit after decompression"
+                )
             entries[normalized] = data
         bad_member = archive.testzip()
         if bad_member:
-            raise ValueError(f"ZIP CRC check failed: {bad_member}")
+            raise UnsafeArchiveError(f"ZIP CRC check failed for entry: {bad_member}")
     return entries
 
 
@@ -94,10 +119,52 @@ def unwrap(value: object) -> dict[str, Any] | None:
     return None
 
 
+def redact(value: object) -> object:
+    if isinstance(value, dict):
+        result: dict[str, object] = {}
+        for key, child in value.items():
+            compact = re.sub(r"[^a-z0-9]", "", str(key).lower())
+            if compact in {
+                "displayname",
+                "connectiondisplayname",
+                "connectionname",
+                "connectionnamereference",
+                "connectionreferencename",
+                "connectionkey",
+                "password",
+                "secret",
+                "token",
+                "apikey",
+            }:
+                result[str(key)] = "[REDACTED]"
+            elif compact in {
+                "id",
+                "connectionid",
+                "tenantid",
+                "environmentid",
+                "subscriptionid",
+                "apiid",
+                "appid",
+                "objectid",
+            }:
+                result[str(key)] = "[REDACTED_ID]"
+            else:
+                result[str(key)] = redact(child)
+        return result
+    if isinstance(value, list):
+        return [redact(child) for child in value]
+    if isinstance(value, str):
+        value = URL_PATTERN.sub("[REDACTED_URL]", value)
+        value = GUID_PATTERN.sub("[REDACTED_ID]", value)
+        return value
+    return value
+
+
 def parse_actions(value: object) -> list[dict[str, Any]]:
     if not isinstance(value, dict):
         return []
-    result: list[dict[str, Any]] = []
+
+    actions: list[dict[str, Any]] = []
 
     def visit(action_map: object, branch: str | None = None, depth: int = 0) -> None:
         if not isinstance(action_map, dict):
@@ -106,45 +173,60 @@ def parse_actions(value: object) -> list[dict[str, Any]]:
             if not isinstance(item, dict):
                 continue
             action_type = str(item.get("type", "Action"))
-            result.append(
+            actions.append(
                 {
                     "name": str(name),
                     "type": action_type,
-                    "runAfter": item.get("runAfter", {}),
+                    "runAfter": redact(item.get("runAfter", {})),
                     "branch": branch,
                     "depth": depth,
                 }
             )
+
             compact_type = action_type.lower()
             if compact_type == "if":
                 visit(item.get("actions"), "True", depth + 1)
                 else_value = item.get("else")
                 if isinstance(else_value, dict):
-                    visit(else_value.get("actions"), "False", depth + 1)
+                    if "actions" in else_value:
+                        visit(else_value.get("actions"), "False", depth + 1)
+                    else:
+                        visit(else_value, "False", depth + 1)
             elif compact_type == "switch":
                 cases = item.get("cases")
                 if isinstance(cases, dict):
                     for case_name, case_value in cases.items():
                         if isinstance(case_value, dict):
-                            visit(case_value.get("actions"), f"Case {case_name}", depth + 1)
+                            visit(
+                                case_value.get("actions"),
+                                f"Case {case_name}",
+                                depth + 1,
+                            )
                 default_value = item.get("default")
                 if isinstance(default_value, dict):
-                    visit(default_value.get("actions"), "Default", depth + 1)
-            elif compact_type in {
-                "foreach",
-                "until",
-                "scope",
-                "dountil",
-                "dowhile",
-                "repeat",
-                "applytoeach",
-            }:
+                    if "actions" in default_value:
+                        visit(default_value.get("actions"), "Default", depth + 1)
+                    else:
+                        visit(default_value, "Default", depth + 1)
+            elif compact_type in {"foreach", "until", "scope"}:
                 visit(item.get("actions"), branch, depth + 1)
             elif isinstance(item.get("actions"), dict):
                 visit(item.get("actions"), branch, depth + 1)
 
     visit(value)
-    return result
+    return actions
+
+
+def parse_triggers(value: object) -> list[dict[str, Any]]:
+    if not isinstance(value, dict):
+        return []
+    return [
+        {
+            "name": str(name),
+            "type": str(item.get("type", "Trigger")) if isinstance(item, dict) else "Trigger",
+        }
+        for name, item in value.items()
+    ]
 
 
 SECRET_MARKERS = (
@@ -171,6 +253,17 @@ def is_secret_name(name: str) -> bool:
     } or any(marker in compact for marker in SECRET_MARKERS)
 
 
+def redact_scalar(value: Any) -> Any:
+    if isinstance(value, str):
+        redacted = URL_PATTERN.sub("[REDACTED_URL]", value)
+        return GUID_PATTERN.sub("[REDACTED_ID]", redacted)
+    if isinstance(value, dict):
+        return {str(key): redact_scalar(child) for key, child in value.items()}
+    if isinstance(value, list):
+        return [redact_scalar(child) for child in value]
+    return value
+
+
 def collect_connections(envelope: dict[str, Any]) -> list[dict[str, Any]]:
     references: dict[str, Any] = {}
     wdl = unwrap(envelope)
@@ -184,7 +277,11 @@ def collect_connections(envelope: dict[str, Any]) -> list[dict[str, Any]]:
         if isinstance(found, dict):
             references.update(found)
     return [
-        {"name": str(name), "kind": "connectionReference", "displayName": "[REDACTED]"}
+        {
+            "name": str(name),
+            "kind": "connectionReference",
+            "displayName": "[REDACTED]",
+        }
         for name, value in sorted(references.items())
         if isinstance(value, dict)
     ]
@@ -204,7 +301,7 @@ def collect_environment_variables(envelope: dict[str, Any]) -> list[dict[str, An
                         scalar = value.get("value")
                 variables[str(name)] = {
                     "name": str(name),
-                    "value": "[REDACTED]" if is_secret_name(str(name)) else scalar,
+                    "value": ("[REDACTED]" if is_secret_name(str(name)) else redact_scalar(scalar)),
                     "source": "parameters",
                 }
         environment = wdl.get("environmentVariables")
@@ -215,25 +312,54 @@ def collect_environment_variables(envelope: dict[str, Any]) -> list[dict[str, An
                     scalar = value.get("defaultValue") or value.get("value") or value.get("default")
                 variables[str(name)] = {
                     "name": str(name),
-                    "value": "[REDACTED]" if is_secret_name(str(name)) else scalar,
+                    "value": ("[REDACTED]" if is_secret_name(str(name)) else redact_scalar(scalar)),
                     "source": "environmentVariables",
+                }
+    properties = envelope.get("properties")
+    if isinstance(properties, dict):
+        parameters = properties.get("parameters")
+        if isinstance(parameters, dict):
+            for name, value in parameters.items():
+                if str(name) in variables:
+                    continue
+                scalar: Any = value
+                if isinstance(value, dict):
+                    scalar = value.get("defaultValue")
+                    if scalar is None:
+                        scalar = value.get("value")
+                variables[str(name)] = {
+                    "name": str(name),
+                    "value": ("[REDACTED]" if is_secret_name(str(name)) else redact_scalar(scalar)),
+                    "source": "properties.parameters",
                 }
     return [variables[name] for name in sorted(variables)]
 
 
-def mermaid(flow_name: str, actions: list[dict[str, Any]]) -> str:
+def render_mermaid(
+    flow_name: str,
+    triggers: list[dict[str, Any]],
+    actions: list[dict[str, Any]],
+) -> str:
     del flow_name
     lines = ["flowchart TD", '  start["Start"]']
     predecessor = "start"
     node_ids: dict[str, str] = {}
     pending_edges: list[tuple[str, str, str]] = []
+    for trigger in triggers:
+        node = "trigger_" + re.sub(r"[^A-Za-z0-9]", "_", trigger["name"])
+        node_ids[str(trigger["name"])] = node
+        label = re.sub(r'["\n]', "'", trigger["name"])
+        lines.append(f'  {node}["Trigger: {label}"]')
+        lines.append(f"  {predecessor} --> {node}")
+        predecessor = node
     for index, action in enumerate(actions, start=1):
         node = f"action_{index}"
         node_ids[str(action["name"])] = node
-        label = re.sub(r'["\n]', "'", str(action["name"]))
+        label = re.sub(r'["\n]', "'", action["name"])
+        action_type = re.sub(r'["\n]', "'", action["type"])
         branch = action.get("branch")
         branch_suffix = f" [{branch}]" if branch else ""
-        lines.append(f'  {node}["{action["type"]}: {label}{branch_suffix}"]')
+        lines.append(f'  {node}["{action_type}: {label}{branch_suffix}"]')
         run_after = action.get("runAfter")
         if isinstance(run_after, dict) and run_after:
             for predecessor_name, statuses in run_after.items():
@@ -250,16 +376,18 @@ def mermaid(flow_name: str, actions: list[dict[str, Any]]) -> str:
         predecessor_id = node_ids.get(predecessor_name)
         if predecessor_id:
             lines.append(f"  {predecessor_id} -->|{status_label}| {action_id}")
+    lines.append(f'  {predecessor} --> done["End"]')
     return "\n".join(lines) + "\n"
 
 
 def analyze(path: Path) -> dict[str, Any]:
+    path = path.resolve()
     if path.suffix.lower() == ".json":
         envelope = json.loads(path.read_text(encoding="utf-8"))
         source_format = "bare_definition"
         candidates = [(path.name, json.dumps(envelope).encode("utf-8"))]
     elif zipfile.is_zipfile(path):
-        entries = read_zip(path)
+        entries = read_safe_zip(path)
         lower_names = [name.lower() for name in entries]
         if any(re.search(r"(?:^|/)workflows/[^/]+\.json$", name) for name in lower_names):
             source_format = "solution_export"
@@ -269,7 +397,10 @@ def analyze(path: Path) -> dict[str, Any]:
                 if re.search(r"(?:^|/)workflows/[^/]+\.json$", name.lower())
             ]
         elif any(
-            re.search(r"(?:^|/)microsoft\.flow/flows/[^/]+/definition\.json$", name)
+            re.search(
+                r"(?:^|/)microsoft\.flow/flows/[^/]+/definition\.json$",
+                name,
+            )
             for name in lower_names
         ):
             source_format = "legacy_package"
@@ -287,19 +418,22 @@ def analyze(path: Path) -> dict[str, Any]:
                 (name, data) for name, data in entries.items() if name.lower().endswith(".json")
             ]
         if not candidates:
-            raise ValueError("No supported WDL JSON found")
+            raise UnsafeArchiveError("No supported WDL JSON found")
     else:
-        raise ValueError("Input must be a ZIP or JSON file")
+        raise UnsafeArchiveError("Input must be a ZIP or JSON file")
 
     flows: list[dict[str, Any]] = []
     for candidate_name, data in candidates:
         try:
             envelope = json.loads(data.decode("utf-8"))
         except json.JSONDecodeError as exc:
-            raise ValueError(f"No valid JSON in flow candidate {candidate_name}: {exc}") from exc
+            raise UnsafeArchiveError(
+                f"No valid JSON in flow candidate {candidate_name}: {exc}"
+            ) from exc
         wdl = unwrap(envelope)
         if wdl is None:
             continue
+        triggers = parse_triggers(wdl.get("triggers"))
         actions = parse_actions(wdl.get("actions"))
         flow_name = candidate_name.rsplit("/", 1)[-1]
         if flow_name.lower().endswith(".json"):
@@ -307,29 +441,32 @@ def analyze(path: Path) -> dict[str, Any]:
         flows.append(
             {
                 "flow_name": flow_name,
-                "triggers": wdl.get("triggers", {}),
+                "triggers": triggers,
                 "actions": actions,
                 "connections": collect_connections(envelope),
                 "environment_variables": collect_environment_variables(envelope),
             }
         )
     if not flows:
-        raise ValueError("No supported WDL definition found")
+        raise UnsafeArchiveError("No supported WDL definition found")
 
     first = flows[0]
+    triggers = first["triggers"]
+    actions = first["actions"]
     if len(flows) == 1:
-        aggregate_mermaid = mermaid(first["flow_name"], first["actions"])
+        mermaid = render_mermaid(first["flow_name"], triggers, actions)
     else:
-        aggregate_mermaid_lines = ["flowchart TD"]
+        aggregate_mermaid = ["flowchart TD"]
         for index, flow in enumerate(flows, start=1):
-            flow_mermaid = mermaid(str(flow["flow_name"]), flow["actions"])
-            aggregate_mermaid_lines.append(f'  subgraph flow_{index}["Flow: {flow["flow_name"]}"]')
-            aggregate_mermaid_lines.extend(f"    {line}" for line in flow_mermaid.splitlines()[1:])
-            aggregate_mermaid_lines.append("  end")
-        aggregate_mermaid = "\n".join(aggregate_mermaid_lines) + "\n"
-    aggregate_actions = [
-        action for flow in flows for action in flow["actions"] if isinstance(action, dict)
-    ]
+            flow_mermaid = render_mermaid(
+                str(flow["flow_name"]),
+                flow["triggers"],
+                flow["actions"],
+            )
+            aggregate_mermaid.append(f'  subgraph flow_{index}["Flow: {flow["flow_name"]}"]')
+            aggregate_mermaid.extend(f"    {line}" for line in flow_mermaid.splitlines()[1:])
+            aggregate_mermaid.append("  end")
+        mermaid = "\n".join(aggregate_mermaid) + "\n"
     connections: list[dict[str, Any]] = []
     environment_variables: list[dict[str, Any]] = []
     for flow in flows:
@@ -344,24 +481,30 @@ def analyze(path: Path) -> dict[str, Any]:
         "flow_name": first["flow_name"] if len(flows) == 1 else path.stem,
         "flow_count": len(flows),
         "flows": flows,
-        "actions": aggregate_actions,
+        "triggers": triggers,
+        "actions": actions,
         "connections": connections,
         "environment_variables": environment_variables,
-        "mermaid": aggregate_mermaid,
+        "mermaid": mermaid,
     }
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--input", required=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", default="-")
     args = parser.parse_args()
     try:
-        report = analyze(Path(args.input))
-    except (OSError, ValueError, json.JSONDecodeError, zipfile.BadZipFile) as exc:
-        print(json.dumps({"ok": False, "error": str(exc)}))
+        report = analyze(args.input)
+    except (
+        OSError,
+        ValueError,
+        json.JSONDecodeError,
+        zipfile.BadZipFile,
+    ) as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, sort_keys=True))
         return 1
-    text = json.dumps(report, indent=2) + "\n"
+    text = json.dumps(report, indent=2, sort_keys=True) + "\n"
     if args.output == "-":
         print(text, end="")
     else:

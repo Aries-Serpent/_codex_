@@ -25,6 +25,24 @@ def test_resolve_real_app_manifest() -> None:
     assert all(entry["exists"] for entries in result.values() for entry in entries)
 
 
+def test_resolve_rejects_malformed_copilot_agents() -> None:
+    with tempfile.TemporaryDirectory(dir=temp_root()) as temp:
+        source = Path(temp)
+        app = source / "appPackage"
+        app.mkdir()
+        (app / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "icons": {"color": "missing.png", "outline": "missing-outline.png"},
+                    "copilotAgents": ["not-a-mapping"],
+                }
+            ),
+            encoding="utf-8",
+        )
+        result = resolve_app_manifest(app / "manifest.json")
+        assert result["declarative_agents"] == []
+
+
 def test_resolve_reports_missing_reference() -> None:
     with tempfile.TemporaryDirectory(dir=temp_root()) as temp:
         source = Path(temp)

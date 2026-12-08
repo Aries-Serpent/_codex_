@@ -56,7 +56,7 @@ MAX_DECLARATIVE_AGENT_NAME_CHARS = 30
 MAX_APP_NAME_FULL_CHARS = 100
 MAX_DESCRIPTION_CHARS = 1000
 MAX_INSTRUCTIONS_CHARS = 8000
-MAX_CONVERSATION_STARTERS = 6
+MAX_CONVERSATION_STARTERS = 12
 DEFAULT_RESPONSE_MODES = {"Auto", "Quick response", "Think deeper"}
 MAX_APP_DESCRIPTION_SHORT_CHARS = 80
 MAX_APP_DESCRIPTION_FULL_CHARS = 4000
@@ -616,7 +616,7 @@ def check_capabilities(
             findings.add(
                 "capabilities",
                 agent_name,
-                "ScenarioModels requires tenant-approved model IDs and is omitted by default",
+                "ScenarioModels requires a verified host model ID and is omitted by default",
             )
         if name in {
             "Dataverse",

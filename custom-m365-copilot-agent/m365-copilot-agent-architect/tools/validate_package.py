@@ -86,7 +86,7 @@ MAX_DECLARATIVE_AGENT_NAME_CHARS = 30
 MAX_APP_NAME_FULL_CHARS = 100
 MAX_DESCRIPTION_CHARS = 1000
 MAX_INSTRUCTIONS_CHARS = 8000
-MAX_CONVERSATION_STARTERS = 6
+MAX_CONVERSATION_STARTERS = 12
 DEFAULT_RESPONSE_MODES = {"Auto", "Quick response", "Think deeper"}
 MAX_APP_DESCRIPTION_SHORT_CHARS = 80
 MAX_APP_DESCRIPTION_FULL_CHARS = 4000
@@ -619,7 +619,7 @@ def check_capabilities(
             findings.add(
                 "capabilities",
                 agent_name,
-                "ScenarioModels requires tenant-approved model IDs and is omitted by default",
+                "ScenarioModels requires a verified host model ID and is omitted by default",
             )
         if name in {
             "Dataverse",
@@ -659,6 +659,12 @@ def check_agent_manifest(
     entries: dict[str, bytes],
     findings: FindingCollector,
 ) -> None:
+    schema = agent.get("$schema")
+    if not isinstance(schema, str) or "/v1.9/" not in schema:
+        findings.add("manifest", agent_name, "Declarative agent $schema must be v1.9")
+    if agent.get("version") != "v1.9":
+        findings.add("manifest", agent_name, "Declarative agent version must be v1.9")
+
     agent_id = agent.get("id")
     if agent_id and agent_id != FIXED_GUID:
         findings.add("manifest", agent_name, "Agent GUID differs from the fixed GUID")
@@ -761,19 +767,28 @@ def check_agent_manifest(
                 )
 
     skills = agent.get("agent_skills")
-    if skills is not None:
-        for item in iter_ref_entries(skills):
-            folder = item.get("folder")
-            if not isinstance(folder, str):
-                findings.add("skills", agent_name, "Skill folder is missing")
-                continue
-            folder_relative = safe_relative(folder)
-            if folder_relative is None:
-                findings.add("skills", agent_name, "Skill folder is unsafe")
-                continue
-            target = base / folder_relative / "SKILL.md"
-            if target.as_posix() not in entries:
-                findings.add("skills", target.as_posix(), "Skill reference is missing")
+    if skills is None:
+        findings.add("skills", agent_name, "Exactly eight agent_skills entries must be declared")
+    else:
+        if not isinstance(skills, list):
+            findings.add("skills", agent_name, "agent_skills must be an array")
+        elif len(skills) != 8:
+            findings.add(
+                "skills", agent_name, "Exactly eight agent_skills entries must be declared"
+            )
+        else:
+            for item in iter_ref_entries(skills):
+                folder = item.get("folder")
+                if not isinstance(folder, str):
+                    findings.add("skills", agent_name, "Skill folder is missing")
+                    continue
+                folder_relative = safe_relative(folder)
+                if folder_relative is None:
+                    findings.add("skills", agent_name, "Skill folder is unsafe")
+                    continue
+                target = base / folder_relative / "SKILL.md"
+                if target.as_posix() not in entries:
+                    findings.add("skills", target.as_posix(), "Skill reference is missing")
 
     starters = agent.get("conversation_starters")
     if not isinstance(starters, list):

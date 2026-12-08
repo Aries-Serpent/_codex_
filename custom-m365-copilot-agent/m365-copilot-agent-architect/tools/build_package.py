@@ -23,6 +23,7 @@ from build_skill_packages import (  # type: ignore[import-not-found]  # noqa: E4
 from skill_validation import (  # type: ignore[no-redef]  # noqa: E402
     SkillValidationError,
     validate_python_script_safety,
+    validate_rendered_text_safety,
     validate_text_script_safety,
 )
 
@@ -31,6 +32,8 @@ DEFAULT_OUTPUT = DEFAULT_SOURCE / "build" / "m365-copilot-agent-architect.zip"
 DEFAULT_SKILL_OUTPUT = PROJECT_ROOT / "dist" / "manifest-author.skill.zip"
 
 SOURCE_ONLY_DIRS = {
+    ".git",
+    ".github",
     ".mypy_cache",
     ".pytest_cache",
     ".ruff_cache",
@@ -59,6 +62,11 @@ SOURCE_ONLY_SUFFIXES = (
 SOURCE_ONLY_FILES = {
     ".DS_Store",
     "Thumbs.db",
+    ".env",
+    ".env.local",
+    ".env.production",
+    ".npmrc",
+    ".pypirc",
 }
 TEXT_SUFFIXES = {
     ".json",
@@ -80,20 +88,6 @@ MAX_SKILL_FILES = 350
 MAX_SKILL_FILE_DEPTH = 3
 MAX_SKILL_INSTRUCTION_CHARS = 20_000
 MAX_SKILL_TOTAL_BYTES = 128 * 1024 * 1024
-RENDERED_SECRET_PATTERNS = (
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-    re.compile(r"\bASIA[0-9A-Z]{16}\b"),
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", re.IGNORECASE),
-    re.compile(
-        r"\b(?:api[_ -]?key|apikey)\b.{0,24}\s*[:=]\s*[\"']?" r"[A-Za-z0-9_./+=-]{12,}",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        r"\bbearer[_ -]?token\b.{0,24}\s*[:=]\s*[A-Za-z0-9._~+/=-]{12,}",
-        re.IGNORECASE,
-    ),
-)
 
 
 class BuildError(RuntimeError):
@@ -210,11 +204,10 @@ def check_rendered_secret_safety(name: str, data: bytes) -> None:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         return
-    for pattern in RENDERED_SECRET_PATTERNS:
-        if pattern.search(text):
-            raise BuildError(
-                f"Rendered app content contains prohibited credential-shaped value: {name}"
-            )
+    try:
+        validate_rendered_text_safety(name, text)
+    except SkillValidationError as exc:
+        raise BuildError(str(exc)) from exc
 
 
 def build_package(

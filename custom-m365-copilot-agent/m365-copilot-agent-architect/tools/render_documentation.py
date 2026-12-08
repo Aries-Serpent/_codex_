@@ -9,7 +9,22 @@ import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+CATALOG_ROOT = PROJECT_ROOT.parent
 DEFAULT_OUTPUT = PROJECT_ROOT / "docs" / "generated-overview.md"
+
+
+def require_catalog_output(output: str | Path) -> Path:
+    path = Path(output).expanduser()
+    if not path.is_absolute():
+        path = Path.cwd() / path
+    resolved = path.resolve()
+    try:
+        resolved.relative_to(CATALOG_ROOT.resolve())
+    except ValueError as exc:
+        raise ValueError(
+            "Rendered documentation output must remain under custom-m365-copilot-agent/"
+        ) from exc
+    return resolved
 
 
 def render_overview(source: str | Path) -> str:
@@ -30,9 +45,7 @@ def render_overview(source: str | Path) -> str:
     )
 
     tool_dir = root / "tools"
-    tools = (
-        sorted(path.stem for path in tool_dir.glob("*.py")) if tool_dir.is_dir() else []
-    )
+    tools = sorted(path.stem for path in tool_dir.glob("*.py")) if tool_dir.is_dir() else []
 
     lines = [
         "# Generated Workspace Overview",
@@ -73,14 +86,9 @@ def main() -> int:
 
     try:
         rendered = render_overview(args.source)
-        output = Path(args.output).expanduser()
-        if not output.is_absolute():
-            output = Path.cwd() / output
-        output = output.resolve()
+        output = require_catalog_output(args.output)
         if args.check:
-            changed = (
-                not output.is_file() or output.read_text(encoding="utf-8") != rendered
-            )
+            changed = not output.is_file() or output.read_text(encoding="utf-8") != rendered
             result = {"output": str(output), "changed": changed}
             if changed:
                 print("DOCUMENTATION OUT OF DATE", file=sys.stderr)

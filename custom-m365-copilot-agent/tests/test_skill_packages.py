@@ -639,6 +639,46 @@ def test_power_automate_standalone_script_handles_multiple_candidates() -> None:
         assert {flow["flow_name"] for flow in payload["flows"]} == {"one", "two"}
 
 
+def test_power_automate_standalone_script_handles_direct_else_actions() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        flow = root / "direct-else.json"
+        flow.write_text(
+            json.dumps(
+                {
+                    "triggers": {"When_started": {"type": "Recurrence"}},
+                    "actions": {
+                        "Check": {
+                            "type": "If",
+                            "runAfter": {},
+                            "actions": {"True_Action": {"type": "Compose", "runAfter": {}}},
+                            "else": {"False_Action": {"type": "Compose", "runAfter": {}}},
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        script = (
+            CATALOG_ROOT
+            / "skills"
+            / "power-automate-d365-flow-expert"
+            / "scripts"
+            / "analyze_flow_zip.py"
+        )
+        result = subprocess.run(
+            [sys.executable, str(script), "--input", str(flow)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(result.stdout)
+        action_names = {action["name"] for action in payload["actions"]}
+        assert {"Check", "True_Action", "False_Action"} <= action_names
+
+
 def test_power_automate_standalone_script_recurses_containers() -> None:
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
@@ -744,6 +784,78 @@ def test_power_automate_standalone_script_resolves_forward_run_after() -> None:
         assert result.returncode == 0, result.stderr
         payload = json.loads(result.stdout)
         assert "|Succeeded|" in payload["mermaid"]
+
+
+def test_standalone_and_app_power_automate_scripts_are_identical() -> None:
+    standalone = (
+        CATALOG_ROOT
+        / "skills"
+        / "power-automate-d365-flow-expert"
+        / "scripts"
+        / "analyze_flow_zip.py"
+    )
+    app_copy = (
+        CATALOG_ROOT
+        / "power-automate-d365-flow-expert"
+        / "appPackage"
+        / "agents"
+        / "skills"
+        / "zip-solution-inspector"
+        / "scripts"
+        / "analyze_flow_zip.py"
+    )
+    assert standalone.read_bytes() == app_copy.read_bytes()
+
+
+def test_power_automate_standalone_script_redacts_urls_guids_and_secrets() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        flow = root / "redaction.json"
+        flow.write_text(
+            json.dumps(
+                {
+                    "triggers": {"When_started": {"type": "Recurrence"}},
+                    "actions": {"Compose": {"type": "Compose", "runAfter": {}}},
+                    "parameters": {
+                        "ClientSecret": {
+                            "type": "SecureString",
+                            "defaultValue": "hunter2",
+                        },
+                        "PublicUrl": {
+                            "type": "String",
+                            "defaultValue": "https://example.invalid/stream",
+                        },
+                        "ObjectId": {
+                            "type": "String",
+                            "defaultValue": "12345678-1234-1234-1234-123456789abc",
+                        },
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        script = (
+            CATALOG_ROOT
+            / "skills"
+            / "power-automate-d365-flow-expert"
+            / "scripts"
+            / "analyze_flow_zip.py"
+        )
+        result = subprocess.run(
+            [sys.executable, str(script), "--input", str(flow)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        dumped = result.stdout
+        assert "hunter2" not in dumped
+        assert "https://example.invalid" not in dumped
+        assert "12345678-1234-1234-1234-123456789abc" not in dumped
+        assert "[REDACTED]" in dumped
+        assert "[REDACTED_URL]" in dumped
+        assert "[REDACTED_ID]" in dumped
 
 
 def test_shipped_power_automate_app_skill_script_recurses_containers() -> None:

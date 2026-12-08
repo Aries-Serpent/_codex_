@@ -7,7 +7,7 @@
   "properties": {
     "id": {"type": "string"},
     "version": {"type": "string"},
-    "name": {"type": "string", "minLength": 1, "maxLength": 30},
+    "name": {"type": "string", "minLength": 1, "maxLength": 100},
     "description": {"type": "string", "minLength": 1, "maxLength": 1000},
     "instructions": {"type": "string", "minLength": 1, "maxLength": 8000},
     "behavior_overrides": {
@@ -23,7 +23,7 @@
     },
     "conversation_starters": {
       "type": "array",
-      "maxItems": 6,
+      "maxItems": 12,
       "items": {
         "type": "object",
         "required": ["title", "text"],
@@ -35,7 +35,6 @@
     },
     "agent_skills": {
       "type": "array",
-      "minItems": 8,
       "maxItems": 8,
       "items": {
         "type": "object",

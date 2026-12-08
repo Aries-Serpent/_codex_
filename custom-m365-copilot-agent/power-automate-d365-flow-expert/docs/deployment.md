@@ -24,7 +24,7 @@ agent package is design-only and cannot perform the Teams sideload or
 administrator upload. Record upload warnings, connection reference binding
 changes, and approvals.
 
-## Post-deployment smoke test
+## Optional post-completion feedback
 
 Run an approved synthetic case. Verify trigger registration, flow activation,
 Dataverse writes, Teams output, HTTP behavior, retry/failure paths, and run

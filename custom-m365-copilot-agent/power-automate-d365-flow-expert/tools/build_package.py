@@ -23,6 +23,7 @@ from build_skill_packages import (  # type: ignore[import-not-found]  # noqa: E4
 from skill_validation import (  # type: ignore[no-redef]  # noqa: E402
     SkillValidationError,
     validate_python_script_safety,
+    validate_rendered_text_safety,
     validate_text_script_safety,
 )
 
@@ -41,6 +42,8 @@ MAX_SKILL_FILE_DEPTH = 3
 MAX_SKILL_INSTRUCTION_CHARS = 20_000
 MAX_SKILL_TOTAL_BYTES = 128 * 1024 * 1024
 SOURCE_ONLY_DIRS = {
+    ".git",
+    ".github",
     ".mypy_cache",
     ".pytest_cache",
     ".ruff_cache",
@@ -66,6 +69,15 @@ SOURCE_ONLY_SUFFIXES = (
     ".bak",
     ".swp",
 )
+SOURCE_ONLY_FILES = {
+    ".DS_Store",
+    "Thumbs.db",
+    ".env",
+    ".env.local",
+    ".env.production",
+    ".npmrc",
+    ".pypirc",
+}
 
 
 class BuildError(RuntimeError):
@@ -195,6 +207,8 @@ def build_app_package(
         relative = path.relative_to(source_dir)
         if any(part in SOURCE_ONLY_DIRS for part in relative.parts):
             continue
+        if relative.name in SOURCE_ONLY_FILES:
+            continue
         if relative.suffix.lower() in SOURCE_ONLY_SUFFIXES:
             continue
         if path.resolve() == output_path:
@@ -209,6 +223,15 @@ def build_app_package(
                 ) from exc
         else:
             data = path.read_bytes()
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            text = ""
+        if text:
+            try:
+                validate_rendered_text_safety(relative.as_posix(), text)
+            except SkillValidationError as exc:
+                raise BuildError(str(exc)) from exc
         check_script_safety(relative.as_posix(), data)
         staged.append((relative.as_posix(), data))
 
