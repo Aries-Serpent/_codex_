@@ -58,3 +58,15 @@ Use this Markdown shape unless the user asks for another format:
 |---|---|---|---|
 
 End with a Mermaid block and a short list of deployment or evidence gaps.
+
+## Existing standalone-package review
+
+For the Power Automate D365 Expert itself:
+
+- Standalone source:
+  `custom-m365-copilot-agent/skills/power-automate-d365-flow-expert/`
+- Reproducible ZIP:
+  `custom-m365-copilot-agent/dist/skills/power-automate-d365-flow-expert.skill.zip`
+- Historical app ZIP:
+  `custom-m365-copilot-agent/power-automate-d365-flow-expert/appPackage/build/power-automate-d365-flow-expert.zip`
+- Reconstruction: attach only the standalone skill ZIP in Agent Builder.

@@ -70,3 +70,15 @@ Return a reconstruction plan with:
 - One row per skill: name, purpose, trigger intents, inputs, references,
   scripts, expected output, and upload route.
 - Validation findings and explicit tenant follow-up requirements.
+
+## Existing standalone-package review
+
+For the M365 Copilot Agent Architect itself:
+
+- Standalone source:
+  `custom-m365-copilot-agent/skills/m365-copilot-agent-architect/`
+- Reproducible ZIP:
+  `custom-m365-copilot-agent/dist/skills/m365-copilot-agent-architect.skill.zip`
+- Historical app ZIP:
+  `custom-m365-copilot-agent/m365-copilot-agent-architect/appPackage/build/m365-copilot-agent-architect.zip`
+- Reconstruction: attach only the standalone skill ZIP in Agent Builder.

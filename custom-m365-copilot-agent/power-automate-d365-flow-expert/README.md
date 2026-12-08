@@ -48,6 +48,38 @@ Agent Builder, then attach:
 The standalone skill is a single ZIP entry point with one root `SKILL.md`,
 one offline analysis script, and supporting reference material.
 
+## Review outcome
+
+The existing Power Automate D365 Expert package is structurally complete for
+standalone skill distribution:
+
+- **Standalone skill source:** `../skills/power-automate-d365-flow-expert/SKILL.md`
+- **Reproducible skill ZIP:** `../dist/skills/power-automate-d365-flow-expert.skill.zip`
+- **Historical app ZIP:** `appPackage/build/power-automate-d365-flow-expert.zip`
+- **Host route:** create or edit the host in Agent Builder and attach only the
+  standalone ZIP
+- **Authority boundary:** no live action, API plugin, MCP server, credential,
+  external endpoint, remote call, or archive execution
+- **Review status:** source, archive, redaction, and package structure are
+  validated locally; tenant import, licensing, administrator approval,
+  capability enablement, and live Dataverse feedback remain post-completion
+  tenant evidence
+
+## Copy-paste Agent Builder blueprint
+
+Use these values to reconstruct the host agent:
+
+| Field | Value |
+|---|---|
+| Title | Power Automate D365 Expert |
+| Description | Guides Dynamics 365 administrators through solution-aware Power Automate flow configuration and validation. |
+| Instructions | Ask the user to attach a solution export, flow ZIP, or WDL JSON. Inspect only the attached flow data, identify triggers, actions, runAfter dependencies, containers, connection references, and environment variables, and produce a plain-English summary plus Mermaid flowchart TD. Never execute archive content, call remote endpoints, assume a live tenant environment, or store private values or credentials. |
+| Knowledge | Use only tenant-approved attachments and supplied flow or solution exports. Default to source-only grounding. |
+| Work content | Attachments and tenant-approved Cloud files only. |
+| Skills | Attach `dist/skills/power-automate-d365-flow-expert.skill.zip`. |
+| Capabilities | No live action or MCP declaration. Enable only tenant-hosted capabilities the target host route explicitly exposes. |
+| Suggested prompts | Analyze an exported package; Explain the flow; Draw the Mermaid diagram; Review dependencies; Check deployment readiness. |
+
 ## Build
 
 ```sh

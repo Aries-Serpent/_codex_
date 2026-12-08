@@ -47,6 +47,37 @@ Agent Builder, then attach the standalone uploadable skill package:
 The skill package contains exactly one root `SKILL.md` and reconstructs the
 agent workflow as progressive-disclosure instructions and references.
 
+## Review outcome
+
+The existing M365 Copilot Agent Architect package is structurally complete for
+standalone skill distribution:
+
+- **Standalone skill source:** `../skills/m365-copilot-agent-architect/SKILL.md`
+- **Reproducible skill ZIP:** `../dist/skills/m365-copilot-agent-architect.skill.zip`
+- **Historical app ZIP:** `appPackage/build/m365-copilot-agent-architect.zip`
+- **Host route:** create or edit the host in Agent Builder and attach only the
+  standalone skill ZIP
+- **Authority boundary:** no live action, API plugin, MCP server, credential,
+  external endpoint, or private runtime setup
+- **Review status:** source and package structure are validated locally; tenant
+  import, licensing, administrator approval, capability enablement, and Preview
+  behavior remain post-completion tenant evidence
+
+## Copy-paste Agent Builder blueprint
+
+Use these values to reconstruct the host agent:
+
+| Field | Value |
+|---|---|
+| Title | M365 Copilot Agent Architect |
+| Description | Clarifies requirements and produces a deployable M365 Copilot agent package. |
+| Instructions | Clarify audience, outcome, boundaries, capabilities, knowledge scope, and acceptance criteria. Reconstruct the host in Agent Builder and attach repeatable workflows as separate single-skill ZIP uploads. Never present the historical app ZIP as a direct chat import or declare live actions, API plugins, MCP servers, credentials, endpoints, or external dependencies. |
+| Knowledge | Use only tenant-approved SharePoint, OneDrive, Teams, meeting, URL, or attached sources; preserve source-only grounding. |
+| Work content | Attachments and tenant-approved Cloud files only. |
+| Skills | Attach `dist/skills/m365-copilot-agent-architect.skill.zip`. |
+| Capabilities | No live action or MCP declaration. Enable only tenant-hosted capabilities the target host route explicitly exposes. |
+| Suggested prompts | Design an agent; Review a manifest; Create skills; Validate a package. |
+
 For cross-session work, use the catalog state-bundle utility rather than
 neutral session metadata. It writes a neutral `.state/` control plane,
 SHA-256 file hashes, and an append-only JSONL ledger into a deterministic ZIP.

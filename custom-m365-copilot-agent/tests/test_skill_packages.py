@@ -122,6 +122,94 @@ def test_rubber_duck_adversarial_skill_is_advisory_and_read_only() -> None:
             }
 
 
+def test_existing_dedicated_agents_have_reviewed_standalone_package_parity() -> None:
+    pairs = [
+        {
+            "name": "m365-copilot-agent-architect",
+            "source": CATALOG_ROOT
+            / "skills"
+            / "m365-copilot-agent-architect",
+            "zip": CATALOG_ROOT
+            / "dist"
+            / "skills"
+            / "m365-copilot-agent-architect.skill.zip",
+            "app_zip": CATALOG_ROOT
+            / "m365-copilot-agent-architect"
+            / "appPackage"
+            / "build"
+            / "m365-copilot-agent-architect.zip",
+            "agent_json": "agents/agent-architect.json",
+        },
+        {
+            "name": "power-automate-d365-flow-expert",
+            "source": CATALOG_ROOT
+            / "skills"
+            / "power-automate-d365-flow-expert",
+            "zip": CATALOG_ROOT
+            / "dist"
+            / "skills"
+            / "power-automate-d365-flow-expert.skill.zip",
+            "app_zip": CATALOG_ROOT
+            / "power-automate-d365-flow-expert"
+            / "appPackage"
+            / "build"
+            / "power-automate-d365-flow-expert.zip",
+            "agent_json": "agents/power-automate-d365-flow-expert.json",
+        },
+    ]
+
+    for pair in pairs:
+        name = str(pair["name"])
+        source = cast(Path, pair["source"])
+        zip_path = cast(Path, pair["zip"])
+        app_zip = cast(Path, pair["app_zip"])
+        agent_json = str(pair["agent_json"])
+
+        validation = validate_skill_source(source)
+        assert validation["name"] == name
+        assert validation["files"] >= 1
+        assert zip_path.is_file()
+        assert app_zip.is_file()
+
+        with tempfile.TemporaryDirectory() as temp:
+            rebuilt = Path(temp) / f"{name}.skill.zip"
+            build_result = build_skill_package(source, rebuilt)
+            assert build_result["name"] == name
+            assert rebuilt.read_bytes() == zip_path.read_bytes()
+
+        zip_validation = validate_skill_zip(zip_path)
+        assert zip_validation["ok"] is True
+        with zipfile.ZipFile(zip_path, "r") as archive:
+            assert "SKILL.md" in archive.namelist()
+            assert (
+                sum(entry.rsplit("/", 1)[-1] == "SKILL.md" for entry in archive.namelist())
+                == 1
+            )
+
+        readme = (source.parent.parent / name / "README.md")
+        if name == "m365-copilot-agent-architect":
+            readme = CATALOG_ROOT / "m365-copilot-agent-architect" / "README.md"
+        elif name == "power-automate-d365-flow-expert":
+            readme = CATALOG_ROOT / "power-automate-d365-flow-expert" / "README.md"
+        readme_text = readme.read_text(encoding="utf-8")
+        assert "Review outcome" in readme_text
+        assert "Copy-paste Agent Builder blueprint" in readme_text
+        assert "dist/skills/" + name + ".skill.zip" in readme_text
+
+        with zipfile.ZipFile(app_zip, "r") as archive:
+            agent_text = archive.read(agent_json).decode("utf-8")
+            agent = json.loads(agent_text)
+            assert len(agent["name"]) <= 30
+            assert len(agent["description"]) <= 1000
+            assert len(agent["instructions"]) <= 8000
+            assert len(agent["conversation_starters"]) <= 6
+            assert "actions" not in agent
+            assert "api_plugins" not in agent_text.lower()
+            assert "mcp_servers" not in agent_text.lower()
+            assert "bearer " not in agent_text.lower()
+            assert "api_key" not in agent_text.lower()
+
+
 def test_duplicate_frontmatter_keys_are_rejected() -> None:
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
