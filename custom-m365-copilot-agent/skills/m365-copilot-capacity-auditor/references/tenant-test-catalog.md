@@ -19,7 +19,7 @@ user/group scope, export date, and a next verification action.
 | Source permission blocked | Connector or source permission denies grounding | `PERMISSION_BLOCKED` |
 | Cowork spending policy | Policy scope, Cowork service selection, and limits | Billing or access finding |
 | Work IQ prerequisites | Usage billing, billing-plan user, and service principal | `ADMIN_ACTION_REQUIRED` or `BILLING_REQUIRED` |
-| Agent Builder availability | Availability export and location/mobile policy | `ROLLOUT_DEPENDENT` or policy outcome |
+| Agent Builder availability | Availability export, location/mobile policy, and Teams group/1:1 route | `ROLLOUT_DEPENDENT` or policy outcome |
 | Code Interpreter | Tenant enablement plus sandbox and artifact evidence | `CONFIRMED_ENABLED` only with positive tenant proof |
 | Connector deployment | AI admin, service account, consent, deployment, and sources | `PERMISSION_BLOCKED` or insufficient |
 | Purview/IB uncertainty | DLP policy, sensitivity labels, and barrier evidence | `POLICY_BLOCKED` or insufficient |
@@ -45,6 +45,7 @@ Test whether:
 - Agent Builder is enabled, disabled, or unavailable by location/mobile policy.
 - The tenant web-search policy conflicts with Knowledge web toggles.
 - Agents can be used in the supported Copilot surfaces.
+- Agents built in Agent Builder are not inferred usable in Teams group or 1:1 chats.
 
 ## Agent Registry
 

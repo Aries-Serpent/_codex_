@@ -107,6 +107,16 @@ SECRET_PATTERNS = (
         r"\s*[:=]\s*[A-Za-z0-9._~+/=-]{8,}",
         re.IGNORECASE,
     ),
+    re.compile(
+        r"\b(?:access[_ -]?token|refresh[_ -]?token|auth[_ -]?token|session[_ -]?token|"
+        r"private[_ -]?key)\b.{0,24}\s*[:=]\s*[A-Za-z0-9._~+/=-]{12,}",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:client[_ -]?secret|secret|password|passwd|license[_ -]?key)\b"
+        r"\s*[:=]\s*[A-Za-z0-9._~+/=-]{8,}",
+        re.IGNORECASE,
+    ),
     re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
     re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
 )
@@ -118,10 +128,26 @@ FORBIDDEN_PATHS = (
     "/.vscode/",
 )
 
-FORBIDDEN_PATH_PATTERNS = (
-    re.compile(r"/(?:home|workspace|workspaces)/[^/\s]+/[^/\s]+/", re.IGNORECASE),
-    re.compile(r"[A-Za-z0-9-]+[/\\]_[A-Za-z0-9_-]+_", re.IGNORECASE),
-    re.compile(r"(?:^|[/\\])(?:\.git|\.github|\.codex|\.vscode)(?:[/\\]|$)", re.IGNORECASE),
+CORE_REPOSITORY_MARKERS = (
+    "/.git/",
+    "/.github/",
+    "/.codex/",
+    "/.vscode/",
+    "/src/",
+    "/scripts/",
+    "/tests/",
+    "/docs/",
+    "/configs/",
+    "/conf/",
+)
+
+CORE_REPOSITORY_PREFIXES = (
+    "src/",
+    "scripts/",
+    "tests/",
+    "docs/",
+    "configs/",
+    "conf/",
 )
 
 OFFICIAL_SOURCE_HOSTS = {
@@ -160,8 +186,16 @@ def _normalized(value: Any) -> str:
 
 
 def _confidence(value: Any) -> float | str:
-    if type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 1:
-        return float(value)
+    if type(value) in (int, float):
+        if math.isfinite(value) and 0 <= value <= 1:
+            return float(value)
+    if isinstance(value, str):
+        try:
+            parsed = float(value.strip())
+            if math.isfinite(parsed) and 0 <= parsed <= 1:
+                return parsed
+        except ValueError:
+            pass
     return "unknown"
 
 
@@ -175,6 +209,46 @@ def _string_list(value: Any) -> list[str]:
             parts = [part.strip() for part in text.split(",") if part.strip()]
         return [part for part in parts if part]
     return []
+
+
+def _contains_core_repository_path(value: str) -> bool:
+    if not isinstance(value, str):
+        return False
+    lower = value.lower().strip()
+    if not lower:
+        return False
+    if ".." in lower:
+        return True
+
+    in_m365_scope = "custom-m365-copilot-agent/" in lower
+    if in_m365_scope:
+        for marker in ("/.git/", "/.github/", "/.codex/", "/.vscode/"):
+            if marker in lower:
+                return True
+        return False
+
+    for marker in CORE_REPOSITORY_MARKERS:
+        if marker in lower:
+            return True
+    for prefix in CORE_REPOSITORY_PREFIXES:
+        if lower.startswith(prefix):
+            return True
+    if lower.startswith(("./", "../")):
+        return True
+    if re.search(r"^aries-serpent[/\\]_codex_", lower):
+        return True
+    if re.search(r"/(?:home|workspace|workspaces)/[^/\s]+/[^/\s]+/", lower):
+        return True
+    if lower in {
+        "pyproject.toml",
+        "setup.cfg",
+        "setup.py",
+        "package.json",
+        "pnpm-lock.yaml",
+        "package-lock.json",
+    }:
+        return True
+    return False
 
 
 def _reject_sensitive_text(value: Any, location: str) -> None:
@@ -193,9 +267,8 @@ def _reject_sensitive_text(value: Any, location: str) -> None:
     for forbidden in FORBIDDEN_PATHS:
         if forbidden.lower() in lower:
             raise ValueError(f"{location} contains a forbidden repository or core path")
-    for pattern in FORBIDDEN_PATH_PATTERNS:
-        if pattern.search(value):
-            raise ValueError(f"{location} contains a forbidden repository or core path")
+    if _contains_core_repository_path(value):
+        raise ValueError(f"{location} contains a forbidden repository or core path")
     for pattern in PRIVATE_URL_PATTERNS:
         if pattern.search(value):
             raise ValueError(f"{location} contains a private or credential-bearing URL")
@@ -237,14 +310,22 @@ def _parse_iso_date(value: str) -> datetime | None:
         return None
 
 
-def _normalize_evidence_row(item: dict[str, Any], index: int) -> dict[str, Any]:
-    entitlement = _normalized(item.get("entitlement"))
-    tenant_policy = _normalized(item.get("tenant_policy"))
-    assignment = _normalized(item.get("assignment"))
-    availability = _normalized(item.get("availability"))
-    billing = _normalized(item.get("billing"))
+def _normalize_evidence_row(
+    item: dict[str, Any],
+    index: int,
+    tenant_scope: str = "",
+    user_scope: str = "",
+    source_cutoff: str = "",
+    next_verification: str = "",
+    confidence: Any = None,
+) -> dict[str, Any]:
+    entitlement = _normalized(item.get("entitlement") or item.get("license_entitlement"))
+    tenant_policy = _normalized(item.get("tenant_policy") or item.get("policy"))
+    assignment = _normalized(item.get("assignment") or item.get("user_assignment"))
+    availability = _normalized(item.get("availability") or item.get("availability_status"))
+    billing = _normalized(item.get("billing") or item.get("billing_status"))
     knowledge_permissions = _normalized(item.get("knowledge_permissions") or item.get("knowledge"))
-    lifecycle = _normalized(item.get("lifecycle"))
+    lifecycle = _normalized(item.get("lifecycle") or item.get("agent_lifecycle"))
 
     entitlement = entitlement if entitlement in ENTITLEMENT_VALUES else "unknown"
     tenant_policy = tenant_policy if tenant_policy in POLICY_VALUES else "unknown"
@@ -261,27 +342,56 @@ def _normalize_evidence_row(item: dict[str, Any], index: int) -> dict[str, Any]:
     if explicit_outcome not in OUTCOME_STATES:
         explicit_outcome = "unknown"
 
-    evidence_refs = _string_list(item.get("evidence_refs") or item.get("evidence"))
-    raw_source_urls = _string_list(item.get("source_urls") or item.get("source_url"))
+    evidence_refs = _string_list(
+        item.get("evidence_refs") or item.get("evidence_references") or item.get("evidence")
+    )
+    raw_source_urls = _string_list(
+        item.get("source_urls") or item.get("source_url") or item.get("official_source_urls")
+    )
+    evidence_source = _text(item.get("evidence_source")) or ""
+    if re.match(r"https?://", evidence_source, re.IGNORECASE):
+        raw_source_urls = list(dict.fromkeys([*raw_source_urls, evidence_source]))
     source_urls, rejected_source_urls = _official_source_urls(raw_source_urls)
     contradictory = _string_list(item.get("contradictory_evidence") or item.get("contradictions"))
     for rejected_url in rejected_source_urls:
         contradictory.append(f"Unverified or unsupported source URL: {rejected_url}")
     contradictory = list(dict.fromkeys(contradictory))
 
-    attribution = _normalized(item.get("attribution"))
+    attribution = _normalized(item.get("attribution") or item.get("source_attribution"))
     if attribution not in {"supplied", "observed", "documented", "unknown"}:
         attribution = "unknown"
 
-    evidence_source = _text(item.get("evidence_source")) or ""
-    tenant_scope = _text(item.get("tenant_scope")) or ""
-    evidence_date = _text(item.get("evidence_date")) or ""
-    evidence_type = _text(item.get("evidence_type")) or "unknown"
-    freshness = _text(item.get("freshness")) or "unknown"
+    evidence_source = evidence_source
+    tenant_scope = _text(item.get("tenant_scope")) or tenant_scope
+    user_scope = _text(item.get("user_scope")) or user_scope
+    evidence_date = _text(
+        item.get("evidence_date") or item.get("evidence_as_of") or item.get("as_of")
+    )
+    evidence_type = _text(item.get("evidence_type") or item.get("type")) or "unknown"
+    freshness = _text(item.get("freshness") or item.get("freshness_status")) or "unknown"
+    row_source_cutoff = _text(
+        item.get("source_cutoff")
+        or item.get("evidence_cutoff")
+        or item.get("cutoff_date")
+        or item.get("cutoff")
+        or source_cutoff
+    )
+    next_verification = (
+        _text(
+            item.get("next_verification")
+            or item.get("next_verification_test")
+            or item.get("next_test")
+        )
+        or next_verification
+    )
+
+    confidence_value = item.get("confidence")
+    if confidence_value is None:
+        confidence_value = confidence
 
     missing_required_fields: list[str] = []
     for field_name, value in (
-        ("capability", _text(item.get("capability"))),
+        ("capability", _text(item.get("capability") or item.get("name"))),
         ("scope", _text(item.get("scope"))),
         ("entitlement", entitlement),
         ("tenant_policy", tenant_policy),
@@ -295,16 +405,19 @@ def _normalize_evidence_row(item: dict[str, Any], index: int) -> dict[str, Any]:
         ("evidence_type", evidence_type),
         ("attribution", attribution),
         ("freshness", freshness),
+        ("next_verification", next_verification),
     ):
         if not value or value == "unknown":
             missing_required_fields.append(field_name)
 
     return {
         "id": _text(item.get("id")) or f"CAP-{index:03d}",
-        "capability": _text(item.get("capability")) or "unknown",
+        "capability": _text(item.get("capability") or item.get("name")) or "unknown",
         "scope": _text(item.get("scope")) or "unknown",
         "evidence_source": evidence_source,
         "tenant_scope": tenant_scope,
+        "user_scope": user_scope,
+        "source_cutoff": row_source_cutoff,
         "entitlement": entitlement,
         "tenant_policy": tenant_policy,
         "assignment": assignment,
@@ -313,7 +426,7 @@ def _normalize_evidence_row(item: dict[str, Any], index: int) -> dict[str, Any]:
         "knowledge_permissions": knowledge_permissions,
         "lifecycle": lifecycle,
         "outcome": explicit_outcome,
-        "confidence": _confidence(item.get("confidence")),
+        "confidence": _confidence(confidence_value),
         "evidence_refs": evidence_refs,
         "source_urls": source_urls,
         "evidence_date": evidence_date,
@@ -326,7 +439,7 @@ def _normalize_evidence_row(item: dict[str, Any], index: int) -> dict[str, Any]:
             item.get("required_tenant_action") or item.get("tenant_action_required")
         ),
         "tenant_owner": _text(item.get("tenant_owner")) or "",
-        "next_verification": _text(item.get("next_verification")) or "",
+        "next_verification": next_verification,
     }
 
 
@@ -336,10 +449,14 @@ def _evidence_is_fresh(
     freshness_window_days: int,
 ) -> bool:
     freshness = _normalized(row["freshness"])
-    if freshness in {"stale", "expired", "outdated"}:
+    if freshness not in {"fresh", "current", "valid"}:
         return False
     evidence_date = _parse_iso_date(row["evidence_date"])
-    cutoff = _parse_iso_date(source_cutoff)
+    row_cutoff = _text(row.get("source_cutoff")) or "unknown"
+    effective_cutoff = source_cutoff
+    if source_cutoff in {"", "unknown"} and row_cutoff not in {"", "unknown"}:
+        effective_cutoff = row_cutoff
+    cutoff = _parse_iso_date(effective_cutoff)
     if evidence_date is None or cutoff is None:
         return False
     if evidence_date > cutoff:
@@ -372,14 +489,20 @@ def _has_discriminating_evidence(
 
 
 def _confirmed_enabled_supported(row: dict[str, Any]) -> bool:
-    entitled = row["entitlement"] in ENTITLEMENT_VALUES - {"no_license", "unknown"}
+    entitled = row["entitlement"] in {
+        "per_user_license",
+        "copilot_chat_basic",
+        "copilot_chat_premium",
+        "copilot_studio",
+        "payg",
+    }
     policy_enabled = row["tenant_policy"] == "enabled"
     assigned = row["assignment"] in {"all_users", "specific_users_groups"}
     availability_supported = row["availability"] in {
         "generally_available",
         "frontier_preview",
     }
-    billing_supported = row["billing"] not in {"unknown", "budget_limit"}
+    billing_supported = row["billing"] in {"included", "not_applicable"}
     knowledge_supported = row["knowledge_permissions"] not in {
         "unknown",
         "permission_blocked",
@@ -390,6 +513,7 @@ def _confirmed_enabled_supported(row: dict[str, Any]) -> bool:
         "approved",
         "deployed_assigned",
     }
+    confidence_supported = isinstance(row["confidence"], float) and 0 <= row["confidence"] <= 1
     return (
         entitled
         and policy_enabled
@@ -398,7 +522,67 @@ def _confirmed_enabled_supported(row: dict[str, Any]) -> bool:
         and billing_supported
         and knowledge_supported
         and lifecycle_supported
+        and confidence_supported
     )
+
+
+def _explicit_outcome_supported(row: dict[str, Any]) -> bool:
+    explicit = row["outcome"]
+    if explicit == "CONFIRMED_ENABLED":
+        return _confirmed_enabled_supported(row)
+    if explicit == "CONFIRMED_DISABLED":
+        return (
+            row["entitlement"] == "no_license"
+            or row["tenant_policy"] == "disabled"
+            or row["availability"] == "unsupported"
+            or row["lifecycle"] in {"blocked", "removed", "soft_deleted"}
+        )
+    if explicit == "LICENSE_PRESENT_FEATURE_DISABLED":
+        return row["entitlement"] not in {"no_license", "unknown"} and row["tenant_policy"] in {
+            "disabled",
+            "partially_enabled",
+            "admin_action_required",
+            "policy_conflict",
+        }
+    if explicit == "LICENSE_PRESENT_ASSIGNMENT_MISSING":
+        return (
+            row["entitlement"] not in {"no_license", "unknown"}
+            and row["assignment"] in {"no_users", "not_assigned", "unknown"}
+            and row["assignment"] != "unknown"
+        )
+    if explicit == "ADMIN_ACTION_REQUIRED":
+        return (
+            row["tenant_policy"] == "admin_action_required"
+            or row["lifecycle"] == "requested"
+            or row["billing"] in {"paygo_required", "spending_policy_required"}
+        )
+    if explicit == "BILLING_REQUIRED":
+        return row["billing"] in {
+            "paygo_required",
+            "spending_policy_required",
+            "budget_limit",
+        }
+    if explicit == "POLICY_BLOCKED":
+        return (
+            row["tenant_policy"] in {"disabled", "partially_enabled", "policy_conflict"}
+            or row["knowledge_permissions"] == "permission_blocked"
+        )
+    if explicit == "ROLLOUT_DEPENDENT":
+        return (
+            row["availability"]
+            in {
+                "rollout_dependent",
+                "region_restricted",
+                "mobile_restricted",
+                "frontier_preview",
+            }
+            or row["availability"] == "unknown"
+        )
+    if explicit == "PERMISSION_BLOCKED":
+        return row["knowledge_permissions"] == "permission_blocked"
+    if explicit in {"NOT_APPLICABLE", "INSUFFICIENT_EVIDENCE"}:
+        return True
+    return False
 
 
 def classify(
@@ -418,7 +602,9 @@ def classify(
             return "CONFIRMED_ENABLED"
         return "INSUFFICIENT_EVIDENCE"
     if explicit != "unknown":
-        return explicit
+        if _explicit_outcome_supported(row):
+            return explicit
+        return "INSUFFICIENT_EVIDENCE"
     if row["tenant_policy"] == "policy_conflict":
         return "POLICY_BLOCKED"
     if row["tenant_policy"] == "admin_action_required":
@@ -435,16 +621,19 @@ def classify(
         return "CONFIRMED_DISABLED"
     if row["entitlement"] == "no_license":
         return "CONFIRMED_DISABLED"
-    if row["entitlement"] in ENTITLEMENT_VALUES - {"no_license", "unknown"}:
+    if row["entitlement"] in {
+        "per_user_license",
+        "copilot_chat_basic",
+        "copilot_chat_premium",
+        "copilot_studio",
+        "payg",
+    }:
         if row["tenant_policy"] == "enabled":
             if row["assignment"] in {"no_users", "not_assigned", "unknown"}:
                 if row["assignment"] == "unknown":
                     return "INSUFFICIENT_EVIDENCE"
                 return "LICENSE_PRESENT_ASSIGNMENT_MISSING"
-            if row["availability"] == "generally_available" and row["lifecycle"] in {
-                "available",
-                "deployed_assigned",
-            }:
+            if _confirmed_enabled_supported(row):
                 return "CONFIRMED_ENABLED"
             if row["availability"] == "unknown" or row["lifecycle"] == "unknown":
                 return "INSUFFICIENT_EVIDENCE"
@@ -466,18 +655,69 @@ def _list_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
 def build_matrix(payload: dict[str, Any]) -> dict[str, Any]:
     _reject_sensitive_text(payload, "payload")
     objective = _text(payload.get("objective")) or "Audit M365 Copilot capacity enablement"
-    tenant_scope = _text(payload.get("tenant_scope")) or "unknown"
-    user_scope = _text(payload.get("user_scope")) or "unknown"
-    source_cutoff = _text(payload.get("source_cutoff")) or "unknown"
+    tenant_scope = _text(payload.get("tenant_scope") or payload.get("tenant")) or "unknown"
+    user_scope = _text(payload.get("user_scope") or payload.get("scope")) or "unknown"
+    source_cutoff = (
+        _text(
+            payload.get("source_cutoff")
+            or payload.get("evidence_cutoff")
+            or payload.get("cutoff_date")
+            or payload.get("cutoff")
+        )
+        or "unknown"
+    )
     freshness_window_days = payload.get("freshness_window_days")
     if type(freshness_window_days) is not int or freshness_window_days <= 0:
         freshness_window_days = 90
+    default_next_verification = _text(
+        payload.get("next_verification")
+        or payload.get("next_verification_test")
+        or payload.get("next_test")
+    )
+    default_confidence = payload.get("confidence")
 
     rows: list[dict[str, Any]] = []
     for index, raw in enumerate(_list_payload(payload), 1):
-        row = _normalize_evidence_row(raw, index)
+        row = _normalize_evidence_row(
+            raw,
+            index,
+            tenant_scope=tenant_scope,
+            user_scope=user_scope,
+            source_cutoff=source_cutoff,
+            next_verification=default_next_verification,
+            confidence=default_confidence,
+        )
+        if tenant_scope != "unknown" and row["tenant_scope"] not in {"", "unknown"}:
+            if row["tenant_scope"] != tenant_scope:
+                row["contradictory_evidence"].append(
+                    f"Mixed tenant scope: payload={tenant_scope}; " f"row={row['tenant_scope']}"
+                )
+        if user_scope != "unknown" and row["user_scope"] not in {"", "unknown"}:
+            if row["user_scope"] != user_scope:
+                row["contradictory_evidence"].append(
+                    f"Mixed user scope: payload={user_scope}; " f"row={row['user_scope']}"
+                )
+        row["contradictory_evidence"] = list(dict.fromkeys(row["contradictory_evidence"]))
         row["outcome"] = classify(row, source_cutoff, freshness_window_days)
         rows.append(row)
+
+    tenant_scopes = {
+        row["tenant_scope"] for row in rows if row["tenant_scope"] not in {"", "unknown"}
+    }
+    if len(tenant_scopes) > 1:
+        message = f"Mixed tenant scopes: {sorted(tenant_scopes)}"
+        for row in rows:
+            row["contradictory_evidence"].append(message)
+            row["contradictory_evidence"] = list(dict.fromkeys(row["contradictory_evidence"]))
+            row["outcome"] = classify(row, source_cutoff, freshness_window_days)
+
+    user_scopes = {row["user_scope"] for row in rows if row["user_scope"] not in {"", "unknown"}}
+    if len(user_scopes) > 1:
+        message = f"Mixed user scopes: {sorted(user_scopes)}"
+        for row in rows:
+            row["contradictory_evidence"].append(message)
+            row["contradictory_evidence"] = list(dict.fromkeys(row["contradictory_evidence"]))
+            row["outcome"] = classify(row, source_cutoff, freshness_window_days)
 
     counts = {state: 0 for state in OUTCOME_STATES}
     for row in rows:
@@ -489,11 +729,13 @@ def build_matrix(payload: dict[str, Any]) -> dict[str, Any]:
     tenant_actions: list[str] = []
     test_plan: list[str] = []
     package_paths: list[str] = []
+    missing_evidence: list[str] = []
     for row in rows:
         evidence_refs.extend(row["evidence_refs"])
         source_urls.extend(row["source_urls"])
         contradictions.extend(row["contradictory_evidence"])
         tenant_actions.extend(row["required_tenant_action"])
+        missing_evidence.extend(row["missing_required_fields"])
         if row["next_verification"]:
             test_plan.append(row["next_verification"])
         if row["outcome"] == "INSUFFICIENT_EVIDENCE":
@@ -505,6 +747,7 @@ def build_matrix(payload: dict[str, Any]) -> dict[str, Any]:
     tenant_actions = list(dict.fromkeys(tenant_actions))
     test_plan = list(dict.fromkeys(test_plan))
     package_paths = list(dict.fromkeys(package_paths))
+    missing_evidence = list(dict.fromkeys(missing_evidence))
 
     if counts["INSUFFICIENT_EVIDENCE"] or counts["ROLLOUT_DEPENDENT"]:
         current_state = "insufficient-or-tenant-dependent"
@@ -565,6 +808,12 @@ def build_matrix(payload: dict[str, Any]) -> dict[str, Any]:
         "summary": counts,
         "capability_matrix": rows,
         "contradictions": contradictions,
+        "missing_evidence": missing_evidence,
+        "next_verification_tests": test_plan,
+        "source_references": {
+            "evidence_refs": evidence_refs,
+            "source_urls": source_urls,
+        },
         "handoff": handoff,
         "authorization": {
             "live_mutation": False,
@@ -583,7 +832,7 @@ def load_payload(value: str | None) -> dict[str, Any]:
             lower_value = value.lower()
             if any(marker in lower_value for marker in FORBIDDEN_PATHS):
                 raise ValueError("Input path must remain outside the repository core")
-            if any(pattern.search(value) for pattern in FORBIDDEN_PATH_PATTERNS):
+            if _contains_core_repository_path(value):
                 raise ValueError("Input path must remain outside the repository core")
             with open(value, "r", encoding="utf-8") as handle:
                 raw = handle.read()
@@ -600,7 +849,41 @@ def load_payload(value: str | None) -> dict[str, Any]:
         try:
             reader = csv.DictReader(io.StringIO(raw))
             rows = [dict(row) for row in reader]
-            return {"evidence": rows}
+            shared_fields = (
+                "objective",
+                "tenant_scope",
+                "user_scope",
+                "source_cutoff",
+                "evidence_cutoff",
+                "cutoff_date",
+                "freshness_window_days",
+                "accessed_at",
+                "target_agent_or_skill",
+                "recommended_package_change",
+                "tenant_owner",
+                "confidence",
+                "next_verification",
+                "next_verification_test",
+                "next_test",
+            )
+            payload: dict[str, Any] = {}
+            cleaned_rows: list[dict[str, Any]] = []
+            for row in rows:
+                cleaned = dict(row)
+                for field_name in shared_fields:
+                    value_text = _text(cleaned.get(field_name))
+                    if value_text:
+                        if field_name == "freshness_window_days":
+                            try:
+                                payload[field_name] = int(value_text)
+                            except ValueError:
+                                payload[field_name] = 90
+                        else:
+                            payload.setdefault(field_name, value_text)
+                    cleaned.pop(field_name, None)
+                cleaned_rows.append(cleaned)
+            payload["evidence"] = cleaned_rows
+            return payload
         except csv.Error as exc:
             raise ValueError(f"Input must be JSON or CSV: {exc}") from exc
 
@@ -654,9 +937,10 @@ def main(argv: Iterable[str] | None = None) -> int:
     print(
         "| Capability | Scope | Outcome | Entitlement | Tenant policy | Assignment "
         "| Availability | Billing | Knowledge permissions | Lifecycle "
-        "| Evidence date | Evidence type | Attribution | Evidence refs | Source URLs |"
+        "| Evidence source | Evidence date | Evidence type | Attribution | Freshness "
+        "| Evidence refs | Source URLs | Contradictions | Next verification |"
     )
-    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for row in result.get("capability_matrix", []):
         print(
             "| "
@@ -672,15 +956,38 @@ def main(argv: Iterable[str] | None = None) -> int:
                     str(row.get("billing", "unknown")),
                     str(row.get("knowledge_permissions", "unknown")),
                     str(row.get("lifecycle", "unknown")),
+                    str(row.get("evidence_source", "unknown")),
                     str(row.get("evidence_date", "unknown")),
                     str(row.get("evidence_type", "unknown")),
                     str(row.get("attribution", "unknown")),
+                    str(row.get("freshness", "unknown")),
                     "<br>".join(str(ref) for ref in row.get("evidence_refs", [])) or "none",
                     "<br>".join(str(url) for url in row.get("source_urls", [])) or "none",
+                    "<br>".join(str(item) for item in row.get("contradictory_evidence", []))
+                    or "none",
+                    str(row.get("next_verification", "unknown")),
                 ]
             )
             + " |"
         )
+    print()
+    print("## Missing evidence")
+    print()
+    missing = result.get("missing_evidence", [])
+    if missing:
+        for item in missing:
+            print(f"- {item}")
+    else:
+        print("- none")
+    print()
+    print("## Next verification tests")
+    print()
+    next_tests = result.get("next_verification_tests", [])
+    if next_tests:
+        for item in next_tests:
+            print(f"- {item}")
+    else:
+        print("- none")
     print()
     print("## Agent Architect handoff")
     print()

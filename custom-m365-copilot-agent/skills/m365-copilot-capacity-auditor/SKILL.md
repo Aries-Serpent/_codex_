@@ -169,6 +169,9 @@ Audit:
 - **Agent Builder:** a declarative host may attach up to eight complete skill
   ZIPs. Each ZIP is 50 MB maximum, with 25 MB per file, 350 files across all
   skills, and three supporting-file levels.
+- **Agent Builder availability:** current guidance may exclude agents built in
+  Agent Builder from Teams group and 1:1 chats. Verify the target client,
+  region, tenant policy, and rollout before reporting availability.
 - **Cowork:** Cowork is not Agent Builder. Its own custom-skill route includes
   50 custom skills, 250,000-character prompt guidance, 10 MB compressed
   archive, 50 MB uncompressed archive, and 100-file guidance.

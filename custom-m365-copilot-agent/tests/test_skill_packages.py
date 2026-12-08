@@ -187,6 +187,7 @@ def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
                     "lifecycle": "deployed_assigned",
                     "confidence": 0.9,
                     "evidence_refs": ["fixture:admin-export"],
+                    "next_verification": "Capture the tenant admin control export again",
                 }
             ],
         }
@@ -328,12 +329,157 @@ def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
                     "evidence_type": "license_export",
                     "attribution": "supplied",
                     "freshness": "fresh",
+                    "next_verification": "Capture user/group assignment export",
                 }
             ],
         }
     )
     assignment_rows = cast(list[dict[str, object]], assignment_missing["capability_matrix"])
     assert assignment_rows[0]["outcome"] == "LICENSE_PRESENT_ASSIGNMENT_MISSING"
+
+    readiness_candidate = run_capacity(
+        {
+            "source_cutoff": "2026-12-08",
+            "tenant_scope": "fixture-tenant",
+            "capabilities": [
+                {
+                    "capability": "Readiness Candidate",
+                    "scope": "tenant",
+                    "outcome": "CONFIRMED_ENABLED",
+                    "entitlement": "readiness_candidate",
+                    "tenant_policy": "enabled",
+                    "assignment": "all_users",
+                    "availability": "generally_available",
+                    "billing": "included",
+                    "knowledge_permissions": "public",
+                    "lifecycle": "deployed_assigned",
+                    "confidence": 0.9,
+                    "evidence_refs": ["fixture:readiness-export"],
+                    "evidence_source": "fixture-admin-export",
+                    "evidence_date": "2026-12-07",
+                    "evidence_type": "readiness_report",
+                    "attribution": "supplied",
+                    "freshness": "fresh",
+                    "next_verification": "Capture the assigned-license export",
+                }
+            ],
+        }
+    )
+    readiness_rows = cast(list[dict[str, object]], readiness_candidate["capability_matrix"])
+    assert readiness_rows[0]["outcome"] == "INSUFFICIENT_EVIDENCE"
+
+    billing_required = run_capacity(
+        {
+            "source_cutoff": "2026-12-08",
+            "tenant_scope": "fixture-tenant",
+            "capabilities": [
+                {
+                    "capability": "Cowork Billing",
+                    "scope": "tenant",
+                    "outcome": "CONFIRMED_ENABLED",
+                    "entitlement": "per_user_license",
+                    "tenant_policy": "enabled",
+                    "assignment": "all_users",
+                    "availability": "generally_available",
+                    "billing": "spending_policy_required",
+                    "knowledge_permissions": "public",
+                    "lifecycle": "deployed_assigned",
+                    "confidence": 0.9,
+                    "evidence_refs": ["fixture:cowork-policy"],
+                    "evidence_source": "fixture-admin-export",
+                    "evidence_date": "2026-12-07",
+                    "evidence_type": "billing_policy_export",
+                    "attribution": "supplied",
+                    "freshness": "fresh",
+                    "next_verification": "Capture the Cowork spending policy",
+                }
+            ],
+        }
+    )
+    billing_rows = cast(list[dict[str, object]], billing_required["capability_matrix"])
+    assert billing_rows[0]["outcome"] == "INSUFFICIENT_EVIDENCE"
+
+    mixed_scope = run_capacity(
+        {
+            "source_cutoff": "2026-12-08",
+            "tenant_scope": "tenant-a",
+            "capabilities": [
+                {
+                    "capability": "Mixed Scope",
+                    "scope": "tenant",
+                    "tenant_scope": "tenant-b",
+                    "outcome": "CONFIRMED_ENABLED",
+                    "entitlement": "per_user_license",
+                    "tenant_policy": "enabled",
+                    "assignment": "all_users",
+                    "availability": "generally_available",
+                    "billing": "included",
+                    "knowledge_permissions": "public",
+                    "lifecycle": "deployed_assigned",
+                    "confidence": 0.9,
+                    "evidence_refs": ["fixture:mixed-export"],
+                    "evidence_source": "fixture-admin-export",
+                    "evidence_date": "2026-12-07",
+                    "evidence_type": "admin_control_export",
+                    "attribution": "supplied",
+                    "freshness": "fresh",
+                    "next_verification": "Retain one tenant scope",
+                }
+            ],
+        }
+    )
+    mixed_rows = cast(list[dict[str, object]], mixed_scope["capability_matrix"])
+    assert mixed_rows[0]["outcome"] == "INSUFFICIENT_EVIDENCE"
+    assert "Mixed tenant scope" in " ".join(
+        cast(list[str], mixed_rows[0]["contradictory_evidence"])
+    )
+
+    csv_payload = (
+        "objective,tenant_scope,user_scope,source_cutoff,capability,scope,"
+        "outcome,entitlement,tenant_policy,assignment,availability,billing,"
+        "knowledge_permissions,lifecycle,evidence_source,evidence_date,"
+        "evidence_type,attribution,freshness,evidence_refs,confidence,next_verification\n"
+        "Audit fixture,fixture-tenant,specific-users,2026-12-08,"
+        "CSV Enabled,tenant,CONFIRMED_ENABLED,per_user_license,enabled,"
+        "specific_users_groups,generally_available,included,public,"
+        "deployed_assigned,fixture-admin-export,2026-12-07,"
+        "admin_control_export,supplied,fresh,fixture:csv-export,"
+        "0.9,Capture the tenant control export\n"
+    )
+    csv_run = subprocess.run(
+        [sys.executable, str(script), "--json"],
+        input=csv_payload,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert csv_run.returncode == 0, csv_run.stderr
+    csv_result = json.loads(csv_run.stdout)
+    assert csv_result["source_cutoff"] == "2026-12-08"
+    csv_rows = cast(list[dict[str, object]], csv_result["capability_matrix"])
+    assert csv_rows[0]["outcome"] == "CONFIRMED_ENABLED"
+
+    unsupported_source = run_capacity(
+        {
+            "source_cutoff": "2026-12-08",
+            "tenant_scope": "fixture-tenant",
+            "capabilities": [
+                {
+                    "capability": "Unsupported Source",
+                    "scope": "tenant",
+                    "evidence_source": "https://example.com/unsupported",
+                    "evidence_refs": ["fixture:unsupported-source"],
+                    "evidence_date": "2026-12-07",
+                    "evidence_type": "official_document",
+                    "attribution": "documented",
+                    "freshness": "fresh",
+                    "next_verification": "Use an official Microsoft Learn source",
+                }
+            ],
+        }
+    )
+    unsupported_rows = cast(list[dict[str, object]], unsupported_source["capability_matrix"])
+    assert unsupported_rows[0]["outcome"] == "INSUFFICIENT_EVIDENCE"
 
     core_path = run_capacity(
         {
@@ -360,6 +506,45 @@ def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
     )
     assert private_url["status"] == "unknown"
     assert "private or credential-bearing URL" in str(private_url["error"])
+
+    markdown_run = subprocess.run(
+        [sys.executable, str(script)],
+        input=json.dumps(
+            {
+                "source_cutoff": "2026-12-08",
+                "tenant_scope": "fixture-tenant",
+                "capabilities": [
+                    {
+                        "capability": "Markdown Test",
+                        "scope": "tenant",
+                        "outcome": "CONFIRMED_ENABLED",
+                        "entitlement": "per_user_license",
+                        "tenant_policy": "enabled",
+                        "assignment": "all_users",
+                        "availability": "generally_available",
+                        "billing": "included",
+                        "knowledge_permissions": "public",
+                        "lifecycle": "deployed_assigned",
+                        "confidence": 0.9,
+                        "evidence_refs": ["fixture:markdown-export"],
+                        "evidence_source": "fixture-admin-export",
+                        "evidence_date": "2026-12-07",
+                        "evidence_type": "admin_control_export",
+                        "attribution": "supplied",
+                        "freshness": "fresh",
+                        "next_verification": "Capture tenant verification",
+                    }
+                ],
+            }
+        ),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert markdown_run.returncode == 0, markdown_run.stderr
+    assert "## Missing evidence" in markdown_run.stdout
+    assert "## Next verification tests" in markdown_run.stdout
+    assert "Evidence source" in markdown_run.stdout
 
     fixture_json = (CATALOG_ROOT / "tests" / "fixtures" / "evidence-taxonomy.json").read_text(
         encoding="utf-8"
@@ -388,6 +573,19 @@ def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
     assert csv_fixture_run.returncode == 0, csv_fixture_run.stderr
     csv_fixture_result = json.loads(csv_fixture_run.stdout)
     assert len(csv_fixture_result["capability_matrix"]) >= 10
+
+    csv_file_run = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            str(CATALOG_ROOT / "tests" / "fixtures" / "evidence-taxonomy.csv"),
+            "--json",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert csv_file_run.returncode == 0, csv_file_run.stderr
 
     with tempfile.TemporaryDirectory() as temp:
         zip_path = Path(temp) / "m365-copilot-capacity-auditor.skill.zip"
@@ -426,6 +624,26 @@ def test_m365_catalog_declares_maintenance_and_host_limit_segregation() -> None:
         "agent builder",
     ):
         assert required in readme_lower
+
+
+def test_m365_maintainer_registry_and_reconciler_routing_are_aligned() -> None:
+    registry = (CATALOG_ROOT.parent / ".github" / "agents" / "AGENT_REGISTRY.yaml").read_text(
+        encoding="utf-8"
+    )
+    assert "m365-copilot-agent-maintainer" in registry
+    assert "capacity_auditor" in registry
+    assert "rubber-duck-reconciler" in registry
+    assert "custom-m365-copilot-agent/skills/m365-copilot-capacity-auditor/" in registry
+
+    reconciler = (
+        CATALOG_ROOT.parent / ".codex" / "agents" / "rubber-duck-reconciler.agent.md"
+    ).read_text(encoding="utf-8")
+    assert "  - read" in reconciler
+    assert "  - search" in reconciler
+    assert "  - edit" not in reconciler
+    assert "  - execute" not in reconciler
+    assert "M365 Copilot Agent Maintainer" in reconciler
+    assert "evidence matrix" in reconciler
 
 
 def test_m365_catalog_has_no_core_repository_path_or_secret_reference() -> None:

@@ -4,6 +4,8 @@
   "source_cutoff": "2026-12-08",
   "freshness_window_days": 90,
   "accessed_at": "2026-12-08",
+  "confidence": 0.9,
+  "next_verification": "Capture a fresh tenant export or official source verification",
   "capabilities": [
     {
       "capability": "No evidence",

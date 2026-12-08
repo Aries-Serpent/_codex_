@@ -1,5 +1,5 @@
-version: 2.0.1
-last_updated: '2026-12-07T16:25:47Z'
+version: 2.0.2
+last_updated: '2026-12-08T23:08:09Z'
 total_agents: 122
 active_agents: 103
 archived_agents: 19
@@ -86,12 +86,16 @@ agents:
   has_src: false
   category: m365
   subcategory: folder_maintenance
-  purpose: Maintain only the standalone M365 agent catalog and maintainer bootstrap.
+  purpose: >-
+    Maintain only the standalone M365 agent catalog and capacity-auditor
+    package workflow, reconciled with the read-only rubber-duck lane.
   description: >-
     Performs manual or path-scoped maintenance for custom-m365-copilot-agent
     packages, scoped registry metadata, package validation, state-bundle
-    integrity, and deterministic standalone ZIP builds. It does not operate
-    repository-wide cleanup, workflows, deployments, secrets, branches, or merges.
+    integrity, capacity evidence/freshness review, and deterministic standalone
+    ZIP builds. It collaborates with the read-only rubber-duck reconciler through
+    evidence matrices and does not operate repository-wide cleanup, workflows,
+    deployments, secrets, branches, tenant mutation, or merges.
   capabilities:
   - folder_scoped_maintenance
   - package_validation
@@ -100,20 +104,35 @@ agents:
   - host_agent_field_generation
   - single_skill_packaging
   - archive_isolation
+  - capacity_auditor_evidence_review
+  - capacity_auditor_source_register_review
+  - capacity_auditor_zip_validation
+  - rubber_duck_reconciliation_handoff
   capability_tags:
   - m365
   - declarative-agent
   - package-validation
   - state-bundle
   - standalone
+  - capacity-auditor
+  - evidence-freshness
+  - source-register
+  - rubber-duck-reconciler
   integration_points:
   - custom-m365-copilot-agent/
   - custom-m365-copilot-agent/tools/state_bundle.py
   - custom-m365-copilot-agent/m365-copilot-agent-architect/tools/build_package.py
   - custom-m365-copilot-agent/power-automate-d365-flow-expert/tools/build_package.py
+  - custom-m365-copilot-agent/skills/m365-copilot-capacity-auditor/
+  - custom-m365-copilot-agent/tests/fixtures/evidence-taxonomy.json
+  - custom-m365-copilot-agent/tests/fixtures/evidence-taxonomy.csv
+  - custom-m365-copilot-agent/dist/skills/m365-copilot-capacity-auditor.skill.zip
+  - .codex/agents/rubber-duck-reconciler.agent.md
   tools:
   - python tools/build_package.py
   - python tools/validate_package.py
+  accepts_handoff_from:
+  - rubber-duck-reconciler
   priority: high
   role: specialist
   selectable: true

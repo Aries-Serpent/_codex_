@@ -43,11 +43,12 @@ source-register, host-routing, tests, fixture data, state bundles, skill ZIP,
 catalog documentation, and drift/CRC checks. Live tenant proof remains external
 and is not a prerequisite for package maintenance or structural completion.
 
-An existing repository maintainer profile outside this directory declares
-`execute` and `edit` tools even while its mission disallows process execution
-and writes outside the M365 catalog. It was not modified during this scoped
-review. Resolving that profile contradiction requires a separate repository
-governance decision and is not authorized from this maintenance boundary.
+The repository maintainer profile outside this directory is a separate
+repository-governance surface. Issue 5915 reconciles it with Capacity Auditor
+maintenance and read-only Rubber-Duck Reconciler handoffs. That profile may
+route scoped M365 package work only; it must not alter tenant state or exceed
+the M365 catalog boundary. Hosted activation, live reviewer authority, and
+tenant proof remain external until separately verified.
 
 ## Official source verification snapshot
 
@@ -56,6 +57,9 @@ Verified from Microsoft Learn on 2026-12-08:
 - Agent Builder skill attachment uses one complete ZIP per repeatable workflow;
   Agent Builder supports up to eight skills, 50 MB ZIP, 25 MB per file, 350
   files, and three supporting-file levels.
+- Agent Builder is not available in Teams group or 1:1 chats for its current
+  declarative-agent route; tenant, client, region, and rollout evidence can
+  still be required for availability.
 - Code Interpreter is a host-managed sandbox capability. It rejects arbitrary
   network access and package installation assumptions and can return generated
   Office, PDF, chart, image, and data artifacts.
