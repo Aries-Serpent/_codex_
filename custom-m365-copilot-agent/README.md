@@ -118,6 +118,21 @@ Agent Builder host:
 The detailed copy-paste fields are in
 `skills/rubber-duck-adversarial/references/m365-host-routing.md`.
 
+### Existing dedicated-agent review status
+
+The two existing dedicated agents now have explicit standalone-package review
+and reconstruction outcomes:
+
+| Agent | Standalone source | Reproducible ZIP | Review |
+|---|---|---|---|
+| M365 Copilot Agent Architect | [SKILL.md](skills/m365-copilot-agent-architect/SKILL.md) | [Skill ZIP](dist/skills/m365-copilot-agent-architect.skill.zip) | [Host blueprint](m365-copilot-agent-architect/README.md#copy-paste-agent-builder-blueprint) |
+| Power Automate D365 Expert | [SKILL.md](skills/power-automate-d365-flow-expert/SKILL.md) | [Skill ZIP](dist/skills/power-automate-d365-flow-expert.skill.zip) | [Host blueprint](power-automate-d365-flow-expert/README.md#copy-paste-agent-builder-blueprint) |
+
+Both reviews preserve the historical app ZIP as reference-only architecture,
+attach exactly one standalone skill ZIP at reconstruction, declare no live
+actions or MCP declarations, and keep tenant approval and Preview feedback
+outside structural completion.
+
 
 ## Standalone package layout
 

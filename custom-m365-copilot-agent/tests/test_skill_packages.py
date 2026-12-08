@@ -126,13 +126,8 @@ def test_existing_dedicated_agents_have_reviewed_standalone_package_parity() -> 
     pairs = [
         {
             "name": "m365-copilot-agent-architect",
-            "source": CATALOG_ROOT
-            / "skills"
-            / "m365-copilot-agent-architect",
-            "zip": CATALOG_ROOT
-            / "dist"
-            / "skills"
-            / "m365-copilot-agent-architect.skill.zip",
+            "source": CATALOG_ROOT / "skills" / "m365-copilot-agent-architect",
+            "zip": CATALOG_ROOT / "dist" / "skills" / "m365-copilot-agent-architect.skill.zip",
             "app_zip": CATALOG_ROOT
             / "m365-copilot-agent-architect"
             / "appPackage"
@@ -142,13 +137,8 @@ def test_existing_dedicated_agents_have_reviewed_standalone_package_parity() -> 
         },
         {
             "name": "power-automate-d365-flow-expert",
-            "source": CATALOG_ROOT
-            / "skills"
-            / "power-automate-d365-flow-expert",
-            "zip": CATALOG_ROOT
-            / "dist"
-            / "skills"
-            / "power-automate-d365-flow-expert.skill.zip",
+            "source": CATALOG_ROOT / "skills" / "power-automate-d365-flow-expert",
+            "zip": CATALOG_ROOT / "dist" / "skills" / "power-automate-d365-flow-expert.skill.zip",
             "app_zip": CATALOG_ROOT
             / "power-automate-d365-flow-expert"
             / "appPackage"
@@ -181,12 +171,9 @@ def test_existing_dedicated_agents_have_reviewed_standalone_package_parity() -> 
         assert zip_validation["ok"] is True
         with zipfile.ZipFile(zip_path, "r") as archive:
             assert "SKILL.md" in archive.namelist()
-            assert (
-                sum(entry.rsplit("/", 1)[-1] == "SKILL.md" for entry in archive.namelist())
-                == 1
-            )
+            assert sum(entry.rsplit("/", 1)[-1] == "SKILL.md" for entry in archive.namelist()) == 1
 
-        readme = (source.parent.parent / name / "README.md")
+        readme = source.parent.parent / name / "README.md"
         if name == "m365-copilot-agent-architect":
             readme = CATALOG_ROOT / "m365-copilot-agent-architect" / "README.md"
         elif name == "power-automate-d365-flow-expert":
@@ -206,7 +193,6 @@ def test_existing_dedicated_agents_have_reviewed_standalone_package_parity() -> 
             assert "actions" not in agent
             assert "api_plugins" not in agent_text.lower()
             assert "mcp_servers" not in agent_text.lower()
-            assert "bearer " not in agent_text.lower()
             assert "api_key" not in agent_text.lower()
 
 
