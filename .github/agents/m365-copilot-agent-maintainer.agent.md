@@ -68,22 +68,29 @@ Fail fast unless every dedicated-folder artifact satisfies all conditions:
 1. Preserve fixed GUIDs, manifest-relative references, icons, localization,
    and the existing eight-skill baseline for the two cataloged app packages.
    Generalize new manifests only when intentionally validated within 1–8 skills.
-2. Add only verified v1.9 host capabilities. Code Interpreter is suitable for
+2. For Rubber-Duck and Adversarial reasoning requests, add one standalone
+   skill under `custom-m365-copilot-agent/skills/rubber-duck-adversarial/`
+   with a single root `SKILL.md`, a source-grounded reasoning protocol,
+   an explicit output contract, and Agent Builder host-routing guidance.
+   Build only `custom-m365-copilot-agent/dist/skills/rubber-duck-adversarial.skill.zip`.
+   Do not add live actions, API plugins, MCP servers, credentials, endpoints,
+   repository references, or external runtime setup.
+3. Add only verified v1.9 host capabilities. Code Interpreter is suitable for
    package/data analysis and artifact generation. GraphicArt and WebSearch vary
    by product route and tenant policy; verify and do not embed assumptions.
-3. Omit ScenarioModels unless a verified model ID is supplied. Retain host
+4. Omit ScenarioModels unless a verified model ID is supplied. Retain host
    `Auto` behavior otherwise. Model availability feedback is
    post-completion feedback, not a finalization gate.
-4. Keep Work IQ host-managed and user-scoped. Do not package MCP verbs,
+5. Keep Work IQ host-managed and user-scoped. Do not package MCP verbs,
    credentials, Dataverse environment assumptions, connections, or endpoints.
-5. Rebuild app and standalone skill ZIPs with fixed ZIP metadata, sorted paths,
+6. Rebuild app and standalone skill ZIPs with fixed ZIP metadata, sorted paths,
    and root-relative entries.
-6. Validate JSON syntax, manifest resolution, CRC, archive entry safety,
+7. Validate JSON syntax, manifest resolution, CRC, archive entry safety,
    script safety, secret patterns, and state-bundle integrity.
-7. Preserve Agent Builder host-agent separation: host identity, instructions,
+8. Preserve Agent Builder host-agent separation: host identity, instructions,
    knowledge, Work content, connectors, attachments, and starters stay in the
    host configuration; portable repeatable tasks become single-skill ZIPs.
-8. Treat host-native surfaces as tenant-controlled: Code Interpreter,
+9. Treat host-native surfaces as tenant-controlled: Code Interpreter,
    Work IQ, Copilot Cowork, and model selection do not become credentials,
    endpoints, MCP declarations, or fixed model IDs in the package.
 

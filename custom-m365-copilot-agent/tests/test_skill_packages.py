@@ -49,7 +49,7 @@ def write_skill_source(
     return source
 
 
-def test_catalog_builds_six_uploadable_skill_packages() -> None:
+def test_catalog_builds_seven_uploadable_skill_packages() -> None:
     with tempfile.TemporaryDirectory() as temp:
         output = Path(temp) / "dist" / "skills"
         result = build_all_skill_packages(
@@ -65,6 +65,7 @@ def test_catalog_builds_six_uploadable_skill_packages() -> None:
             "easm-context-compiler",
             "easm-evaluation-harness",
             "easm-validator",
+            "rubber-duck-adversarial",
         }
         for skill in skills:
             zip_path = Path(str(skill["output"]))
@@ -81,6 +82,44 @@ def test_catalog_builds_six_uploadable_skill_packages() -> None:
                     not info.filename.startswith("/") and ".." not in Path(info.filename).parts
                     for info in archive.infolist()
                 )
+
+
+def test_rubber_duck_adversarial_skill_is_advisory_and_read_only() -> None:
+    source = CATALOG_ROOT / "skills" / "rubber-duck-adversarial"
+    validation = validate_skill_source(source)
+    assert validation["name"] == "rubber-duck-adversarial"
+    assert validation["files"] == 4
+
+    skill_text = (source / "SKILL.md").read_text(encoding="utf-8")
+    protocol_text = (source / "references" / "reasoning-protocol.md").read_text(encoding="utf-8")
+    output_text = (source / "references" / "output-contract.md").read_text(encoding="utf-8")
+    host_text = (source / "references" / "m365-host-routing.md").read_text(encoding="utf-8")
+
+    for text in (skill_text, protocol_text, output_text, host_text):
+        assert "http://" not in text
+        assert "https://" not in text
+    assert "parallel hypothesis spaces" in skill_text.lower()
+    assert "cross-cutting dissent" in skill_text.lower()
+    assert "irreducible uncertainty" in skill_text.lower()
+    assert "approval_authority: false" in output_text
+    assert "production_proof: false" in output_text
+    assert "**Title:** Rubber-Duck Adversarial" in host_text
+    assert "Do not attach a full app ZIP" in host_text
+    assert not (source / "scripts").exists()
+
+    with tempfile.TemporaryDirectory() as temp:
+        zip_path = Path(temp) / "rubber-duck-adversarial.skill.zip"
+        result = build_skill_package(source, zip_path)
+        validation = validate_skill_zip(zip_path)
+        assert validation["ok"] is True
+        assert result["name"] == "rubber-duck-adversarial"
+        with zipfile.ZipFile(zip_path, "r") as archive:
+            assert set(archive.namelist()) == {
+                "SKILL.md",
+                "references/m365-host-routing.md",
+                "references/output-contract.md",
+                "references/reasoning-protocol.md",
+            }
 
 
 def test_duplicate_frontmatter_keys_are_rejected() -> None:

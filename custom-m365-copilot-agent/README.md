@@ -89,10 +89,34 @@ build intermediates, tenant values, or external runtime configuration.
 | EASM Context Compiler | [Standalone SKILL.md](skills/easm-context-compiler/SKILL.md) | [Skill ZIP](dist/skills/easm-context-compiler.skill.zip) |
 | EASM Evaluation Harness | [Standalone SKILL.md](skills/easm-evaluation-harness/SKILL.md) | [Skill ZIP](dist/skills/easm-evaluation-harness.skill.zip) |
 | EASM Validator | [Standalone SKILL.md](skills/easm-validator/SKILL.md) | [Skill ZIP](dist/skills/easm-validator.skill.zip) |
+| Rubber-Duck Adversarial | [Standalone SKILL.md](skills/rubber-duck-adversarial/SKILL.md) | [Skill ZIP](dist/skills/rubber-duck-adversarial.skill.zip) |
 
 Each skill uses one root `SKILL.md`, trigger-rich YAML front matter, and
 progressive disclosure through optional `references/`, `assets/`, and
 `scripts/` directories.
+
+### Rubber-Duck Adversarial host blueprint
+
+Use the standalone skill as a read-only reasoning workflow attached to an
+Agent Builder host:
+
+* **Title:** Rubber-Duck Adversarial
+* **Description:** Source-bound comparative reasoning, adversarial challenge,
+  dissent preservation, and explicit uncertainty review.
+* **Knowledge:** only tenant-approved attachments or supplied documents;
+  default to source-only grounding.
+* **Work content:** enable only the approved Attachments and Cloud files needed
+  for the supplied candidate.
+* **Skills:** attach
+  `dist/skills/rubber-duck-adversarial.skill.zip` once.
+* **Capabilities:** do not package live actions, API plugins, MCP servers,
+  credentials, endpoints, or external runtime setup.
+* **Suggested prompts:** review assumptions, compare hypotheses, challenge a
+  conclusion, preserve dissent, assess uncertainty, and return the advisory
+  output contract.
+
+The detailed copy-paste fields are in
+`skills/rubber-duck-adversarial/references/m365-host-routing.md`.
 
 
 ## Standalone package layout
