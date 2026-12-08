@@ -22,6 +22,7 @@ FIXED_TIMESTAMP = "1980-01-01T00:00:00Z"
 MAX_STATE_FILES = 350
 MAX_STATE_FILE_BYTES = 25 * 1024 * 1024
 MAX_STATE_BUNDLE_BYTES = 128 * 1024 * 1024
+CATALOG_ROOT = Path(__file__).resolve().parents[1]
 
 SOURCE_ONLY_DIRS = {
     ".git",
@@ -79,6 +80,20 @@ def _safe_relative_name(name: str) -> PurePosixPath:
     if posix.as_posix() != name.rstrip("/"):
         raise StateBundleError(f"Non-canonical state-bundle entry name: {name}")
     return posix
+
+
+def _require_catalog_path(raw: str | Path, *, field: str) -> Path:
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        path = Path.cwd() / path
+    resolved = path.resolve()
+    try:
+        resolved.relative_to(CATALOG_ROOT.resolve())
+    except ValueError as exc:
+        raise StateBundleError(
+            f"{field} must resolve beneath custom-m365-copilot-agent/: {resolved}"
+        ) from exc
+    return resolved
 
 
 def _normalize_role_mapping(
@@ -164,8 +179,13 @@ def build_state_manifest(
     if constraints:
         default_constraints.update(dict(constraints))
     checkpoint = default_constraints.get("checkpoint_seconds")
-    if isinstance(checkpoint, bool) or not isinstance(checkpoint, int) or checkpoint > 220:
-        raise StateBundleError("checkpoint_seconds must be an integer no greater than 220")
+    if (
+        isinstance(checkpoint, bool)
+        or not isinstance(checkpoint, int)
+        or checkpoint < 0
+        or checkpoint > 220
+    ):
+        raise StateBundleError("checkpoint_seconds must be an integer between 0 and 220")
 
     manifest: dict[str, object] = {
         "schema_version": 1,
@@ -610,8 +630,8 @@ def _validate_manifest(manifest: object) -> dict[str, Any]:
     checkpoint = manifest["constraints"].get("checkpoint_seconds")
     if isinstance(checkpoint, bool) or not isinstance(checkpoint, int):
         raise StateBundleError("State manifest checkpoint_seconds must be an integer")
-    if checkpoint > 220:
-        raise StateBundleError("State manifest checkpoint_seconds must be no greater than 220")
+    if checkpoint < 0 or checkpoint > 220:
+        raise StateBundleError("State manifest checkpoint_seconds must be between 0 and 220")
     hashes = manifest["file_hashes"]
     if not isinstance(hashes, dict):
         raise StateBundleError("State manifest file_hashes must be an object")
@@ -854,6 +874,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "export":
+            _require_catalog_path(args.source, field="State source")
+            _require_catalog_path(args.output, field="State bundle output")
             result = export_state_bundle(
                 args.source,
                 args.output,
@@ -865,10 +887,14 @@ def main(argv: list[str] | None = None) -> int:
                 timestamp=args.timestamp,
             )
         elif args.command == "rehydrate":
+            _require_catalog_path(args.bundle, field="State bundle")
+            _require_catalog_path(args.destination, field="Rehydration destination")
             result = rehydrate_state_bundle(args.bundle, args.destination)
         elif args.command == "verify":
+            _require_catalog_path(args.bundle, field="State bundle")
             result = verify_state_bundle(args.bundle)
         elif args.command == "ledger-append":
+            _require_catalog_path(args.ledger, field="Ledger path")
             result = _append_cli(args)
         else:
             raise StateBundleError("Unknown state-bundle command")

@@ -171,6 +171,9 @@ def main(argv: list[str]) -> int:
     for key, expected in type_expectations.items():
         if key not in data:
             continue
+        if key == "format_version" and isinstance(data[key], bool):
+            errors.append("type:format_version:expected=str-or-int")
+            continue
         valid = (
             isinstance(data[key], str)
             if expected == "str"
@@ -195,9 +198,13 @@ def main(argv: list[str]) -> int:
     status = str(data.get("status", "")).strip().lower()
     if status and status not in ALLOWED_STATUSES:
         warnings.append(f"unknown_top_level_status:{status}")
+    canonical_id = str(data.get("canonical_id", "")).strip()
+    if not canonical_id:
+        errors.append("canonical_id must be non-empty")
 
     stable_ids: dict[str, list[str]] = {}
     confidence_values: list[int] = []
+    confidence_format_errors: list[str] = []
     live_declarations: list[str] = []
 
     def visit(item: object, key_hint: str = "") -> None:
@@ -225,14 +232,25 @@ def main(argv: list[str]) -> int:
                     "assumedunverified",
                 }:
                     if isinstance(value, (int, float)) and not isinstance(value, bool):
-                        confidence_values.append(int(value))
+                        if isinstance(value, float) and not value.is_integer():
+                            confidence_format_errors.append(
+                                f"confidence_percentage_must_be_integer:{key}"
+                            )
+                        else:
+                            confidence_values.append(int(value))
                     elif isinstance(value, str):
                         match = re.fullmatch(
                             r"\s*(\d+(?:\.\d+)?)\s*%?\s*",
                             value,
                         )
                         if match:
-                            confidence_values.append(int(float(match.group(1))))
+                            numeric = float(match.group(1))
+                            if not numeric.is_integer():
+                                confidence_format_errors.append(
+                                    f"confidence_percentage_must_be_integer:{key}"
+                                )
+                            else:
+                                confidence_values.append(int(numeric))
                 if compact in LIVE_DECLARATION_KEYS:
                     if value not in (None, "", [], {}):
                         live_declarations.append(str(key))
@@ -260,8 +278,12 @@ def main(argv: list[str]) -> int:
     if confidence_values:
         if len(confidence_values) != 3:
             errors.append("confidence_block_incomplete")
+        elif any(value < 0 or value > 100 for value in confidence_values):
+            errors.append("confidence_percentages_out_of_range")
         elif sum(confidence_values) != 100:
             errors.append("confidence_percentages_do_not_total_100")
+    if confidence_format_errors:
+        errors.extend(sorted(set(confidence_format_errors)))
 
     if live_declarations:
         for field in sorted(set(live_declarations)):

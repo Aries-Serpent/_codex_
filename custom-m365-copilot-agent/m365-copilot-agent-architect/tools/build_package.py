@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 import zipfile
@@ -17,9 +16,12 @@ CATALOG_ROOT = PROJECT_ROOT.parent
 CATALOG_TOOLS = CATALOG_ROOT / "tools"
 if str(CATALOG_TOOLS) not in sys.path:
     sys.path.insert(0, str(CATALOG_TOOLS))
+from build_skill_packages import (  # type: ignore[import-not-found]  # noqa: E402
+    SkillBuildError,
+    validate_skill_source,
+)
 from skill_validation import (  # type: ignore[no-redef]  # noqa: E402
     SkillValidationError,
-    parse_skill_markdown,
     validate_python_script_safety,
     validate_text_script_safety,
 )
@@ -78,6 +80,20 @@ MAX_SKILL_FILES = 350
 MAX_SKILL_FILE_DEPTH = 3
 MAX_SKILL_INSTRUCTION_CHARS = 20_000
 MAX_SKILL_TOTAL_BYTES = 128 * 1024 * 1024
+RENDERED_SECRET_PATTERNS = (
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bASIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", re.IGNORECASE),
+    re.compile(
+        r"\b(?:api[_ -]?key|apikey)\b.{0,24}\s*[:=]\s*[\"']?" r"[A-Za-z0-9_./+=-]{12,}",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bbearer[_ -]?token\b.{0,24}\s*[:=]\s*[A-Za-z0-9._~+/=-]{12,}",
+        re.IGNORECASE,
+    ),
+)
 
 
 class BuildError(RuntimeError):
@@ -110,10 +126,6 @@ def parse_macros(items: Iterable[str] | None) -> dict[str, str]:
         key = key.strip()
         if not key:
             raise BuildError("Macro name cannot be empty")
-        result[key] = value
-        result[key.lower()] = value
-    for key, value in os.environ.items():
-        result[f"env.{key}"] = value
         result[key] = value
         result[key.lower()] = value
     return result
@@ -193,6 +205,18 @@ def check_script_safety(name: str, data: bytes) -> None:
         raise BuildError(str(exc)) from exc
 
 
+def check_rendered_secret_safety(name: str, data: bytes) -> None:
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return
+    for pattern in RENDERED_SECRET_PATTERNS:
+        if pattern.search(text):
+            raise BuildError(
+                f"Rendered app content contains prohibited credential-shaped value: {name}"
+            )
+
+
 def build_package(
     source: str | Path,
     output: str | Path,
@@ -214,7 +238,6 @@ def build_package(
     macro_map = dict(macros or {})
     extra_excludes = tuple(excludes)
     staged: list[tuple[str, bytes, bool]] = []
-    secret_sources: list[tuple[str, bytes]] = []
 
     for path in sorted(source_dir.rglob("*")):
         if not path.is_file():
@@ -232,6 +255,7 @@ def build_package(
             continue
 
         data = path.read_bytes()
+        staged_data = data
         if relative.suffix.lower() in TEXT_SUFFIXES:
             try:
                 text = data.decode("utf-8")
@@ -244,11 +268,12 @@ def build_package(
                     strict=strict_macros,
                 )
                 rendered_data = rendered.encode("utf-8")
+                staged_data = rendered_data
                 staged.append((relative.as_posix(), rendered_data, True))
-                secret_sources.append((relative.as_posix(), rendered_data))
         else:
             staged.append((relative.as_posix(), data, False))
-        check_script_safety(relative.as_posix(), data)
+        check_rendered_secret_safety(relative.as_posix(), staged_data)
+        check_script_safety(relative.as_posix(), staged_data)
 
     names = [name for name, _, _ in staged]
     if len(names) != len(set(names)):
@@ -295,61 +320,14 @@ def build_standalone_skill(
     output_path = output_path.resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    staged: list[tuple[str, bytes]] = []
-    total_decompressed_size = 0
-    for path in sorted(skill_dir.rglob("*")):
-        if not path.is_file():
-            continue
-        if path.is_symlink():
-            raise BuildError(
-                f"Symlinks are prohibited in standalone skill: "
-                f"{path.relative_to(skill_dir).as_posix()}"
-            )
-        relative = path.relative_to(skill_dir)
-        if any(part in SOURCE_ONLY_DIRS for part in relative.parts):
-            continue
-        if relative.suffix.lower() in SOURCE_ONLY_SUFFIXES:
-            continue
-        data = path.read_bytes()
-        if len(data) > MAX_SKILL_FILE_BYTES:
-            raise BuildError(
-                f"Standalone skill file exceeds "
-                f"{MAX_SKILL_FILE_BYTES // (1024 * 1024)} MB: "
-                f"{relative.as_posix()}"
-            )
-        total_decompressed_size += len(data)
-        if total_decompressed_size > MAX_SKILL_TOTAL_BYTES:
-            raise BuildError(
-                f"Standalone skill decompressed size exceeds "
-                f"{MAX_SKILL_TOTAL_BYTES // (1024 * 1024)} MB"
-            )
-        if len(relative.parts) > 1 + MAX_SKILL_FILE_DEPTH:
-            raise BuildError(
-                f"Standalone skill exceeds "
-                f"{MAX_SKILL_FILE_DEPTH}-level supporting-file depth: "
-                f"{relative.as_posix()}"
-            )
-        check_script_safety(relative.as_posix(), data)
-        staged.append((relative.as_posix(), data))
-
-    names = [name for name, _ in staged]
-    if len(names) > MAX_SKILL_FILES:
-        raise BuildError(f"Standalone skill exceeds {MAX_SKILL_FILES} files")
-    if len(names) != len(set(names)):
-        raise BuildError("Duplicate archive entries detected")
-    skill_markdown_count = sum(1 for name in names if name.rsplit("/", 1)[-1] == "SKILL.md")
-    if names.count("SKILL.md") != 1 or skill_markdown_count != 1:
-        raise BuildError("Standalone skill ZIP must contain exactly one root SKILL.md")
-    skill_text = dict(staged).get("SKILL.md")
-    if skill_text is not None:
-        try:
-            text = skill_text.decode("utf-8")
-        except UnicodeDecodeError as exc:
-            raise BuildError("SKILL.md must be UTF-8") from exc
-        try:
-            parse_skill_markdown(text)
-        except SkillValidationError as exc:
-            raise BuildError(str(exc)) from exc
+    try:
+        validation = validate_skill_source(skill_dir)
+        staged_mapping = validation["staged"]
+    except (SkillBuildError, OSError) as exc:
+        raise BuildError(str(exc)) from exc
+    if not isinstance(staged_mapping, dict):
+        raise BuildError("Validated skill staging payload is invalid")
+    staged = [(name, data) for name, data in sorted(staged_mapping.items())]
 
     with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.comment = b""

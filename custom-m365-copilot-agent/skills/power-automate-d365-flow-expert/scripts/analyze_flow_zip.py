@@ -219,6 +219,84 @@ def parse_triggers(value: object) -> list[dict[str, Any]]:
     ]
 
 
+SECRET_MARKERS = (
+    "password",
+    "passwd",
+    "secret",
+    "apikey",
+    "privatekey",
+    "accesstoken",
+    "refreshtoken",
+    "bearertoken",
+)
+
+
+def is_secret_name(name: str) -> bool:
+    compact = re.sub(r"[^a-z0-9]", "", name.lower())
+    return compact in {
+        "secret",
+        "clientsecret",
+        "secretkey",
+        "connectionkey",
+        "password",
+        "apikey",
+    } or any(marker in compact for marker in SECRET_MARKERS)
+
+
+def collect_connections(envelope: dict[str, Any]) -> list[dict[str, Any]]:
+    references: dict[str, Any] = {}
+    wdl = unwrap(envelope)
+    if isinstance(wdl, dict):
+        found = wdl.get("connectionReferences")
+        if isinstance(found, dict):
+            references.update(found)
+    properties = envelope.get("properties")
+    if isinstance(properties, dict):
+        found = properties.get("connectionReferences")
+        if isinstance(found, dict):
+            references.update(found)
+    return [
+        {
+            "name": str(name),
+            "kind": "connectionReference",
+            "displayName": "[REDACTED]",
+        }
+        for name, value in sorted(references.items())
+        if isinstance(value, dict)
+    ]
+
+
+def collect_environment_variables(envelope: dict[str, Any]) -> list[dict[str, Any]]:
+    variables: dict[str, dict[str, Any]] = {}
+    wdl = unwrap(envelope)
+    if isinstance(wdl, dict):
+        parameters = wdl.get("parameters")
+        if isinstance(parameters, dict):
+            for name, value in parameters.items():
+                scalar: Any = value
+                if isinstance(value, dict):
+                    scalar = value.get("defaultValue")
+                    if scalar is None:
+                        scalar = value.get("value")
+                variables[str(name)] = {
+                    "name": str(name),
+                    "value": "[REDACTED]" if is_secret_name(str(name)) else scalar,
+                    "source": "parameters",
+                }
+        environment = wdl.get("environmentVariables")
+        if isinstance(environment, dict):
+            for name, value in environment.items():
+                scalar: Any = value
+                if isinstance(value, dict):
+                    scalar = value.get("defaultValue") or value.get("value") or value.get("default")
+                variables[str(name)] = {
+                    "name": str(name),
+                    "value": "[REDACTED]" if is_secret_name(str(name)) else scalar,
+                    "source": "environmentVariables",
+                }
+    return [variables[name] for name in sorted(variables)]
+
+
 def render_mermaid(
     flow_name: str,
     triggers: list[dict[str, Any]],
@@ -228,6 +306,7 @@ def render_mermaid(
     lines = ["flowchart TD", '  start["Start"]']
     predecessor = "start"
     node_ids: dict[str, str] = {}
+    pending_edges: list[tuple[str, str, str]] = []
     for trigger in triggers:
         node = "trigger_" + re.sub(r"[^A-Za-z0-9]", "_", trigger["name"])
         node_ids[str(trigger["name"])] = node
@@ -246,17 +325,19 @@ def render_mermaid(
         run_after = action.get("runAfter")
         if isinstance(run_after, dict) and run_after:
             for predecessor_name, statuses in run_after.items():
-                predecessor_id = node_ids.get(str(predecessor_name))
-                if predecessor_id:
-                    status_label = (
-                        ", ".join(str(status) for status in statuses)
-                        if isinstance(statuses, list)
-                        else str(statuses)
-                    )
-                    lines.append(f"  {predecessor_id} -->|{status_label or 'runAfter'}| {node}")
+                status_label = (
+                    ", ".join(str(status) for status in statuses)
+                    if isinstance(statuses, list)
+                    else str(statuses)
+                )
+                pending_edges.append((str(predecessor_name), node, status_label or "runAfter"))
         else:
             lines.append(f"  {predecessor} --> {node}")
         predecessor = node
+    for predecessor_name, action_id, status_label in pending_edges:
+        predecessor_id = node_ids.get(predecessor_name)
+        if predecessor_id:
+            lines.append(f"  {predecessor_id} -->|{status_label}| {action_id}")
     lines.append(f'  {predecessor} --> done["End"]')
     return "\n".join(lines) + "\n"
 
@@ -324,6 +405,8 @@ def analyze(path: Path) -> dict[str, Any]:
                 "flow_name": flow_name,
                 "triggers": triggers,
                 "actions": actions,
+                "connections": collect_connections(envelope),
+                "environment_variables": collect_environment_variables(envelope),
             }
         )
     if not flows:
@@ -346,6 +429,15 @@ def analyze(path: Path) -> dict[str, Any]:
             aggregate_mermaid.extend(f"    {line}" for line in flow_mermaid.splitlines()[1:])
             aggregate_mermaid.append("  end")
         mermaid = "\n".join(aggregate_mermaid) + "\n"
+    connections: list[dict[str, Any]] = []
+    environment_variables: list[dict[str, Any]] = []
+    for flow in flows:
+        for connection in flow["connections"]:
+            if connection not in connections:
+                connections.append(connection)
+        for variable in flow["environment_variables"]:
+            if variable not in environment_variables:
+                environment_variables.append(variable)
     return {
         "source_format": source_format,
         "flow_name": first["flow_name"] if len(flows) == 1 else path.stem,
@@ -353,6 +445,8 @@ def analyze(path: Path) -> dict[str, Any]:
         "flows": flows,
         "triggers": triggers,
         "actions": actions,
+        "connections": connections,
+        "environment_variables": environment_variables,
         "mermaid": mermaid,
     }
 

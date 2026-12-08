@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+CATALOG_ROOT = PROJECT_ROOT.parent
 TEMPLATES = PROJECT_ROOT / "templates"
 FIXED_GUID = "f2b0b3c4-9d4a-4e22-9fbd-2cf5c1a84df1"
 
@@ -37,7 +38,14 @@ def create_agent(
     manifest["id"] = guid
     manifest["name"] = name
 
-    output_dir = Path(destination).expanduser().resolve() / slugify(name)
+    destination_root = Path(destination).expanduser().resolve()
+    try:
+        destination_root.relative_to(CATALOG_ROOT.resolve())
+    except ValueError as exc:
+        raise ValueError(
+            "Generated agent destination must remain under custom-m365-copilot-agent/"
+        ) from exc
+    output_dir = destination_root / slugify(name)
     output_dir.mkdir(parents=True, exist_ok=False)
     (output_dir / "agent.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",

@@ -32,6 +32,24 @@ def test_new_agent_creates_workspace() -> None:
         manifest = json.loads((output / "agent.json").read_text(encoding="utf-8"))
         assert manifest["name"] == "Test Review Agent"
         assert manifest["instructions"] == "instruction.txt"
+        assert manifest["version"] == "v1.9"
+        assert manifest["behavior_overrides"]["default_response_mode"] == "Auto"
+        assert all(
+            isinstance(starter, dict)
+            and isinstance(starter.get("title"), str)
+            and isinstance(starter.get("text"), str)
+            for starter in manifest["conversation_starters"]
+        )
+
+
+def test_new_agent_rejects_destination_outside_catalog() -> None:
+    with tempfile.TemporaryDirectory(dir="/tmp") as temp:
+        try:
+            create_agent("Outside Agent", temp)
+        except ValueError as exc:
+            assert "custom-m365-copilot-agent/" in str(exc)
+        else:
+            raise AssertionError("Outside-catalog destination was accepted")
 
 
 def test_generate_eval_set_and_render_docs() -> None:

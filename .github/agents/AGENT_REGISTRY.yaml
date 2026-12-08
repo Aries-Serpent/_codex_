@@ -81,7 +81,7 @@ agents:
   status: active
   maturity: production
   has_prompts: false
-  has_tests: false
+  has_tests: true
   has_docs: true
   has_src: false
   category: m365

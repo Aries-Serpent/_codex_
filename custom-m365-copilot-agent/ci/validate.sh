@@ -10,8 +10,13 @@ mkdir -p "$TMP_ROOT"
 trap 'rm -rf "$TMP_ROOT"' EXIT HUP INT TERM
 export TMPDIR="$TMP_ROOT"
 export PYTHONPYCACHEPREFIX="$TMP_ROOT/pycache"
-python3 -m compileall -q tools tests
+python3 -m compileall -q tools tests \
+  m365-copilot-agent-architect/tools m365-copilot-agent-architect/tests \
+  power-automate-d365-flow-expert/tools power-automate-d365-flow-expert/tests \
+  skills m365-copilot-agent-architect/appPackage/agents/skills \
+  power-automate-d365-flow-expert/appPackage/agents/skills
 python3 -m pytest -q tests/test_skill_packages.py tests/test_state_bundle.py
+python3 tools/validate_skill_packages.py skills --zip-root dist/skills
 python3 tools/build_skill_packages.py build --source skills --output dist/skills
 python3 tools/validate_skill_packages.py skills --zip-root dist/skills
 for skill_zip in dist/skills/*.skill.zip; do

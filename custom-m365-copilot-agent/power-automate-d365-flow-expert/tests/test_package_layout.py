@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import struct
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -55,6 +56,7 @@ def test_manifest_guid_assets_and_resolved_paths() -> None:
     assert len(declarative["instructions"]) <= 8000
     assert len(declarative["conversation_starters"]) <= 6
     assert declarative["capabilities"] == [{"name": "CodeInterpreter"}]
+    assert declarative["behavior_overrides"]["default_response_mode"] == "Auto"
     assert not declarative.get("actions")
     assert len(declarative["agent_skills"]) == 8
     assert all(
@@ -80,23 +82,29 @@ def test_package_has_no_plugin_or_knowledge_runtime() -> None:
 
 
 def test_build_app_and_standalone_skill_zips() -> None:
-    app_output = APP_PACKAGE / "build" / "power-automate-d365-flow-expert.zip"
-    skill_output = PROJECT_ROOT / "dist" / "power-automate-d365-flow-expert.skill.zip"
-    app_result = build_app_package(APP_PACKAGE, app_output)
-    skill_result = build_standalone_skill(
-        APP_PACKAGE / "agents" / "skills" / "zip-solution-inspector",
-        skill_output,
-    )
-
-    assert app_result["entries"] > 0
-    assert skill_result["entries"] >= 1
-    with zipfile.ZipFile(app_output, "r") as archive:
-        assert archive.testzip() is None
-        assert "manifest.json" in archive.namelist()
-        declarative = json.loads(
-            archive.read("agents/power-automate-d365-flow-expert.json").decode("utf-8")
+    checked_app = APP_PACKAGE / "build" / "power-automate-d365-flow-expert.zip"
+    checked_skill = PROJECT_ROOT / "dist" / "power-automate-d365-flow-expert.skill.zip"
+    with tempfile.TemporaryDirectory() as temp:
+        temp_root = Path(temp)
+        app_output = temp_root / "power-automate-d365-flow-expert.zip"
+        skill_output = temp_root / "power-automate-d365-flow-expert.skill.zip"
+        app_result = build_app_package(APP_PACKAGE, app_output)
+        skill_result = build_standalone_skill(
+            APP_PACKAGE / "agents" / "skills" / "zip-solution-inspector",
+            skill_output,
         )
-        assert "$[file(" not in declarative["instructions"]
-    with zipfile.ZipFile(skill_output, "r") as archive:
-        assert archive.testzip() is None
-        assert "SKILL.md" in archive.namelist()
+
+        assert app_result["entries"] > 0
+        assert skill_result["entries"] >= 1
+        assert app_output.read_bytes() == checked_app.read_bytes()
+        assert skill_output.read_bytes() == checked_skill.read_bytes()
+        with zipfile.ZipFile(app_output, "r") as archive:
+            assert archive.testzip() is None
+            assert "manifest.json" in archive.namelist()
+            declarative = json.loads(
+                archive.read("agents/power-automate-d365-flow-expert.json").decode("utf-8")
+            )
+            assert "$[file(" not in declarative["instructions"]
+        with zipfile.ZipFile(skill_output, "r") as archive:
+            assert archive.testzip() is None
+            assert "SKILL.md" in archive.namelist()

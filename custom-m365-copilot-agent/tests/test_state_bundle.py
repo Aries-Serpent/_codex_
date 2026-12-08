@@ -103,6 +103,21 @@ def test_rehydrate_reads_archive_once_and_reuses_verified_entries(
         assert (destination / "payload.txt").read_text(encoding="utf-8") == ("verified-original")
 
 
+def test_negative_checkpoint_is_rejected() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        (source / "payload.txt").write_text("payload", encoding="utf-8")
+        with pytest.raises(StateBundleError, match="checkpoint_seconds"):
+            export_state_bundle(
+                source,
+                root / "negative.zip",
+                "Negative checkpoint",
+                constraints={"checkpoint_seconds": -1},
+            )
+
+
 def test_export_is_deterministic_and_fixed_metadata() -> None:
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)

@@ -87,6 +87,7 @@ MAX_APP_NAME_FULL_CHARS = 100
 MAX_DESCRIPTION_CHARS = 1000
 MAX_INSTRUCTIONS_CHARS = 8000
 MAX_CONVERSATION_STARTERS = 6
+DEFAULT_RESPONSE_MODES = {"Auto", "Quick response", "Think deeper"}
 MAX_APP_DESCRIPTION_SHORT_CHARS = 80
 MAX_APP_DESCRIPTION_FULL_CHARS = 4000
 OFFICIAL_CAPABILITY_NAMES = {
@@ -737,7 +738,27 @@ def check_agent_manifest(
                         "Instruction file is missing",
                     )
     else:
-        findings.add("manifest", agent_name, "instructions reference is missing")
+        if "instructions" in agent:
+            findings.add("manifest", agent_name, "instructions reference is invalid")
+
+    behavior = agent.get("behavior_overrides")
+    if behavior is not None:
+        if not isinstance(behavior, dict):
+            findings.add("manifest", agent_name, "behavior_overrides must be an object")
+        else:
+            mode = behavior.get("default_response_mode")
+            if "default_response_mode" not in behavior:
+                findings.add(
+                    "manifest",
+                    agent_name,
+                    "behavior_overrides.default_response_mode is missing",
+                )
+            elif mode not in DEFAULT_RESPONSE_MODES:
+                findings.add(
+                    "manifest",
+                    agent_name,
+                    "default_response_mode must be Auto, Quick response, or Think deeper",
+                )
 
     skills = agent.get("agent_skills")
     if skills is not None:

@@ -9,7 +9,6 @@
     "version",
     "name",
     "description",
-    "instructions",
     "agent_skills"
   ],
   "properties": {
@@ -38,6 +37,23 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 8000
+    },
+    "behavior_overrides": {
+      "type": "object",
+      "required": [
+        "default_response_mode"
+      ],
+      "properties": {
+        "default_response_mode": {
+          "type": "string",
+          "enum": [
+            "Auto",
+            "Quick response",
+            "Think deeper"
+          ]
+        }
+      },
+      "additionalProperties": true
     },
     "conversation_starters": {
       "type": "array",

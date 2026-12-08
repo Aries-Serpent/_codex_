@@ -96,18 +96,26 @@ def is_scope_applicable(
     record: dict[str, Any],
     requested_scope: str,
 ) -> bool:
-    if requested_scope in {"", "unspecified"}:
-        return True
-    if requested_scope in {"all", "*"}:
-        return True
     record_scope = (
         record.get("objective_scope") or record.get("scope") or record.get("environment") or ""
     )
     if isinstance(record_scope, list):
         normalized = {str(value).strip().lower() for value in record_scope if str(value).strip()}
+        if not normalized:
+            return False
+        if requested_scope in {"", "unspecified"}:
+            return "*" in normalized or "all" in normalized
+        if requested_scope in {"all", "*"}:
+            return True
         return "*" in normalized or "all" in normalized or requested_scope in normalized
     if isinstance(record_scope, str):
         normalized = record_scope.strip().lower()
+        if not normalized:
+            return False
+        if requested_scope in {"", "unspecified"}:
+            return normalized in {"*", "all"}
+        if requested_scope in {"all", "*"}:
+            return True
         return normalized in {"*", "all"} or requested_scope == normalized
     return False
 
@@ -131,7 +139,7 @@ def main(argv: list[str]) -> int:
         raise ValueError("EASM context input must be a JSON object")
 
     objective_raw = data.get("objective") or data.get("controlling_objective")
-    scope_raw = data.get("scope") or data.get("objective_scope")
+    scope_raw = data.get("scope") or data.get("objective_scope") or data.get("environment")
     effective_raw = data.get("effective_time") or data.get("as_of")
     objective = (
         str(objective_raw).strip()

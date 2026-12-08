@@ -9,7 +9,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from tools.build_package import build_package
+from tools.build_package import BuildError, build_package
 
 
 def temp_root() -> Path:
@@ -25,11 +25,30 @@ def test_build_package_creates_root_archive() -> None:
         with zipfile.ZipFile(output) as archive:
             names = archive.namelist()
             assert "manifest.json" in names
-            assert not any(
-                name.startswith("m365-copilot-agent-architect/") for name in names
-            )
+            assert not any(name.startswith("m365-copilot-agent-architect/") for name in names)
         assert result["entries"] == len(names)
         assert output.stat().st_size > 0
+
+
+def test_build_package_rejects_rendered_credential_macro() -> None:
+    with tempfile.TemporaryDirectory(dir=temp_root()) as temp:
+        source = Path(temp) / "appPackage"
+        source.mkdir()
+        (source / "manifest.json").write_text(
+            '{"description":"${{ config.SECRET }}"}\n',
+            encoding="utf-8",
+        )
+        output = Path(temp) / "secret.zip"
+        try:
+            build_package(
+                source,
+                output,
+                macros={"config.SECRET": "api_key=abcdefghijklmnop"},
+            )
+        except BuildError as exc:
+            assert "credential-shaped" in str(exc)
+        else:
+            raise AssertionError("Rendered credential macro was accepted")
 
 
 def test_build_package_inlines_toolkit_macros() -> None:

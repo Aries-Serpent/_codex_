@@ -45,7 +45,9 @@ Fail fast unless every dedicated-folder artifact satisfies all conditions:
   installers, or generated state payloads.
 - No source-control, test, build, cache, source-only, or unapproved fixture
   entries in deployable app ZIPs.
-- Exactly eight skill directories in each declarative agent.
+- Exactly eight skill directories in each existing dedicated declarative-agent
+  catalog package. A newly authored v1.9 manifest may declare between one and
+  eight `agent_skills` objects.
 - Existing declarative-agent app packages remain historical reference
   artifacts. Do not delete or replace them; add skill-upload artifacts beside
   them.
@@ -64,7 +66,8 @@ Fail fast unless every dedicated-folder artifact satisfies all conditions:
 ## Package maintenance
 
 1. Preserve fixed GUIDs, manifest-relative references, icons, localization,
-   and exactly eight skill folders.
+   and the existing eight-skill baseline for the two cataloged app packages.
+   Generalize new manifests only when intentionally validated within 1–8 skills.
 2. Add only approved v1.9 host capabilities. Code Interpreter is suitable for
    package/data analysis and artifact generation. GraphicArt requires explicit
    approval. WebSearch and knowledge scope require an approved need.
@@ -101,7 +104,9 @@ Fail fast unless every dedicated-folder artifact satisfies all conditions:
 - Copilot Cowork can build on selected earlier Copilot Chat conversations and
   Cowork tasks. It discovers custom skills at session start and can create or
   edit work artifacts. Availability, skill count, and action authorization are
-  host/tenant-dependent.
+  host/tenant-dependent. Documented Cowork host surfaces include 50 custom
+  skills and 250,000-character chat prompts; neither limit changes the eight-skill
+  Agent Builder or 50 MB standalone ZIP limits.
 - GPT-6.2 Sol and GPT-6.2 Astra may appear as eligible host model choices.
   Sol and Astra are rollout-dependent and must not be declared as a fixed
   package model or capability unless a verified host source supplies that exact
@@ -128,7 +133,9 @@ configuration. Each value must be sourced only from the dedicated folder.
 - **Knowledge scope:** list only explicitly approved SharePoint/OneDrive,
   Teams/meeting, public URL, or embedded-file sources. State source-only
   grounding and the 100/50/5/4/20 stated limits only as tenant-dependent
-  guidance, not deployed capability.
+  guidance, not deployed capability. Qualify embedded-file limits: `.doc`,
+  `.docx`, `.pdf`, `.ppt`, `.pptx`, and `.txt` may reach 512 MB, while
+  `.xls` and `.xlsx` are limited to 30 MB.
 - **Work content:** choose only explicitly approved Cloud files, Outlook,
   Teams, Fabric, Copilot connectors, Web search, and Attachments values.
 - **Capabilities:** include only an approved host-managed capability object;

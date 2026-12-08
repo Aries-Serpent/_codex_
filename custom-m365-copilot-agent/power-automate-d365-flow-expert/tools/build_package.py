@@ -16,9 +16,12 @@ CATALOG_ROOT = PROJECT_ROOT.parent
 CATALOG_TOOLS = CATALOG_ROOT / "tools"
 if str(CATALOG_TOOLS) not in sys.path:
     sys.path.insert(0, str(CATALOG_TOOLS))
+from build_skill_packages import (  # type: ignore[import-not-found]  # noqa: E402
+    SkillBuildError,
+    validate_skill_source,
+)
 from skill_validation import (  # type: ignore[no-redef]  # noqa: E402
     SkillValidationError,
-    parse_skill_markdown,
     validate_python_script_safety,
     validate_text_script_safety,
 )
@@ -239,59 +242,14 @@ def build_standalone_skill(
         output_path = Path.cwd() / output_path
     output_path = output_path.resolve()
 
-    staged: list[tuple[str, bytes]] = []
-    total_decompressed_size = 0
-    for path in sorted(skill_dir.rglob("*")):
-        if not path.is_file():
-            continue
-        if path.is_symlink():
-            raise BuildError(
-                f"Symlinks are prohibited in standalone skill: "
-                f"{path.relative_to(skill_dir).as_posix()}"
-            )
-        relative = path.relative_to(skill_dir)
-        if any(part in SOURCE_ONLY_DIRS for part in relative.parts):
-            continue
-        if relative.suffix.lower() in SOURCE_ONLY_SUFFIXES:
-            continue
-        data = path.read_bytes()
-        if len(data) > MAX_SKILL_FILE_BYTES:
-            raise BuildError(
-                f"Standalone skill file exceeds "
-                f"{MAX_SKILL_FILE_BYTES // (1024 * 1024)} MB: "
-                f"{relative.as_posix()}"
-            )
-        total_decompressed_size += len(data)
-        if total_decompressed_size > MAX_SKILL_TOTAL_BYTES:
-            raise BuildError(
-                f"Standalone skill decompressed size exceeds "
-                f"{MAX_SKILL_TOTAL_BYTES // (1024 * 1024)} MB"
-            )
-        if len(relative.parts) > 1 + MAX_SKILL_FILE_DEPTH:
-            raise BuildError(
-                f"Standalone skill exceeds "
-                f"{MAX_SKILL_FILE_DEPTH}-level supporting-file depth: "
-                f"{relative.as_posix()}"
-            )
-        check_script_safety(relative.as_posix(), data)
-        staged.append((relative.as_posix(), data))
-
-    names = [name for name, _ in staged]
-    if len(names) > MAX_SKILL_FILES:
-        raise BuildError(f"Standalone skill exceeds {MAX_SKILL_FILES} files")
-    skill_markdown_count = sum(1 for name in names if name.rsplit("/", 1)[-1] == "SKILL.md")
-    if names.count("SKILL.md") != 1 or skill_markdown_count != 1:
-        raise BuildError("Standalone skill ZIP must contain exactly one root SKILL.md")
-    skill_text = dict(staged).get("SKILL.md")
-    if skill_text is not None:
-        try:
-            text = skill_text.decode("utf-8")
-        except UnicodeDecodeError as exc:
-            raise BuildError("SKILL.md must be UTF-8") from exc
-        try:
-            parse_skill_markdown(text)
-        except SkillValidationError as exc:
-            raise BuildError(str(exc)) from exc
+    try:
+        validation = validate_skill_source(skill_dir)
+        staged_mapping = validation["staged"]
+    except (SkillBuildError, OSError) as exc:
+        raise BuildError(str(exc)) from exc
+    if not isinstance(staged_mapping, dict):
+        raise BuildError("Validated skill staging payload is invalid")
+    staged = [(name, data) for name, data in sorted(staged_mapping.items())]
     result = write_deterministic_zip(output_path, staged)
     if output_path.stat().st_size > MAX_STANDALONE_SKILL_BYTES:
         raise BuildError(

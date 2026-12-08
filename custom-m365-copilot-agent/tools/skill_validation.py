@@ -115,6 +115,13 @@ def validate_python_script_safety(name: str, text: str) -> None:
         "importlib",
         "marshal",
         "multiprocessing",
+        "imaplib",
+        "nntplib",
+        "poplib",
+        "smtpd",
+        "socketserver",
+        "asyncore",
+        "asynchat",
         "os",
         "paramiko",
         "pickle",
@@ -130,6 +137,7 @@ def validate_python_script_safety(name: str, text: str) -> None:
         "urllib3",
         "websocket",
         "websockets",
+        "xmlrpc",
         "yaml",
     }
     denied_roots = {
@@ -141,8 +149,10 @@ def validate_python_script_safety(name: str, text: str) -> None:
         "pickle",
         "runpy",
         "shutil",
+        "socketserver",
         "socket",
         "subprocess",
+        "xmlrpc",
         "yaml",
     }
 
@@ -249,6 +259,12 @@ FORBIDDEN_TEXT_SCRIPT_PATTERNS = (
     re.compile(r"\b(?:spawn|spawnSync|execFile|popen)\b\s*\(", re.I),
     re.compile(r"(?:^|[;&|]\s*)(?:/bin/)?(?:ba)?sh\s+(?:-c\b|[^-\n])", re.I | re.M),
     re.compile(r"\b(?:bash|sh|python|python3|powershell|pwsh)\s+-c\b", re.I),
+    re.compile(r"\b(?:new\s+Function|Function\s*\()", re.I),
+    re.compile(r"\b(?:process\.env|process\.exit|process\.mainModule)\b", re.I),
+    re.compile(r"\b(?:Deno\.run|Deno\.Command|Bun\.spawn)\b", re.I),
+    re.compile(r"\b(?:sudo|su)\b\s+", re.I),
+    re.compile(r"\b(?:rm|rmdir|mkfs|dd)\s+-", re.I),
+    re.compile(r"\b(?:nc|ncat|netcat)\b\s+", re.I),
     re.compile(r"(?:`[^`]+`|\$\([^)]*\))", re.I),
 )
 

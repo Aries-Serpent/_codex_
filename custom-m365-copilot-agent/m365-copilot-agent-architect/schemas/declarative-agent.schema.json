@@ -3,13 +3,24 @@
   "$id": "schemas/declarative-agent.schema.json",
   "title": "Declarative Agent",
   "type": "object",
-  "required": ["id", "version", "name", "description", "instructions"],
+  "required": ["id", "version", "name", "description"],
   "properties": {
     "id": {"type": "string"},
     "version": {"type": "string"},
     "name": {"type": "string", "minLength": 1, "maxLength": 30},
     "description": {"type": "string", "minLength": 1, "maxLength": 1000},
     "instructions": {"type": "string", "minLength": 1, "maxLength": 8000},
+    "behavior_overrides": {
+      "type": "object",
+      "required": ["default_response_mode"],
+      "properties": {
+        "default_response_mode": {
+          "type": "string",
+          "enum": ["Auto", "Quick response", "Think deeper"]
+        }
+      },
+      "additionalProperties": true
+    },
     "conversation_starters": {
       "type": "array",
       "maxItems": 6,

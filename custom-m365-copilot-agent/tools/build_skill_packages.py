@@ -103,12 +103,13 @@ TEXT_SUFFIXES = {
 }
 
 SOURCE_ONLY_DIRS = {
+    ".git",
+    ".github",
     "ci",
     "docs",
     "evals",
     "fixtures",
     "schemas",
-    "templates",
     "tests",
     "tools",
     ".mypy_cache",
@@ -124,6 +125,11 @@ SOURCE_ONLY_DIRS = {
 SOURCE_ONLY_FILES = {
     ".DS_Store",
     "Thumbs.db",
+    ".env",
+    ".env.local",
+    ".env.production",
+    ".npmrc",
+    ".pypirc",
 }
 SOURCE_ONLY_SUFFIXES = {
     ".pyc",

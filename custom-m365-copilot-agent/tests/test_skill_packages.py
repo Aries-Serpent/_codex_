@@ -255,6 +255,24 @@ def test_bom_is_rejected() -> None:
             validate_skill_source(source)
 
 
+@pytest.mark.parametrize(
+    "module_name",
+    ["socketserver", "imaplib", "poplib", "xmlrpc.client", "nntplib"],
+)
+def test_ast_rejects_additional_network_modules(module_name: str) -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = write_skill_source(root)
+        scripts = source / "scripts"
+        scripts.mkdir()
+        (scripts / "unsafe.py").write_text(
+            f"import {module_name}\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(SkillBuildError, match="prohibited"):
+            validate_skill_source(source)
+
+
 def test_ast_rejects_native_execution_and_ctypes() -> None:
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
@@ -415,12 +433,20 @@ def test_easm_authority_resolver_prefers_latest_effective_time() -> None:
                         "authority_role": "controlling_state",
                         "effective_time": "2026-01-01T00:00:00Z",
                         "scope": "test",
+                        "integrity_status": "verified",
+                        "approval_status": "approved",
+                        "retrieval_complete": True,
+                        "provenance": "system_of_record",
                     },
                     {
                         "source_id": "new",
                         "authority_role": "controlling_state",
                         "effective_time": "2026-12-01T00:00:00Z",
                         "scope": "test",
+                        "integrity_status": "verified",
+                        "approval_status": "approved",
+                        "retrieval_complete": True,
+                        "provenance": "system_of_record",
                     },
                 ]
             ),
@@ -458,7 +484,7 @@ def test_easm_evaluation_harness_confidence_gate() -> None:
                     "## Assumptions",
                     "Assumptions",
                     "## Gaps",
-                    "Gaps",
+                    "Blocking: None. Impact: None. Resolution: No follow-up required.",
                     "## Next Actions",
                     "Actions",
                     "## Confidence & Source Assessment",
@@ -522,6 +548,48 @@ def test_easm_evaluation_harness_confidence_must_be_in_contract_section() -> Non
         assert result.returncode == 1
         payload = json.loads(result.stdout)
         assert payload["status"] == "FAIL"
+
+
+def test_easm_evaluation_harness_requires_gap_contract_fields() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        response = root / "response.txt"
+        response.write_text(
+            "\n".join(
+                [
+                    "## Direct Answer",
+                    "Answer",
+                    "## Evidence",
+                    "Evidence",
+                    "## Verified Facts",
+                    "Facts",
+                    "## Inferences",
+                    "Inferences",
+                    "## Assumptions",
+                    "Assumptions",
+                    "## Gaps",
+                    "Unspecified gap.",
+                    "## Next Actions",
+                    "Actions",
+                    "## Confidence & Source Assessment",
+                    "- Known / Verified: 60%",
+                    "- Inferred / Observed: 30%",
+                    "- Assumed / Unverified: 10%",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-evaluation-harness" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(response)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 1
+        payload = json.loads(result.stdout)
+        assert "gap_blocking_status_impact_resolution" in payload["errors"]
 
 
 def test_power_automate_standalone_script_handles_multiple_candidates() -> None:
@@ -637,6 +705,47 @@ def test_power_automate_standalone_script_recurses_containers() -> None:
         assert nested_action["depth"] >= 2
 
 
+def test_power_automate_standalone_script_resolves_forward_run_after() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        flow = root / "forward.json"
+        flow.write_text(
+            json.dumps(
+                {
+                    "triggers": {"When_started": {"type": "Recurrence"}},
+                    "actions": {
+                        "LaterChild": {
+                            "type": "Compose",
+                            "runAfter": {"EarlierParent": ["Succeeded"]},
+                        },
+                        "EarlierParent": {
+                            "type": "Compose",
+                            "runAfter": {},
+                        },
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        script = (
+            CATALOG_ROOT
+            / "skills"
+            / "power-automate-d365-flow-expert"
+            / "scripts"
+            / "analyze_flow_zip.py"
+        )
+        result = subprocess.run(
+            [sys.executable, str(script), "--input", str(flow)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(result.stdout)
+        assert "|Succeeded|" in payload["mermaid"]
+
+
 def test_shipped_power_automate_app_skill_script_recurses_containers() -> None:
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
@@ -728,6 +837,41 @@ def test_easm_validator_duplicate_and_confidence_checks() -> None:
         assert "confidence_percentages_do_not_total_100" in payload["errors"]
 
 
+def test_easm_validator_rejects_empty_canonical_id_and_boolean_format_version() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "easm.json"
+        source.write_text(
+            json.dumps(
+                {
+                    "document_type": "easm",
+                    "format_version": True,
+                    "canonical_id": " ",
+                    "status": "active",
+                    "execution_profile": {},
+                    "copilot_startup_protocol": {},
+                    "response_contract": {},
+                    "source_authority_policy": {},
+                    "sections": [{"source_id": "one", "status": "active"}],
+                    "validation_summary": {},
+                }
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-validator" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(source)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 1
+        payload = json.loads(result.stdout)
+        assert "canonical_id must be non-empty" in payload["errors"]
+        assert any("format_version" in error for error in payload["errors"])
+
+
 def test_deterministic_skill_zip_metadata() -> None:
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
@@ -797,6 +941,40 @@ def test_easm_authority_resolver_requires_scope_and_effective_time() -> None:
         assert payload["unresolved_conflict"] is True
         assert any(
             item["reason"] == "missing_objective_scope" for item in payload["rejected_candidates"]
+        )
+
+
+def test_easm_authority_resolver_rejects_unknown_authority_role() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "candidates.json"
+        source.write_text(
+            json.dumps(
+                [
+                    {
+                        "source_id": "unknown-role",
+                        "scope": "test",
+                        "effective_time": "2026-12-01T00:00:00Z",
+                        "authority_role": "made_up_role",
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-authority-resolver" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(source)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "UNRESOLVED"
+        assert any(
+            item["reason"] == "missing_or_unknown_authority_role"
+            for item in payload["rejected_candidates"]
         )
 
 

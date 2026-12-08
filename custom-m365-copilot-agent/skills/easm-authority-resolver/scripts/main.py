@@ -78,20 +78,58 @@ def is_superseded(item: dict[str, Any]) -> bool:
 
 
 def is_retrieval_integrity_eligible(item: dict[str, Any]) -> bool:
+    integrity_found = False
     for key in ("integrity_status", "integrity", "verification_status"):
         if key in item:
+            integrity_found = True
             value = str(item.get(key, "")).strip().lower()
-            if value in {"failed", "tampered", "invalid", "unverified"}:
+            if value not in {
+                "verified",
+                "valid",
+                "intact",
+                "pass",
+                "passed",
+                "complete",
+                "confirmed",
+            }:
                 return False
+    if not integrity_found:
+        return False
+    approval_found = False
     for key in ("approval_status", "approval"):
         if key in item:
+            approval_found = True
             value = str(item.get(key, "")).strip().lower()
-            if value in {"rejected", "denied", "revoked", "not_approved"}:
+            if value not in {
+                "approved",
+                "active",
+                "granted",
+                "valid",
+                "complete",
+                "confirmed",
+            }:
                 return False
+    if not approval_found:
+        return False
+    retrieval_found = False
     for key in ("retrieval_complete", "complete", "retrievalComplete"):
         if key in item:
+            retrieval_found = True
             if not parse_boolean(item.get(key), True):
                 return False
+    if not retrieval_found:
+        return False
+    provenance_found = False
+    for key in ("provenance", "source_type", "source_role", "retrieval_source"):
+        value = item.get(key)
+        if isinstance(value, str) and value.strip():
+            provenance_found = True
+            break
+        if isinstance(value, dict) and value:
+            provenance_found = True
+            break
+    if not provenance_found:
+        return False
     return True
 
 
@@ -153,6 +191,15 @@ def main(argv: list[str]) -> int:
                 {
                     "source_id": "",
                     "reason": "missing_source_identity",
+                }
+            )
+            continue
+        authority_role = str(item.get("authority_role", "")).strip().lower()
+        if authority_role not in AUTHORITY_RANK:
+            rejected.append(
+                {
+                    "source_id": source_id(item),
+                    "reason": "missing_or_unknown_authority_role",
                 }
             )
             continue

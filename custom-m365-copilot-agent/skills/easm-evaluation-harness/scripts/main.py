@@ -117,15 +117,19 @@ def main(argv: list[str]) -> int:
     if not evidence_supported:
         manual_checks.append("explicit_evidence_identifier_support")
     if gap_contract_missing:
+        errors.append("gap_blocking_status_impact_resolution")
+        critical_failures.append("gap block is missing blocking status, impact, or resolution")
         manual_checks.append("gap_blocking_status_impact_resolution")
 
     print(
         json.dumps(
             {
                 "status": "PASS" if not errors and not critical_failures else "FAIL",
+                "structural_status": "PASS" if not errors and not critical_failures else "FAIL",
+                "manual_review_status": "PENDING",
                 "errors": errors,
                 "critical_failures": critical_failures,
-                "release_gate": ("PASS" if not errors and not critical_failures else "FAIL"),
+                "release_gate": ("UNKNOWN" if not errors and not critical_failures else "FAIL"),
                 "checks_executed": [
                     "headings",
                     "heading_order",

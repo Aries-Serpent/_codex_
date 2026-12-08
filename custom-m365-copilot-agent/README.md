@@ -36,7 +36,7 @@ Skill import is a separate operation:
   choose **Upload skill**, and upload one standalone `SKILL.md` file or a
   complete single-skill `.zip` package.
 * **Host-agent skill attachment:** Open or create the agent in Agent Builder,
-  expand **Configure → Agents & Skills → Add → Upload**, and upload the
+  expand **Configure → Skills → Add → Upload**, and upload the
   complete single-skill `.zip`.
 
 Do not upload a full declarative-agent app ZIP as a skill. Do not upload an
@@ -158,7 +158,7 @@ Agent Builder reconstruction. Reconstruct an agent in the following shape:
 2. Set the title, subtitle, icon, instructions, knowledge, Work content,
    attachments, and suggested prompts on the host.
 3. Upload each repeatable workflow as a separate single-skill `.zip` under
-   **Configure → Agents & Skills → Add → Upload**.
+   **Configure → Skills → Add → Upload**.
 4. Alternatively, browse an existing personal or organizational skill/agent
    and attach it to the host.
 5. Test routing in **Preview**, complete structural validation, and treat
@@ -183,14 +183,16 @@ Use the following controls in the Agent Builder Configure tab:
   Configure UI retains the stricter 30-character title limit.
 * **Instructions:** stay within 8,000 characters. Put persona, grounding
   precedence, safety boundaries, and request-to-skill delegation rules here.
-* **Agents & Skills:** use **Add → Upload** for complete single-skill ZIP
+* **Skills:** use **Add → Upload** for complete single-skill ZIP
   packages. Use **Add → Browse** for existing personal skills or tenant-enabled
   organizational agents.
 * **Knowledge:** add SharePoint/OneDrive or Teams/meeting sources, public URLs,
   or embedded files. Apply strict source-only grounding when the workflow must
   not infer from unrelated sources. Current stated limits include up to 100
-  SharePoint files, 50 OneDrive files, 5 Teams chats or meetings, 4 public URLs,
-  and 20 embedded local files up to 512 MB each. Tenant/runtime availability
+  SharePoint files, 50 OneDrive files, up to five Teams chats and up to five
+  Teams meetings, 4 public URLs, and 20 embedded local files.
+  `.doc/.docx/.pdf/.ppt/.pptx/.txt` can be up to
+  512 MB each; `.xls/.xlsx` are limited to 30 MB. Tenant/runtime availability
   remains authoritative.
 * **Work content:** configure Cloud files, Outlook, Teams, Fabric, Copilot
   connectors, Web search, and Attachments separately. The signed-in user's
@@ -223,7 +225,7 @@ offline authoring guidance, not live tenant configuration.
 | Knowledge scope | No default external knowledge. Use only tenant-approved attachments or sources for the user's actual task. | No default external knowledge. Use only tenant-approved attachments or flow JSON/ZIP exports supplied by the user. |
 | Work content | Attachments and tenant-approved Cloud files only. | Attachments and tenant-approved Cloud files only. |
 | Capabilities | Declare host-managed `CodeInterpreter` only as a host capability reference; no live authorization is required to finalize the package. | Declare host-managed `CodeInterpreter` only as a host capability reference; no live authorization is required to finalize the package. |
-| Model mode | Use host-visible `Auto`/`Quick response`/`Think deeper` or another tenant-authorized mode; do not pin a model ID. | Use host-visible `Auto`/`Quick response`/`Think deeper` or another tenant-authorized mode; do not pin a model ID. |
+| Model mode | Use host-visible `Auto`/`Quick response`/`Think deeper` or another independently verified host mode; do not pin a model ID. | Use host-visible `Auto`/`Quick response`/`Think deeper` or another independently verified host mode; do not pin a model ID. |
 | Native context | Work IQ and user-selected work context only; no MCP/server declarations. | Work IQ and user-selected flow artifacts only; no MCP/server declarations. |
 | Suggested prompts | Design an agent; Review a manifest; Create skills; Validate a package. | Analyze an exported package; Explain the flow; Draw the Mermaid diagram; Review dependencies; Check deployment readiness. |
 | Agents & Skills | Attach `dist/skills/m365-copilot-agent-architect.skill.zip`. | Attach `dist/skills/power-automate-d365-flow-expert.skill.zip`. |
@@ -301,7 +303,9 @@ embedded dependencies:
   Copilot Chat conversations and Cowork tasks, browse organization context,
   manage files, create or edit Office/PDF artifacts, and discover custom skills
   at session start. Availability and skill capacity are host/tenant-dependent;
-  this does not change the Agent Builder declarative-host limit of eight skills.
+  Cowork now documents support for up to 50 custom skills and prompts up to
+  250,000 characters. These limits do not change the Agent Builder
+  declarative-host skill limit of eight or the standalone skill ZIP limits.
 * **Model choices:** GPT-6.2 Sol and GPT-6.2 Astra are official 2026 Microsoft
   Copilot/Foundry model choices, but deployment and in-product availability
   are eligibility, tenant, and rollout dependent. GPT-6.2 Sol is the better
@@ -311,7 +315,8 @@ embedded dependencies:
   supplies another supported mode; do not hard-code a model ID in a package.
 * **Research and analysis:** The host may offer Researcher, Model Council,
   Computer Use, or analysis modes. Exact retirement/availability claims should
-  be rechecked in the target tenant before deployment. These are hosted
+  be rechecked only through published documentation or later tenant feedback;
+  neither source is a prerequisite for package completion. These are hosted
   experiences, not portable package capabilities.
 * **Cross-chat continuity:** Explicitly selected prior conversations/tasks can
   become context for a new Cowork request. This is distinct from a neutral
@@ -375,12 +380,11 @@ python3 state_bundle.py rehydrate exported-state.zip ./rehydrated-state
 - [Declarative agents overview](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/overview-declarative-agent)
 - [Create declarative agents with Microsoft 365 Agents Toolkit](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/build-declarative-agents)
 - [Declarative agent manifest 1.9](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/declarative-agent-manifest-1.9)
-- [What's new for Microsoft 365 Copilot developers](https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/whats-new)
+- [What's new for Microsoft 365 Copilot developers](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/whats-new)
 - [Add skills to Agent Builder](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/agent-builder-add-skills)
 - [Create and edit skills in Copilot](https://support.microsoft.com/en-us/microsoft-365-copilot/create-edit-skills-copilot)
 - [Microsoft 365 app manifest schema](https://learn.microsoft.com/en-us/microsoft-365/extensibility/schema/)
 - [App package for Microsoft 365](https://learn.microsoft.com/en-us/office/dev/add-ins/overview/app-package-for-microsoft-365)
-- [Skills in declarative agents](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/declarative-agent-skills)
 - [Upload Microsoft Copilot custom agents](https://learn.microsoft.com/en-us/microsoft-365/copilot/agent-essentials/agent-lifecycle/agent-upload-agents)
 - [Build a declarative agent](https://learn.microsoft.com/en-us/plugins/build-reuse-declarative-agents)
 - [Build or reuse a skill](https://learn.microsoft.com/en-us/plugins/build-reuse-skills)
@@ -444,5 +448,5 @@ set.
 - The package contains no BOM, duplicate entries, traversal paths, encryption,
   symlinks, source-only files, unsupported file types, live endpoints,
   credentials, or dynamic package/network/shell behavior.
-- Personal uploads use **Plugins → Upload skill**; host-agent uploads use
-  **Configure → Agents & Skills → Add → Upload**.
+- Personal uploads use **Agents & Skills → Upload skill**; host-agent uploads
+  use **Configure → Skills → Add → Upload**.
