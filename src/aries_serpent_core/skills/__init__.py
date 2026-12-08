@@ -26,6 +26,7 @@ Quick start::
 
 from __future__ import annotations
 
+from .assurance import rubber_duck_adversarial_review
 from .aais import AAISScorer, score_text
 from .compression import CompressionResult, compress_skill, install_skill
 from .doc_loader import load_agent_docs_as_skills
@@ -58,6 +59,8 @@ from .routing import StratifiedRouter
 from .telemetry import emit_event, read_events, skill_invocation_span, summarise_events
 
 __all__ = [
+    # Assurance
+    "rubber_duck_adversarial_review",
     # Models
     "AAISScore",
     "BudgetConfig",

@@ -30,13 +30,41 @@ REGISTRY_PATH = REPO_ROOT / ".github" / "agents" / "AGENT_REGISTRY.yaml"
 # Safe default when no match found
 _DEFAULT_AGENT = "cognitive-brain-cli-agent"
 
+_LOCAL_RECONCILER_PROFILE = {
+    "id": "rubber-duck-reconciler",
+    "name": "Rubber-Duck Reconciler",
+    "status": "active",
+    "maturity": "experimental",
+    "description": "Read-only azimuthal rubber-duck and adversarial reasoning reconciliation.",
+    "capability_tags": [
+        "rubber-duck",
+        "adversarial",
+        "reasoning",
+        "evidence",
+        "azimuthal",
+        "assumptions",
+        "uncertainty",
+        "reconciliation",
+    ],
+    "capabilities": [
+        "parallel_hypothesis_review",
+        "sequential_reasoning_externalization",
+        "adversarial_evidence_validation",
+        "dissent_preservation",
+        "uncertainty_reporting",
+    ],
+}
+
 
 def _load_registry() -> list[dict[str, Any]]:
     """Load active agents from AGENT_REGISTRY.yaml."""
-    if not REGISTRY_PATH.exists():
-        return []
-    data = yaml.safe_load(REGISTRY_PATH.read_text(encoding="utf-8"))
-    return [a for a in data.get("agents", []) if a.get("status") == "active"]
+    agents: list[dict[str, Any]] = []
+    if REGISTRY_PATH.exists():
+        data = yaml.safe_load(REGISTRY_PATH.read_text(encoding="utf-8")) or {}
+        agents = [a for a in data.get("agents", []) if a.get("status") == "active"]
+    if not any(a.get("id") == "rubber-duck-reconciler" for a in agents):
+        agents.append(_LOCAL_RECONCILER_PROFILE)
+    return agents
 
 
 def select_specialist(task_description: str, top_k: int = 1) -> str:

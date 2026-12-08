@@ -1,6 +1,33 @@
 Fixture-only assurance SDK
 ==========================
 
+Read-only rubber-duck/adversarial skill
+---------------------------------------
+
+The repository provides ``rubber.duck.adversarial.review`` for supplied-data,
+azimuthal reasoning reconciliation. It externalizes sequential reasoning,
+creates parallel hypothesis spaces, retains contradictions and dissent, and
+assesses negative, boundary, regression and holdout observations.
+
+The skill is read-only and fail-closed: missing evidence remains ``unknown``,
+failed or missing required checks do not pass, contradiction and missing
+required lanes block, and repeated cycles without a new discriminating result
+produce ``irreducible_uncertainty``. It does not execute commands, apply patches,
+authorize changes or claim production proof.
+
+The local profile is
+``.codex/agents/rubber-duck-reconciler.agent.md``. Its implementation metadata
+is in ``.codex/agents/rubber-duck-reconciler/agent.yaml``. The profile only
+declares read/search tools and no MCP or execution authority. It does not
+activate hosted workflows or infer hosted activation from local files.
+
+Run it locally with:
+
+.. code-block:: bash
+
+    python .codex/agents/rubber-duck-reconciler/run.py --payload \
+      '{"objective":"Review the supplied candidate","acceptance_criteria":["Dissent is retained"]}'
+
 Start here
 ----------
 

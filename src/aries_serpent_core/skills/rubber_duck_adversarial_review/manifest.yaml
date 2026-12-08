@@ -1,0 +1,31 @@
+id: rubber.duck.adversarial.review
+version: 1.0.0
+name: rubber-duck-adversarial-review
+description: >
+  Read-only azimuthal rubber-duck and adversarial reconciliation. Externalize
+  assumptions and reasoning steps, compare parallel hypotheses, preserve dissent,
+  assess negative/boundary/regression/holdout evidence, and report convergence,
+  blockers or irreducible uncertainty without executing or authorizing work.
+entrypoint: aries_serpent_core.skills.assurance:rubber_duck_adversarial_review
+capability_tags:
+  - rubber-duck
+  - adversarial
+  - reasoning
+  - evidence
+  - azimuthal
+  - assumptions
+  - uncertainty
+  - reconciliation
+io:
+  input_schema: schema/input.json
+  output_schema: schema/output.json
+policy:
+  allowlist: ["*"]
+  risk_tier: low
+  budgets:
+    calls: 100
+    tokens: 20000
+    wallclock_ms: 10000
+telemetry:
+  emit_jsonl: false
+  emit_otel: false

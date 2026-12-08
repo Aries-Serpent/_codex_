@@ -17,6 +17,7 @@ ROOT = Path(assurance.__file__).parent
 SKILLS = (
     "rubber_duck_review",
     "adversarial_validation",
+    "rubber_duck_adversarial_review",
     "evidence_to_improvement_brief",
     "lane_contract_and_handoff",
     "agent_regression_evaluation",
@@ -47,6 +48,118 @@ def validation():
             }
             for kind in ("negative", "boundary", "regression")
         ],
+    }
+
+
+def unified_validation(returncode=0):
+    required = ["negative", "boundary", "regression", "holdout"]
+    return {
+        "author": "fixture-author",
+        "observer": "fixture-validator",
+        "base_sha": SHA,
+        "run_id": "unified-run",
+        "lane_id": "rubber-duck",
+        "required_checks": required,
+        "checks": [
+            {
+                "name": kind,
+                "kind": kind,
+                "completed": True,
+                "command": ["pytest", f"test_{kind}"],
+                "returncode": returncode,
+                "evidence_ref": f"fixture:unified:{kind}",
+                "base_sha": SHA,
+                "run_id": "unified-run",
+                "lane_id": "rubber-duck",
+                "author": "fixture-author",
+                "observer": "fixture-validator",
+                "timestamp": "2026-10-31T00:00:00Z",
+            }
+            for kind in required
+        ],
+    }
+
+
+def unified_review_payload(validation=None):
+    lane_ids = (
+        "policy",
+        "security",
+        "architecture",
+        "adversarial",
+        "verification",
+        "operations",
+        "portability",
+        "history",
+        "dissent",
+    )
+    lane_outputs = [
+        {
+            "lane": lane_id,
+            "source": "fixture:source",
+            "findings": [
+                {
+                    "id": "finding",
+                    "source_quote": "fixture:source",
+                    "normalized": "Fixture review observation",
+                    "kind": "observation",
+                    "confidence": 0.8,
+                    "coverage": [
+                        "objective",
+                        "assumptions",
+                        "dependencies",
+                        "evidence",
+                        "uncertainty",
+                        "adversarial-tests",
+                    ],
+                    "clearance_conditions": ["reproduce-fixture"],
+                }
+            ],
+        }
+        for lane_id in lane_ids
+    ]
+    return {
+        "objective": "Review the supplied fixture safely",
+        "acceptance_criteria": ["Contradictions and dissent remain visible"],
+        "source": "fixture:source",
+        "assumptions": ["The fixture represents the complete candidate context"],
+        "dependencies": ["Independent evidence must precede convergence"],
+        "alternative_explanations": ["The observations may support a competing explanation"],
+        "reasoning_steps": [
+            {
+                "id": "step-1",
+                "premise": "A supplied fixture is the only candidate evidence",
+                "inference": "No conclusion should infer hosted authority",
+                "evidence_refs": ["E1"],
+                "assumptions": ["The fixture is current"],
+                "dependencies": ["Independent validation"],
+                "alternatives": ["No change is needed"],
+                "observation_confidence": 0.8,
+                "inference_confidence": 0.7,
+                "falsification_test": "A negative or boundary check fails",
+            }
+        ],
+        "evidence": [
+            {
+                "id": "E1",
+                "source": "fixture:source",
+                "source_quote": "fixture:source",
+                "normalized": "A supporting fixture observation",
+                "kind": "observation",
+                "confidence": 0.8,
+                "relation": "supports",
+                "status": "ACTIVE",
+                "coverage": ["evidence"],
+                "clearance_conditions": ["reproduce-fixture"],
+            }
+        ],
+        "discriminating_tests": ["negative", "boundary", "regression", "holdout"],
+        "clearance_conditions": ["reproduce-fixture"],
+        "dissent": ["A separate plausible explanation remains"],
+        "uncertainty": ["Independent production evidence is unavailable"],
+        "falsification": "A negative or boundary check fails",
+        "lane_outputs": lane_outputs,
+        "relations": [],
+        "validation": validation if validation is not None else unified_validation(),
     }
 
 
@@ -142,6 +255,113 @@ def test_partial_or_self_validation_unknown():
     payload = validation()
     payload["checks"].pop()
     assert assurance.adversarial_validation(payload)["status"] == "unknown"
+
+
+def test_unified_review_passes_only_complete_adversarial_evidence():
+    result = assurance.rubber_duck_adversarial_review(unified_review_payload())
+    assert result["status"] == "pass"
+    assert result["convergence"] == "converged_for_authorized_decision"
+    assert result["hypothesis_spaces"]
+    assert result["reasoning_steps"]
+    assert result["adversarial_validation"]["status"] == "pass"
+    assert not result["approval_authority"]
+    assert not result["execution_authorized"]
+    assert not result["patch_authored"]
+    assert not result["mutation_authorized"]
+    assert not result["publication_authorized"]
+    assert not result["authenticated_review"]
+    assert not result["production_proof"]
+
+
+def test_unified_review_failed_check_is_fail():
+    result = assurance.rubber_duck_adversarial_review(
+        unified_review_payload(unified_validation(returncode=1))
+    )
+    assert result["status"] == "fail"
+    assert result["convergence"] == "stop_safely"
+
+
+def test_unified_review_missing_evidence_is_unknown_not_pass():
+    result = assurance.rubber_duck_adversarial_review(
+        {"objective": "Review a claim without supplying evidence"}
+    )
+    assert result["status"] == "unknown"
+    assert "evidence" in result["evidence_gaps"]
+    assert "candidate-binding" in result["evidence_gaps"]
+    assert not result["approval_authority"]
+    assert not result["production_proof"]
+
+
+def test_unified_review_missing_required_lanes_blocks():
+    payload = unified_review_payload()
+    payload["lane_outputs"] = []
+    result = assurance.rubber_duck_adversarial_review(payload)
+    assert result["status"] == "blocked"
+    assert result["blockers"]
+    assert result["convergence"] == "stop_safely"
+
+
+def test_unified_review_contradictory_evidence_blocks():
+    payload = unified_review_payload()
+    payload["evidence"][0]["relation"] = "contradicts"
+    result = assurance.rubber_duck_adversarial_review(payload)
+    assert result["status"] == "blocked"
+    assert result["contradictory_evidence"]
+
+
+def test_unified_review_repeated_cycle_is_irreducible_uncertainty():
+    payload = unified_review_payload()
+    payload["repeated_cycle"] = True
+    payload["new_discriminating_result"] = False
+    payload["cycle_count"] = 2
+    result = assurance.rubber_duck_adversarial_review(payload)
+    assert result["status"] == "inconclusive"
+    assert result["irreducible_uncertainty"]
+    assert result["convergence"] == "irreducible_uncertainty"
+
+
+def test_unified_review_schemas_accept_and_validate_bundle():
+    manifest = SkillManifest.model_validate(
+        yaml.safe_load(
+            (ROOT / "rubber_duck_adversarial_review" / "manifest.yaml").read_text()
+        )
+    )
+    registry = SkillRegistry()
+    registered = registry.register(
+        manifest,
+        source_path=str(ROOT / "rubber_duck_adversarial_review" / "manifest.yaml"),
+    )
+    assert registry.resolve(manifest.id) == registered
+
+    input_schema = json.loads(
+        (ROOT / "rubber_duck_adversarial_review" / "schema" / "input.json").read_text()
+    )
+    output_schema = json.loads(
+        (ROOT / "rubber_duck_adversarial_review" / "schema" / "output.json").read_text()
+    )
+    jsonschema.Draft7Validator.check_schema(input_schema)
+    jsonschema.Draft7Validator.check_schema(output_schema)
+
+    payload = unified_review_payload()
+    jsonschema.Draft7Validator(input_schema).validate(payload)
+    result = assurance.rubber_duck_adversarial_review(payload)
+    jsonschema.Draft7Validator(output_schema).validate(result)
+
+
+def test_local_reconciler_profile_is_read_only():
+    repo = Path(__file__).resolve().parents[2]
+    profile_path = repo / ".codex" / "agents" / "rubber-duck-reconciler" / "agent.yaml"
+    profile = yaml.safe_load(profile_path.read_text())
+    assert profile["id"] == "rubber-duck-reconciler"
+    assert set(profile["tools"]) <= {"read", "search"}
+    assert profile["authority"] == "none"
+    assert profile["execution"]["read_only"] is True
+    assert profile["execution"]["may_execute_code"] is False
+    assert profile["execution"]["may_apply_patches"] is False
+    assert profile["execution"]["may_authorize_changes"] is False
+    assert profile["execution"]["may_approve_deployments"] is False
+    assert profile["execution"]["may_claim_production_proof"] is False
+    assert profile["skills"][0]["id"] == "rubber.duck.adversarial.review"
 
 
 def test_offline_signal_brief_review_validation_bundle(monkeypatch):
