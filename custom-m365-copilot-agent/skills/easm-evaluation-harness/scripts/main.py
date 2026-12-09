@@ -10,12 +10,14 @@ from pathlib import Path
 
 
 def section_text(text: str, heading: str) -> str:
-    marker = f"## {heading}"
-    start = text.find(marker)
-    if start < 0:
+    heading_match = re.search(
+        rf"(?m)^##[ \t]+{re.escape(heading)}[ \t]*$",
+        text,
+    )
+    if heading_match is None:
         return ""
-    start += len(marker)
-    next_heading = re.search(r"(?m)^##\s+", text[start:])
+    start = heading_match.end()
+    next_heading = re.search(r"(?m)^##[ \t]+", text[start:])
     if next_heading:
         return text[start : start + next_heading.start()]
     return text[start:]
@@ -69,9 +71,21 @@ def main(argv: list[str]) -> int:
         "Next Actions",
         "Confidence & Source Assessment",
     ]
-    positions = [text.find("## " + heading) for heading in heads]
+    positions: list[int] = []
+    for heading in heads:
+        heading_match = re.search(
+            rf"(?m)^##[ \t]+{re.escape(heading)}[ \t]*$",
+            text,
+        )
+        positions.append(heading_match.start() if heading_match is not None else -1)
     heading_occurrences = [
-        len(re.findall(rf"(?m)^##\s+{re.escape(heading)}\s*$", text)) for heading in heads
+        len(
+            re.findall(
+                rf"(?m)^##[ \t]+{re.escape(heading)}[ \t]*$",
+                text,
+            )
+        )
+        for heading in heads
     ]
     errors: list[str] = []
     critical_failures: list[str] = []
@@ -106,8 +120,6 @@ def main(argv: list[str]) -> int:
         errors.append("confidence percentages do not total 100")
         critical_failures.append("confidence percentages do not total 100")
 
-    direct_answer = section_text(text, "Direct Answer")
-    verified_facts = section_text(text, "Verified Facts")
     evidence = section_text(text, "Evidence")
     gaps = section_text(text, "Gaps")
 

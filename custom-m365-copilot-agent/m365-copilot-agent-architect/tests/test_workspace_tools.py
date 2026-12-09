@@ -68,16 +68,20 @@ def test_knowledge_template_copies_placeholder() -> None:
         assert placeholder.is_file()
 
 
-def test_power_agent_declared_name_is_truncated() -> None:
+def test_power_agent_declared_name_is_truncated(monkeypatch) -> None:
     power_root = PROJECT_ROOT.parent / "power-automate-d365-flow-expert"
     sys.path.insert(0, str(power_root / "tools"))
     try:
-        from new_agent import copy_scaffold, scaffold_contract
+        import new_agent
+        from new_agent import scaffold_contract
 
         with tempfile.TemporaryDirectory(dir=temp_root()) as temp:
+            monkeypatch.setattr(new_agent, "CATALOG_ROOT", Path(temp))
             long_name = "P" * 45
-            result = copy_scaffold(long_name, temp)
-            app_manifest_path = Path(result["destination"]) / "appPackage" / "manifest.json"
+            result = new_agent.copy_scaffold(long_name, Path(temp))
+            app_manifest_path = (
+                Path(result["destination"]) / "appPackage" / "manifest.json"
+            )
             declarative_path = (
                 Path(result["destination"])
                 / "appPackage"
@@ -97,6 +101,7 @@ def test_power_agent_declared_name_is_truncated() -> None:
 
 def test_power_agent_rejects_destination_inside_source_workspace() -> None:
     power_root = PROJECT_ROOT.parent / "power-automate-d365-flow-expert"
+    catalog_root = PROJECT_ROOT.parent
     sys.path.insert(0, str(power_root / "tools"))
     try:
         from new_agent import copy_scaffold
@@ -104,9 +109,16 @@ def test_power_agent_rejects_destination_inside_source_workspace() -> None:
         try:
             copy_scaffold("Nested Agent", power_root)
         except ValueError as exc:
-            assert "source Power Automate project workspace" in str(exc)
+            assert "direct custom-m365-copilot-agent catalog root" in str(exc)
         else:
             raise AssertionError("Source-workspace destination was accepted")
+
+        try:
+            copy_scaffold("Nested Agent", catalog_root / "generated")
+        except ValueError as exc:
+            assert "direct custom-m365-copilot-agent catalog root" in str(exc)
+        else:
+            raise AssertionError("Nested catalog destination was accepted")
     finally:
         sys.path.pop(0)
 

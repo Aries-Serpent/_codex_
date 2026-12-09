@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
 
 from tools.analyze_flow_package import (
@@ -9,7 +10,7 @@ from tools.analyze_flow_package import (
     generate_mermaid,
     parse_flow_definition,
 )
-from tools.render_mermaid import render_mermaid
+from tools.render_mermaid import main, render_mermaid, resolve_output_path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = PROJECT_ROOT / "fixtures" / "bare-flow.json"
@@ -99,6 +100,57 @@ def test_render_mermaid_accepts_json_report() -> None:
         scratch.unlink(missing_ok=True)
 
     assert mermaid.startswith("flowchart TD")
+
+
+def test_render_mermaid_redacts_imported_json_report() -> None:
+    report = analyze_package(FIXTURE)
+    report["mermaid"] = (
+        'flowchart TD\n  unsafe["https://tenant.example.test/path '
+        '00000000-0000-0000-0000-000000000000"]'
+    )
+    report["flows"] = [
+        {
+            "triggers": [
+                {
+                    "name": "https://tenant.example.test/path",
+                    "type": "00000000-0000-0000-0000-000000000000",
+                }
+            ],
+            "actions": [
+                {
+                    "name": "00000000-0000-0000-0000-000000000000",
+                    "type": "Compose",
+                    "run_after": {},
+                }
+            ],
+        }
+    ]
+    scratch = PROJECT_ROOT / "fixtures" / "unsafe-report-render-test.json"
+    scratch.write_text(json.dumps(report), encoding="utf-8")
+    try:
+        mermaid = render_mermaid(scratch)
+    finally:
+        scratch.unlink(missing_ok=True)
+
+    assert mermaid.startswith("flowchart TD")
+    assert "tenant.example.test" not in mermaid
+    assert "00000000-0000-0000-0000-000000000000" not in mermaid
+    assert "REDACTED_URL" in mermaid
+    assert "REDACTED_ID" in mermaid
+
+
+def test_mermaid_output_rejected_outside_catalog() -> None:
+    with tempfile.TemporaryDirectory(dir="/tmp") as temp:
+        outside = Path(temp) / "flow.mmd"
+        try:
+            resolve_output_path(outside)
+        except ValueError as exc:
+            assert "custom-m365-copilot-agent/" in str(exc)
+        else:
+            raise AssertionError("Outside-catalog Mermaid output was accepted")
+
+        assert main([str(FIXTURE), "--output", str(outside)]) == 1
+        assert not outside.exists()
 
 
 def test_run_after_predecessor_can_appear_after_child() -> None:

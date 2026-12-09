@@ -9,6 +9,8 @@ import re
 import sys
 from pathlib import Path
 
+SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
+
 
 def parse_frontmatter(path: Path) -> tuple[str, str]:
     text = path.read_text(encoding="utf-8")
@@ -26,10 +28,13 @@ def parse_frontmatter(path: Path) -> tuple[str, str]:
         if not key or not value:
             continue
         if value.startswith('"'):
+            raw_value = value
             try:
                 value = str(json.loads(value))
             except json.JSONDecodeError:
-                pass
+                # Preserve malformed JSON-quoted text as-is for tolerant
+                # frontmatter parsing instead of silently dropping it.
+                value = raw_value
         elif len(value) >= 2 and value.startswith("'") and value.endswith("'"):
             value = value[1:-1]
         fields[key.lower()] = value
@@ -42,6 +47,12 @@ def parse_frontmatter(path: Path) -> tuple[str, str]:
         raise ValueError(f"{path}: missing or empty description")
     if len(name) > 64:
         raise ValueError(f"{path}: name exceeds 64 characters")
+    if not SKILL_NAME_PATTERN.fullmatch(name):
+        raise ValueError(
+            f"{path}: name must use lowercase ASCII letters, digits, and single hyphens"
+        )
+    if "--" in name:
+        raise ValueError(f"{path}: name must not contain consecutive hyphens")
     if len(description) > 1024:
         raise ValueError(f"{path}: description exceeds 1024 characters")
     return name, description

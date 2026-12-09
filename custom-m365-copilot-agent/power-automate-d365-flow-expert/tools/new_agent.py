@@ -53,19 +53,12 @@ def copy_scaffold(
         destination_root = Path.cwd() / destination_root
     destination_root = destination_root.resolve()
 
-    try:
-        destination_root.relative_to(PROJECT_ROOT.resolve())
-    except ValueError:
-        pass
-    else:
+    catalog_root = CATALOG_ROOT.resolve()
+    if destination_root != catalog_root:
         raise ValueError(
-            "Destination must remain outside the source " "Power Automate project workspace"
+            "Destination must be the direct custom-m365-copilot-agent catalog root "
+            "to preserve copied catalog-relative helpers"
         )
-
-    try:
-        destination_root.relative_to(CATALOG_ROOT.resolve())
-    except ValueError as exc:
-        raise ValueError("Destination must remain under custom-m365-copilot-agent/") from exc
 
     output_dir = destination_root / slugify(name)
     if output_dir.exists():
@@ -129,8 +122,8 @@ def main() -> int:
         "--destination",
         "-d",
         help=(
-            "Optional catalog-relative parent; copying is allowed only "
-            "under custom-m365-copilot-agent/"
+            "Optional destination catalog root; copy scaffolds are allowed "
+            "only at the custom-m365-copilot-agent/ root"
         ),
     )
     parser.add_argument(

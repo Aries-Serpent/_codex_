@@ -1498,6 +1498,40 @@ def test_manifest_author_frontmatter_checker_is_standalone() -> None:
         assert result.returncode == 0, result.stderr
 
 
+def test_manifest_author_frontmatter_checker_rejects_invalid_names() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        standalone = root / "check_frontmatter.py"
+        shutil.copy2(
+            CATALOG_ROOT
+            / "m365-copilot-agent-architect"
+            / "appPackage"
+            / "agents"
+            / "skills"
+            / "manifest-author"
+            / "scripts"
+            / "check_frontmatter.py",
+            standalone,
+        )
+        for invalid_name in ("Bad Name!", "bad--name"):
+            skill = root / f"{invalid_name.replace(' ', '-').replace('!', '')}.md"
+            skill.write_text(
+                f"---\nname: {invalid_name}\n"
+                "description: Review declarative-agent manifests.\n"
+                "---\n# Manifest Author\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [sys.executable, str(standalone), str(skill)],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            assert result.returncode == 1
+            assert "name" in result.stderr
+
+
 def test_validate_skill_cli_accepts_direct_skill_directory() -> None:
     script = CATALOG_ROOT / "tools" / "validate_skill_packages.py"
     source = CATALOG_ROOT / "skills" / "rubber-duck-adversarial"
@@ -1594,6 +1628,48 @@ def test_easm_evaluation_harness_confidence_must_be_in_contract_section() -> Non
         assert result.returncode == 1
         payload = json.loads(result.stdout)
         assert payload["status"] == "FAIL"
+
+
+def test_easm_evaluation_harness_inline_confidence_label_does_not_count() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        response = root / "response.txt"
+        response.write_text(
+            "\n".join(
+                [
+                    "## Direct Answer",
+                    "Answer",
+                    "## Evidence",
+                    "Evidence",
+                    "## Verified Facts",
+                    "Facts",
+                    "## Inferences",
+                    "Inferences",
+                    "## Assumptions",
+                    "Assumptions",
+                    "## Gaps",
+                    "Blocking: None. Impact: None. Resolution: No follow-up.",
+                    "## Next Actions",
+                    "Example label: ## Confidence & Source Assessment",
+                    "- Known / Verified: 60%",
+                    "- Inferred / Observed: 30%",
+                    "- Assumed / Unverified: 10%",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-evaluation-harness" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(response)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 1
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "FAIL"
+        assert "missing required heading" in payload["errors"]
 
 
 def test_easm_evaluation_harness_requires_gap_contract_fields() -> None:

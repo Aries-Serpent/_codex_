@@ -10,6 +10,14 @@
 - Preserved fenced-region and confidence-section handling for EASM evaluation and added safe-output assertions.
 - Full M365 catalog validation, focused routing/scaffold tests, Ruff, and `git diff --check` pass locally.
 
+### Fixed - PR #5917 final review remediation (2026-12-09)
+- Aligned the standalone manifest frontmatter checker with catalog skill-name validation and explicit malformed-JSON fallback behavior.
+- Replaced the Power Automate declarative-agent 100-character name limit with the 30-character package contract.
+- Restricted scaffold destinations to the direct M365 catalog root and rebuilt the Architect app/skill artifacts.
+- Redacted imported Mermaid JSON reports before rendering and rejected `.mmd` outputs outside the M365 catalog.
+- Replaced inline-text EASM heading extraction with exact Markdown heading lines and removed unused local values.
+- Added focused regressions for invalid skill names, nested destinations, report redaction, catalog-only output, and inline heading mentions.
+
 ### Fixed - PR #5911 direct-main merge contract (2026-12-06)
 - Updated the exact-SHA merge gate to recognize authorized Copilot and Dependabot feature branches targeting `main` after removal of `0D_base_`.
 - Added focused merge-gate coverage and preserved legacy sub-PR and promotion branch contracts.

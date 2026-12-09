@@ -9,12 +9,31 @@ import sys
 from pathlib import Path
 
 try:
-    from .analyze_flow_package import analyze_package, generate_mermaid
+    from .analyze_flow_package import analyze_package, generate_mermaid, redact_secrets
 except ImportError:
     from analyze_flow_package import (  # type: ignore[no-redef]
         analyze_package,
         generate_mermaid,
+        redact_secrets,
     )
+
+
+CATALOG_ROOT = Path(__file__).resolve().parents[2]
+
+
+def resolve_output_path(output: str | Path) -> Path:
+    """Resolve and enforce the M365 catalog-only output boundary."""
+    output_path = Path(output).expanduser()
+    if not output_path.is_absolute():
+        output_path = Path.cwd() / output_path
+    output_path = output_path.resolve()
+    try:
+        output_path.relative_to(CATALOG_ROOT.resolve())
+    except ValueError as exc:
+        raise ValueError(
+            "Mermaid output must remain under custom-m365-copilot-agent/"
+        ) from exc
+    return output_path
 
 
 def render_mermaid(input_path: str | Path) -> str:
@@ -26,9 +45,14 @@ def render_mermaid(input_path: str | Path) -> str:
         value = json.loads(source.read_text(encoding="utf-8"))
         if not isinstance(value, dict):
             raise ValueError("JSON report root must be an object")
-        mermaid = value.get("mermaid")
-        if isinstance(mermaid, str) and mermaid.strip():
-            return mermaid.rstrip() + "\n"
+        redacted_report = redact_secrets(value)
+        if isinstance(redacted_report, dict) and (
+            isinstance(redacted_report.get("flows"), list)
+            or isinstance(redacted_report.get("actions"), list)
+        ):
+            mermaid = generate_mermaid(redacted_report)
+            if isinstance(mermaid, str) and mermaid.strip():
+                return mermaid.rstrip() + "\n"
 
     report = analyze_package(source)
     mermaid = report.get("mermaid")
@@ -37,21 +61,18 @@ def render_mermaid(input_path: str | Path) -> str:
     return generate_mermaid(report).rstrip() + "\n"
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", help="JSON report, bare flow JSON, or package")
     parser.add_argument("--output", "-o", help="Optional .mmd output path")
     parser.add_argument("--json", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     try:
         rendered = render_mermaid(args.input)
         output: str | None = None
         if args.output:
-            output_path = Path(args.output).expanduser()
-            if not output_path.is_absolute():
-                output_path = Path.cwd() / output_path
-            output_path = output_path.resolve()
+            output_path = resolve_output_path(args.output)
             output_path.parent.mkdir(parents=True, exist_ok=True)
             output_path.write_text(rendered, encoding="utf-8")
             output = str(output_path)
