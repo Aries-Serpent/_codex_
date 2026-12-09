@@ -442,6 +442,48 @@ def test_orchestrator_rubber_duck_top_k_cardinality():
     assert len(selected_ids) == len(set(selected_ids))
 
 
+def test_orchestrator_exact_reconciler_id_has_priority():
+    assert (
+        select_specialist("handle rubber-duck-reconciler review request")
+        == "rubber-duck-reconciler"
+    )
+
+
+def test_orchestrator_maintenance_handoff_can_select_maintainer():
+    selected = select_specialist(
+        "maintain m365-copilot-agent-maintainer and patch routing",
+        top_k=1,
+    )
+    assert selected == "m365-copilot-agent-maintainer"
+
+
+def test_orchestrator_generic_fix_does_not_route_to_m365_maintainer():
+    selected = select_specialist(
+        "fix failing CI tests and diagnose import errors",
+        top_k=1,
+    )
+    assert selected != "m365-copilot-agent-maintainer"
+
+
+def test_orchestrator_standalone_context_is_not_generic_m365_context():
+    selected = select_specialist(
+        "fix standalone CI deployment",
+        top_k=1,
+    )
+    assert selected != "m365-copilot-agent-maintainer"
+
+
+def test_orchestrator_exact_agent_id_substring_is_not_matched():
+    assert not orchestrator_routing._contains_exact_agent_id(
+        "codebase-qa-walkthrough-agent",
+        "qa-walkthrough-agent",
+    )
+    assert orchestrator_routing._contains_exact_agent_id(
+        "handle qa walkthrough agent review",
+        "qa-walkthrough-agent",
+    )
+
+
 def test_orchestrator_does_not_restore_inactive_registered_reconciler(tmp_path, monkeypatch):
     registry = tmp_path / "AGENT_REGISTRY.yaml"
     registry.write_text(

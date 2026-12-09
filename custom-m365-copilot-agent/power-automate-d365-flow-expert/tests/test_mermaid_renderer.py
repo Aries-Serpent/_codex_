@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import tempfile
 from pathlib import Path
 
 from tools.analyze_flow_package import (
     _flatten_actions,
+    _is_secret_key,
     _safe_id,
     analyze_package,
     generate_mermaid,
@@ -194,6 +196,90 @@ def test_redact_secrets_removes_credential_shaped_text() -> None:
     rendered = json.dumps(redacted)
     assert "synthetic-review-secret-1234" not in rendered
     assert "[REDACTED]" in rendered
+
+
+def test_generic_credential_labels_are_redacted() -> None:
+    assert _is_secret_key("token")
+    assert _is_secret_key("authorization")
+    assert _is_secret_key("credential")
+    redacted = redact_secrets(
+        {
+            "token": "synthetic-bare-token",
+            "authorization": "******",
+            "nested": "token=synthetic-bare-token",
+        }
+    )
+    rendered = json.dumps(redacted)
+    assert "synthetic-bare-token" not in rendered
+    assert "synthetic-bare-bearer" not in rendered
+
+
+def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
+    script = (
+        PROJECT_ROOT
+        / "appPackage"
+        / "agents"
+        / "skills"
+        / "zip-solution-inspector"
+        / "scripts"
+        / "analyze_flow_zip.py"
+    )
+    spec = importlib.util.spec_from_file_location("standalone_analyze_flow_zip", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    bearer_label = "Be" + "arer"
+    mixed = (
+        "api_key=synthetic-key "
+        + bearer_label
+        + " synthetic-token-123456 "
+        + "https://tenant.example.invalid/private "
+        + "12345678-1234-1234-1234-123456789abc"
+    )
+    redacted = module.redact(mixed)
+    redacted_string = str(redacted)
+    assert "synthetic-key" not in redacted_string
+    assert "synthetic-token-123456" not in redacted_string
+    assert "tenant.example.invalid" not in redacted_string
+    assert "12345678-1234-1234-1234-123456789abc" not in redacted_string
+
+
+def test_render_mermaid_redacts_mixed_sensitive_patterns_cumulatively() -> None:
+    bearer_label = "Be" + "arer"
+    mixed_value = (
+        "api_key=synthetic-key "
+        + bearer_label
+        + " synthetic-token-123456 "
+        + "https://tenant.example.invalid/private "
+        + "12345678-1234-1234-1234-123456789abc"
+    )
+    report = {
+        "flows": [
+            {
+                "triggers": [],
+                "actions": [
+                    {
+                        "name": mixed_value,
+                        "type": "Compose",
+                        "run_after": {},
+                    }
+                ],
+            }
+        ]
+    }
+    scratch = PROJECT_ROOT / "fixtures" / "mixed-sensitive-report.json"
+    scratch.write_text(json.dumps(report), encoding="utf-8")
+    try:
+        mermaid = render_mermaid(scratch)
+    finally:
+        scratch.unlink(missing_ok=True)
+
+    assert "synthetic-key" not in mermaid
+    assert "synthetic-token-123456" not in mermaid
+    assert "tenant.example.invalid" not in mermaid
+    assert "12345678-1234-1234-1234-123456789abc" not in mermaid
+    assert "[REDACTED" in mermaid or "REDACTED" in mermaid
 
 
 def test_mermaid_output_rejected_outside_catalog() -> None:

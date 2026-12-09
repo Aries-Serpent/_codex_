@@ -3,7 +3,7 @@
   "version": "v1.9",
   "name": "Example M365 Agent",
   "description": "Describe the agent outcome and boundary.",
-  "instructions": "instruction.txt",
+  "instructions": "Ask focused questions about purpose, users, scope, boundaries, capabilities, knowledge, constraints, and acceptance criteria. Resolve missing decisions before design conclusions.",
   "conversation_starters": [],
   "behavior_overrides": {
     "default_response_mode": "Auto"

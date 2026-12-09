@@ -25,9 +25,11 @@ URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
 CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(
     r"(?i)\b(?:api[_-]?key|client[_-]?secret|password|passwd|secret|"
     r"access[_-]?token|refresh[_-]?token|bearer[_-]?token|"
+    r"authorization|credential|auth[_-]?token|token|"
     r"connection[_-]?key)\s*[:=]\s*[^\s,;]+"
 )
 BEARER_VALUE_PATTERN = re.compile(r"(?i)\bbearer\s+(?:[A-Za-z0-9._~+/=-]+|\*{3,})")
+MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
 JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")
 CONNECTION_KEY_PATTERN = re.compile(
     r"(?i)(?:connection[_-]?name(?:[_-]?reference)?|"
@@ -178,8 +180,18 @@ def _is_secret_key(key: object) -> bool:
         "accesstoken",
         "refreshtoken",
         "bearertoken",
+        "authorization",
+        "credential",
+        "authtoken",
+        "clienttoken",
+        "token",
         "sharedsecret",
         "connectionkey",
+        "authorization",
+        "credential",
+        "authtoken",
+        "clienttoken",
+        "token",
     }:
         return True
     return any(
@@ -199,13 +211,11 @@ def _is_secret_key(key: object) -> bool:
 
 def _redact_string(value: str, identity_map: dict[str, str] | None = None) -> str:
     if CREDENTIAL_ASSIGNMENT_PATTERN.search(value):
-        return CREDENTIAL_ASSIGNMENT_PATTERN.sub("[REDACTED]", value)
-    if BEARER_VALUE_PATTERN.search(value):
-        return BEARER_VALUE_PATTERN.sub("[REDACTED]", value)
-    if JWT_PATTERN.search(value):
-        return JWT_PATTERN.sub("[REDACTED]", value)
-    if URL_PATTERN.search(value):
-        return "[REDACTED_URL]"
+        value = CREDENTIAL_ASSIGNMENT_PATTERN.sub("[REDACTED]", value)
+    value = BEARER_VALUE_PATTERN.sub("[REDACTED]", value)
+    value = MASKED_SECRET_PATTERN.sub("[REDACTED]", value)
+    value = JWT_PATTERN.sub("[REDACTED]", value)
+    value = URL_PATTERN.sub("[REDACTED_URL]", value)
     if GUID_PATTERN.search(value):
         if identity_map is None:
             value = GUID_PATTERN.sub("[REDACTED_ID]", value)

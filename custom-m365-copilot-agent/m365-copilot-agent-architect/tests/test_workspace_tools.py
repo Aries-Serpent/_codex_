@@ -96,9 +96,7 @@ def test_power_agent_declared_name_is_truncated(monkeypatch) -> None:
             monkeypatch.setattr(new_agent, "CATALOG_ROOT", Path(temp))
             long_name = "P" * 45
             result = new_agent.copy_scaffold(long_name, Path(temp))
-            app_manifest_path = (
-                Path(result["destination"]) / "appPackage" / "manifest.json"
-            )
+            app_manifest_path = Path(result["destination"]) / "appPackage" / "manifest.json"
             declarative_path = (
                 Path(result["destination"])
                 / "appPackage"
@@ -219,3 +217,17 @@ def test_architect_build_requirements_and_field_map_are_aligned() -> None:
     assert "`agent_skills`" in field_map
     assert '"folder"' in field_map
     assert "| `skills`" not in field_map
+
+    template = json.loads(
+        (
+            PROJECT_ROOT
+            / "appPackage"
+            / "agents"
+            / "skills"
+            / "manifest-author"
+            / "templates"
+            / "declarative-agent.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert template["instructions"] != "instruction.txt"
+    assert len(template["instructions"]) > 20

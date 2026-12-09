@@ -19,10 +19,15 @@ URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
 GUID_PATTERN = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
 )
-URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
-GUID_PATTERN = re.compile(
-    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
+CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(
+    r"(?i)\b(?:api[_-]?key|client[_-]?secret|password|passwd|secret|"
+    r"access[_-]?token|refresh[_-]?token|bearer[_-]?token|"
+    r"authorization|credential|auth[_-]?token|token)"
+    r"\s*[:=]\s*[^\s,;]+"
 )
+BEARER_VALUE_PATTERN = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+")
+MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
+JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")
 
 
 class UnsafeArchiveError(ValueError):
@@ -120,6 +125,27 @@ def unwrap(value: object) -> dict[str, Any] | None:
 
 
 def redact(value: object) -> object:
+    return _redact(value, {})
+
+
+def _redact_string(value: str, identity_map: dict[str, str]) -> str:
+    value = CREDENTIAL_ASSIGNMENT_PATTERN.sub("[REDACTED]", value)
+    value = BEARER_VALUE_PATTERN.sub("[REDACTED]", value)
+    value = MASKED_SECRET_PATTERN.sub("[REDACTED]", value)
+    value = JWT_PATTERN.sub("[REDACTED]", value)
+    value = URL_PATTERN.sub("[REDACTED_URL]", value)
+    if GUID_PATTERN.search(value):
+        def replace_guid(match: re.Match[str]) -> str:
+            original = match.group(0).lower()
+            if original not in identity_map:
+                identity_map[original] = f"[REDACTED_ID_{len(identity_map) + 1}]"
+            return identity_map[original]
+
+        value = GUID_PATTERN.sub(replace_guid, value)
+    return value
+
+
+def _redact(value: object, identity_map: dict[str, str]) -> object:
     if isinstance(value, dict):
         result: dict[str, object] = {}
         for key, child in value.items():
@@ -135,6 +161,14 @@ def redact(value: object) -> object:
                 "secret",
                 "token",
                 "apikey",
+                "authorization",
+                "credential",
+                "authtoken",
+                "accesstoken",
+                "refreshtoken",
+                "bearertoken",
+                "clientsecret",
+                "privatekey",
             }:
                 result[str(key)] = "[REDACTED]"
             elif compact in {
@@ -147,16 +181,17 @@ def redact(value: object) -> object:
                 "appid",
                 "objectid",
             }:
-                result[str(key)] = "[REDACTED_ID]"
+                if isinstance(child, str):
+                    result[str(key)] = _redact_string(child, identity_map)
+                else:
+                    result[str(key)] = _redact(child, identity_map)
             else:
-                result[str(key)] = redact(child)
+                result[str(key)] = _redact(child, identity_map)
         return result
     if isinstance(value, list):
-        return [redact(child) for child in value]
+        return [_redact(child, identity_map) for child in value]
     if isinstance(value, str):
-        value = URL_PATTERN.sub("[REDACTED_URL]", value)
-        value = GUID_PATTERN.sub("[REDACTED_ID]", value)
-        return value
+        return _redact_string(value, identity_map)
     return value
 
 
@@ -238,6 +273,11 @@ SECRET_MARKERS = (
     "accesstoken",
     "refreshtoken",
     "bearertoken",
+    "authorization",
+    "credential",
+    "authtoken",
+    "clienttoken",
+    "token",
 )
 
 
@@ -254,13 +294,13 @@ def is_secret_name(name: str) -> bool:
 
 
 def redact_scalar(value: Any) -> Any:
+    identity_map: dict[str, str] = {}
     if isinstance(value, str):
-        redacted = URL_PATTERN.sub("[REDACTED_URL]", value)
-        return GUID_PATTERN.sub("[REDACTED_ID]", redacted)
+        return _redact_string(value, identity_map)
     if isinstance(value, dict):
-        return {str(key): redact_scalar(child) for key, child in value.items()}
+        return _redact(value, identity_map)
     if isinstance(value, list):
-        return [redact_scalar(child) for child in value]
+        return [_redact(child, identity_map) for child in value]
     return value
 
 

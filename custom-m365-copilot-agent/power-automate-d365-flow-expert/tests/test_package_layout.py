@@ -100,6 +100,15 @@ def test_power_automate_build_requirements_and_docs_are_aligned() -> None:
     assert "Maximum 50 MB ZIP file size" in zip_formats
 
 
+def test_dedicated_validator_stages_missing_artifacts_before_pytest() -> None:
+    validator = (PROJECT_ROOT / "ci" / "validate.sh").read_text(encoding="utf-8")
+    assert "app_output = project /" in validator
+    assert "skill_output = project /" in validator
+    assert "if not app_output.is_file()" in validator
+    assert "if not skill_output.is_file()" in validator
+    assert validator.index("build_app_package") < validator.index("python3 -m pytest -q")
+
+
 def test_package_has_no_plugin_or_knowledge_runtime() -> None:
     assert not (APP_PACKAGE / "agents" / "plugins").exists()
     assert not (APP_PACKAGE / "agents" / "knowledge").exists()

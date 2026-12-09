@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import pathlib
+import re
 from typing import Any
 
 import yaml
@@ -82,6 +83,16 @@ def _agent_id_from_source(source: str) -> str:
     return filename
 
 
+def _contains_exact_agent_id(task_description: str, agent_id: str) -> bool:
+    """Match an agent ID only as a complete hyphenated or spaced token."""
+    lower = task_description.lower()
+    hyphenated = agent_id.lower()
+    spaced = hyphenated.replace("-", " ")
+    hyphen_pattern = re.compile(rf"(?<![a-z0-9-]){re.escape(hyphenated)}(?![a-z0-9-])")
+    spaced_pattern = re.compile(rf"(?<![a-z0-9]){re.escape(spaced)}(?![a-z0-9])")
+    return bool(hyphen_pattern.search(lower) or spaced_pattern.search(lower))
+
+
 def select_specialist(task_description: str, top_k: int = 1) -> str:
     """
     Dynamically route a task description to the best-matching specialist agent.
@@ -93,6 +104,65 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
 
     Returns the agent ID string (e.g. "ci-testing-agent").
     """
+    normalized_task = " ".join(task_description.lower().replace("-", " ").split())
+    agents = _load_registry()
+    limit = max(1, int(top_k))
+
+    exact_id = next(
+        (
+            agent["id"]
+            for agent in agents
+            if _contains_exact_agent_id(task_description, agent["id"])
+        ),
+        None,
+    )
+    if exact_id:
+        if limit == 1:
+            return exact_id
+        others = [agent["id"] for agent in agents if agent["id"] != exact_id]
+        return "\n".join([exact_id, *others[: limit - 1]])
+
+    maintenance_intent = bool(
+        re.search(
+            r"\b(?:maintain|maintainer|implement|patch|fix|modify|publish)\b",
+            normalized_task,
+        )
+    )
+    m365_context = any(
+        term in normalized_task
+        for term in (
+            "m365",
+            "m 365",
+            "power automate",
+            "dynamics",
+            "d365",
+            "declarative agent",
+            "mermaid",
+            "custom m365 copilot agent",
+            "standalone m365",
+            "standalone declarative agent",
+        )
+    )
+    if maintenance_intent and m365_context:
+        maintainer_active = any(
+            agent.get("id") == "m365-copilot-agent-maintainer" for agent in agents
+        )
+        if maintainer_active:
+            maintainer = "m365-copilot-agent-maintainer"
+            if limit == 1:
+                return maintainer
+            others = [agent["id"] for agent in agents if agent["id"] != maintainer]
+            return "\n".join([maintainer, *others[: limit - 1]])
+
+    if "rubber duck" in normalized_task and not maintenance_intent:
+        reconciler_active = any(agent.get("id") == "rubber-duck-reconciler" for agent in agents)
+        if reconciler_active:
+            reconciler = "rubber-duck-reconciler"
+            if limit == 1:
+                return reconciler
+            others = [agent["id"] for agent in agents if agent["id"] != reconciler]
+            return "\n".join([reconciler, *others[: limit - 1]])
+
     # Strategy 1: FAISS semantic search (requires Phase 3 index)
     try:
         from scripts.ci.query_corpus import query as corpus_query  # type: ignore[import]
