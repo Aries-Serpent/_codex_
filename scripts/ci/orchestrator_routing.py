@@ -88,8 +88,8 @@ def _contains_exact_agent_id(task_description: str, agent_id: str) -> bool:
     lower = task_description.lower()
     hyphenated = agent_id.lower()
     spaced = hyphenated.replace("-", " ")
-    hyphen_pattern = re.compile(rf"(?<![a-z0-9-]){re.escape(hyphenated)}(?![a-z0-9-])")
-    spaced_pattern = re.compile(rf"(?<![a-z0-9]){re.escape(spaced)}(?![a-z0-9])")
+    hyphen_pattern = re.compile(rf"(?<![a-z0-9_-]){re.escape(hyphenated)}(?![a-z0-9_-])")
+    spaced_pattern = re.compile(rf"(?<![a-z0-9_]){re.escape(spaced)}(?![a-z0-9_])")
     return bool(hyphen_pattern.search(lower) or spaced_pattern.search(lower))
 
 
@@ -116,9 +116,9 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
     )
     m365_context = bool(
         re.search(
-            r"(?<![a-z0-9])(?:m365|m 365|power automate|dynamics|d365|"
+            r"(?<![a-z0-9_])(?:m365|m 365|power automate|dynamics|d365|"
             r"declarative agent|mermaid|custom m365 copilot agent|"
-            r"standalone m365|standalone declarative agent)(?![a-z0-9])",
+            r"standalone m365|standalone declarative agent)(?![a-z0-9_])",
             normalized_task,
         )
     )
@@ -137,7 +137,7 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
         )
     )
 
-    if maintenance_intent and (maintainer_exact or reconciler_exact or m365_context):
+    if maintainer_exact:
         maintainer_active = any(
             agent.get("id") == "m365-copilot-agent-maintainer" for agent in agents
         )
@@ -148,7 +148,16 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
             others = [agent["id"] for agent in agents if agent["id"] != maintainer]
             return "\n".join([maintainer, *others[: limit - 1]])
 
-    if reconciler_exact or (reconciler_review_intent and not maintenance_intent):
+    if reconciler_exact:
+        maintainer_active = any(
+            agent.get("id") == "m365-copilot-agent-maintainer" for agent in agents
+        )
+        if maintenance_intent and maintainer_active:
+            maintainer = "m365-copilot-agent-maintainer"
+            if limit == 1:
+                return maintainer
+            others = [agent["id"] for agent in agents if agent["id"] != maintainer]
+            return "\n".join([maintainer, *others[: limit - 1]])
         reconciler_active = any(agent.get("id") == "rubber-duck-reconciler" for agent in agents)
         if reconciler_active:
             reconciler = "rubber-duck-reconciler"
@@ -161,7 +170,8 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
         (
             agent["id"]
             for agent in agents
-            if _contains_exact_agent_id(task_description, agent["id"])
+            if agent["id"] != "rubber-duck-reconciler"
+            and _contains_exact_agent_id(task_description, agent["id"])
         ),
         None,
     )
@@ -170,6 +180,26 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
             return exact_id
         others = [agent["id"] for agent in agents if agent["id"] != exact_id]
         return "\n".join([exact_id, *others[: limit - 1]])
+
+    if maintenance_intent and m365_context:
+        maintainer_active = any(
+            agent.get("id") == "m365-copilot-agent-maintainer" for agent in agents
+        )
+        if maintainer_active:
+            maintainer = "m365-copilot-agent-maintainer"
+            if limit == 1:
+                return maintainer
+            others = [agent["id"] for agent in agents if agent["id"] != maintainer]
+            return "\n".join([maintainer, *others[: limit - 1]])
+
+    if reconciler_review_intent:
+        reconciler_active = any(agent.get("id") == "rubber-duck-reconciler" for agent in agents)
+        if reconciler_active:
+            reconciler = "rubber-duck-reconciler"
+            if limit == 1:
+                return reconciler
+            others = [agent["id"] for agent in agents if agent["id"] != reconciler]
+            return "\n".join([reconciler, *others[: limit - 1]])
 
     # Strategy 1: FAISS semantic search (requires Phase 3 index)
     try:

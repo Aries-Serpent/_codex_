@@ -20,14 +20,8 @@ GUID_PATTERN = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
 )
 CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
-    \b(?:api[_-]?key|client[_-]?secret|password|passwd|secret|
-        access[_-]?token|refresh[_-]?token|bearer[_-]?token|
-        oauth[_-]?token|authorization(?:[_-]?header)?|
-        credential(?:[_-]?value)?|auth[_-]?token|token|
-        shared[_-]?secret|secret[_-]?key|client[_-]?token|
-        primary[_-]?key|account[_-]?key|access[_-]?key|
-        connection[_-]?key)\b\s*[:=]\s*
-        (?:"[^"]*"|'[^']*'|[^\r\n,;]+)
+    (?P<name>[a-z][a-z0-9_-]*)\s*[:=]\s*
+    (?:"[^"]*"|'[^']*'|[^\r\n,;]+)
     """)
 BEARER_VALUE_PATTERN = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+")
 MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
@@ -136,7 +130,13 @@ def _redact_string(value: str, identity_map: dict[str, str]) -> str:
     value = BEARER_VALUE_PATTERN.sub("[REDACTED]", value)
     value = MASKED_SECRET_PATTERN.sub("[REDACTED]", value)
     value = JWT_PATTERN.sub("[REDACTED]", value)
-    value = CREDENTIAL_ASSIGNMENT_PATTERN.sub("[REDACTED]", value)
+
+    def replace_assignment(match: re.Match[str]) -> str:
+        if is_secret_name(match.group("name")):
+            return "[REDACTED]"
+        return match.group(0)
+
+    value = CREDENTIAL_ASSIGNMENT_PATTERN.sub(replace_assignment, value)
     value = URL_PATTERN.sub("[REDACTED_URL]", value)
     if GUID_PATTERN.search(value):
 
@@ -189,10 +189,14 @@ def _redact(value: object, identity_map: dict[str, str]) -> object:
     return value
 
 
-def parse_actions(value: object) -> list[dict[str, Any]]:
+def parse_actions(
+    value: object,
+    identity_map: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
     if not isinstance(value, dict):
         return []
 
+    identity_map = identity_map or {}
     actions: list[dict[str, Any]] = []
 
     def visit(action_map: object, branch: str | None = None, depth: int = 0) -> None:
@@ -201,12 +205,13 @@ def parse_actions(value: object) -> list[dict[str, Any]]:
         for name, item in action_map.items():
             if not isinstance(item, dict):
                 continue
-            action_type = str(item.get("type", "Action"))
+            action_name = _redact_string(str(name), identity_map)
+            action_type = _redact_string(str(item.get("type", "Action")), identity_map)
             actions.append(
                 {
-                    "name": str(name),
+                    "name": action_name,
                     "type": action_type,
-                    "runAfter": redact(item.get("runAfter", {})),
+                    "runAfter": _redact(item.get("runAfter", {}), identity_map),
                     "branch": branch,
                     "depth": depth,
                 }
@@ -246,13 +251,21 @@ def parse_actions(value: object) -> list[dict[str, Any]]:
     return actions
 
 
-def parse_triggers(value: object) -> list[dict[str, Any]]:
+def parse_triggers(
+    value: object,
+    identity_map: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
     if not isinstance(value, dict):
         return []
+    identity_map = identity_map or {}
     return [
         {
-            "name": str(name),
-            "type": str(item.get("type", "Trigger")) if isinstance(item, dict) else "Trigger",
+            "name": _redact_string(str(name), identity_map),
+            "type": (
+                _redact_string(str(item.get("type", "Trigger")), identity_map)
+                if isinstance(item, dict)
+                else "Trigger"
+            ),
         }
         for name, item in value.items()
     ]
@@ -280,36 +293,30 @@ SECRET_MARKERS = (
 
 def is_secret_name(name: str) -> bool:
     compact = re.sub(r"[^a-z0-9]", "", name.lower())
-    return compact in {
-        "secret",
-        "clientsecret",
-        "secretkey",
-        "connectionkey",
+    markers = (
         "password",
+        "passwd",
+        "secret",
         "apikey",
+        "privatekey",
+        "accesstoken",
+        "refreshtoken",
+        "bearertoken",
         "oauth",
-        "oauthtoken",
         "authorization",
-        "authorizationheader",
         "credential",
-        "credentialvalue",
-        "sharedsecret",
+        "authtoken",
+        "authheader",
         "clienttoken",
-        "token",
         "primarykey",
         "accountkey",
         "accesskey",
-        "authheader",
-        "oauth",
-        "oauthtoken",
-        "authorization",
-        "authorizationheader",
-        "credential",
-        "credentialvalue",
         "sharedsecret",
-        "clienttoken",
+        "secretkey",
+        "connectionkey",
         "token",
-    } or any(marker in compact for marker in SECRET_MARKERS)
+    )
+    return any(marker in compact for marker in markers)
 
 
 def redact_scalar(value: Any) -> Any:
@@ -441,6 +448,7 @@ def render_mermaid(
 
 def analyze(path: Path) -> dict[str, Any]:
     path = path.resolve()
+    identity_map: dict[str, str] = {}
     if path.suffix.lower() == ".json":
         envelope = json.loads(path.read_text(encoding="utf-8"))
         source_format = "bare_definition"
@@ -492,11 +500,12 @@ def analyze(path: Path) -> dict[str, Any]:
         wdl = unwrap(envelope)
         if wdl is None:
             continue
-        triggers = parse_triggers(wdl.get("triggers"))
-        actions = parse_actions(wdl.get("actions"))
+        triggers = parse_triggers(wdl.get("triggers"), identity_map)
+        actions = parse_actions(wdl.get("actions"), identity_map)
         flow_name = candidate_name.rsplit("/", 1)[-1]
         if flow_name.lower().endswith(".json"):
             flow_name = flow_name[:-5]
+        flow_name = _redact_string(flow_name, identity_map)
         flows.append(
             {
                 "flow_name": flow_name,
@@ -535,7 +544,7 @@ def analyze(path: Path) -> dict[str, Any]:
         for variable in flow["environment_variables"]:
             if variable not in environment_variables:
                 environment_variables.append(variable)
-    return {
+    report = {
         "source_format": source_format,
         "flow_name": first["flow_name"] if len(flows) == 1 else path.stem,
         "flow_count": len(flows),
@@ -546,6 +555,7 @@ def analyze(path: Path) -> dict[str, Any]:
         "environment_variables": environment_variables,
         "mermaid": mermaid,
     }
+    return _redact(report, identity_map)
 
 
 def main() -> int:

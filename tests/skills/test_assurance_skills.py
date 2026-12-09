@@ -449,6 +449,13 @@ def test_orchestrator_exact_reconciler_id_has_priority():
     )
 
 
+def test_orchestrator_exact_maintainer_id_has_priority():
+    assert (
+        select_specialist("handle m365-copilot-agent-maintainer and reconciler review")
+        == "m365-copilot-agent-maintainer"
+    )
+
+
 def test_orchestrator_maintenance_reconciler_id_routes_to_maintainer():
     assert (
         select_specialist("maintain rubber-duck-reconciler package")
@@ -459,14 +466,6 @@ def test_orchestrator_maintenance_reconciler_id_routes_to_maintainer():
 def test_orchestrator_maintenance_handoff_can_select_maintainer():
     selected = select_specialist(
         "maintain m365-copilot-agent-maintainer and patch routing",
-        top_k=1,
-    )
-    assert selected == "m365-copilot-agent-maintainer"
-
-
-def test_orchestrator_maintenance_reconciler_id_routes_to_maintainer():
-    selected = select_specialist(
-        "maintain rubber-duck-reconciler package",
         top_k=1,
     )
     assert selected == "m365-copilot-agent-maintainer"
@@ -496,14 +495,6 @@ def test_orchestrator_m365_substring_does_not_create_context():
     assert selected != "m365-copilot-agent-maintainer"
 
 
-def test_orchestrator_m365_substring_does_not_create_context():
-    selected = select_specialist(
-        "fix im365 deployment",
-        top_k=1,
-    )
-    assert selected != "m365-copilot-agent-maintainer"
-
-
 def test_orchestrator_exact_agent_id_substring_is_not_matched():
     assert not orchestrator_routing._contains_exact_agent_id(
         "codebase-qa-walkthrough-agent",
@@ -512,6 +503,10 @@ def test_orchestrator_exact_agent_id_substring_is_not_matched():
     assert orchestrator_routing._contains_exact_agent_id(
         "handle qa walkthrough agent review",
         "qa-walkthrough-agent",
+    )
+    assert not orchestrator_routing._contains_exact_agent_id(
+        "prefix_rubber-duck-reconciler_suffix",
+        "rubber-duck-reconciler",
     )
 
 

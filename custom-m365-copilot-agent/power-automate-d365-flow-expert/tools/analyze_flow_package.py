@@ -23,14 +23,8 @@ GUID_PATTERN = re.compile(
 )
 URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
 CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
-    \b(?:api[_-]?key|client[_-]?secret|password|passwd|secret|
-        access[_-]?token|refresh[_-]?token|bearer[_-]?token|
-        oauth[_-]?token|authorization(?:[_-]?header)?|
-        credential(?:[_-]?value)?|auth[_-]?token|token|
-        shared[_-]?secret|secret[_-]?key|client[_-]?token|
-        primary[_-]?key|account[_-]?key|access[_-]?key|
-        connection[_-]?key)\b\s*[:=]\s*
-        (?:"[^"]*"|'[^']*'|[^\r\n,;]+)
+    (?P<name>[a-z][a-z0-9_-]*)\s*[:=]\s*
+    (?:"[^"]*"|'[^']*'|[^\r\n,;]+)
     """)
 BEARER_VALUE_PATTERN = re.compile(r"(?i)\bbearer\s+(?:[A-Za-z0-9._~+/=-]+|\*{3,})")
 MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
@@ -173,12 +167,10 @@ def _compact_key(key: object) -> str:
 
 def _is_secret_key(key: object) -> bool:
     compact = _compact_key(key)
-    if compact in {
+    markers = (
         "password",
         "passwd",
         "secret",
-        "clientsecret",
-        "secretkey",
         "apikey",
         "privatekey",
         "accesstoken",
@@ -187,62 +179,31 @@ def _is_secret_key(key: object) -> bool:
         "oauth",
         "authorization",
         "credential",
-        "sharedsecret",
-        "secretkey",
-        "clienttoken",
-        "connectionkey",
-        "primarykey",
-        "accountkey",
-        "accesskey",
-        "authheader",
-        "oauth",
-        "authorization",
-        "credential",
-        "sharedsecret",
-        "secretkey",
-        "clienttoken",
-        "connectionkey",
-        "authorization",
-        "credential",
         "authtoken",
+        "authheader",
         "clienttoken",
-        "token",
-        "sharedsecret",
-        "connectionkey",
-        "oauthtoken",
-        "oauth",
-        "authorizationheader",
-        "credentialvalue",
         "primarykey",
         "accountkey",
         "accesskey",
-        "authheader",
-        "oauthtoken",
-        "oauth",
-        "authorizationheader",
-        "credentialvalue",
-    }:
-        return True
-    return any(
-        marker in compact
-        for marker in (
-            "password",
-            "passwd",
-            "secret",
-            "apikey",
-            "privatekey",
-            "accesstoken",
-            "refreshtoken",
-            "bearertoken",
-        )
+        "sharedsecret",
+        "secretkey",
+        "connectionkey",
+        "token",
     )
+    return any(marker in compact for marker in markers)
 
 
 def _redact_string(value: str, identity_map: dict[str, str] | None = None) -> str:
     value = BEARER_VALUE_PATTERN.sub("[REDACTED]", value)
     value = MASKED_SECRET_PATTERN.sub("[REDACTED]", value)
     value = JWT_PATTERN.sub("[REDACTED]", value)
-    value = CREDENTIAL_ASSIGNMENT_PATTERN.sub("[REDACTED]", value)
+
+    def replace_assignment(match: re.Match[str]) -> str:
+        if _is_secret_key(match.group("name")):
+            return "[REDACTED]"
+        return match.group(0)
+
+    value = CREDENTIAL_ASSIGNMENT_PATTERN.sub(replace_assignment, value)
     value = URL_PATTERN.sub("[REDACTED_URL]", value)
     if GUID_PATTERN.search(value):
         if identity_map is None:
@@ -373,7 +334,7 @@ def _extract_connection_keys(value: object) -> list[str]:
                 compact = _compact_key(key_text)
                 if CONNECTION_KEY_PATTERN.search(key_text):
                     if isinstance(child, str) and child.strip():
-                        found.append(child.strip())
+                        found.append("[REDACTED_CONNECTION_KEY]")
                     elif isinstance(child, dict):
                         for nested_key in (
                             "name",
@@ -383,7 +344,7 @@ def _extract_connection_keys(value: object) -> list[str]:
                         ):
                             nested = child.get(nested_key)
                             if isinstance(nested, str) and nested.strip():
-                                found.append(nested.strip())
+                                found.append("[REDACTED_CONNECTION_KEY]")
                 if compact == "connection" and isinstance(child, dict):
                     name = child.get("name")
                     if isinstance(name, str) and name.strip():
@@ -698,7 +659,7 @@ def _collect_connections(
                 continue
             connection_list.append(
                 {
-                    "name": key,
+                    "name": "[REDACTED_CONNECTION_KEY]",
                     "kind": "actionReference" if source_action else "triggerReference",
                     "source": source_action,
                     "displayName": "[REDACTED]",
