@@ -1,3 +1,22 @@
+## Session: PR #5917 CI rescue, security review, and PDA entry — 2026-12-09
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Fixed the two failing Validation Pipeline hooks in commit `3fd3bfa3`: corrected the registry links and removed stale generated profile boilerplate that exceeded the agent-file limit.
+- Addressed review comment `discussion_r4854152316` by changing deterministic Power Automate flow IDs from SHA-1 to SHA-256 and adding a regression test.
+- Added the current-day PDA record `PDA-PR5917-CI-RESCUE-20261209` to `.codex/aftermath/pda_iterations.jsonl`.
+
+### Validation Evidence
+- `custom-m365-copilot-agent/ci/validate.sh` passed; the focused Mermaid renderer suite passed (9 tests).
+- Cross-reference and agent-file-size checks, targeted mypy, scoped Ruff, compileall, `git diff --check`, and secret scanning passed.
+- The broad Ruff/Black checks report pre-existing analyzer formatting issues; the same Black check fails on the unmodified parent version, and the changed Python lines pass scoped Ruff.
+- The local CodeQL checker skipped analysis because the repository database is too large. The alert API returned 403.
+- Current-SHA Validation Pipeline and CodeQL GA runs are `action_required` with zero jobs; hosted CI/security completion is not claimed.
+
+---
+
 ## Session: PR #5917 M365 review-thread remediation — 2026-12-09
 
 ### Agents Used

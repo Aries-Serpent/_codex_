@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5917 CI rescue and PDA evidence (2026-12-09)
+- Replaced SHA-1 with SHA-256 for deterministic Power Automate flow IDs and added regression coverage.
+- Fixed the broken agent registry references and brought the registry below the custom-agent file-size limit.
+- Added an evidence-based PDA entry; local validation passed, while current hosted runs remain `action_required` with zero jobs and local CodeQL analysis was skipped because of database size.
+
 ### Fixed - PR #5917 M365 review findings and output hardening (2026-12-09)
 - Reordered Architect package validation so rebuilt app and standalone skill artifacts exist before reproducibility comparison.
 - Aligned declarative-agent and scaffold names with the 30-character v1.9 limit and rebuilt the affected skill ZIP artifacts.
