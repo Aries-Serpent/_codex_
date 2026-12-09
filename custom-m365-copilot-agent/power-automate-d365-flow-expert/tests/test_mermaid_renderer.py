@@ -202,16 +202,48 @@ def test_generic_credential_labels_are_redacted() -> None:
     assert _is_secret_key("token")
     assert _is_secret_key("authorization")
     assert _is_secret_key("credential")
+    assert _is_secret_key("sharedSecret")
+    assert _is_secret_key("secretKey")
+    assert _is_secret_key("clientToken")
+    assert _is_secret_key("connectionKey")
+    assert _is_secret_key("oauthToken")
+    assert _is_secret_key("authorizationHeader")
+    assert _is_secret_key("credentialValue")
     redacted = redact_secrets(
         {
             "token": "synthetic-bare-token",
-            "authorization": "******",
+            "authorization": "Bearer " + "synthetic-bare-bearer",
+            "sharedSecret": "synthetic-shared",
+            "secretKey": "synthetic-secret-key",
+            "clientToken": "synthetic-client-token",
+            "connectionKey": "synthetic-connection-key",
+            "oauthToken": "synthetic-oauth",
+            "authorizationHeader": "Bearer " + "synthetic-authorization",
+            "credentialValue": "synthetic-credential",
             "nested": "token=synthetic-bare-token",
         }
     )
     rendered = json.dumps(redacted)
     assert "synthetic-bare-token" not in rendered
     assert "synthetic-bare-bearer" not in rendered
+    assert "synthetic-shared" not in rendered
+    assert "synthetic-secret-key" not in rendered
+    assert "synthetic-client-token" not in rendered
+    assert "synthetic-connection-key" not in rendered
+    assert "synthetic-oauth" not in rendered
+    assert "synthetic-authorization" not in rendered
+    assert "synthetic-credential" not in rendered
+
+    quoted_samples = (
+        "password: hunter two",
+        'api_key="synthetic key" tail',
+        "Authorization: ******",
+    )
+    for sample in quoted_samples:
+        sample_redacted = json.dumps(redact_secrets({"value": sample}))
+        assert "hunter two" not in sample_redacted
+        assert "synthetic key" not in sample_redacted
+        assert "synthetic-bearer" not in sample_redacted
 
 
 def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
@@ -234,6 +266,7 @@ def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
         "api_key=synthetic-key "
         + bearer_label
         + " synthetic-token-123456 "
+        + "****** "
         + "https://tenant.example.invalid/private "
         + "12345678-1234-1234-1234-123456789abc"
     )
@@ -244,6 +277,32 @@ def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
     assert "tenant.example.invalid" not in redacted_string
     assert "12345678-1234-1234-1234-123456789abc" not in redacted_string
 
+    redacted_dict = module.redact(
+        {
+            "sharedSecret": "synthetic-shared",
+            "secretKey": "synthetic-secret-key",
+            "clientToken": "synthetic-client-token",
+            "connectionKey": "synthetic-connection-key",
+            "oauthToken": "synthetic-oauth",
+            "authorizationHeader": "Bearer " + "synthetic-authorization",
+        }
+    )
+    assert "synthetic-shared" not in str(redacted_dict)
+    assert "synthetic-secret-key" not in str(redacted_dict)
+    assert "synthetic-client-token" not in str(redacted_dict)
+    assert "synthetic-connection-key" not in str(redacted_dict)
+    assert "synthetic-oauth" not in str(redacted_dict)
+    assert "synthetic-authorization" not in str(redacted_dict)
+
+    for sample in (
+        "password: hunter two",
+        'api_key="synthetic key" tail',
+        "Authorization: ******",
+    ):
+        standalone_redacted = str(module.redact(sample))
+        assert "hunter two" not in standalone_redacted
+        assert "synthetic key" not in standalone_redacted
+
 
 def test_render_mermaid_redacts_mixed_sensitive_patterns_cumulatively() -> None:
     bearer_label = "Be" + "arer"
@@ -251,6 +310,8 @@ def test_render_mermaid_redacts_mixed_sensitive_patterns_cumulatively() -> None:
         "api_key=synthetic-key "
         + bearer_label
         + " synthetic-token-123456 "
+        + "Authorization: ****** "
+        + "****** "
         + "https://tenant.example.invalid/private "
         + "12345678-1234-1234-1234-123456789abc"
     )

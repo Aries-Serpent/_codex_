@@ -108,6 +108,55 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
     agents = _load_registry()
     limit = max(1, int(top_k))
 
+    maintenance_intent = bool(
+        re.search(
+            r"\b(?:maintain|maintainer|implement|patch|fix|modify|publish)\b",
+            normalized_task,
+        )
+    )
+    m365_context = bool(
+        re.search(
+            r"(?<![a-z0-9])(?:m365|m 365|power automate|dynamics|d365|"
+            r"declarative agent|mermaid|custom m365 copilot agent|"
+            r"standalone m365|standalone declarative agent)(?![a-z0-9])",
+            normalized_task,
+        )
+    )
+    reconciler_exact = _contains_exact_agent_id(
+        task_description,
+        "rubber-duck-reconciler",
+    )
+    maintainer_exact = _contains_exact_agent_id(
+        task_description,
+        "m365-copilot-agent-maintainer",
+    )
+    reconciler_review_intent = bool(
+        re.search(
+            r"\b(?:rubber duck|adversarial|reasoning|review|evidence|hypothesis)\b",
+            normalized_task,
+        )
+    )
+
+    if maintenance_intent and (maintainer_exact or reconciler_exact or m365_context):
+        maintainer_active = any(
+            agent.get("id") == "m365-copilot-agent-maintainer" for agent in agents
+        )
+        if maintainer_active:
+            maintainer = "m365-copilot-agent-maintainer"
+            if limit == 1:
+                return maintainer
+            others = [agent["id"] for agent in agents if agent["id"] != maintainer]
+            return "\n".join([maintainer, *others[: limit - 1]])
+
+    if reconciler_exact or (reconciler_review_intent and not maintenance_intent):
+        reconciler_active = any(agent.get("id") == "rubber-duck-reconciler" for agent in agents)
+        if reconciler_active:
+            reconciler = "rubber-duck-reconciler"
+            if limit == 1:
+                return reconciler
+            others = [agent["id"] for agent in agents if agent["id"] != reconciler]
+            return "\n".join([reconciler, *others[: limit - 1]])
+
     exact_id = next(
         (
             agent["id"]
@@ -121,47 +170,6 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
             return exact_id
         others = [agent["id"] for agent in agents if agent["id"] != exact_id]
         return "\n".join([exact_id, *others[: limit - 1]])
-
-    maintenance_intent = bool(
-        re.search(
-            r"\b(?:maintain|maintainer|implement|patch|fix|modify|publish)\b",
-            normalized_task,
-        )
-    )
-    m365_context = any(
-        term in normalized_task
-        for term in (
-            "m365",
-            "m 365",
-            "power automate",
-            "dynamics",
-            "d365",
-            "declarative agent",
-            "mermaid",
-            "custom m365 copilot agent",
-            "standalone m365",
-            "standalone declarative agent",
-        )
-    )
-    if maintenance_intent and m365_context:
-        maintainer_active = any(
-            agent.get("id") == "m365-copilot-agent-maintainer" for agent in agents
-        )
-        if maintainer_active:
-            maintainer = "m365-copilot-agent-maintainer"
-            if limit == 1:
-                return maintainer
-            others = [agent["id"] for agent in agents if agent["id"] != maintainer]
-            return "\n".join([maintainer, *others[: limit - 1]])
-
-    if "rubber duck" in normalized_task and not maintenance_intent:
-        reconciler_active = any(agent.get("id") == "rubber-duck-reconciler" for agent in agents)
-        if reconciler_active:
-            reconciler = "rubber-duck-reconciler"
-            if limit == 1:
-                return reconciler
-            others = [agent["id"] for agent in agents if agent["id"] != reconciler]
-            return "\n".join([reconciler, *others[: limit - 1]])
 
     # Strategy 1: FAISS semantic search (requires Phase 3 index)
     try:

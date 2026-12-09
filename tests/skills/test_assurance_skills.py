@@ -449,9 +449,24 @@ def test_orchestrator_exact_reconciler_id_has_priority():
     )
 
 
+def test_orchestrator_maintenance_reconciler_id_routes_to_maintainer():
+    assert (
+        select_specialist("maintain rubber-duck-reconciler package")
+        == "m365-copilot-agent-maintainer"
+    )
+
+
 def test_orchestrator_maintenance_handoff_can_select_maintainer():
     selected = select_specialist(
         "maintain m365-copilot-agent-maintainer and patch routing",
+        top_k=1,
+    )
+    assert selected == "m365-copilot-agent-maintainer"
+
+
+def test_orchestrator_maintenance_reconciler_id_routes_to_maintainer():
+    selected = select_specialist(
+        "maintain rubber-duck-reconciler package",
         top_k=1,
     )
     assert selected == "m365-copilot-agent-maintainer"
@@ -468,6 +483,22 @@ def test_orchestrator_generic_fix_does_not_route_to_m365_maintainer():
 def test_orchestrator_standalone_context_is_not_generic_m365_context():
     selected = select_specialist(
         "fix standalone CI deployment",
+        top_k=1,
+    )
+    assert selected != "m365-copilot-agent-maintainer"
+
+
+def test_orchestrator_m365_substring_does_not_create_context():
+    selected = select_specialist(
+        "fix im365 deployment",
+        top_k=1,
+    )
+    assert selected != "m365-copilot-agent-maintainer"
+
+
+def test_orchestrator_m365_substring_does_not_create_context():
+    selected = select_specialist(
+        "fix im365 deployment",
         top_k=1,
     )
     assert selected != "m365-copilot-agent-maintainer"

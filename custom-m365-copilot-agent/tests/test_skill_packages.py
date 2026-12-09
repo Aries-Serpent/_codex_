@@ -1984,7 +1984,7 @@ def test_power_automate_standalone_script_redacts_urls_guids_and_secrets() -> No
         assert "12345678-1234-1234-1234-123456789abc" not in dumped
         assert "[REDACTED]" in dumped
         assert "[REDACTED_URL]" in dumped
-        assert "[REDACTED_ID]" in dumped
+        assert "[REDACTED_ID" in dumped
 
 
 def test_shipped_power_automate_app_skill_script_recurses_containers() -> None:

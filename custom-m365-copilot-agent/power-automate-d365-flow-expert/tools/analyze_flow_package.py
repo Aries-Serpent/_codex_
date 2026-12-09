@@ -22,12 +22,16 @@ GUID_PATTERN = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
 )
 URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
-CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(
-    r"(?i)\b(?:api[_-]?key|client[_-]?secret|password|passwd|secret|"
-    r"access[_-]?token|refresh[_-]?token|bearer[_-]?token|"
-    r"authorization|credential|auth[_-]?token|token|"
-    r"connection[_-]?key)\s*[:=]\s*[^\s,;]+"
-)
+CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
+    \b(?:api[_-]?key|client[_-]?secret|password|passwd|secret|
+        access[_-]?token|refresh[_-]?token|bearer[_-]?token|
+        oauth[_-]?token|authorization(?:[_-]?header)?|
+        credential(?:[_-]?value)?|auth[_-]?token|token|
+        shared[_-]?secret|secret[_-]?key|client[_-]?token|
+        primary[_-]?key|account[_-]?key|access[_-]?key|
+        connection[_-]?key)\b\s*[:=]\s*
+        (?:"[^"]*"|'[^']*'|[^\r\n,;]+)
+    """)
 BEARER_VALUE_PATTERN = re.compile(r"(?i)\bbearer\s+(?:[A-Za-z0-9._~+/=-]+|\*{3,})")
 MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
 JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")
@@ -180,6 +184,24 @@ def _is_secret_key(key: object) -> bool:
         "accesstoken",
         "refreshtoken",
         "bearertoken",
+        "oauth",
+        "authorization",
+        "credential",
+        "sharedsecret",
+        "secretkey",
+        "clienttoken",
+        "connectionkey",
+        "primarykey",
+        "accountkey",
+        "accesskey",
+        "authheader",
+        "oauth",
+        "authorization",
+        "credential",
+        "sharedsecret",
+        "secretkey",
+        "clienttoken",
+        "connectionkey",
         "authorization",
         "credential",
         "authtoken",
@@ -187,11 +209,18 @@ def _is_secret_key(key: object) -> bool:
         "token",
         "sharedsecret",
         "connectionkey",
-        "authorization",
-        "credential",
-        "authtoken",
-        "clienttoken",
-        "token",
+        "oauthtoken",
+        "oauth",
+        "authorizationheader",
+        "credentialvalue",
+        "primarykey",
+        "accountkey",
+        "accesskey",
+        "authheader",
+        "oauthtoken",
+        "oauth",
+        "authorizationheader",
+        "credentialvalue",
     }:
         return True
     return any(
@@ -210,11 +239,10 @@ def _is_secret_key(key: object) -> bool:
 
 
 def _redact_string(value: str, identity_map: dict[str, str] | None = None) -> str:
-    if CREDENTIAL_ASSIGNMENT_PATTERN.search(value):
-        value = CREDENTIAL_ASSIGNMENT_PATTERN.sub("[REDACTED]", value)
     value = BEARER_VALUE_PATTERN.sub("[REDACTED]", value)
     value = MASKED_SECRET_PATTERN.sub("[REDACTED]", value)
     value = JWT_PATTERN.sub("[REDACTED]", value)
+    value = CREDENTIAL_ASSIGNMENT_PATTERN.sub("[REDACTED]", value)
     value = URL_PATTERN.sub("[REDACTED_URL]", value)
     if GUID_PATTERN.search(value):
         if identity_map is None:
