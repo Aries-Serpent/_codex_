@@ -53,6 +53,24 @@
 
 ---
 
+## Session: PR #5917 final CI and contract remediation — 2026-12-09
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Resolved the final batch of PR #5917 review findings across clean-checkout CI staging, PEP 517 build requirements, generator identity/instructions, Mermaid redaction, rubber-duck stop conditions, fixtures, docs, and routing.
+- Restored `.codex/session_startup_packet.json` to the tracked baseline and rebuilt the Architect app/standalone skill artifacts after the field-map change.
+- Added focused regressions for temp isolation, GUID identity, credential redaction, holdout enforcement, CSV shape, inline instructions, and direct-catalog boundaries.
+
+### Validation Evidence
+- Full `custom-m365-copilot-agent/ci/validate.sh` passes.
+- Architect, Power Automate/Mermaid, M365 skill-package, and rubber-duck assurance focused suites pass.
+- Black, shell syntax, compilation, secret scanning, and `git diff --check` pass for changed files.
+- Exact resolving SHA and live review-thread replies are recorded on PR #5917 before closeout.
+
+---
+
 ## Session: Codespace restart and MCP continuity — 2026-12-06
 
 ### Agents Used

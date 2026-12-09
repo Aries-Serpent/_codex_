@@ -22,6 +22,13 @@ GUID_PATTERN = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
 )
 URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
+CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(
+    r"(?i)\b(?:api[_-]?key|client[_-]?secret|password|passwd|secret|"
+    r"access[_-]?token|refresh[_-]?token|bearer[_-]?token|"
+    r"connection[_-]?key)\s*[:=]\s*[^\s,;]+"
+)
+BEARER_VALUE_PATTERN = re.compile(r"(?i)\bbearer\s+(?:[A-Za-z0-9._~+/=-]+|\*{3,})")
+JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")
 CONNECTION_KEY_PATTERN = re.compile(
     r"(?i)(?:connection[_-]?name(?:[_-]?reference)?|"
     r"connection[_-]?reference(?:[_-]?name)?|"
@@ -190,21 +197,41 @@ def _is_secret_key(key: object) -> bool:
     )
 
 
-def _redact_string(value: str) -> str:
+def _redact_string(value: str, identity_map: dict[str, str] | None = None) -> str:
+    if CREDENTIAL_ASSIGNMENT_PATTERN.search(value):
+        return CREDENTIAL_ASSIGNMENT_PATTERN.sub("[REDACTED]", value)
+    if BEARER_VALUE_PATTERN.search(value):
+        return BEARER_VALUE_PATTERN.sub("[REDACTED]", value)
+    if JWT_PATTERN.search(value):
+        return JWT_PATTERN.sub("[REDACTED]", value)
     if URL_PATTERN.search(value):
         return "[REDACTED_URL]"
     if GUID_PATTERN.search(value):
-        value = GUID_PATTERN.sub("[REDACTED_ID]", value)
+        if identity_map is None:
+            value = GUID_PATTERN.sub("[REDACTED_ID]", value)
+        else:
+
+            def replace_guid(match: re.Match[str]) -> str:
+                original = match.group(0).lower()
+                if original not in identity_map:
+                    identity_map[original] = f"[REDACTED_ID_{len(identity_map) + 1}]"
+                return identity_map[original]
+
+            value = GUID_PATTERN.sub(replace_guid, value)
     return value
 
 
 def redact_secrets(value: object) -> object:
     """Return a redacted copy of a JSON-like value."""
+    identity_map: dict[str, str] = {}
+    return _redact_secrets(value, identity_map)
 
+
+def _redact_secrets(value: object, identity_map: dict[str, str]) -> object:
     if isinstance(value, dict):
         result: dict[str, object] = {}
         for key, child in value.items():
-            key_text = str(key)
+            key_text = _redact_string(str(key), identity_map)
             compact = _compact_key(key_text)
             if _is_secret_key(key_text):
                 result[key_text] = "[REDACTED]"
@@ -228,21 +255,21 @@ def redact_secrets(value: object) -> object:
                 "objectid",
             }:
                 if isinstance(child, str):
-                    result[key_text] = "[REDACTED_ID]"
+                    result[key_text] = _redact_string(child, identity_map)
                 else:
-                    result[key_text] = redact_secrets(child)
+                    result[key_text] = _redact_secrets(child, identity_map)
             elif compact in {"uri", "url", "endpoint", "host"}:
                 if isinstance(child, str) and URL_PATTERN.search(child):
                     result[key_text] = "[REDACTED_URL]"
                 else:
-                    result[key_text] = redact_secrets(child)
+                    result[key_text] = _redact_secrets(child, identity_map)
             else:
-                result[key_text] = redact_secrets(child)
+                result[key_text] = _redact_secrets(child, identity_map)
         return result
     if isinstance(value, list):
-        return [redact_secrets(child) for child in value]
+        return [_redact_secrets(child, identity_map) for child in value]
     if isinstance(value, str):
-        return _redact_string(value)
+        return _redact_string(value, identity_map)
     return copy.deepcopy(value)
 
 

@@ -25,9 +25,10 @@ Bare WDL is reported as `bare_definition`; wrapped loose JSON is reported as
 
 ## Safety limits
 
-- Maximum 500 files.
-- Maximum 32 MB decompressed size per entry.
+- Maximum 350 files.
+- Maximum 25 MB decompressed size per entry.
 - Maximum 128 MB decompressed total.
+- Maximum 50 MB ZIP file size.
 - Absolute paths and parent traversal are rejected.
 - Backslashes, encrypted entries, and symlinks are rejected.
 - CRC integrity is tested.

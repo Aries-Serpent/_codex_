@@ -62,11 +62,9 @@ def _load_registry() -> list[dict[str, Any]]:
     if REGISTRY_PATH.exists():
         data = yaml.safe_load(REGISTRY_PATH.read_text(encoding="utf-8")) or {}
         registered = data.get("agents", []) or []
-        reconciler_registered = any(a.get("id") == "rubber-duck-reconciler" for a in registered)
         agents = [a for a in registered if a.get("status") == "active"]
-        if reconciler_registered:
+        if any(a.get("id") == "rubber-duck-reconciler" for a in registered):
             return agents
-    reconciler_registered = False
     if not any(a.get("id") == "rubber-duck-reconciler" for a in agents):
         agents.append(_LOCAL_RECONCILER_PROFILE)
     return agents

@@ -25,6 +25,7 @@
 - `new_agent.py`
 - `render_documentation.py`
 - `resolve_manifest_paths.py`
+- `state_bundle.py`
 - `validate_package.py`
 
 ## Validation

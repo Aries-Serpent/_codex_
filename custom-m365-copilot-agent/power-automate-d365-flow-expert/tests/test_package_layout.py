@@ -76,12 +76,7 @@ def test_manifest_guid_assets_and_resolved_paths() -> None:
     assert png_dimensions(APP_PACKAGE / "assets" / "outline.png") == (32, 32)
 
     resolved = resolve_app_manifest(APP_PACKAGE / "manifest.json")
-    missing = [
-        entry
-        for entries in resolved.values()
-        for entry in entries
-        if not entry["exists"]
-    ]
+    missing = [entry for entries in resolved.values() for entry in entries if not entry["exists"]]
     assert not missing
 
 
@@ -89,6 +84,20 @@ def test_declarative_name_schema_matches_package_limit() -> None:
     schema_path = PROJECT_ROOT / "schemas" / "declarative-agent.schema.json"
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     assert schema["properties"]["name"]["maxLength"] == 30
+
+
+def test_power_automate_build_requirements_and_docs_are_aligned() -> None:
+    pyproject = (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'requires = ["setuptools>=68"]' in pyproject
+
+    architecture = (PROJECT_ROOT / "docs" / "architecture.md").read_text(encoding="utf-8")
+    assert "adaptive card" not in architecture.lower()
+    assert "plugin placeholders" not in architecture.lower()
+
+    zip_formats = (PROJECT_ROOT / "docs" / "zip-formats.md").read_text(encoding="utf-8")
+    assert "Maximum 350 files" in zip_formats
+    assert "Maximum 25 MB decompressed size per entry" in zip_formats
+    assert "Maximum 50 MB ZIP file size" in zip_formats
 
 
 def test_package_has_no_plugin_or_knowledge_runtime() -> None:

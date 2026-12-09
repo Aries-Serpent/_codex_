@@ -64,8 +64,16 @@
     "lane_id": {"type": "string"},
     "required_checks": {
       "type": "array",
-      "items": {"type": "string"},
-      "uniqueItems": true
+      "items": {"enum": ["negative", "boundary", "regression", "holdout"]},
+      "uniqueItems": true,
+      "minItems": 4,
+      "maxItems": 4,
+      "allOf": [
+        {"contains": {"const": "negative"}},
+        {"contains": {"const": "boundary"}},
+        {"contains": {"const": "regression"}},
+        {"contains": {"const": "holdout"}}
+      ]
     },
     "checks": {"type": "array", "items": {"type": "object"}},
     "validation": {"type": "object"},

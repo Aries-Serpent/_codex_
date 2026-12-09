@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -31,7 +32,8 @@ def test_new_agent_creates_workspace() -> None:
         assert (output / "instruction.txt").is_file()
         manifest = json.loads((output / "agent.json").read_text(encoding="utf-8"))
         assert manifest["name"] == "Test Review Agent"
-        assert manifest["instructions"] == "instruction.txt"
+        assert manifest["instructions"] != "instruction.txt"
+        assert "acceptance criteria" in manifest["instructions"]
         assert manifest["version"] == "v1.9"
         assert manifest["behavior_overrides"]["default_response_mode"] == "Auto"
         assert all(
@@ -55,6 +57,21 @@ def test_new_agent_truncates_name_to_v1_9_limit() -> None:
         )
         assert manifest["name"] == "A" * 30
         assert len(manifest["name"]) <= 30
+
+
+def test_new_agent_generates_unique_guid_and_accepts_explicit_override() -> None:
+    with tempfile.TemporaryDirectory(dir=temp_root()) as temp:
+        first = create_agent("Unique Agent One", temp)
+        with tempfile.TemporaryDirectory(dir=temp_root()) as second_temp:
+            second = create_agent("Unique Agent Two", second_temp)
+        assert first["guid"] != second["guid"]
+        with tempfile.TemporaryDirectory(dir=temp_root()) as override_temp:
+            overridden = create_agent(
+                "Explicit Agent",
+                override_temp,
+                guid="12345678-1234-1234-1234-123456789abc",
+            )
+        assert overridden["guid"] == "12345678-1234-1234-1234-123456789abc"
 
 
 def test_knowledge_template_copies_placeholder() -> None:
@@ -151,6 +168,29 @@ def test_new_agent_rejects_destination_outside_catalog() -> None:
             raise AssertionError("Outside-catalog destination was accepted")
 
 
+def test_new_agent_cli_json_error_outside_catalog() -> None:
+    script = PROJECT_ROOT / "tools" / "new_agent.py"
+    with tempfile.TemporaryDirectory(dir="/tmp") as temp:
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "Outside CLI Agent",
+                "--destination",
+                temp,
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    assert result.returncode == 1
+    payload = json.loads(result.stdout)
+    assert payload["ok"] is False
+    assert "custom-m365-copilot-agent/" in payload["error"]
+
+
 def test_generate_eval_set_and_render_docs() -> None:
     with tempfile.TemporaryDirectory(dir=temp_root()) as temp:
         output = Path(temp) / "eval-set.jsonl"
@@ -159,7 +199,23 @@ def test_generate_eval_set_and_render_docs() -> None:
         assert result["count"] == 3
         assert len(lines) == 3
         assert all("expected_skill" in json.loads(line) for line in lines)
+    overview = render_overview(PROJECT_ROOT)
+    assert "- `state_bundle.py`" in overview
 
-        overview = render_overview(PROJECT_ROOT)
-        assert "## Skills" in overview
-        assert "`requirements-clarifier`" in overview
+
+def test_architect_build_requirements_and_field_map_are_aligned() -> None:
+    pyproject = (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'requires = ["setuptools>=68"]' in pyproject
+
+    field_map = (
+        PROJECT_ROOT
+        / "appPackage"
+        / "agents"
+        / "skills"
+        / "manifest-author"
+        / "references"
+        / "field-map.md"
+    ).read_text(encoding="utf-8")
+    assert "`agent_skills`" in field_map
+    assert '"folder"' in field_map
+    assert "| `skills`" not in field_map

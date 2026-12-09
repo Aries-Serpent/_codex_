@@ -1,5 +1,5 @@
 capability,scope,outcome,entitlement,tenant_policy,assignment,availability,billing,knowledge_permissions,lifecycle,evidence_source,evidence_date,evidence_type,attribution,freshness,evidence_refs,contradictory_evidence
-No evidence,tenant,CONFIRMED_ENABLED,unknown,unknown,unknown,unknown,unknown,unknown,unknown,,,,,,,,
+No evidence,tenant,CONFIRMED_ENABLED,unknown,unknown,unknown,unknown,unknown,unknown,unknown,,,,,,,
 License and assignment missing,tenant,LICENSE_PRESENT_ASSIGNMENT_MISSING,per_user_license,enabled,not_assigned,generally_available,included,public,available,fixture-admin-export,2026-12-07,license_assignment_export,supplied,fresh,fixture:license-export,
 Stale evidence,tenant,CONFIRMED_ENABLED,per_user_license,enabled,all_users,generally_available,included,public,available,fixture-admin-export,2025-12-08,admin_control_export,supplied,stale,fixture:stale-export,
 Conflicting evidence,tenant,CONFIRMED_ENABLED,per_user_license,enabled,all_users,generally_available,included,public,available,fixture-admin-export,2026-12-07,admin_control_export,supplied,fresh,fixture:enabled-and-disabled,enabled and disabled reports conflict

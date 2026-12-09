@@ -23,6 +23,14 @@
 - Replaced inline-text EASM heading extraction with exact Markdown heading lines and removed unused local values.
 - Added focused regressions for invalid skill names, nested destinations, report redaction, catalog-only output, and inline heading mentions.
 
+### Fixed - PR #5917 final CI and contract remediation (2026-12-09)
+- Made M365 CI temporary directories invocation-unique and staged missing skill/app artifacts without overwriting existing drift baselines.
+- Added isolated-build setuptools requirements, unique default Architect GUIDs, inline template instructions, and JSON CLI error output.
+- Added Mermaid credential redaction, GUID dependency identity preservation, and catalog-only output enforcement.
+- Made rubber-duck contradictions and missing holdout evidence fail closed with explicit clearance conditions.
+- Fixed the evidence CSV field count, manifest field map, generated overview, architecture boundary, and ZIP limits documentation.
+- Restored `.codex/session_startup_packet.json` to the tracked repository baseline and removed dead orchestrator routing state.
+
 ### Fixed - PR #5911 direct-main merge contract (2026-12-06)
 - Updated the exact-SHA merge gate to recognize authorized Copilot and Dependabot feature branches targeting `main` after removal of `0D_base_`.
 - Added focused merge-gate coverage and preserved legacy sub-PR and promotion branch contracts.

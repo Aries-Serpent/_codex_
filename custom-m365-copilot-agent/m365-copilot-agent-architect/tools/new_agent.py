@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 import sys
+import uuid
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -26,7 +27,7 @@ def create_agent(
     destination: str | Path,
     *,
     template: str = "basic-agent",
-    guid: str = FIXED_GUID,
+    guid: str | None = None,
 ) -> dict[str, str]:
     template_dir = TEMPLATES / template
     if not template_dir.is_dir():
@@ -35,8 +36,16 @@ def create_agent(
     if not source_manifest.is_file():
         raise FileNotFoundError(f"Template is missing agent.json: {template_dir}")
 
+    if guid is None:
+        generated_guid = str(uuid.uuid4())
+    else:
+        try:
+            generated_guid = str(uuid.UUID(guid))
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise ValueError(f"GUID must be a valid UUID: {guid}") from exc
+
     manifest = json.loads(source_manifest.read_text(encoding="utf-8"))
-    manifest["id"] = guid
+    manifest["id"] = generated_guid
     manifest["name"] = name[:30].strip() or "M365 Copilot Agent"
 
     destination_root = Path(destination).expanduser().resolve()
@@ -48,22 +57,23 @@ def create_agent(
         ) from exc
     output_dir = destination_root / slugify(name)
     output_dir.mkdir(parents=True, exist_ok=False)
+
+    instruction = template_dir / "instruction.txt"
+    if instruction.is_file():
+        instruction_text = instruction.read_text(encoding="utf-8")
+        (output_dir / "instruction.txt").write_text(instruction_text, encoding="utf-8")
+    else:
+        instruction_text = (
+            f"You are {name}. Follow approved scope and acceptance criteria.\n"
+        )
+        (output_dir / "instruction.txt").write_text(instruction_text, encoding="utf-8")
+    if len(instruction_text) > 8000:
+        raise ValueError("Template instructions exceed 8000 characters")
+    manifest["instructions"] = instruction_text
     (output_dir / "agent.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
-
-    instruction = template_dir / "instruction.txt"
-    if instruction.is_file():
-        (output_dir / "instruction.txt").write_text(
-            instruction.read_text(encoding="utf-8"),
-            encoding="utf-8",
-        )
-    else:
-        (output_dir / "instruction.txt").write_text(
-            f"You are {name}. Follow approved scope and acceptance criteria.\n",
-            encoding="utf-8",
-        )
 
     knowledge = template_dir / "knowledge"
     if knowledge.is_dir():
@@ -71,7 +81,7 @@ def create_agent(
     return {
         "name": name,
         "template": template,
-        "guid": guid,
+        "guid": generated_guid,
         "destination": str(output_dir),
     }
 
@@ -90,7 +100,7 @@ def main() -> int:
         default=str(PROJECT_ROOT / "generated"),
         help="Parent directory for the generated agent folder",
     )
-    parser.add_argument("--guid", default=FIXED_GUID)
+    parser.add_argument("--guid", default=None)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
@@ -101,8 +111,11 @@ def main() -> int:
             template=args.template,
             guid=args.guid,
         )
-    except (OSError, json.JSONDecodeError, FileExistsError) as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+    except (OSError, ValueError) as exc:
+        if args.json:
+            print(json.dumps({"ok": False, "error": str(exc)}, sort_keys=True))
+        else:
+            print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
     if args.json:

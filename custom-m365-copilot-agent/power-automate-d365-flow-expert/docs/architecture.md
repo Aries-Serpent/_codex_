@@ -6,7 +6,6 @@ The project is an isolated declarative-agent source package. It contains:
 
 - An M365 app manifest and declarative-agent manifest.
 - Eight focused skill reference files.
-- Design-only adaptive card and plugin placeholders.
 - A standard-library-only archive analyzer.
 - Synthetic fixtures and offline tests.
 - Deployable app and standalone skill ZIP artifacts.

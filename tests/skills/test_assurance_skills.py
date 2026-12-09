@@ -8,11 +8,11 @@ import jsonschema
 import pytest
 import yaml
 
+import scripts.ci.orchestrator_routing as orchestrator_routing
 from aries_serpent_core.skills import assurance
 from aries_serpent_core.skills.envelope import ExecutionEnvelope
 from aries_serpent_core.skills.models import SkillManifest
 from aries_serpent_core.skills.registry import SkillRegistry
-import scripts.ci.orchestrator_routing as orchestrator_routing
 from scripts.ci.orchestrator_routing import select_specialist
 
 SHA = "a" * 40
@@ -290,11 +290,12 @@ def test_unified_review_failed_check_is_fail():
     assert result["convergence"] == "stop_safely"
 
 
-def test_unified_review_missing_evidence_is_unknown_not_pass():
+def test_unified_review_missing_evidence_fails_closed():
     result = assurance.rubber_duck_adversarial_review(
         {"objective": "Review a claim without supplying evidence"}
     )
-    assert result["status"] == "unknown"
+    assert result["status"] == "blocked"
+    assert result["convergence"] == "stop_safely"
     assert "evidence" in result["evidence_gaps"]
     assert "candidate-binding" in result["evidence_gaps"]
     assert not result["approval_authority"]
@@ -316,6 +317,26 @@ def test_unified_review_contradictory_evidence_blocks():
     result = assurance.rubber_duck_adversarial_review(payload)
     assert result["status"] == "blocked"
     assert result["contradictory_evidence"]
+    assert result["convergence"] == "stop_safely"
+    assert any(
+        blocker.get("pending_requirement") == "contradictory-evidence"
+        for blocker in result["blockers"]
+    )
+
+
+def test_unified_review_cannot_replace_mandatory_holdout_checks():
+    payload = unified_review_payload()
+    payload["validation"]["required_checks"] = ["negative", "boundary", "regression"]
+    payload["validation"]["checks"] = [
+        check for check in payload["validation"]["checks"] if check["name"] != "holdout"
+    ]
+    result = assurance.rubber_duck_adversarial_review(payload)
+    assert result["status"] == "blocked"
+    assert result["convergence"] == "stop_safely"
+    assert any(
+        blocker.get("pending_requirement") == "mandatory-adversarial-checks"
+        for blocker in result["blockers"]
+    )
 
 
 def test_unified_review_rejects_unbound_source_quotes():
@@ -375,6 +396,16 @@ def test_unified_review_schemas_accept_and_validate_bundle():
     jsonschema.Draft7Validator(input_schema).validate(payload)
     result = assurance.rubber_duck_adversarial_review(payload)
     jsonschema.Draft7Validator(output_schema).validate(result)
+
+    incomplete_payload = deepcopy(payload)
+    incomplete_payload["required_checks"] = ["negative", "boundary", "regression"]
+    incomplete_payload["validation"]["required_checks"] = [
+        "negative",
+        "boundary",
+        "regression",
+    ]
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.Draft7Validator(input_schema).validate(incomplete_payload)
 
 
 def test_local_reconciler_profile_is_read_only():

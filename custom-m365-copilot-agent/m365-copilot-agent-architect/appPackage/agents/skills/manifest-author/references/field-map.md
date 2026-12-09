@@ -7,7 +7,7 @@
 | `name` | Human-readable agent name |
 | `description` | Concise purpose and boundary |
 | `instructions` | Agent-relative instruction file |
-| `skills` | Agent-relative skill manifest entries |
+| `agent_skills` | Array of `{"folder":"skills/<skill-name>"}` entries |
 | `knowledge` | Agent-relative grounded knowledge entries |
 | `conversation_starters` | Short, representative prompts |
 

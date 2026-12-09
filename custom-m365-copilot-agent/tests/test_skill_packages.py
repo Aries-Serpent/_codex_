@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import json
 import re
 import shutil
@@ -595,6 +596,12 @@ def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
     fixture_csv = (CATALOG_ROOT / "tests" / "fixtures" / "evidence-taxonomy.csv").read_text(
         encoding="utf-8"
     )
+    fixture_csv_path = CATALOG_ROOT / "tests" / "fixtures" / "evidence-taxonomy.csv"
+    with fixture_csv_path.open("r", encoding="utf-8", newline="") as handle:
+        csv_rows = list(csv.DictReader(handle))
+    assert csv_rows
+    assert all(None not in row for row in csv_rows)
+
     csv_fixture_run = subprocess.run(
         [sys.executable, str(script), "--json"],
         input=fixture_csv,

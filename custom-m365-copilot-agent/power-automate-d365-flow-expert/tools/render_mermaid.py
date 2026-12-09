@@ -30,9 +30,7 @@ def resolve_output_path(output: str | Path) -> Path:
     try:
         output_path.relative_to(CATALOG_ROOT.resolve())
     except ValueError as exc:
-        raise ValueError(
-            "Mermaid output must remain under custom-m365-copilot-agent/"
-        ) from exc
+        raise ValueError("Mermaid output must remain under custom-m365-copilot-agent/") from exc
     return output_path
 
 

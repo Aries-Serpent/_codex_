@@ -168,7 +168,8 @@ def resolve_app_manifest(app_manifest: Path) -> dict[str, list[dict]]:
                     resolved["instructions"].append(
                         {
                             "name": item["name"],
-                            "path": str(path),
+                            "inline": True,
+                            "text": instruction,
                             "exists": True,
                         }
                     )

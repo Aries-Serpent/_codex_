@@ -21,6 +21,7 @@ import jsonschema
 from .retained_evidence import read_retained_execution
 
 _SCHEMA_ROOT = Path(__file__).parent / "assurance_schema"
+MANDATORY_RUBBER_DUCK_CHECKS = ("negative", "boundary", "regression", "holdout")
 
 
 def _nonempty_text(value: Any) -> TypeGuard[str]:
@@ -771,10 +772,16 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
         required_checks = validation_payload.get("required_checks")
     if not isinstance(required_checks, list):
         required_checks = ["negative", "boundary", "regression", "holdout"]
+    required_checks = list(MANDATORY_RUBBER_DUCK_CHECKS)
     if not isinstance(checks, list):
         checks = validation_payload.get("checks")
     if not isinstance(checks, list):
         checks = []
+    missing_mandatory_checks = [
+        name
+        for name in MANDATORY_RUBBER_DUCK_CHECKS
+        if not any(isinstance(check, dict) and check.get("name") == name for check in checks)
+    ]
     validation_payload = {
         **validation_payload,
         "required_checks": required_checks,
@@ -840,6 +847,18 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
                 "scope": "evidence",
             }
         )
+    if missing_mandatory_checks:
+        blocker_items.append(
+            {
+                "blocked_from_state": "initial",
+                "pending_requirement": "mandatory-adversarial-checks",
+                "cause": "mandatory-adversarial-checks-missing",
+                "clearance_conditions": [
+                    f"supply-{name}-check" for name in missing_mandatory_checks
+                ],
+                "scope": "evidence",
+            }
+        )
 
     contradiction_relations = [
         relation
@@ -847,6 +866,24 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
         if isinstance(relation, dict) and relation.get("type") in ("contradicts", "inconsistent")
     ]
     has_contradiction = bool(contradictory_evidence or contradiction_relations)
+    if has_contradiction:
+        contradiction_clearance = []
+        for item in contradictory_evidence:
+            contradiction_clearance.extend(_text_items(item.get("clearance_conditions")))
+        if not contradiction_clearance:
+            contradiction_clearance = [
+                "resolve-contradictory-evidence",
+                "supply-discriminating-observation",
+            ]
+        blocker_items.append(
+            {
+                "blocked_from_state": "initial",
+                "pending_requirement": "contradictory-evidence",
+                "cause": "contradictory-evidence-present",
+                "clearance_conditions": list(dict.fromkeys(contradiction_clearance)),
+                "scope": "evidence",
+            }
+        )
 
     max_cycles = payload.get("max_correction_cycles")
     if not _finite_number(max_cycles) or max_cycles < 1:
@@ -900,7 +937,7 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
 
     if irreducible:
         convergence = "irreducible_uncertainty"
-    elif unique_blockers or adversarial_assessment["status"] == "fail":
+    elif has_contradiction or unique_blockers or adversarial_assessment["status"] == "fail":
         convergence = "stop_safely"
     elif status == "pass":
         convergence = "converged_for_authorized_decision"

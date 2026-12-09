@@ -11,6 +11,7 @@ from tools.analyze_flow_package import (
     analyze_package,
     generate_mermaid,
     parse_flow_definition,
+    redact_secrets,
 )
 from tools.render_mermaid import main, render_mermaid, resolve_output_path
 
@@ -146,6 +147,53 @@ def test_render_mermaid_redacts_imported_json_report() -> None:
     assert "00000000-0000-0000-0000-000000000000" not in mermaid
     assert "REDACTED_URL" in mermaid
     assert "REDACTED_ID" in mermaid
+
+
+def test_redact_secrets_preserves_guid_dependency_identity() -> None:
+    guid = "12345678-1234-1234-1234-123456789abc"
+    report = {
+        "flows": [
+            {
+                "triggers": [],
+                "actions": [
+                    {"name": guid, "type": "Compose", "run_after": {}},
+                    {
+                        "name": "Child",
+                        "type": "Compose",
+                        "run_after": {guid: ["Succeeded"]},
+                    },
+                ],
+            }
+        ]
+    }
+    redacted = redact_secrets(report)
+    action_name = redacted["flows"][0]["actions"][0]["name"]
+    run_after_key = next(iter(redacted["flows"][0]["actions"][1]["run_after"]))
+    assert guid not in str(redacted)
+    assert action_name == run_after_key
+    mermaid = generate_mermaid(redacted)
+    assert "-->|Succeeded|" in mermaid
+
+
+def test_redact_secrets_removes_credential_shaped_text() -> None:
+    report = {
+        "flows": [
+            {
+                "triggers": [],
+                "actions": [
+                    {
+                        "name": "api_key=synthetic-review-secret-1234",
+                        "type": "Compose",
+                        "run_after": {},
+                    }
+                ],
+            }
+        ]
+    }
+    redacted = redact_secrets(report)
+    rendered = json.dumps(redacted)
+    assert "synthetic-review-secret-1234" not in rendered
+    assert "[REDACTED]" in rendered
 
 
 def test_mermaid_output_rejected_outside_catalog() -> None:
