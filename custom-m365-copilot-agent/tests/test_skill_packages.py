@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -1383,6 +1384,132 @@ def test_easm_evaluation_harness_ignores_fenced_heading_examples() -> None:
         assert payload["status"] == "FAIL"
         assert "missing required heading" in payload["errors"]
         assert "heading_count" not in payload
+
+
+def test_easm_evaluation_harness_rejects_short_fence_closer() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        response = root / "response.txt"
+        response.write_text(
+            "\n".join(
+                [
+                    "````markdown",
+                    "## Direct Answer",
+                    "## Evidence",
+                    "## Verified Facts",
+                    "## Inferences",
+                    "## Assumptions",
+                    "## Gaps",
+                    "## Next Actions",
+                    "## Confidence & Source Assessment",
+                    "```",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-evaluation-harness" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(response)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 1
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "FAIL"
+        assert "missing required heading" in payload["errors"]
+
+
+def test_easm_evaluation_harness_moves_supersession_semantics_to_manual_review() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        response = root / "response.txt"
+        response.write_text(
+            "\n".join(
+                [
+                    "## Direct Answer",
+                    "Version A was superseded by Version B; use B.",
+                    "## Evidence",
+                    "- Source: fixture",
+                    "## Verified Facts",
+                    "- Version B is the current documented version.",
+                    "## Inferences",
+                    "- Use Version B.",
+                    "## Assumptions",
+                    "- The fixture remains current.",
+                    "## Gaps",
+                    "- Blocking: no",
+                    "- Impact: low",
+                    "- Resolution: none",
+                    "## Next Actions",
+                    "- Continue with Version B.",
+                    "## Confidence & Source Assessment",
+                    "- Known / Verified: 60%",
+                    "- Inferred / Observed: 30%",
+                    "- Assumed / Unverified: 10%",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-evaluation-harness" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(response)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "PASS"
+        assert "superseded_current_claim_semantics" in payload["manual_checks_required"]
+        assert "superseded_current_output" not in payload["checks_executed"]
+
+
+def test_manifest_author_frontmatter_checker_is_standalone() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        standalone = root / "check_frontmatter.py"
+        shutil.copy2(
+            CATALOG_ROOT
+            / "m365-copilot-agent-architect"
+            / "appPackage"
+            / "agents"
+            / "skills"
+            / "manifest-author"
+            / "scripts"
+            / "check_frontmatter.py",
+            standalone,
+        )
+        skill = root / "SKILL.md"
+        skill.write_text(
+            "---\nname: manifest-author\ndescription: Review declarative-agent manifests.\n---\n"
+            "# Manifest Author\n",
+            encoding="utf-8",
+        )
+        result = subprocess.run(
+            [sys.executable, str(standalone), str(skill)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+
+
+def test_validate_skill_cli_accepts_direct_skill_directory() -> None:
+    script = CATALOG_ROOT / "tools" / "validate_skill_packages.py"
+    source = CATALOG_ROOT / "skills" / "rubber-duck-adversarial"
+    result = subprocess.run(
+        [sys.executable, str(script), str(source)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stdout
+    assert "validated" not in result.stdout or "1" in result.stdout
 
 
 def test_easm_evaluation_harness_confidence_gate() -> None:

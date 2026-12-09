@@ -37,7 +37,7 @@ def scaffold_contract(name: str) -> dict[str, object]:
         "declarative_schema": "v1.9",
         "agent_skills": list(EXPECTED_SKILLS),
         "instructions_source": "$[file('instruction.txt')]",
-        "code_interpreter": False,
+        "code_interpreter": True,
         "embedded_knowledge": False,
         "live_actions": False,
         "live_plugin_endpoints": False,
@@ -54,11 +54,18 @@ def copy_scaffold(
     destination_root = destination_root.resolve()
 
     try:
+        destination_root.relative_to(PROJECT_ROOT.resolve())
+    except ValueError:
+        pass
+    else:
+        raise ValueError(
+            "Destination must remain outside the source " "Power Automate project workspace"
+        )
+
+    try:
         destination_root.relative_to(CATALOG_ROOT.resolve())
     except ValueError as exc:
-        raise ValueError(
-            "Destination must remain under custom-m365-copilot-agent/"
-        ) from exc
+        raise ValueError("Destination must remain under custom-m365-copilot-agent/") from exc
 
     output_dir = destination_root / slugify(name)
     if output_dir.exists():

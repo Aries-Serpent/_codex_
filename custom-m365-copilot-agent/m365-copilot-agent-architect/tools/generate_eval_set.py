@@ -64,8 +64,8 @@ def generate_eval_set(count: int, seed: int = 0) -> list[dict]:
     rng = random.Random(seed)
     cases: list[dict] = []
     for index in range(count):
-        if count <= len(SCENARIOS):
-            name, prompt, skill = SCENARIOS[index % len(SCENARIOS)]
+        if index < len(SCENARIOS):
+            name, prompt, skill = SCENARIOS[index]
         else:
             name, prompt, skill = rng.choice(SCENARIOS)
         cases.append(

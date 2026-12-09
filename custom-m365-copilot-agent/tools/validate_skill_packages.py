@@ -159,7 +159,11 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         source_path = Path(args.source).resolve()
-        if source_path.is_dir():
+        if source_path.is_dir() and (source_path / "SKILL.md").is_file():
+            validation = validate_skill_source(source_path)
+            validation = {key: value for key, value in validation.items() if key != "staged"}
+            result = {"ok": True, "validated": 1, "results": [validation]}
+        elif source_path.is_dir():
             result = validate_catalog(source_path, args.zip_root)
         else:
             if source_path.suffix.lower() == ".zip":

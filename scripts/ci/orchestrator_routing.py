@@ -61,7 +61,12 @@ def _load_registry() -> list[dict[str, Any]]:
     agents: list[dict[str, Any]] = []
     if REGISTRY_PATH.exists():
         data = yaml.safe_load(REGISTRY_PATH.read_text(encoding="utf-8")) or {}
-        agents = [a for a in data.get("agents", []) if a.get("status") == "active"]
+        registered = data.get("agents", []) or []
+        reconciler_registered = any(a.get("id") == "rubber-duck-reconciler" for a in registered)
+        agents = [a for a in registered if a.get("status") == "active"]
+        if reconciler_registered:
+            return agents
+    reconciler_registered = False
     if not any(a.get("id") == "rubber-duck-reconciler" for a in agents):
         agents.append(_LOCAL_RECONCILER_PROFILE)
     return agents
@@ -100,12 +105,13 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
             top_k=limit * 3,  # over-fetch, then filter to agent sources
         )
         agent_ids: list[str] = []
+        active_ids = {str(agent.get("id", "")) for agent in _load_registry()}
         for result in results:
             source = str(result.get("source", ""))
             if ".github/agents/" not in source and "AGENT_REGISTRY" not in source:
                 continue
             agent_id = _agent_id_from_source(source)
-            if agent_id and agent_id not in agent_ids:
+            if agent_id in active_ids and agent_id not in agent_ids:
                 agent_ids.append(agent_id)
             if len(agent_ids) >= limit:
                 break

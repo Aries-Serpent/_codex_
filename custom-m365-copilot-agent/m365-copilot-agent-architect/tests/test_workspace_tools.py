@@ -72,14 +72,12 @@ def test_power_agent_declared_name_is_truncated() -> None:
     power_root = PROJECT_ROOT.parent / "power-automate-d365-flow-expert"
     sys.path.insert(0, str(power_root / "tools"))
     try:
-        from new_agent import copy_scaffold
+        from new_agent import copy_scaffold, scaffold_contract
 
         with tempfile.TemporaryDirectory(dir=temp_root()) as temp:
             long_name = "P" * 45
             result = copy_scaffold(long_name, temp)
-            app_manifest_path = (
-                Path(result["destination"]) / "appPackage" / "manifest.json"
-            )
+            app_manifest_path = Path(result["destination"]) / "appPackage" / "manifest.json"
             declarative_path = (
                 Path(result["destination"])
                 / "appPackage"
@@ -92,6 +90,23 @@ def test_power_agent_declared_name_is_truncated() -> None:
             assert app_manifest["name"]["full"] == "P" * 30
             assert declarative["name"] == "P" * 30
             assert len(declarative["name"]) <= 30
+            assert scaffold_contract(long_name)["code_interpreter"] is True
+    finally:
+        sys.path.pop(0)
+
+
+def test_power_agent_rejects_destination_inside_source_workspace() -> None:
+    power_root = PROJECT_ROOT.parent / "power-automate-d365-flow-expert"
+    sys.path.insert(0, str(power_root / "tools"))
+    try:
+        from new_agent import copy_scaffold
+
+        try:
+            copy_scaffold("Nested Agent", power_root)
+        except ValueError as exc:
+            assert "source Power Automate project workspace" in str(exc)
+        else:
+            raise AssertionError("Source-workspace destination was accepted")
     finally:
         sys.path.pop(0)
 
@@ -102,11 +117,14 @@ def test_checked_in_eval_set_matches_generator_default() -> None:
         from generate_eval_set import generate_eval_set
 
         cases = generate_eval_set(8, seed=0)
+        expanded_cases = generate_eval_set(12, seed=0)
         eval_path = PROJECT_ROOT / "evals" / "eval-set.jsonl"
         checked_lines = eval_path.read_text(encoding="utf-8").splitlines()
         checked = [json.loads(line) for line in checked_lines if line.strip()]
         assert len(checked) == len(cases) == 8
         assert {case["name"] for case in checked} == {case["name"] for case in cases}
+        assert len(expanded_cases) == 12
+        assert len({case["name"] for case in expanded_cases[:8]}) == 8
     finally:
         sys.path.pop(0)
 

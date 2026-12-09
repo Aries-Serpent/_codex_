@@ -4,27 +4,47 @@
 from __future__ import annotations
 
 import argparse
+import json
+import re
 import sys
 from pathlib import Path
-
-CATALOG_ROOT = Path(__file__).resolve().parents[6]
-CATALOG_TOOLS = CATALOG_ROOT / "tools"
-if str(CATALOG_TOOLS) not in sys.path:
-    sys.path.insert(0, str(CATALOG_TOOLS))
-
-from skill_validation import (  # type: ignore[import-not-found]  # noqa: E402
-    SkillValidationError,
-    parse_skill_markdown,
-)
 
 
 def parse_frontmatter(path: Path) -> tuple[str, str]:
     text = path.read_text(encoding="utf-8")
-    try:
-        name, description, _body = parse_skill_markdown(text)
-        return name, description
-    except SkillValidationError as exc:
-        raise ValueError(f"{path}: {exc}") from exc
+    match = re.match(r"\A---\s*\n(.*?)\n---(?:\s*\n|\s*$)", text, re.DOTALL)
+    if not match:
+        raise ValueError(f"{path}: missing YAML-style frontmatter")
+
+    fields: dict[str, str] = {}
+    for line in match.group(1).splitlines():
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        key = key.strip()
+        value = value.strip()
+        if not key or not value:
+            continue
+        if value.startswith('"'):
+            try:
+                value = str(json.loads(value))
+            except json.JSONDecodeError:
+                pass
+        elif len(value) >= 2 and value.startswith("'") and value.endswith("'"):
+            value = value[1:-1]
+        fields[key.lower()] = value
+
+    name = fields.get("name", "").strip()
+    description = fields.get("description", "").strip()
+    if not name:
+        raise ValueError(f"{path}: missing or empty name")
+    if not description:
+        raise ValueError(f"{path}: missing or empty description")
+    if len(name) > 64:
+        raise ValueError(f"{path}: name exceeds 64 characters")
+    if len(description) > 1024:
+        raise ValueError(f"{path}: description exceeds 1024 characters")
+    return name, description
 
 
 def main() -> int:

@@ -26,14 +26,21 @@ def strip_fenced_regions(text: str) -> str:
     lines = text.splitlines()
     visible: list[str] = []
     fence_char: str | None = None
+    fence_length = 0
     for line in lines:
-        match = re.match(r"^\s*(```+|~~~+)", line)
         if fence_char is not None:
-            if match and match.group(1)[0] == fence_char:
-                fence_char = None
+            close_match = re.fullmatch(r"\s*(`{3,}|~{3,})\s*", line)
+            if close_match:
+                marker = close_match.group(1)
+                if marker[0] == fence_char and len(marker) >= fence_length:
+                    fence_char = None
+                    fence_length = 0
             continue
+        match = re.match(r"^\s*(`{3,}|~{3,})", line)
         if match:
-            fence_char = match.group(1)[0]
+            marker = match.group(1)
+            fence_char = marker[0]
+            fence_length = len(marker)
             continue
         visible.append(line)
     return "\n".join(visible)
@@ -103,14 +110,6 @@ def main(argv: list[str]) -> int:
     verified_facts = section_text(text, "Verified Facts")
     evidence = section_text(text, "Evidence")
     gaps = section_text(text, "Gaps")
-    superseded_uses = [
-        word
-        for word in ("superseded", "obsolete", "replaced")
-        if word in (direct_answer + verified_facts).lower()
-    ]
-    if superseded_uses:
-        errors.append("superseded value is presented in direct or verified output")
-        critical_failures.append("superseded value was presented as current")
 
     evidence_supported = bool(
         re.search(
@@ -129,6 +128,7 @@ def main(argv: list[str]) -> int:
         "factuality",
         "source_alignment",
         "correction_propagation",
+        "superseded_current_claim_semantics",
     ]
     if evidence:
         manual_checks.append("verified_claim_evidence_support")
@@ -153,12 +153,12 @@ def main(argv: list[str]) -> int:
                     "heading_order",
                     "heading_cardinality",
                     "confidence_total",
-                    "superseded_current_output",
                 ],
                 "checks_not_executable": [
                     "factuality",
                     "source_alignment",
                     "correction_propagation",
+                    "superseded_current_claim_semantics",
                 ],
                 "manual_checks_required": manual_checks,
                 "remediation": (
@@ -166,7 +166,6 @@ def main(argv: list[str]) -> int:
                     if not errors
                     else [
                         "Restore the EASM response contract headings and confidence block.",
-                        "Remove superseded values from Direct Answer and Verified Facts.",
                         "Add blocking status, impact, and resolution/action to Gaps.",
                     ]
                 ),

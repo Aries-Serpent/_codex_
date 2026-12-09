@@ -12,6 +12,7 @@ from aries_serpent_core.skills import assurance
 from aries_serpent_core.skills.envelope import ExecutionEnvelope
 from aries_serpent_core.skills.models import SkillManifest
 from aries_serpent_core.skills.registry import SkillRegistry
+import scripts.ci.orchestrator_routing as orchestrator_routing
 from scripts.ci.orchestrator_routing import select_specialist
 
 SHA = "a" * 40
@@ -408,6 +409,35 @@ def test_orchestrator_rubber_duck_top_k_cardinality():
     assert "rubber-duck-reconciler" in selected_ids
     assert len(selected_ids) <= 3
     assert len(selected_ids) == len(set(selected_ids))
+
+
+def test_orchestrator_does_not_restore_inactive_registered_reconciler(tmp_path, monkeypatch):
+    registry = tmp_path / "AGENT_REGISTRY.yaml"
+    registry.write_text(
+        yaml.safe_dump(
+            {
+                "agents": [
+                    {
+                        "id": "rubber-duck-reconciler",
+                        "status": "inactive",
+                        "capability_tags": ["rubber-duck", "adversarial"],
+                        "capabilities": ["parallel_hypothesis_review"],
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(orchestrator_routing, "REGISTRY_PATH", registry)
+    assert all(
+        agent["id"] != "rubber-duck-reconciler" for agent in orchestrator_routing._load_registry()
+    )
+    assert (
+        orchestrator_routing.select_specialist(
+            "perform parallel hypothesis and adversarial reasoning review"
+        )
+        != "rubber-duck-reconciler"
+    )
 
 
 def test_offline_signal_brief_review_validation_bundle(monkeypatch):
