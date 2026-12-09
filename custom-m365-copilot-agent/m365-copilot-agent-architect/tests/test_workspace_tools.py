@@ -89,6 +89,7 @@ def test_power_agent_declared_name_is_truncated() -> None:
             app_manifest = json.loads(app_manifest_path.read_text(encoding="utf-8"))
             declarative = json.loads(declarative_path.read_text(encoding="utf-8"))
             assert app_manifest["name"]["short"] == "P" * 30
+            assert app_manifest["name"]["full"] == "P" * 30
             assert declarative["name"] == "P" * 30
             assert len(declarative["name"]) <= 30
     finally:

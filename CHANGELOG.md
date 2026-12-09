@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5917 M365 review findings and output hardening (2026-12-09)
+- Reordered Architect package validation so rebuilt app and standalone skill artifacts exist before reproducibility comparison.
+- Aligned declarative-agent and scaffold names with the 30-character v1.9 limit and rebuilt the affected skill ZIP artifacts.
+- Fixed orchestrator top-k normalization and Cardinality so indexed agent sources do not return duplicate or malformed IDs.
+- Hardened Capacity Auditor JSON and Markdown sinks through allowlisted, redacted output and removed raw source URL emission.
+- Preserved fenced-region and confidence-section handling for EASM evaluation and added safe-output assertions.
+- Full M365 catalog validation, focused routing/scaffold tests, Ruff, and `git diff --check` pass locally.
+
 ### Fixed - PR #5911 direct-main merge contract (2026-12-06)
 - Updated the exact-SHA merge gate to recognize authorized Copilot and Dependabot feature branches targeting `main` after removal of `0D_base_`.
 - Added focused merge-gate coverage and preserved legacy sub-PR and promotion branch contracts.

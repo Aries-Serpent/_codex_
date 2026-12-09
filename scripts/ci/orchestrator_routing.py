@@ -67,6 +67,18 @@ def _load_registry() -> list[dict[str, Any]]:
     return agents
 
 
+def _agent_id_from_source(source: str) -> str:
+    """Normalize an indexed agent source path to a registry-style agent ID."""
+    filename = source.replace("\\", "/").rstrip("/").split("/")[-1]
+    for suffix in (".agent.md", ".md", ".agent.yaml", ".agent.yml", ".yaml", ".yml"):
+        if filename.lower().endswith(suffix):
+            filename = filename[: -len(suffix)]
+            break
+    if filename in {"", "AGENT_REGISTRY", "AGENT_REGISTRY.yaml", "AGENT_REGISTRY.yml"}:
+        return ""
+    return filename
+
+
 def select_specialist(task_description: str, top_k: int = 1) -> str:
     """
     Dynamically route a task description to the best-matching specialist agent.
@@ -82,23 +94,25 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
     try:
         from scripts.ci.query_corpus import query as corpus_query  # type: ignore[import]
 
+        limit = max(1, int(top_k))
         results = corpus_query(
             f"agent capable of: {task_description}",
-            top_k=top_k * 3,  # over-fetch, then filter to agent sources
+            top_k=limit * 3,  # over-fetch, then filter to agent sources
         )
-        agent_results = [
-            r
-            for r in results
-            if ".github/agents/" in r.get("source", "") or "AGENT_REGISTRY" in r.get("source", "")
-        ]
-        if agent_results:
-            raw = agent_results[0]["source"].split("/")[-1]
-            agent_id = raw.replace(".md", "").replace(".yaml", "").replace(".yml", "")
-            if top_k == 1:
-                return agent_id
-            return "\n".join(
-                r["source"].split("/")[-1].replace(".md", "") for r in agent_results[:top_k]
-            )
+        agent_ids: list[str] = []
+        for result in results:
+            source = str(result.get("source", ""))
+            if ".github/agents/" not in source and "AGENT_REGISTRY" not in source:
+                continue
+            agent_id = _agent_id_from_source(source)
+            if agent_id and agent_id not in agent_ids:
+                agent_ids.append(agent_id)
+            if len(agent_ids) >= limit:
+                break
+        if agent_ids:
+            if limit == 1:
+                return agent_ids[0]
+            return "\n".join(agent_ids)
     except Exception:  # noqa: BLE001
         logger.debug("Suppressed exception in handler", exc_info=True)
     # Strategy 2: Keyword match against capability_tags in registry
@@ -115,10 +129,11 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
             scored.append((score, agent["id"]))
 
     if scored:
-        scored.sort(key=lambda x: -x[0])
-        if top_k == 1:
+        scored.sort(key=lambda item: (-item[0], item[1]))
+        limit = max(1, int(top_k))
+        if limit == 1:
             return scored[0][1]
-        return "\n".join(s[1] for s in scored[:top_k])
+        return "\n".join(s[1] for s in scored[:limit])
 
     # Strategy 3: Safe default
     return _DEFAULT_AGENT

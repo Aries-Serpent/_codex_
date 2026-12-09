@@ -7,7 +7,7 @@
   "properties": {
     "id": {"type": "string"},
     "version": {"type": "string"},
-    "name": {"type": "string", "minLength": 1, "maxLength": 100},
+    "name": {"type": "string", "minLength": 1, "maxLength": 30},
     "description": {"type": "string", "minLength": 1, "maxLength": 1000},
     "instructions": {"type": "string", "minLength": 1, "maxLength": 8000},
     "behavior_overrides": {

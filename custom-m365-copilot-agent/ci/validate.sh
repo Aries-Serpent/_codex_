@@ -32,6 +32,7 @@ PY
 
 cd "$ROOT/m365-copilot-agent-architect"
 python3 -m pytest -q
+python3 tools/build_package.py
 python3 - <<'PY'
 import sys
 import tempfile
@@ -56,7 +57,6 @@ with tempfile.TemporaryDirectory() as temp:
     if checked_skill.read_bytes() != Path(skill["output"]).read_bytes():
         raise SystemExit("Architect skill ZIP drift: rebuild differs from checked-in artifact")
 PY
-python3 tools/build_package.py
 python3 tools/validate_package.py appPackage/build/m365-copilot-agent-architect.zip
 python3 -m zipfile -t appPackage/build/m365-copilot-agent-architect.zip
 python3 -m zipfile -t dist/manifest-author.skill.zip

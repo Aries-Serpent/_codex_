@@ -83,8 +83,9 @@ def copy_scaffold(
     app_manifest_path = output_dir / "appPackage" / "manifest.json"
     if app_manifest_path.is_file():
         app_manifest = json.loads(app_manifest_path.read_text(encoding="utf-8"))
-        app_manifest["name"]["short"] = name[:30]
-        app_manifest["name"]["full"] = name
+        declared_name = name[:30].strip() or "Power Automate D365 Expert"
+        app_manifest["name"]["short"] = declared_name
+        app_manifest["name"]["full"] = declared_name
         app_manifest["id"] = FIXED_GUID
         app_manifest_path.write_text(
             json.dumps(app_manifest, indent=2, ensure_ascii=False) + "\n",

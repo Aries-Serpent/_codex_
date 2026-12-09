@@ -210,14 +210,14 @@ def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
     result = json.loads(completed.stdout)
     assert result["schema"] == "m365.capacity-auditor.v1"
     assert result["handoff"]["target_agent_or_skill"] == "m365-copilot-agent-architect"
-    assert result["handoff"]["objective"] == "Audit Code Interpreter enablement"
-    assert result["handoff"]["tenant_scope"] == "fixture-tenant"
-    assert result["handoff"]["user_scope"] == "specific-users"
+    assert result["handoff"]["objective"] == "[REDACTED_FREE_TEXT]"
+    assert result["handoff"]["tenant_scope"] == "[REDACTED]"
+    assert result["handoff"]["user_scope"] == "[REDACTED]"
     assert result["handoff"]["evidence_cutoff"] == "2026-12-08"
-    assert result["handoff"]["confirmed_enablement"] == ["Code Interpreter"]
-    assert result["handoff"]["confirmed_disabled"] == []
-    assert result["handoff"]["insufficient_evidence"] == []
-    assert result["handoff"]["next_verification_tests"]
+    assert result["handoff"]["confirmed_enablement_count"] == 1
+    assert result["handoff"]["confirmed_disabled_count"] == 0
+    assert result["handoff"]["insufficient_evidence_count"] == 0
+    assert result["handoff"]["next_verification_test_count"] == 1
     assert result["handoff"]["live_mutation"] is False
     assert result["handoff"]["deployment_authorized"] is False
     assert result["handoff"]["production_proof"] is False
@@ -447,9 +447,7 @@ def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
     )
     mixed_rows = cast(list[dict[str, object]], mixed_scope["capability_matrix"])
     assert mixed_rows[0]["outcome"] == "INSUFFICIENT_EVIDENCE"
-    assert "Mixed tenant scope" in " ".join(
-        cast(list[str], mixed_rows[0]["contradictory_evidence"])
-    )
+    assert mixed_rows[0]["contradiction_count"] == 1
 
     csv_payload = (
         "objective,tenant_scope,user_scope,source_cutoff,capability,scope,"
@@ -590,6 +588,8 @@ def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
     assert json_fixture_run.returncode == 0, json_fixture_run.stderr
     json_fixture_result = json.loads(json_fixture_run.stdout)
     assert len(json_fixture_result["capability_matrix"]) >= 18
+    assert "source_urls" not in json_fixture_result["source_references"]
+    assert isinstance(json_fixture_result["source_references"]["source_url_count"], int)
 
     fixture_csv = (CATALOG_ROOT / "tests" / "fixtures" / "evidence-taxonomy.csv").read_text(
         encoding="utf-8"

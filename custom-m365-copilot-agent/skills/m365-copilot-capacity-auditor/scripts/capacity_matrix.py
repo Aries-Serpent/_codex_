@@ -931,7 +931,7 @@ def _safe_output_text(value: Any, max_chars: int = 160) -> str:
         text = pattern.sub("[REDACTED]", text)
     for pattern in SECRET_PATTERNS:
         text = pattern.sub("[REDACTED]", text)
-    for forbidden in ("Aries-Serpent/_codex_", ".github/", ".codex/", "/.git/", "/.vscode/"):
+    for forbidden in (".github/", ".codex/", "/.git/", "/.vscode/"):
         text = re.sub(re.escape(forbidden), "[REDACTED_PATH]", text, flags=re.IGNORECASE)
     text = re.sub(r"\bhttps?://[^\s<|]+", "[REDACTED_URL]", text, flags=re.IGNORECASE)
     return text[:max_chars]
@@ -1071,11 +1071,13 @@ def _safe_output_result(result: dict[str, Any]) -> dict[str, Any]:
                 if isinstance(result.get("source_references", {}), dict)
                 else 0
             ),
-            "source_urls": _official_source_urls(
-                result.get("source_references", {}).get("source_urls", [])
-                if isinstance(result.get("source_references", {}), dict)
-                else []
-            )[0],
+            "source_url_count": len(
+                _official_source_urls(
+                    result.get("source_references", {}).get("source_urls", [])
+                    if isinstance(result.get("source_references", {}), dict)
+                    else []
+                )[0]
+            ),
         },
         "handoff": {
             "target_agent_or_skill": target,

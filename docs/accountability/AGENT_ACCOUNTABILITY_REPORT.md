@@ -1,3 +1,21 @@
+## Session: PR #5917 M365 review-thread remediation — 2026-12-09
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Addressed the unresolved M365 package, schema, scaffold, routing, EASM, Capacity Auditor, and orchestration review findings on PR #5917.
+- Rebuilt deterministic skill ZIP artifacts and added focused assertions for name limits, knowledge placeholders, safe capacity output, and routing cardinality.
+- Preserved standalone M365 package behavior and did not add live actions, MCP endpoints, or hosted-service dependencies.
+
+### Validation Evidence
+- `bash ci/validate.sh` passes across catalog package, Architect, and Power Automate validation suites.
+- Focused Architect, Power Automate, routing, and skill-package tests pass; Ruff and Python compilation pass.
+- Reproducible skill ZIP validation and `git diff --check` pass.
+- Secret scanning passed before publication; final CodeQL review follows publication on the exact final head.
+
+---
+
 ## Session: Codespace restart and MCP continuity — 2026-12-06
 
 ### Agents Used
