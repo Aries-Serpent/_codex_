@@ -81,7 +81,11 @@ by declaration alone.
 
 Fail fast unless every dedicated-folder artifact satisfies all conditions:
 
-- No external source URLs or source branding.
+- Official public Microsoft/Microsoft-Learn source URLs may appear only in
+  approved source registers and source-grounded evidence documentation.
+  Public availability never proves tenant entitlement or live enablement.
+- Reject repository, organization, account, branch, commit, identity, private,
+  tenant-specific, credential-bearing, live-endpoint, and core-source metadata.
 - Fail closed on names, logos, trademarks, attribution text, linked
   documentation, copied identity fields, or generated artifacts that identify
   an external source or claim external sponsorship.

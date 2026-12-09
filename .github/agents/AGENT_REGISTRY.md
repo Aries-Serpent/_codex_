@@ -17,6 +17,29 @@ This registry catalogs all custom GitHub Copilot agents in the repository, track
 
 ---
 
+## M365 and Read-Only Reconciliation Handoff
+
+### Rubber-Duck Reconciler
+
+- **ID**: `rubber-duck-reconciler`
+- **File**: `.codex/agents/rubber-duck-reconciler.agent.md`
+- **Local profile**: `.codex/agents/rubber-duck-reconciler/agent.yaml`
+- **Status**: Active/local
+- **Tools**: `read`, `search`
+- **Authority**: none
+- **Execution**: read-only; no code execution, patch, deployment, publication,
+  approval, or production-proof authority
+- **Machine registry**: `.github/agents/AGENT_REGISTRY.yaml`
+- **Hosted activation**: unverified; registry and local routing presence do not
+  establish GitHub-hosted selection or activation
+
+The reconciler accepts M365 evidence, performs azimuthal/adversarial reasoning,
+and preserves dissent and uncertainty in a bounded evidence matrix. It hands
+findings to `m365-copilot-agent-maintainer` for implementation and validation.
+Live tenant evidence, mutation, and hosted activation remain external.
+
+---
+
 ## Priority Tier 1: Production-Critical Agents
 
 ### 0. GitHub-Guru-Agent ✅ NEW

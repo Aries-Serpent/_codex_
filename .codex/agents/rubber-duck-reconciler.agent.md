@@ -6,7 +6,7 @@ tools:
   - search
 user-invocable: true
 disable-model-invocation: false
-selectable: false
+selectable: true
 ---
 
 # Rubber-Duck Reconciler

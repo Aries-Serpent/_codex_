@@ -1,7 +1,7 @@
-version: 2.0.2
-last_updated: '2026-12-08T23:08:09Z'
-total_agents: 122
-active_agents: 103
+version: 2.0.3
+last_updated: '2026-12-09T02:02:04Z'
+total_agents: 123
+active_agents: 104
 archived_agents: 19
 enforcement_tier: MIXED
 execution_contract:
@@ -133,6 +133,64 @@ agents:
   - python tools/validate_package.py
   accepts_handoff_from:
   - rubber-duck-reconciler
+  priority: high
+  role: specialist
+  selectable: true
+  triggers:
+    events:
+    - manual
+- id: rubber-duck-reconciler
+  name: Rubber-Duck Reconciler
+  version: 1.0.0
+  directory: .codex/agents/rubber-duck-reconciler
+  file: .codex/agents/rubber-duck-reconciler.agent.md
+  status: active
+  maturity: experimental
+  has_prompts: false
+  has_tests: true
+  has_docs: true
+  has_src: false
+  category: reasoning
+  subcategory: adversarial_reconciliation
+  purpose: Perform bounded read-only reasoning reconciliation and adversarial evidence review.
+  description: >-
+    Externalizes sequential reasoning, compares parallel hypothesis spaces,
+    preserves dissent and missing evidence, and returns an advisory evidence
+    matrix. It cannot execute code, apply patches, approve deployments,
+    publish results, or claim production proof.
+  capabilities:
+  - parallel_hypothesis_review
+  - sequential_reasoning_externalization
+  - adversarial_evidence_validation
+  - dissent_preservation
+  - uncertainty_reporting
+  capability_tags:
+  - rubber-duck
+  - adversarial
+  - reasoning
+  - evidence
+  - azimuthal
+  - uncertainty
+  - reconciliation
+  integration_points:
+  - .codex/agents/rubber-duck-reconciler.agent.md
+  - .codex/agents/rubber-duck-reconciler/agent.yaml
+  - scripts/ci/orchestrator_routing.py
+  - custom-m365-copilot-agent/
+  tools:
+  - read
+  - search
+  accepts_handoff_from:
+  - m365-copilot-agent-maintainer
+  - agent-orchestrator
+  authority: none
+  execution:
+    read_only: true
+    may_execute_code: false
+    may_apply_patches: false
+    may_authorize_changes: false
+    may_approve_deployments: false
+    may_claim_production_proof: false
   priority: high
   role: specialist
   selectable: true

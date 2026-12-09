@@ -772,16 +772,36 @@ def build_matrix(payload: dict[str, Any]) -> dict[str, Any]:
     handoff = {
         "target_agent_or_skill": _text(payload.get("target_agent_or_skill"))
         or "m365-copilot-agent-architect",
+        "objective": objective,
+        "tenant_scope": tenant_scope,
+        "user_scope": user_scope,
+        "evidence_cutoff": source_cutoff,
         "current_state": current_state,
         "confirmed_enablement": [
             row["capability"] for row in rows if row["outcome"] == "CONFIRMED_ENABLED"
         ],
+        "confirmed_disabled": [
+            row["capability"]
+            for row in rows
+            if row["outcome"]
+            in {
+                "CONFIRMED_DISABLED",
+                "LICENSE_PRESENT_FEATURE_DISABLED",
+                "LICENSE_PRESENT_ASSIGNMENT_MISSING",
+            }
+        ],
+        "insufficient_evidence": [
+            row["capability"] for row in rows if row["outcome"] == "INSUFFICIENT_EVIDENCE"
+        ],
+        "missing_evidence": missing_evidence,
         "tenant_action_required": tenant_actions,
         "evidence_refs": evidence_refs,
         "source_urls": source_urls,
+        "next_verification_tests": test_plan,
         "accessed_at": _text(payload.get("accessed_at")) or "",
         "recommended_package_change": _text(payload.get("recommended_package_change")) or "",
         "package_paths": package_paths,
+        "package_actions": package_paths,
         "test_plan": test_plan,
         "confidence": (
             "high"
@@ -792,6 +812,9 @@ def build_matrix(payload: dict[str, Any]) -> dict[str, Any]:
         "tenant_owner": _text(payload.get("tenant_owner")) or "",
         "external_feedback_needed": True,
         "approval_authority": False,
+        "live_mutation": False,
+        "deployment_authorized": False,
+        "production_proof": False,
     }
 
     return {

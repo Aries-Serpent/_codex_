@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+import yaml
 
 CATALOG_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CATALOG_ROOT))
@@ -205,6 +206,17 @@ def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
     result = json.loads(completed.stdout)
     assert result["schema"] == "m365.capacity-auditor.v1"
     assert result["handoff"]["target_agent_or_skill"] == "m365-copilot-agent-architect"
+    assert result["handoff"]["objective"] == "Audit Code Interpreter enablement"
+    assert result["handoff"]["tenant_scope"] == "fixture-tenant"
+    assert result["handoff"]["user_scope"] == "specific-users"
+    assert result["handoff"]["evidence_cutoff"] == "2026-12-08"
+    assert result["handoff"]["confirmed_enablement"] == ["Code Interpreter"]
+    assert result["handoff"]["confirmed_disabled"] == []
+    assert result["handoff"]["insufficient_evidence"] == []
+    assert result["handoff"]["next_verification_tests"]
+    assert result["handoff"]["live_mutation"] is False
+    assert result["handoff"]["deployment_authorized"] is False
+    assert result["handoff"]["production_proof"] is False
     assert result["authorization"]["live_mutation"] is False
     assert result["authorization"]["approval_authority"] is False
     assert result["status"] == "pass"
@@ -727,14 +739,94 @@ def test_m365_catalog_documentation_matches_inventory() -> None:
     assert "2026-12-08" not in source_register
 
 
-def test_m365_maintainer_registry_and_reconciler_routing_are_aligned() -> None:
-    registry = (CATALOG_ROOT.parent / ".github" / "agents" / "AGENT_REGISTRY.yaml").read_text(
-        encoding="utf-8"
+def test_m365_catalog_inventory_has_one_capacity_zip_and_no_fixed_live_boundaries() -> None:
+    capacity_zips = [
+        path
+        for path in (CATALOG_ROOT / "dist" / "skills").glob("*.skill.zip")
+        if path.name == "m365-copilot-capacity-auditor.skill.zip"
+    ]
+    assert len(capacity_zips) == 1
+
+    forbidden_deployable_markers = (
+        "live_actions",
+        "api_plugins",
+        "mcp_servers",
+        "scenario_models",
     )
-    assert "m365-copilot-agent-maintainer" in registry
-    assert "capacity_auditor" in registry
-    assert "rubber-duck-reconciler" in registry
-    assert "custom-m365-copilot-agent/skills/m365-copilot-capacity-auditor/" in registry
+    fixed_model_patterns = (
+        re.compile(r"\b(?:model_id|modelId|model-id)\s*[:=]", re.IGNORECASE),
+        re.compile(r"\b(?:model|scenario_models|ScenarioModels)\b\s*[:=]", re.IGNORECASE),
+        re.compile(r"['\"](?:model_id|modelId|model-id)['\"]\s*:", re.IGNORECASE),
+    )
+
+    for skill_dir in sorted((CATALOG_ROOT / "skills").iterdir()):
+        if not skill_dir.is_dir():
+            continue
+        for path in sorted(skill_dir.rglob("*")):
+            if not path.is_file() or path.suffix.lower() not in {
+                ".md",
+                ".txt",
+                ".json",
+                ".jsonl",
+                ".csv",
+                ".yaml",
+                ".yml",
+                ".py",
+            }:
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            lower = text.lower()
+            for marker in forbidden_deployable_markers:
+                assert marker not in lower, f"{path}: forbidden deployable marker {marker}"
+            for pattern in fixed_model_patterns:
+                assert pattern.search(text) is None, f"{path}: fixed model declaration"
+
+    for zip_path in capacity_zips:
+        with zipfile.ZipFile(zip_path, "r") as archive:
+            assert archive.testzip() is None
+            for name in archive.namelist():
+                data = archive.read(name)
+                if not name.lower().endswith((".md", ".txt", ".json", ".jsonl", ".csv", ".py")):
+                    continue
+                text = data.decode("utf-8")
+                lower = text.lower()
+                for marker in forbidden_deployable_markers:
+                    assert marker not in lower, f"{zip_path}:{name}: forbidden marker {marker}"
+                for pattern in fixed_model_patterns:
+                    assert pattern.search(text) is None, f"{zip_path}:{name}: fixed model"
+
+
+def test_m365_maintainer_registry_and_reconciler_routing_are_aligned() -> None:
+    registry_path = CATALOG_ROOT.parent / ".github" / "agents" / "AGENT_REGISTRY.yaml"
+    registry_text = registry_path.read_text(encoding="utf-8")
+    registry = yaml.safe_load(registry_text)
+    entries = cast(list[dict[str, object]], registry["agents"])
+    entries_by_id = {str(entry["id"]): entry for entry in entries}
+
+    maintainer = entries_by_id["m365-copilot-agent-maintainer"]
+    assert maintainer["selectable"] is True
+    assert "capacity_auditor_evidence_review" in cast(list[str], maintainer["capabilities"])
+    assert "rubber-duck-reconciler" in cast(list[str], maintainer["accepts_handoff_from"])
+    assert any(
+        "m365-copilot-capacity-auditor" in str(point)
+        for point in cast(list[str], maintainer["integration_points"])
+    )
+
+    reconciler = entries_by_id["rubber-duck-reconciler"]
+    assert reconciler["selectable"] is True
+    assert reconciler["authority"] == "none"
+    assert reconciler["execution"] == {
+        "read_only": True,
+        "may_execute_code": False,
+        "may_apply_patches": False,
+        "may_authorize_changes": False,
+        "may_approve_deployments": False,
+        "may_claim_production_proof": False,
+    }
+    assert cast(list[str], reconciler["tools"]) == ["read", "search"]
 
     reconciler = (
         CATALOG_ROOT.parent / ".codex" / "agents" / "rubber-duck-reconciler.agent.md"

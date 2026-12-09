@@ -232,20 +232,32 @@ The handoff should use the existing advisory contract:
 ```json
 {
   "target_agent_or_skill": "m365-copilot-agent-architect",
+  "objective": "",
   "current_state": "insufficient-or-tenant-dependent",
+  "tenant_scope": "",
+  "user_scope": "",
+  "evidence_cutoff": "",
   "confirmed_enablement": [],
+  "confirmed_disabled": [],
+  "insufficient_evidence": [],
+  "missing_evidence": [],
   "tenant_action_required": [],
   "evidence_refs": [],
   "source_urls": [],
+  "next_verification_tests": [],
   "accessed_at": "",
   "recommended_package_change": "",
   "package_paths": [],
+  "package_actions": [],
   "test_plan": [],
   "confidence": "unknown",
   "contradictions": [],
   "tenant_owner": "",
   "external_feedback_needed": true,
-  "approval_authority": false
+  "approval_authority": false,
+  "live_mutation": false,
+  "deployment_authorized": false,
+  "production_proof": false
 }
 ```
 
