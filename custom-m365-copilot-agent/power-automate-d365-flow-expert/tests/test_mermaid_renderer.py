@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import tempfile
 from pathlib import Path
 
 from tools.analyze_flow_package import (
     _flatten_actions,
+    _safe_id,
     analyze_package,
     generate_mermaid,
     parse_flow_definition,
@@ -14,6 +16,13 @@ from tools.render_mermaid import main, render_mermaid, resolve_output_path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = PROJECT_ROOT / "fixtures" / "bare-flow.json"
+
+
+def test_safe_id_uses_sha256_digest() -> None:
+    name = "Notify Customer"
+    digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:8]
+
+    assert _safe_id("action", name, 1) == f"action_Notify_Customer_{digest}_1"
 
 
 def test_mermaid_starts_with_flowchart_td_and_trigger() -> None:

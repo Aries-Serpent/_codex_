@@ -731,7 +731,7 @@ def parse_flow_definition(
 
 
 def _safe_id(prefix: str, name: str, index: int) -> str:
-    digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]
+    digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:8]
     slug = re.sub(r"[^A-Za-z0-9_]", "_", name).strip("_")
     if not slug:
         slug = "item"

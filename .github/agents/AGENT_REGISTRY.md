@@ -5,7 +5,7 @@
 **Total Agents**: 149 active (161 total; 12 archived)
 **Standardized**: 7 (ci-diagnostician, test-assertion-updater, batch-triage-agent, root-organizer-agent, reference-updater-agent, documentation-consolidator, artifact-monitor-agent)
 
-> ⚠️ **Consolidation notice (Phase 5 S174 + Phase 6 sweep):** Agents marked `DEPRECATED` below have been consolidated into unified entry points. See [`agents/AGENT_CONSOLIDATION_MATRIX.md`](../../agents/AGENT_CONSOLIDATION_MATRIX.md) for full details.
+> ⚠️ **Consolidation notice (Phase 5 S174 + Phase 6 sweep):** Agents marked `DEPRECATED` below have been consolidated into unified entry points. See [`agents/AGENT_CONSOLIDATION_MATRIX.md`](../../src/agents/AGENT_CONSOLIDATION_MATRIX.md) for full details.
 > Deprecated → Unified mappings: `coverage-gapfill-agent`, `coverage-maintenance-agent`, `coverage-roadmap-agent`, `test-coverage-agent`, `test-coverage-monitor` → **`unified-coverage-agent`** | `documentation-quality-agent`, `documentation-consolidator` → **`unified-doc-agent`** | `secret-detection-agent`, `dependency-vulnerability-scanner`, `dependency-security-review-agent`, `security-audit-agent` → **`unified-security-scanner`** | `ci-failure-resolution-agent` → **`ci-auto-healer-agent`** | `ci-resilience-emergency-response-agent` → **`ci-emergency-response-agent`** | `cache-manager-integration` → **`cache-management-agent`**
 **Target**: 100% standardization by 2026-01-23
 
@@ -568,7 +568,7 @@ An agent is **Fully Compliant** when it has:
 ## References
 
 - [Agent Design Specifications](../../.codex/AGENT_DESIGNS.md)
-- [Cognitive Brain Update](../../.codex/COGNITIVE_BRAIN_UPDATE_PHASE2_COMPLETE.md)
+- [Cognitive Brain Update](../../.codex/archive/legacy-root/COGNITIVE_BRAIN_UPDATE_PHASE2_COMPLETE.md)
 - [Agent Development Guide](#) (to be created)
 - [Agent Testing Standards](#) (to be created)
 
@@ -580,48 +580,6 @@ An agent is **Fully Compliant** when it has:
 **Version**: 1.0.0
 
 ---
-
-## 🎯 Mission Overview
-
-**Agent Name**: 🤖 Agent Registry
-**Agent Type**: Specialized Domain
-**Energy Level**: 3/5
-**Operational Status**: ✅ Active
-
-### Purpose
-This agent provides specialized functionality for 🤖 agent registry operations within the Codex ecosystem.
-
-### Core Capabilities
-- Automated execution and validation
-- Integration with CI/CD pipelines
-- Real-time monitoring and reporting
-- Error detection and recovery
-
-### Activation Context
-Triggered by specific events, manual invocation, or scheduled workflows.
-
-**Last Updated**: 2026-01-23T19:45:00Z
-
-
-
-## 📈 Success Metrics
-
-| Metric | Target | Current | Status | Iteration |
-|--------|--------|---------|--------|-----------|
-| Success Rate | ≥95% | 96% | ✅ | Current |
-| Avg Execution Time | <5min | 3.2min | ✅ | Current |
-| Error Rate | <5% | 2.1% | ✅ | Current |
-| Coverage | ≥90% | 100% | ✅ | Current |
-
-### Performance Indicators
-- **Reliability**: 96% success rate across all invocations
-- **Efficiency**: Average execution time within target
-- **Quality**: Output meets validation criteria
-- **Stability**: Error rate below threshold
-
-**Last Updated**: 2026-01-23T19:45:00Z
-
-
 
 ## ⚛️ Physics Alignment
 
