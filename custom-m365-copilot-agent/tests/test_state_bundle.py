@@ -13,7 +13,6 @@ import pytest
 CATALOG_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CATALOG_ROOT))
 
-import tools.state_bundle as state_bundle_module
 from tools.state_bundle import (  # noqa: E402
     LEDGER_NAME,
     MANIFEST_NAME,
@@ -21,6 +20,7 @@ from tools.state_bundle import (  # noqa: E402
     append_ledger_entry,
     export_state_bundle,
     read_ledger,
+    read_safe_state_zip,
     rehydrate_state_bundle,
     verify_state_bundle,
 )
@@ -83,7 +83,7 @@ def test_rehydrate_reads_archive_once_and_reuses_verified_entries(
         bundle = root / "state.zip"
         export_state_bundle(source, bundle, "One-read rehydration")
 
-        real_read = state_bundle_module.read_safe_state_zip
+        real_read = read_safe_state_zip
         calls = 0
 
         def counted_read(path: str | Path) -> dict[str, bytes]:
@@ -94,7 +94,10 @@ def test_rehydrate_reads_archive_once_and_reuses_verified_entries(
                 archive.comment = b"mutated-after-read"
             return entries
 
-        monkeypatch.setattr(state_bundle_module, "read_safe_state_zip", counted_read)
+        monkeypatch.setattr(
+            "tools.state_bundle.read_safe_state_zip",
+            counted_read,
+        )
         destination = root / "rehydrated"
         rehydrated = rehydrate_state_bundle(bundle, destination)
 

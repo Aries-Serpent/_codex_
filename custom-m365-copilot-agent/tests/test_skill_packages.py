@@ -104,6 +104,10 @@ def test_rubber_duck_adversarial_skill_is_advisory_and_read_only() -> None:
     assert "parallel hypothesis spaces" in skill_text.lower()
     assert "cross-cutting dissent" in skill_text.lower()
     assert "irreducible uncertainty" in skill_text.lower()
+    assert "converged_for_authorized_decision" in skill_text
+    assert "ready_for_authorized_decision" not in skill_text
+    assert "converged_for_authorized_decision" in output_text
+    assert "ready_for_authorized_decision" not in output_text
     assert "approval_authority: false" in output_text
     assert "production_proof: false" in output_text
     assert "**Title:** Rubber-Duck Adversarial" in host_text
@@ -519,6 +523,20 @@ def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
     )
     assert private_url["status"] == "unknown"
     assert "private or credential-bearing URL" in str(private_url["error"])
+
+    pii_payload = run_capacity(
+        {
+            "tenant_owner": "alice@example.com",
+            "capabilities": [
+                {
+                    "capability": "Private Identity",
+                    "scope": "tenant",
+                }
+            ],
+        }
+    )
+    assert pii_payload["status"] == "unknown"
+    assert "private identity" in str(pii_payload["error"])
 
     markdown_run = subprocess.run(
         [sys.executable, str(script)],
@@ -1329,6 +1347,42 @@ def test_easm_authority_resolver_prefers_latest_effective_time() -> None:
         payload = json.loads(result.stdout)
         assert payload["status"] == "RESOLVED"
         assert payload["controlling_source"]["source_id"] == "new"
+
+
+def test_easm_evaluation_harness_ignores_fenced_heading_examples() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        response = root / "response.txt"
+        response.write_text(
+            "\n".join(
+                [
+                    "```markdown",
+                    "## Direct Answer",
+                    "## Evidence",
+                    "## Verified Facts",
+                    "## Inferences",
+                    "## Assumptions",
+                    "## Gaps",
+                    "## Next Actions",
+                    "## Confidence & Source Assessment",
+                    "```",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-evaluation-harness" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(response)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 1
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "FAIL"
+        assert "missing required heading" in payload["errors"]
+        assert "heading_count" not in payload
 
 
 def test_easm_evaluation_harness_confidence_gate() -> None:

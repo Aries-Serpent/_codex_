@@ -42,6 +42,74 @@ def test_new_agent_creates_workspace() -> None:
         )
 
 
+def test_new_agent_truncates_name_to_v1_9_limit() -> None:
+    with tempfile.TemporaryDirectory(dir=temp_root()) as temp:
+        long_name = "A" * 45
+        result = create_agent(
+            long_name,
+            temp,
+            template="basic-agent",
+        )
+        manifest = json.loads(
+            (Path(result["destination"]) / "agent.json").read_text(encoding="utf-8")
+        )
+        assert manifest["name"] == "A" * 30
+        assert len(manifest["name"]) <= 30
+
+
+def test_knowledge_template_copies_placeholder() -> None:
+    with tempfile.TemporaryDirectory(dir=temp_root()) as temp:
+        result = create_agent(
+            "Knowledge Review Agent",
+            temp,
+            template="knowledge-agent",
+        )
+        placeholder = Path(result["destination"]) / "knowledge" / "placeholder.md"
+        assert placeholder.is_file()
+
+
+def test_power_agent_declared_name_is_truncated() -> None:
+    power_root = PROJECT_ROOT.parent / "power-automate-d365-flow-expert"
+    sys.path.insert(0, str(power_root / "tools"))
+    try:
+        from new_agent import copy_scaffold
+
+        with tempfile.TemporaryDirectory(dir=temp_root()) as temp:
+            long_name = "P" * 45
+            result = copy_scaffold(long_name, temp)
+            app_manifest_path = (
+                Path(result["destination"]) / "appPackage" / "manifest.json"
+            )
+            declarative_path = (
+                Path(result["destination"])
+                / "appPackage"
+                / "agents"
+                / "power-automate-d365-flow-expert.json"
+            )
+            app_manifest = json.loads(app_manifest_path.read_text(encoding="utf-8"))
+            declarative = json.loads(declarative_path.read_text(encoding="utf-8"))
+            assert app_manifest["name"]["short"] == "P" * 30
+            assert declarative["name"] == "P" * 30
+            assert len(declarative["name"]) <= 30
+    finally:
+        sys.path.pop(0)
+
+
+def test_checked_in_eval_set_matches_generator_default() -> None:
+    sys.path.insert(0, str(PROJECT_ROOT / "tools"))
+    try:
+        from generate_eval_set import generate_eval_set
+
+        cases = generate_eval_set(8, seed=0)
+        eval_path = PROJECT_ROOT / "evals" / "eval-set.jsonl"
+        checked_lines = eval_path.read_text(encoding="utf-8").splitlines()
+        checked = [json.loads(line) for line in checked_lines if line.strip()]
+        assert len(checked) == len(cases) == 8
+        assert {case["name"] for case in checked} == {case["name"] for case in cases}
+    finally:
+        sys.path.pop(0)
+
+
 def test_new_agent_rejects_destination_outside_catalog() -> None:
     with tempfile.TemporaryDirectory(dir="/tmp") as temp:
         try:

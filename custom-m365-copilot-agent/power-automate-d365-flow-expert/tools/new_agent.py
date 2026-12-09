@@ -56,7 +56,9 @@ def copy_scaffold(
     try:
         destination_root.relative_to(CATALOG_ROOT.resolve())
     except ValueError as exc:
-        raise ValueError("Destination must remain under custom-m365-copilot-agent/") from exc
+        raise ValueError(
+            "Destination must remain under custom-m365-copilot-agent/"
+        ) from exc
 
     output_dir = destination_root / slugify(name)
     if output_dir.exists():
@@ -95,7 +97,7 @@ def copy_scaffold(
     if agent_manifest_path.is_file():
         agent_manifest = json.loads(agent_manifest_path.read_text(encoding="utf-8"))
         agent_manifest["id"] = FIXED_GUID
-        agent_manifest["name"] = name
+        agent_manifest["name"] = name[:30].strip() or "Power Automate D365 Expert"
         agent_manifest_path.write_text(
             json.dumps(agent_manifest, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",

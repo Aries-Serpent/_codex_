@@ -121,6 +121,15 @@ SECRET_PATTERNS = (
     re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
 )
 
+PII_PATTERNS = (
+    re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE),
+    re.compile(r"\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b"),
+    re.compile(
+        r"\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-" r"[89ab][0-9a-f]{3}-[0-9a-f]{12}\b",
+        re.IGNORECASE,
+    ),
+)
+
 FORBIDDEN_PATHS = (
     "/.git/",
     "/.github/",
@@ -195,7 +204,7 @@ def _confidence(value: Any) -> float | str:
             if math.isfinite(parsed) and 0 <= parsed <= 1:
                 return parsed
         except ValueError:
-            pass
+            return "unknown"
     return "unknown"
 
 
@@ -275,6 +284,9 @@ def _reject_sensitive_text(value: Any, location: str) -> None:
     for pattern in SECRET_PATTERNS:
         if pattern.search(value):
             raise ValueError(f"{location} contains secret-shaped content")
+    for pattern in PII_PATTERNS:
+        if pattern.search(value):
+            raise ValueError(f"{location} contains private identity-shaped content")
 
 
 def _official_source_urls(values: Iterable[str]) -> tuple[list[str], list[str]]:
@@ -361,7 +373,6 @@ def _normalize_evidence_row(
     if attribution not in {"supplied", "observed", "documented", "unknown"}:
         attribution = "unknown"
 
-    evidence_source = evidence_source
     tenant_scope = _text(item.get("tenant_scope")) or tenant_scope
     user_scope = _text(item.get("user_scope")) or user_scope
     evidence_date = _text(
@@ -911,6 +922,195 @@ def load_payload(value: str | None) -> dict[str, Any]:
             raise ValueError(f"Input must be JSON or CSV: {exc}") from exc
 
 
+def _safe_output_text(value: Any, max_chars: int = 160) -> str:
+    """Redact private values before a JSON or Markdown stdout sink."""
+    text = _text(value)
+    if not text:
+        return "[REDACTED]"
+    for pattern in PII_PATTERNS:
+        text = pattern.sub("[REDACTED]", text)
+    for pattern in SECRET_PATTERNS:
+        text = pattern.sub("[REDACTED]", text)
+    for forbidden in ("Aries-Serpent/_codex_", ".github/", ".codex/", "/.git/", "/.vscode/"):
+        text = re.sub(re.escape(forbidden), "[REDACTED_PATH]", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bhttps?://[^\s<|]+", "[REDACTED_URL]", text, flags=re.IGNORECASE)
+    return text[:max_chars]
+
+
+def _safe_output_date(value: Any) -> str:
+    text = _text(value)
+    return text if _parse_iso_date(text) is not None else "unknown"
+
+
+def _safe_output_result(result: dict[str, Any]) -> dict[str, Any]:
+    """Build an allowlisted stdout payload without raw free-text evidence."""
+    summary = result.get("summary")
+    if not isinstance(summary, dict):
+        summary = {}
+    safe_summary = {state: int(summary.get(state, 0)) for state in sorted(OUTCOME_STATES)}
+
+    allowed_enums = {
+        "entitlement": ENTITLEMENT_VALUES,
+        "tenant_policy": POLICY_VALUES,
+        "assignment": ASSIGNMENT_VALUES,
+        "availability": AVAILABILITY_VALUES,
+        "billing": BILLING_VALUES,
+        "knowledge_permissions": KNOWLEDGE_VALUES,
+        "lifecycle": LIFECYCLE_VALUES,
+    }
+    safe_rows: list[dict[str, Any]] = []
+    for row in result.get("capability_matrix", []):
+        if not isinstance(row, dict):
+            continue
+        safe_row = {
+            "outcome": (
+                row.get("outcome")
+                if row.get("outcome") in OUTCOME_STATES
+                else "INSUFFICIENT_EVIDENCE"
+            ),
+            "entitlement": (
+                row.get("entitlement")
+                if row.get("entitlement") in allowed_enums["entitlement"]
+                else "unknown"
+            ),
+            "tenant_policy": (
+                row.get("tenant_policy")
+                if row.get("tenant_policy") in allowed_enums["tenant_policy"]
+                else "unknown"
+            ),
+            "assignment": (
+                row.get("assignment")
+                if row.get("assignment") in allowed_enums["assignment"]
+                else "unknown"
+            ),
+            "availability": (
+                row.get("availability")
+                if row.get("availability") in allowed_enums["availability"]
+                else "unknown"
+            ),
+            "billing": (
+                row.get("billing") if row.get("billing") in allowed_enums["billing"] else "unknown"
+            ),
+            "knowledge_permissions": (
+                row.get("knowledge_permissions")
+                if row.get("knowledge_permissions") in allowed_enums["knowledge_permissions"]
+                else "unknown"
+            ),
+            "lifecycle": (
+                row.get("lifecycle")
+                if row.get("lifecycle") in allowed_enums["lifecycle"]
+                else "unknown"
+            ),
+            "evidence_date": _safe_output_date(row.get("evidence_date")),
+            "evidence_type": _safe_output_text(row.get("evidence_type"), 80),
+            "attribution": _safe_output_text(row.get("attribution"), 40),
+            "freshness": _safe_output_text(row.get("freshness"), 40),
+            "evidence_ref_count": (
+                len(row.get("evidence_refs", []))
+                if isinstance(row.get("evidence_refs"), list)
+                else 0
+            ),
+            "source_url_count": (
+                len(row.get("source_urls", [])) if isinstance(row.get("source_urls"), list) else 0
+            ),
+            "contradiction_count": (
+                len(row.get("contradictory_evidence", []))
+                if isinstance(row.get("contradictory_evidence"), list)
+                else 0
+            ),
+            "missing_required_field_count": (
+                len(row.get("missing_required_fields", []))
+                if isinstance(row.get("missing_required_fields"), list)
+                else 0
+            ),
+        }
+        safe_rows.append(safe_row)
+
+    handoff = result.get("handoff")
+    if not isinstance(handoff, dict):
+        handoff = {}
+    target = _text(handoff.get("target_agent_or_skill"))
+    if target not in {
+        "m365-copilot-agent-architect",
+        "m365-copilot-capacity-auditor",
+        "rubber-duck-adversarial",
+    }:
+        target = "m365-copilot-agent-architect"
+    current_state = _text(handoff.get("current_state"))
+    if current_state not in {
+        "insufficient-or-tenant-dependent",
+        "confirmed-capabilities-only",
+        "blocked-or-requires-action",
+        "insufficient-evidence",
+    }:
+        current_state = "insufficient-evidence"
+    confidence = _text(handoff.get("confidence"))
+    if confidence not in {"high", "mixed", "unknown"}:
+        confidence = "unknown"
+
+    return {
+        "schema": "m365.capacity-auditor.v1",
+        "status": "pass" if result.get("status") == "pass" else "unknown",
+        "objective": "[REDACTED_FREE_TEXT]",
+        "tenant_scope": "[REDACTED]",
+        "user_scope": "[REDACTED]",
+        "source_cutoff": _safe_output_date(result.get("source_cutoff")),
+        "summary": safe_summary,
+        "capability_matrix": safe_rows,
+        "missing_evidence": [
+            _safe_output_text(item, 80)
+            for item in result.get("missing_evidence", [])
+            if isinstance(item, str)
+        ],
+        "next_verification_tests": [
+            "[REDACTED_NEXT_VERIFICATION]" for _ in result.get("next_verification_tests", [])
+        ],
+        "source_references": {
+            "evidence_ref_count": (
+                len(result.get("source_references", {}).get("evidence_refs", []))
+                if isinstance(result.get("source_references", {}), dict)
+                else 0
+            ),
+            "source_urls": _official_source_urls(
+                result.get("source_references", {}).get("source_urls", [])
+                if isinstance(result.get("source_references", {}), dict)
+                else []
+            )[0],
+        },
+        "handoff": {
+            "target_agent_or_skill": target,
+            "objective": "[REDACTED_FREE_TEXT]",
+            "tenant_scope": "[REDACTED]",
+            "user_scope": "[REDACTED]",
+            "evidence_cutoff": _safe_output_date(handoff.get("evidence_cutoff")),
+            "current_state": current_state,
+            "confirmed_enablement_count": len(handoff.get("confirmed_enablement", [])),
+            "confirmed_disabled_count": len(handoff.get("confirmed_disabled", [])),
+            "insufficient_evidence_count": len(handoff.get("insufficient_evidence", [])),
+            "missing_evidence_count": len(handoff.get("missing_evidence", [])),
+            "tenant_action_count": len(handoff.get("tenant_action_required", [])),
+            "evidence_ref_count": len(handoff.get("evidence_refs", [])),
+            "source_url_count": len(handoff.get("source_urls", [])),
+            "next_verification_test_count": len(handoff.get("next_verification_tests", [])),
+            "package_action_count": len(handoff.get("package_actions", [])),
+            "contradiction_count": len(handoff.get("contradictions", [])),
+            "confidence": confidence,
+            "external_feedback_needed": True,
+            "approval_authority": False,
+            "live_mutation": False,
+            "deployment_authorized": False,
+            "production_proof": False,
+        },
+        "authorization": {
+            "live_mutation": False,
+            "approval_authority": False,
+            "deployment_authorized": False,
+            "production_proof": False,
+        },
+        "error": _safe_output_text(result.get("error"), 160) if result.get("error") else None,
+    }
+
+
 def main(argv: Iterable[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Normalize uploaded M365 Copilot capacity evidence offline"
@@ -941,19 +1141,20 @@ def main(argv: Iterable[str] | None = None) -> int:
             },
         }
 
+    safe_result = _safe_output_result(result)
     if args.json:
-        print(json.dumps(result, indent=2, sort_keys=True))
+        print(json.dumps(safe_result, indent=2, sort_keys=True))
         return 0
 
     print("# M365 Copilot Capacity Audit")
     print()
-    print(f"- Objective: {result.get('objective', 'unknown')}")
-    print(f"- Tenant scope: {result.get('tenant_scope', 'unknown')}")
-    print(f"- User scope: {result.get('user_scope', 'unknown')}")
-    print(f"- Source cutoff: {result.get('source_cutoff', 'unknown')}")
-    print(f"- Status: {result.get('status', 'unknown')}")
-    if result.get("error"):
-        print(f"- Error: {result['error']}")
+    print(f"- Objective: {safe_result.get('objective', 'unknown')}")
+    print(f"- Tenant scope: {safe_result.get('tenant_scope', 'unknown')}")
+    print(f"- User scope: {safe_result.get('user_scope', 'unknown')}")
+    print(f"- Source cutoff: {safe_result.get('source_cutoff', 'unknown')}")
+    print(f"- Status: {safe_result.get('status', 'unknown')}")
+    if safe_result.get("error"):
+        print(f"- Error: {safe_result['error']}")
     print()
     print("## Capability matrix")
     print()
@@ -964,7 +1165,7 @@ def main(argv: Iterable[str] | None = None) -> int:
         "| Evidence refs | Source URLs | Contradictions | Next verification |"
     )
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
-    for row in result.get("capability_matrix", []):
+    for row in safe_result.get("capability_matrix", []):
         print(
             "| "
             + " | ".join(
@@ -984,11 +1185,10 @@ def main(argv: Iterable[str] | None = None) -> int:
                     str(row.get("evidence_type", "unknown")),
                     str(row.get("attribution", "unknown")),
                     str(row.get("freshness", "unknown")),
-                    "<br>".join(str(ref) for ref in row.get("evidence_refs", [])) or "none",
-                    "<br>".join(str(url) for url in row.get("source_urls", [])) or "none",
-                    "<br>".join(str(item) for item in row.get("contradictory_evidence", []))
-                    or "none",
-                    str(row.get("next_verification", "unknown")),
+                    str(row.get("evidence_ref_count", 0)),
+                    str(row.get("source_url_count", 0)),
+                    str(row.get("contradiction_count", 0)),
+                    "[REDACTED_NEXT_VERIFICATION]",
                 ]
             )
             + " |"
@@ -996,7 +1196,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     print()
     print("## Missing evidence")
     print()
-    missing = result.get("missing_evidence", [])
+    missing = safe_result.get("missing_evidence", [])
     if missing:
         for item in missing:
             print(f"- {item}")
@@ -1005,7 +1205,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     print()
     print("## Next verification tests")
     print()
-    next_tests = result.get("next_verification_tests", [])
+    next_tests = safe_result.get("next_verification_tests", [])
     if next_tests:
         for item in next_tests:
             print(f"- {item}")
@@ -1015,7 +1215,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     print("## Agent Architect handoff")
     print()
     print("```json")
-    print(json.dumps(result.get("handoff", {}), indent=2, sort_keys=True))
+    print(json.dumps(safe_result.get("handoff", {}), indent=2, sort_keys=True))
     print("```")
     return 0
 

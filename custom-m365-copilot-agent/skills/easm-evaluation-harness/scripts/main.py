@@ -21,6 +21,24 @@ def section_text(text: str, heading: str) -> str:
     return text[start:]
 
 
+def strip_fenced_regions(text: str) -> str:
+    """Remove fenced code blocks before structural heading validation."""
+    lines = text.splitlines()
+    visible: list[str] = []
+    fence_char: str | None = None
+    for line in lines:
+        match = re.match(r"^\s*(```+|~~~+)", line)
+        if fence_char is not None:
+            if match and match.group(1)[0] == fence_char:
+                fence_char = None
+            continue
+        if match:
+            fence_char = match.group(1)[0]
+            continue
+        visible.append(line)
+    return "\n".join(visible)
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print(
@@ -33,7 +51,7 @@ def main(argv: list[str]) -> int:
         )
         return 2
 
-    text = Path(argv[1]).read_text(encoding="utf-8")
+    text = strip_fenced_regions(Path(argv[1]).read_text(encoding="utf-8"))
     heads = [
         "Direct Answer",
         "Evidence",

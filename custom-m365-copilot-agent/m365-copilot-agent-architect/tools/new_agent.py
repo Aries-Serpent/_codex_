@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -36,7 +37,7 @@ def create_agent(
 
     manifest = json.loads(source_manifest.read_text(encoding="utf-8"))
     manifest["id"] = guid
-    manifest["name"] = name
+    manifest["name"] = name[:30].strip() or "M365 Copilot Agent"
 
     destination_root = Path(destination).expanduser().resolve()
     try:
@@ -63,6 +64,10 @@ def create_agent(
             f"You are {name}. Follow approved scope and acceptance criteria.\n",
             encoding="utf-8",
         )
+
+    knowledge = template_dir / "knowledge"
+    if knowledge.is_dir():
+        shutil.copytree(knowledge, output_dir / "knowledge", dirs_exist_ok=False)
     return {
         "name": name,
         "template": template,

@@ -78,19 +78,6 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
 
     Returns the agent ID string (e.g. "ci-testing-agent").
     """
-    reconciler_terms = (
-        "rubber-duck-reconciler",
-        "rubber duck",
-        "rubber-duck",
-        "adversarial reasoning",
-        "azimuthal reasoning",
-        "parallel hypothesis",
-        "irreducible uncertainty",
-    )
-    task_lower = task_description.lower()
-    if any(term in task_lower for term in reconciler_terms):
-        return "rubber-duck-reconciler"
-
     # Strategy 1: FAISS semantic search (requires Phase 3 index)
     try:
         from scripts.ci.query_corpus import query as corpus_query  # type: ignore[import]

@@ -1,6 +1,8 @@
 {"difficulty": "easy", "expected_skill": "requirements-clarifier", "id": "architect-001", "input": "The user gives only a one-line request.", "name": "requirements-vague"}
 {"difficulty": "medium", "expected_skill": "manifest-author", "id": "architect-002", "input": "Review a manifest with one missing instruction file.", "name": "manifest-review"}
 {"difficulty": "medium", "expected_skill": "capability-designer", "id": "architect-003", "input": "Choose the least-capability design for document Q&A.", "name": "capability-minimum"}
+{"difficulty": "easy", "expected_skill": "standalone-import-advisor", "id": "architect-004", "input": "Ask whether a package is ready for standalone M365 import.", "name": "standalone-import"}
 {"difficulty": "medium", "expected_skill": "skill-designer", "id": "architect-005", "input": "Validate a skill missing its description field.", "name": "skill-frontmatter"}
 {"difficulty": "medium", "expected_skill": "knowledge-designer", "id": "architect-006", "input": "A source may be stale and owner approval is missing.", "name": "knowledge-freshness"}
 {"difficulty": "easy", "expected_skill": "package-assembler", "id": "architect-007", "input": "Build a package that could gain an unwanted wrapper directory.", "name": "package-root"}
+{"difficulty": "medium", "expected_skill": "package-validator", "id": "architect-008", "input": "A draft contains a password-like assignment.", "name": "secret-check"}

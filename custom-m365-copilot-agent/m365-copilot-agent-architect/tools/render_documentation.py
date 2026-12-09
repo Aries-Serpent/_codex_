@@ -45,7 +45,11 @@ def render_overview(source: str | Path) -> str:
     )
 
     tool_dir = root / "tools"
-    tools = sorted(path.stem for path in tool_dir.glob("*.py")) if tool_dir.is_dir() else []
+    tools = (
+        sorted(path.stem for path in tool_dir.glob("*.py"))
+        if tool_dir.is_dir()
+        else []
+    )
 
     lines = [
         "# Generated Workspace Overview",
@@ -68,8 +72,8 @@ def render_overview(source: str | Path) -> str:
             "## Validation",
             "",
             "Run `python tools/build_package.py`, then "
-            "`python tools/validate_package.py "
-            "appPackage/build/m365-copilot-agent-architect.zip`.",
+            + "`python tools/validate_package.py "
+            + "appPackage/build/m365-copilot-agent-architect.zip`.",
             "",
         ]
     )
@@ -88,7 +92,10 @@ def main() -> int:
         rendered = render_overview(args.source)
         output = require_catalog_output(args.output)
         if args.check:
-            changed = not output.is_file() or output.read_text(encoding="utf-8") != rendered
+            changed = (
+                not output.is_file()
+                or output.read_text(encoding="utf-8") != rendered
+            )
             result = {"output": str(output), "changed": changed}
             if changed:
                 print("DOCUMENTATION OUT OF DATE", file=sys.stderr)

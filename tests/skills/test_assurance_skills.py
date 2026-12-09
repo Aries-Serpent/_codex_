@@ -399,6 +399,22 @@ def test_orchestrator_routes_rubber_duck_requests_locally():
     )
 
 
+def test_orchestrator_rubber_duck_top_k_cardinality():
+    selected = select_specialist(
+        "perform parallel hypothesis and adversarial reasoning review",
+        top_k=3,
+    )
+    assert "rubber-duck-reconciler" in selected.splitlines()
+
+
+def test_orchestrator_rubber_duck_top_k_cardinality():
+    selected = select_specialist(
+        "perform parallel hypothesis and adversarial reasoning review",
+        top_k=3,
+    )
+    assert "rubber-duck-reconciler" in selected.splitlines()
+
+
 def test_offline_signal_brief_review_validation_bundle(monkeypatch):
     import socket
 

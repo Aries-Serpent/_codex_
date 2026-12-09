@@ -91,7 +91,7 @@ counterexamples.
 Return the contract in `references/output-contract.md`. The result must label
 authorization and execution as false and must distinguish:
 
-- `ready_for_authorized_decision`: no remaining declared blocker;
+- `converged_for_authorized_decision`: no remaining declared blocker;
 - `continue`: another bounded refinement cycle is justified;
 - `stop_safely`: an unresolved blocker or budget limit stops affected work;
 - `irreducible_uncertainty`: no discriminating evidence remains;

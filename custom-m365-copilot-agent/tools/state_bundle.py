@@ -256,6 +256,8 @@ def append_ledger_entry(
 
             os.fsync(handle.fileno())
         except OSError:
+            # Fsync is a best-effort durability signal; ledger append already
+            # completed and must remain non-fatal across restricted hosts.
             pass
     return entry
 
@@ -314,6 +316,8 @@ def _collect_directory_payload(
                 if path.resolve() == output_path.resolve():
                     continue
             except OSError:
+                # A path-resolution failure is non-fatal for payload collection;
+                # the normal file read below remains the definitive check.
                 pass
         data = path.read_bytes()
         if len(data) > MAX_STATE_FILE_BYTES:

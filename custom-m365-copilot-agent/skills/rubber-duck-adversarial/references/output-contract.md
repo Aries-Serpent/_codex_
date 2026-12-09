@@ -32,7 +32,7 @@ Authorization/execution/production fields
 
 | State | Meaning |
 |---|---|
-| `ready_for_authorized_decision` | Required evidence is sufficient for a separate authorized decision; not approval |
+| `converged_for_authorized_decision` | Required evidence is sufficient for a separate authorized decision; not approval |
 | `continue` | Another bounded refinement cycle is justified |
 | `stop_safely` | A blocker or budget limit stops affected work |
 | `irreducible_uncertainty` | Repeated refinement has no new discriminating evidence within declared scope |
