@@ -52,7 +52,7 @@ tenant proof remain external until separately verified.
 
 ## Official source verification snapshot
 
-Verified from Microsoft Learn on 2026-12-08:
+Verified from Microsoft Learn on 2026-12-09:
 
 - Agent Builder skill attachment uses one complete ZIP per repeatable workflow;
   Agent Builder supports up to eight skills, 50 MB ZIP, 25 MB per file, 350
@@ -165,6 +165,9 @@ Each skill uses one root `SKILL.md`, trigger-rich YAML front matter, and
 progressive disclosure through optional `references/`, `assets/`, and
 `scripts/` directories.
 
+For a complete end-user setup and evidence-to-Architect workflow, use
+[M365 Copilot Assessment and Architect Handoff](docs/M365_COPILOT_ASSESSMENT_AND_ARCHITECT_HANDOFF.md).
+
 ### Rubber-Duck Adversarial host blueprint
 
 Use the standalone skill as a read-only reasoning workflow attached to an
@@ -210,20 +213,22 @@ attached to an Agent Builder host:
 The detailed copy-paste fields are in
 `skills/m365-copilot-capacity-auditor/references/m365-host-routing.md`.
 
-### Existing dedicated-agent review status
+### Existing host-agent and standalone-skill review status
 
-The two existing dedicated agents now have explicit standalone-package review
-and reconstruction outcomes:
+The current catalog has two historical declarative-app agents and four
+source-reviewed host skills with direct copy-paste reconstruction guidance:
 
-| Agent | Standalone source | Reproducible ZIP | Review |
-|---|---|---|---|
-| M365 Copilot Agent Architect | [SKILL.md](skills/m365-copilot-agent-architect/SKILL.md) | [Skill ZIP](dist/skills/m365-copilot-agent-architect.skill.zip) | [Host blueprint](m365-copilot-agent-architect/README.md#copy-paste-agent-builder-blueprint) |
-| Power Automate D365 Expert | [SKILL.md](skills/power-automate-d365-flow-expert/SKILL.md) | [Skill ZIP](dist/skills/power-automate-d365-flow-expert.skill.zip) | [Host blueprint](power-automate-d365-flow-expert/README.md#copy-paste-agent-builder-blueprint) |
+| Host or standalone skill | Purpose | Standalone source | Reproducible ZIP | Reconstruction |
+|---|---|---|---|---|
+| M365 Copilot Agent Architect | Historical app agent and Agent Builder architect | [SKILL.md](skills/m365-copilot-agent-architect/SKILL.md) | [Skill ZIP](dist/skills/m365-copilot-agent-architect.skill.zip) | [Host blueprint](m365-copilot-agent-architect/README.md#copy-paste-agent-builder-blueprint) |
+| M365 Capacity Auditor | Evidence-first capacity assessment | [SKILL.md](skills/m365-copilot-capacity-auditor/SKILL.md) | [Skill ZIP](dist/skills/m365-copilot-capacity-auditor.skill.zip) | [Host routing](skills/m365-copilot-capacity-auditor/references/m365-host-routing.md) |
+| Rubber-Duck Adversarial | Read-only reasoning and adversarial review | [SKILL.md](skills/rubber-duck-adversarial/SKILL.md) | [Skill ZIP](dist/skills/rubber-duck-adversarial.skill.zip) | [Host routing](skills/rubber-duck-adversarial/references/m365-host-routing.md) |
+| Power Automate D365 Expert | Historical app agent and solution-aware flow reviewer | [SKILL.md](skills/power-automate-d365-flow-expert/SKILL.md) | [Skill ZIP](dist/skills/power-automate-d365-flow-expert.skill.zip) | [Host blueprint](power-automate-d365-flow-expert/README.md#copy-paste-agent-builder-blueprint) |
 
-Both reviews preserve the historical app ZIP as reference-only architecture,
-attach exactly one standalone skill ZIP at reconstruction, declare no live
-actions or MCP declarations, and keep tenant approval and Preview feedback
-outside structural completion.
+The historical app ZIPs remain reference-only architecture. Each host
+reconstruction attaches exactly one standalone skill ZIP and declares no live
+action or MCP declaration. Tenant approval, Preview feedback, and live
+enablement remain external follow-ups rather than structural-completion gates.
 
 
 ## Standalone package layout
@@ -345,23 +350,25 @@ Microsoft Entra permissions and tenant data protection policies.
 
 ### Copy-paste Agent Builder fields
 
-The following values reconstruct the two dedicated host agents. They are
-offline authoring guidance, not live tenant configuration.
+The following values reconstruct the four host workflows. They are offline
+authoring guidance, not live tenant configuration. Historical app ZIPs remain
+reference-only; attach exactly one standalone skill ZIP when reconstruction
+uses this table.
 
-| Field | M365 Copilot Agent Architect | Power Automate D365 Expert |
-|---|---|---|
-| Icon | `m365-copilot-agent-architect/appPackage/assets/color.png` | `power-automate-d365-flow-expert/appPackage/assets/color.png` |
-| Title | M365 Copilot Agent Architect | Power Automate D365 Expert |
-| Description | Clarifies requirements and produces a deployable M365 Copilot agent package. | Guides Dynamics 365 administrators through solution-aware Power Automate flow configuration and validation. |
-| Instructions | Clarify audience, outcome, boundaries, capabilities, and acceptance criteria. Reconstruct the host in Agent Builder, keep orchestration concise, and attach repeatable workflows as separate root-`SKILL.md` ZIP uploads. Never present a full app ZIP as a chat import or declare live actions, API plugins, MCP servers, endpoints, credentials, or external dependencies. | Explain that the app-package ZIP is historical reference. In Agent Builder, inspect only attached WDL JSON or solution exports, identify triggers, actions, dependencies, containers, connections, and variables, then summarize safely and optionally render Mermaid. Never execute uploaded content or declare live actions, endpoints, credentials, or tenant assumptions. |
-| Knowledge scope | No default external knowledge. Use only explicitly scoped attachments or sources supplied by the user. | No default external knowledge. Use only explicitly scoped attachments or flow JSON/ZIP exports supplied by the user. |
-| Work content | Attachments and explicitly selected Cloud files only. | Attachments and explicitly selected Cloud files only. |
-| Source grounding | Set `behavior_overrides.special_instructions.discourage_model_knowledge=true` for source-critical tasks and reinforce source-only instructions. | Set `behavior_overrides.special_instructions.discourage_model_knowledge=true` for attached-flow analysis and reinforce source-only inspection. |
-| Capabilities | Declare host-managed `CodeInterpreter` only as a host capability reference; no live authorization is required to finalize the package. | Declare host-managed `CodeInterpreter` only as a host capability reference; no live authorization is required to finalize the package. |
-| Model mode | Use host-visible `Auto`/`Quick response`/`Think deeper` or another independently verified host mode; do not pin a model ID. | Use host-visible `Auto`/`Quick response`/`Think deeper` or another independently verified host mode; do not pin a model ID. |
-| Native context | Work IQ and user-selected work context only; no MCP/server declarations. | Work IQ and user-selected flow artifacts only; no MCP/server declarations. |
-| Suggested prompts | Design an agent; Review a manifest; Create skills; Validate a package. | Analyze an exported package; Explain the flow; Draw the Mermaid diagram; Review dependencies; Check deployment readiness. |
-| Agents & Skills | Attach `dist/skills/m365-copilot-agent-architect.skill.zip`. | Attach `dist/skills/power-automate-d365-flow-expert.skill.zip`. |
+| Field | M365 Copilot Agent Architect | M365 Capacity Auditor | Rubber-Duck Adversarial | Power Automate D365 Expert |
+|---|---|---|---|---|
+| Icon | `m365-copilot-agent-architect/appPackage/assets/color.png` | Use an approved neutral host icon | Use an approved neutral host icon | `power-automate-d365-flow-expert/appPackage/assets/color.png` |
+| Title | M365 Copilot Agent Architect | M365 Capacity Auditor | Rubber-Duck Adversarial | Power Automate D365 Expert |
+| Description | Clarifies requirements and produces a deployable M365 Copilot agent package. | Audits M365 Copilot licensing, policy, assignment, availability, billing, knowledge, lifecycle, and enablement evidence. | Performs source-bound comparative reasoning, adversarial challenge, dissent preservation, and uncertainty review. | Guides Dynamics 365 administrators through solution-aware Power Automate flow configuration and validation. |
+| Instructions | Clarify audience, outcome, boundaries, capabilities, and acceptance criteria. Reconstruct the host in Agent Builder and attach repeatable workflows as separate root-`SKILL.md` ZIP uploads. Never present a full app ZIP as a chat import or declare live actions, API plugins, MCP servers, endpoints, credentials, or external dependencies. | Accept only uploaded exports, reports, screenshots, copied settings, and official-source extracts. Preserve all seven evidence dimensions and contradictions. Never mutate, purchase, assign, publish, block, deploy, or call live tenant APIs. Require an evidence cutoff and next verification test. | Externalize each reasoning step, compare parallel hypotheses, preserve dissent, seek contradictory evidence, and distinguish missing evidence from irreducible uncertainty. Never execute code, publish results, approve deployments, or claim production proof. | Explain that the app-package ZIP is historical reference. Inspect only attached WDL JSON or solution exports, identify triggers, actions, dependencies, containers, connections, and variables, then summarize safely and optionally render Mermaid. Never execute uploaded content or declare live actions, endpoints, credentials, or tenant assumptions. |
+| Knowledge scope | No default external knowledge. Use only explicitly scoped attachments or sources supplied by the user. | Uploaded tenant exports, approved reports/screenshots, and official-source extracts only. | Tenant-approved attachments or explicitly supplied documents only. | No default external knowledge. Use only explicitly scoped attachments or flow JSON/ZIP exports supplied by the user. |
+| Work content | Attachments and explicitly selected Cloud files only. | Attachments and approved Cloud files only. | Attachments and explicitly selected Cloud files only. | Attachments and explicitly selected Cloud files only. |
+| Source grounding | Set `behavior_overrides.special_instructions.discourage_model_knowledge=true` for source-critical tasks and reinforce source-only instructions. | Set `behavior_overrides.special_instructions.discourage_model_knowledge=true` and require explicit evidence source, date, attribution, and cutoff. | Set `behavior_overrides.special_instructions.discourage_model_knowledge=true` and preserve supplied evidence and dissent. | Set `behavior_overrides.special_instructions.discourage_model_knowledge=true` for attached-flow analysis and reinforce source-only inspection. |
+| Capabilities | No live action or MCP declaration. | No live action or MCP declaration. Enable Code Interpreter only if the tenant explicitly authorizes it. | No live action or MCP declaration. | No live action or MCP declaration. Enable only tenant-hosted capabilities the target route explicitly exposes. |
+| Model mode | Use host-visible `Auto`/`Quick response`/`Think deeper` or another independently verified host mode; do not pin a model ID. | Use host-visible `Auto`/`Quick response`/`Think deeper` or another independently verified host mode; do not pin a model ID. | Use host-visible `Auto`/`Quick response`/`Think deeper` or another independently verified host mode; do not pin a model ID. | Use host-visible `Auto`/`Quick response`/`Think deeper` or another independently verified host mode; do not pin a model ID. |
+| Native context | Work IQ and user-selected work context only; no MCP/server declarations. | Work IQ and signed-in-user context only; no MCP/server declarations or credentials. | Supplied evidence context only; no hosted MCP/server declarations. | Work IQ and user-selected flow artifacts only; no MCP/server declarations. |
+| Suggested prompts | Design an agent; Review a manifest; Create skills; Validate a package. | Audit licensing; Identify enabled/disabled capabilities; Audit Agent Builder; Audit Work IQ; Audit Cowork; Prepare Architect handoff. | Review assumptions; Compare hypotheses; Challenge a conclusion; Preserve dissent; Assess uncertainty; Return the evidence matrix. | Analyze an exported package; Explain the flow; Draw the Mermaid diagram; Review dependencies; Check deployment readiness. |
+| Agents & Skills | Attach `dist/skills/m365-copilot-agent-architect.skill.zip`. | Attach `dist/skills/m365-copilot-capacity-auditor.skill.zip`. | Attach `dist/skills/rubber-duck-adversarial.skill.zip`. | Attach `dist/skills/power-automate-d365-flow-expert.skill.zip`. |
 
 Do not combine multiple workflows into one ZIP. Each Agent & Skills attachment
 must contain exactly one root `SKILL.md`, and no attachment may be a historical

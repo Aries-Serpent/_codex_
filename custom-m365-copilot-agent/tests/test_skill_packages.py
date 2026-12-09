@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import stat
 import subprocess
 import sys
@@ -624,6 +625,106 @@ def test_m365_catalog_declares_maintenance_and_host_limit_segregation() -> None:
         "agent builder",
     ):
         assert required in readme_lower
+
+
+def test_m365_catalog_documentation_matches_inventory() -> None:
+    expected_skills = {
+        "easm-authority-resolver",
+        "easm-context-compiler",
+        "easm-evaluation-harness",
+        "easm-validator",
+        "m365-copilot-agent-architect",
+        "m365-copilot-capacity-auditor",
+        "power-automate-d365-flow-expert",
+        "rubber-duck-adversarial",
+    }
+    actual_skills = {path.name for path in (CATALOG_ROOT / "skills").iterdir() if path.is_dir()}
+    assert actual_skills == expected_skills
+
+    readme = CATALOG_ROOT / "README.md"
+    readme_text = readme.read_text(encoding="utf-8")
+    agent_catalog = readme_text.split("## Agent catalog", 1)[1].split(
+        "## Uploadable skill catalog", 1
+    )[0]
+    assert "M365 Copilot Agent Architect" in agent_catalog
+    assert "Power Automate D365 Expert" in agent_catalog
+    assert "M365 Copilot Capacity Auditor" not in agent_catalog
+    assert "Rubber-Duck Adversarial" not in agent_catalog
+
+    uploadable_catalog = readme_text.split("## Uploadable skill catalog", 1)[1].split(
+        "Each skill uses", 1
+    )[0]
+    capacity_rows = [
+        line
+        for line in uploadable_catalog.splitlines()
+        if line.startswith("| M365 Copilot Capacity Auditor |")
+    ]
+    assert len(capacity_rows) == 1
+    for name in expected_skills:
+        assert f"skills/{name}/SKILL.md" in uploadable_catalog
+        assert f"dist/skills/{name}.skill.zip" in uploadable_catalog
+
+    assert (
+        "| Field | M365 Copilot Agent Architect | M365 Capacity Auditor "
+        "| Rubber-Duck Adversarial | Power Automate D365 Expert |" in readme_text
+    )
+    assert (
+        "the following values reconstruct the two dedicated host agents" not in readme_text.lower()
+    )
+    assert "M365 Capacity Auditor" in readme_text
+    assert "Rubber-Duck Adversarial" in readme_text
+    assert "M365_COPILOT_ASSESSMENT_AND_ARCHITECT_HANDOFF.md" in readme_text
+
+    guide = CATALOG_ROOT / "docs" / "M365_COPILOT_ASSESSMENT_AND_ARCHITECT_HANDOFF.md"
+    assert guide.is_file()
+    guide_text = guide.read_text(encoding="utf-8")
+    for required in (
+        "Set up the M365 Copilot Agent Architect host",
+        "Set up the M365 Capacity Auditor host",
+        "Run the offline capacity matrix",
+        "Share the assessment with Agent Architect",
+        "Continuous refinement loop",
+        "INSUFFICIENT_EVIDENCE",
+        "live mutation",
+        "Structural package success",
+    ):
+        assert required in guide_text
+
+    dedicated_readmes = (
+        CATALOG_ROOT / "m365-copilot-agent-architect" / "README.md",
+        CATALOG_ROOT / "power-automate-d365-flow-expert" / "README.md",
+    )
+    for dedicated in dedicated_readmes:
+        dedicated_text = dedicated.read_text(encoding="utf-8")
+        assert dedicated_text.count("| Source grounding |") == 1
+        assert "M365_COPILOT_ASSESSMENT_AND_ARCHITECT_HANDOFF.md" in dedicated_text
+
+    for document in (
+        readme,
+        guide,
+        CATALOG_ROOT / "m365-copilot-agent-architect" / "README.md",
+        CATALOG_ROOT / "power-automate-d365-flow-expert" / "README.md",
+    ):
+        document_text = document.read_text(encoding="utf-8")
+        for link in re.findall(r"\[[^\]]+\]\(([^)]+)\)", document_text):
+            link = link.strip()
+            if link.startswith(("http://", "https://", "mailto:", "#")):
+                continue
+            local_link = link.split("#", 1)[0]
+            if not local_link:
+                continue
+            target = (document.parent / local_link).resolve()
+            assert target.exists(), f"{document}: broken local link {link}"
+
+    source_register = (
+        CATALOG_ROOT
+        / "skills"
+        / "m365-copilot-capacity-auditor"
+        / "references"
+        / "capability-catalog.md"
+    ).read_text(encoding="utf-8")
+    assert "2026-12-09" in source_register
+    assert "2026-12-08" not in source_register
 
 
 def test_m365_maintainer_registry_and_reconciler_routing_are_aligned() -> None:

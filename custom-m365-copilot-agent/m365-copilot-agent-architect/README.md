@@ -47,6 +47,10 @@ Agent Builder, then attach the standalone uploadable skill package:
 The skill package contains exactly one root `SKILL.md` and reconstructs the
 agent workflow as progressive-disclosure instructions and references.
 
+For end-user setup, capacity evidence collection, and the evidence-to-Architect
+refinement loop, follow the
+[M365 Copilot Assessment and Architect Handoff guide](../docs/M365_COPILOT_ASSESSMENT_AND_ARCHITECT_HANDOFF.md).
+
 ## Review outcome
 
 The existing M365 Copilot Agent Architect package is structurally complete for
@@ -76,7 +80,6 @@ Use these values to reconstruct the host agent:
 | Work content | Attachments and tenant-approved Cloud files only. |
 | Source grounding | Set `behavior_overrides.special_instructions.discourage_model_knowledge=true` and reinforce source-only instructions. |
 | Skills | Attach `dist/skills/m365-copilot-agent-architect.skill.zip`. |
-| Source grounding | Set `behavior_overrides.special_instructions.discourage_model_knowledge` to `true` and reinforce source-only behavior in instructions. |
 | Capabilities | No live action or MCP declaration. Enable only tenant-hosted capabilities the target host route explicitly exposes. |
 | Suggested prompts | Design an agent; Review a manifest; Create skills; Validate a package. |
 

@@ -48,6 +48,10 @@ Agent Builder, then attach:
 The standalone skill is a single ZIP entry point with one root `SKILL.md`,
 one offline analysis script, and supporting reference material.
 
+For the combined end-user setup, capacity assessment, and Architect handoff
+workflow, use the
+[M365 Copilot Assessment and Architect Handoff guide](../docs/M365_COPILOT_ASSESSMENT_AND_ARCHITECT_HANDOFF.md).
+
 ## Review outcome
 
 The existing Power Automate D365 Expert package is structurally complete for
@@ -78,7 +82,6 @@ Use these values to reconstruct the host agent:
 | Work content | Attachments and tenant-approved Cloud files only. |
 | Source grounding | Set `behavior_overrides.special_instructions.discourage_model_knowledge=true` and reinforce attached-source-only inspection. |
 | Skills | Attach `dist/skills/power-automate-d365-flow-expert.skill.zip`. |
-| Source grounding | Set `behavior_overrides.special_instructions.discourage_model_knowledge` to `true` and reinforce attached-source-only inspection in instructions. |
 | Capabilities | No live action or MCP declaration. Enable only tenant-hosted capabilities the target host route explicitly exposes. |
 | Suggested prompts | Analyze an exported package; Explain the flow; Draw the Mermaid diagram; Review dependencies; Check deployment readiness. |
 
