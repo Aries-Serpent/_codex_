@@ -508,6 +508,14 @@ def test_orchestrator_exact_agent_id_substring_is_not_matched():
         "prefix_rubber-duck-reconciler_suffix",
         "rubber-duck-reconciler",
     )
+    assert not orchestrator_routing._contains_exact_agent_id(
+        "prefix_rubber_duck_reconciler_suffix",
+        "rubber-duck-reconciler",
+    )
+    assert not orchestrator_routing._contains_exact_agent_id(
+        "prefix_rubber_duck_reconciler_suffix",
+        "rubber-duck-reconciler",
+    )
 
 
 def test_orchestrator_does_not_restore_inactive_registered_reconciler(tmp_path, monkeypatch):

@@ -24,22 +24,24 @@ python3 -m compileall -q tools tests \
   power-automate-d365-flow-expert/appPackage/agents/skills
 python3 - <<'PY'
 from pathlib import Path
-
-from tools.build_skill_packages import build_skill_package, discover_skill_sources
+from tools.build_skill_packages import discover_skill_sources, validate_skill_source
 
 source_root = Path("skills").resolve()
 output_root = Path("dist/skills").resolve()
+missing = []
 for source in discover_skill_sources(source_root):
-    from tools.build_skill_packages import validate_skill_source
-
     name = str(validate_skill_source(source)["name"])
     output = output_root / f"{name}.skill.zip"
     if not output.is_file():
-        build_skill_package(source, output)
+        missing.append(str(output.relative_to(Path.cwd())))
+if missing:
+    raise SystemExit(
+        "BASELINE_MISSING: checked-in catalog skill ZIPs are required:\n"
+        + "\n".join(missing)
+    )
 PY
 python3 -m pytest -q tests/test_skill_packages.py tests/test_state_bundle.py
 python3 tools/validate_skill_packages.py skills --zip-root dist/skills
-python3 tools/build_skill_packages.py build --source skills --output dist/skills
 python3 tools/validate_skill_packages.py skills --zip-root dist/skills
 for skill_zip in dist/skills/*.skill.zip; do
     python3 -m zipfile -t "$skill_zip"
@@ -61,12 +63,15 @@ from tools.build_package import build_package, build_standalone_skill
 project = Path.cwd()
 checked_app = project / "appPackage" / "build" / "m365-copilot-agent-architect.zip"
 checked_skill = project / "dist" / "manifest-author.skill.zip"
-if not checked_app.is_file():
-    build_package(project / "appPackage", checked_app)
-if not checked_skill.is_file():
-    build_standalone_skill(
-        project / "appPackage" / "agents" / "skills" / "manifest-author",
-        checked_skill,
+missing = [
+    str(path.relative_to(project))
+    for path in (checked_app, checked_skill)
+    if not path.is_file()
+]
+if missing:
+    raise SystemExit(
+        "BASELINE_MISSING: checked-in Architect ZIPs are required:\n"
+        + "\n".join(missing)
     )
 PY
 python3 -m pytest -q
@@ -103,17 +108,18 @@ cd "$ROOT/power-automate-d365-flow-expert"
 python3 - <<'PY'
 from pathlib import Path
 
-from tools.build_package import build_app_package, build_standalone_skill
-
 project = Path.cwd()
 checked_app = project / "appPackage" / "build" / "power-automate-d365-flow-expert.zip"
 checked_skill = project / "dist" / "power-automate-d365-flow-expert.skill.zip"
-if not checked_app.is_file():
-    build_app_package(project / "appPackage", checked_app)
-if not checked_skill.is_file():
-    build_standalone_skill(
-        project / "appPackage" / "agents" / "skills" / "zip-solution-inspector",
-        checked_skill,
+missing = [
+    str(path.relative_to(project))
+    for path in (checked_app, checked_skill)
+    if not path.is_file()
+]
+if missing:
+    raise SystemExit(
+        "BASELINE_MISSING: checked-in Power Automate ZIPs are required:\n"
+        + "\n".join(missing)
     )
 PY
 python3 -m pytest -q

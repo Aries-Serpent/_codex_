@@ -20,8 +20,8 @@ GUID_PATTERN = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
 )
 CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
-    (?P<name>[a-z][a-z0-9_-]*)\s*[:=]\s*
-    (?:"[^"]*"|'[^']*'|[^\r\n,;]+)
+    (?P<name>"?[a-z][a-z0-9_-]*"?|'?[a-z][a-z0-9_-]*'?)\s*[:=]\s*
+    (?:"[^"]*"|'[^']*'|[^\r\n,;]*?(?=\s+[a-z][a-z0-9_-]*\s*[:=]|$))
     """)
 BEARER_VALUE_PATTERN = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+")
 MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
@@ -132,7 +132,7 @@ def _redact_string(value: str, identity_map: dict[str, str]) -> str:
     value = JWT_PATTERN.sub("[REDACTED]", value)
 
     def replace_assignment(match: re.Match[str]) -> str:
-        if is_secret_name(match.group("name")):
+        if is_secret_name(match.group("name").strip("\"'")):
             return "[REDACTED]"
         return match.group(0)
 
@@ -155,6 +155,7 @@ def _redact(value: object, identity_map: dict[str, str]) -> object:
         result: dict[str, object] = {}
         for key, child in value.items():
             compact = re.sub(r"[^a-z0-9]", "", str(key).lower())
+            redacted_key = _redact_string(str(key), identity_map)
             if compact in {
                 "displayname",
                 "connectiondisplayname",
@@ -162,9 +163,9 @@ def _redact(value: object, identity_map: dict[str, str]) -> object:
                 "connectionnamereference",
                 "connectionreferencename",
             }:
-                result[str(key)] = "[REDACTED]"
+                result[redacted_key] = "[REDACTED]"
             elif is_secret_name(str(key)):
-                result[str(key)] = "[REDACTED]"
+                result[redacted_key] = "[REDACTED]"
             elif compact in {
                 "id",
                 "connectionid",
@@ -176,11 +177,11 @@ def _redact(value: object, identity_map: dict[str, str]) -> object:
                 "objectid",
             }:
                 if isinstance(child, str):
-                    result[str(key)] = _redact_string(child, identity_map)
+                    result[redacted_key] = _redact_string(child, identity_map)
                 else:
-                    result[str(key)] = _redact(child, identity_map)
+                    result[redacted_key] = _redact(child, identity_map)
             else:
-                result[str(key)] = _redact(child, identity_map)
+                result[redacted_key] = _redact(child, identity_map)
         return result
     if isinstance(value, list):
         return [_redact(child, identity_map) for child in value]
@@ -314,6 +315,16 @@ def is_secret_name(name: str) -> bool:
         "sharedsecret",
         "secretkey",
         "connectionkey",
+        "subscriptionkey",
+        "consumerkey",
+        "signingkey",
+        "encryptionkey",
+        "symmetrickey",
+        "sharedaccesssignature",
+        "sharedaccesskey",
+        "sas",
+        "sig",
+        "sas",
         "token",
     )
     return any(marker in compact for marker in markers)
@@ -405,21 +416,25 @@ def render_mermaid(
     flow_name: str,
     triggers: list[dict[str, Any]],
     actions: list[dict[str, Any]],
+    prefix: str = "",
 ) -> str:
     del flow_name
-    lines = ["flowchart TD", '  start["Start"]']
-    predecessor = "start"
+    start = f"{prefix}_start" if prefix else "start"
+    lines = ["flowchart TD", f'  {start}["Start"]']
+    predecessor = start
     node_ids: dict[str, str] = {}
     pending_edges: list[tuple[str, str, str]] = []
     for trigger in triggers:
-        node = "trigger_" + re.sub(r"[^A-Za-z0-9]", "_", trigger["name"])
+        node = (f"{prefix}_trigger_" if prefix else "trigger_") + re.sub(
+            r"[^A-Za-z0-9]", "_", trigger["name"]
+        )
         node_ids[str(trigger["name"])] = node
         label = re.sub(r'["\n]', "'", trigger["name"])
         lines.append(f'  {node}["Trigger: {label}"]')
         lines.append(f"  {predecessor} --> {node}")
         predecessor = node
     for index, action in enumerate(actions, start=1):
-        node = f"action_{index}"
+        node = f"{prefix}_action_{index}" if prefix else f"action_{index}"
         node_ids[str(action["name"])] = node
         label = re.sub(r'["\n]', "'", action["name"])
         action_type = re.sub(r'["\n]', "'", action["type"])
@@ -519,8 +534,11 @@ def analyze(path: Path) -> dict[str, Any]:
         raise UnsafeArchiveError("No supported WDL definition found")
 
     first = flows[0]
-    triggers = first["triggers"]
-    actions = first["actions"]
+    triggers = []
+    actions = []
+    for flow in flows:
+        triggers.extend(flow["triggers"])
+        actions.extend(flow["actions"])
     if len(flows) == 1:
         mermaid = render_mermaid(first["flow_name"], triggers, actions)
     else:
@@ -530,6 +548,7 @@ def analyze(path: Path) -> dict[str, Any]:
                 str(flow["flow_name"]),
                 flow["triggers"],
                 flow["actions"],
+                prefix=f"flow_{index}",
             )
             aggregate_mermaid.append(f'  subgraph flow_{index}["Flow: {flow["flow_name"]}"]')
             aggregate_mermaid.extend(f"    {line}" for line in flow_mermaid.splitlines()[1:])

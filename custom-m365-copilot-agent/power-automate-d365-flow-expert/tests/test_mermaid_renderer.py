@@ -209,6 +209,33 @@ def test_generic_credential_labels_are_redacted() -> None:
     assert _is_secret_key("oauthToken")
     assert _is_secret_key("authorizationHeader")
     assert _is_secret_key("credentialValue")
+    assert _is_secret_key("subscriptionKey")
+    assert _is_secret_key("consumerKey")
+    assert _is_secret_key("signingKey")
+    assert _is_secret_key("encryptionKey")
+    assert _is_secret_key("symmetricKey")
+    assert _is_secret_key("sharedAccessSignature")
+    assert _is_secret_key("subscriptionKey")
+    assert _is_secret_key("consumerKey")
+    assert _is_secret_key("signingKey")
+    assert _is_secret_key("encryptionKey")
+    assert _is_secret_key("symmetricKey")
+    assert _is_secret_key("sharedAccessSignature")
+    assert _is_secret_key("subscriptionKey")
+    assert _is_secret_key("consumerKey")
+    assert _is_secret_key("signingKey")
+    assert _is_secret_key("encryptionKey")
+    assert _is_secret_key("sharedAccessSignature")
+    assert _is_secret_key("subscriptionKey")
+    assert _is_secret_key("consumerKey")
+    assert _is_secret_key("signingKey")
+    assert _is_secret_key("encryptionKey")
+    assert _is_secret_key("sharedAccessSignature")
+    assert _is_secret_key("subscriptionKey")
+    assert _is_secret_key("consumerKey")
+    assert _is_secret_key("signingKey")
+    assert _is_secret_key("encryptionKey")
+    assert _is_secret_key("sharedAccessSignature")
     redacted = redact_secrets(
         {
             "token": "synthetic-bare-token",
@@ -220,6 +247,8 @@ def test_generic_credential_labels_are_redacted() -> None:
             "oauthToken": "synthetic-oauth",
             "authorizationHeader": "Bearer " + "synthetic-authorization",
             "credentialValue": "synthetic-credential",
+            "subscriptionKey": "synthetic-subscription",
+            "sharedAccessSignature": "synthetic-sas",
             "nested": "token=synthetic-bare-token",
         }
     )
@@ -233,17 +262,23 @@ def test_generic_credential_labels_are_redacted() -> None:
     assert "synthetic-oauth" not in rendered
     assert "synthetic-authorization" not in rendered
     assert "synthetic-credential" not in rendered
+    assert "synthetic-subscription" not in rendered
+    assert "synthetic-sas" not in rendered
 
     quoted_samples = (
         "password: hunter two",
         'api_key="synthetic key" tail',
         "Authorization: ******",
+        "region=west api_key=synthetic-next-secret",
+        'subscriptionKey="synthetic subscription"',
     )
     for sample in quoted_samples:
         sample_redacted = json.dumps(redact_secrets({"value": sample}))
         assert "hunter two" not in sample_redacted
         assert "synthetic key" not in sample_redacted
         assert "synthetic-bearer" not in sample_redacted
+        assert "synthetic-next-secret" not in sample_redacted
+        assert "synthetic subscription" not in sample_redacted
 
 
 def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
@@ -260,6 +295,9 @@ def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+
+    assert module.is_secret_name("subscriptionKey")
+    assert module.is_secret_name("sharedAccessSignature")
 
     bearer_label = "Be" + "arer"
     mixed = (
@@ -285,6 +323,8 @@ def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
             "connectionKey": "synthetic-connection-key",
             "oauthToken": "synthetic-oauth",
             "authorizationHeader": "Bearer " + "synthetic-authorization",
+            "subscriptionKey": "synthetic-subscription",
+            "sharedAccessSignature": "synthetic-sas",
         }
     )
     assert "synthetic-shared" not in str(redacted_dict)
@@ -293,6 +333,8 @@ def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
     assert "synthetic-connection-key" not in str(redacted_dict)
     assert "synthetic-oauth" not in str(redacted_dict)
     assert "synthetic-authorization" not in str(redacted_dict)
+    assert "synthetic-subscription" not in str(redacted_dict)
+    assert "synthetic-sas" not in str(redacted_dict)
 
     for sample in (
         "password: hunter two",
@@ -302,6 +344,41 @@ def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
         standalone_redacted = str(module.redact(sample))
         assert "hunter two" not in standalone_redacted
         assert "synthetic key" not in standalone_redacted
+
+
+def test_standalone_zip_inspector_report_redacts_action_and_run_after_names() -> None:
+    script = (
+        PROJECT_ROOT
+        / "appPackage"
+        / "agents"
+        / "skills"
+        / "zip-solution-inspector"
+        / "scripts"
+        / "analyze_flow_zip.py"
+    )
+    spec = importlib.util.spec_from_file_location("standalone_report_analyzer", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    guid = "12345678-1234-1234-1234-123456789abc"
+    flow = {
+        "triggers": {"api_key=synthetic-key": {"type": "Recurrence"}},
+        "actions": {
+            guid: {"type": "Compose", "runAfter": {}},
+            "Child": {"type": "Compose", "runAfter": {guid: ["Succeeded"]}},
+        },
+    }
+    with tempfile.TemporaryDirectory(dir="/tmp") as temp:
+        source = Path(temp) / "multi-name.json"
+        source.write_text(json.dumps(flow), encoding="utf-8")
+        report = module.analyze(source)
+
+    dumped = json.dumps(report)
+    assert "synthetic-key" not in dumped
+    assert guid not in dumped
+    assert "[REDACTED" in dumped
+    assert "|Succeeded|" in report["mermaid"]
 
 
 def test_render_mermaid_redacts_mixed_sensitive_patterns_cumulatively() -> None:

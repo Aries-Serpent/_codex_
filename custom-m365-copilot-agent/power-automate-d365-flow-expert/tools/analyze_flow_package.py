@@ -23,8 +23,8 @@ GUID_PATTERN = re.compile(
 )
 URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
 CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
-    (?P<name>[a-z][a-z0-9_-]*)\s*[:=]\s*
-    (?:"[^"]*"|'[^']*'|[^\r\n,;]+)
+    (?P<name>"?[a-z][a-z0-9_-]*"?|'?[a-z][a-z0-9_-]*'?)\s*[:=]\s*
+    (?:"[^"]*"|'[^']*'|[^\r\n,;]*?(?=\s+[a-z][a-z0-9_-]*\s*[:=]|$))
     """)
 BEARER_VALUE_PATTERN = re.compile(r"(?i)\bbearer\s+(?:[A-Za-z0-9._~+/=-]+|\*{3,})")
 MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
@@ -188,6 +188,16 @@ def _is_secret_key(key: object) -> bool:
         "sharedsecret",
         "secretkey",
         "connectionkey",
+        "subscriptionkey",
+        "consumerkey",
+        "signingkey",
+        "encryptionkey",
+        "symmetrickey",
+        "sharedaccesssignature",
+        "sharedaccesskey",
+        "sas",
+        "sas",
+        "sig",
         "token",
     )
     return any(marker in compact for marker in markers)
@@ -199,7 +209,7 @@ def _redact_string(value: str, identity_map: dict[str, str] | None = None) -> st
     value = JWT_PATTERN.sub("[REDACTED]", value)
 
     def replace_assignment(match: re.Match[str]) -> str:
-        if _is_secret_key(match.group("name")):
+        if _is_secret_key(match.group("name").strip("\"'")):
             return "[REDACTED]"
         return match.group(0)
 

@@ -192,7 +192,7 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
             others = [agent["id"] for agent in agents if agent["id"] != maintainer]
             return "\n".join([maintainer, *others[: limit - 1]])
 
-    if reconciler_review_intent:
+    if reconciler_review_intent and not maintenance_intent:
         reconciler_active = any(agent.get("id") == "rubber-duck-reconciler" for agent in agents)
         if reconciler_active:
             reconciler = "rubber-duck-reconciler"
