@@ -1,3 +1,27 @@
+## Session: PR #5917 adversarial current-SHA remediation — 2026-12-10
+
+### Agents Used
+- `pr5917-p1-p2-lane` — general-purpose implementation lane for holdout, routing, PII, and state-bundle fixes.
+- `pr5917-package-boundary-lane` — general-purpose implementation lane for scaffold, frontmatter, ZIP boundary, EASM, and registry fixes.
+- `pr5917-final-code-review` — code-review lane for final high-confidence findings.
+
+### Work Completed
+- Committed resolving code at `5aaf5ab608904901126e470692003e7c76db6345` and restored startup packet runtime churn in commit `728732f5`.
+- Addressed the 11 unresolved P1/P2/P3 review findings across holdout evidence, reconciler routing, PII/PEM/state redaction, catalog boundaries, frontmatter, scaffolding, EASM fences, and registry counts.
+- Rebuilt affected Architect, Power Automate, EASM, and standalone catalog ZIP artifacts.
+- Preserved no-merge, no-deployment, no-tenant-mutation, and no-live-hosted-service scope.
+
+### Validation Evidence
+- Assurance/routing suites and invariant suites pass.
+- Power Automate, state-bundle, catalog skill-package, Architect scaffold, and registry validation suites pass.
+- Standalone app/catalog analyzer parity passes.
+- Black and isort checks pass; scoped Ruff passes when known pre-existing E501 line-length findings are excluded.
+- Python compilation, secret scanning, and `git diff --check` pass.
+- CodeQL was requested after the substantive commit but analysis skipped because the repository database is too large.
+- Live PR review and workflow evidence must be rebound after the final documentation commit.
+
+---
+
 ## Session: PR #5917 CI rescue, security review, and PDA entry — 2026-12-09
 
 ### Agents Used

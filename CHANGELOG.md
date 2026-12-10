@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5917 adversarial P1/P2/P3 remediation (2026-12-10)
+- Resolving code commit `5aaf5ab608904901126e470692003e7c76db6345` enforces holdout check name/kind binding and prevents generic review words from overriding specialist routing.
+- Added cumulative PII and PEM redaction for flow reports and state-bundle exports, including ledger and standalone analyzer parity.
+- Restricted skill ZIP paths and names to the M365 catalog, rejected duplicate frontmatter keys, synchronized scaffold localization/declared names, restricted EASM fence opening syntax, and added registry count drift validation.
+- Rebuilt the affected Architect, Power Automate, EASM, and standalone ZIP artifacts and added focused holdout, routing, PII, PEM, boundary, and package regressions.
+- Secret scanning, focused Power/Architect/catalog/routing suites, Black/isort, scoped Ruff excluding known line-length findings, compilation, standalone parity, and `git diff --check` passed locally.
+- The local CodeQL review was skipped because the repository database is too large; live CI/CodeQL evidence remains to be rebounded to the final current SHA.
+
 ### Fixed - PR #5917 CI rescue and PDA evidence (2026-12-09)
 - Replaced SHA-1 with SHA-256 for deterministic Power Automate flow IDs and added regression coverage.
 - Fixed the broken agent registry references and brought the registry below the custom-agent file-size limit.
