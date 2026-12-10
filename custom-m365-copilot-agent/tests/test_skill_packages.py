@@ -86,6 +86,9 @@ def test_catalog_builds_all_uploadable_skill_packages() -> None:
             "easm-validator",
             "rubber-duck-adversarial",
             "m365-copilot-capacity-auditor",
+            "d365-evidence-query-gate",
+            "d365-adversarial-stop-gate",
+            "d365-rca-deliverables-checkpoint",
         }
         for skill in skills:
             zip_path = Path(str(skill["output"]))
@@ -102,6 +105,239 @@ def test_catalog_builds_all_uploadable_skill_packages() -> None:
                     not info.filename.startswith("/") and ".." not in Path(info.filename).parts
                     for info in archive.infolist()
                 )
+
+
+def test_d365_evidence_skills_are_modular_offline_and_bounded() -> None:
+    skill_expectations = {
+        "d365-evidence-query-gate": 3,
+        "d365-adversarial-stop-gate": 2,
+        "d365-rca-deliverables-checkpoint": 3,
+    }
+    for name, minimum_files in skill_expectations.items():
+        source = CATALOG_ROOT / "skills" / name
+        validation = validate_skill_source(source)
+        assert validation["name"] == name
+        assert validation["files"] >= minimum_files
+
+        skill_text = (source / "SKILL.md").read_text(encoding="utf-8")
+        assert "live action" not in skill_text.lower() or "no live action" in skill_text.lower()
+        assert "read-only" in skill_text.lower() or "read only" in skill_text.lower()
+        assert "D365" in skill_text or "Dynamics 365" in skill_text
+
+        with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+            zip_path = Path(temp) / f"{name}.skill.zip"
+            result = build_skill_package(source, zip_path)
+            validation = validate_skill_zip(zip_path)
+            assert validation["ok"] is True
+            assert result["name"] == name
+            with zipfile.ZipFile(zip_path, "r") as archive:
+                names = archive.namelist()
+                assert "SKILL.md" in names
+                assert sum(entry.rsplit("/", 1)[-1] == "SKILL.md" for entry in names) == 1
+
+
+def test_d365_evidence_parser_groups_transactions_and_preserves_states() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-evidence-query-gate"
+        / "scripts"
+        / "parse_dataverse_evidence.py"
+    )
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        evidence = root / "dataverse-audit.json"
+        evidence.write_text(
+            json.dumps(
+                [
+                    {
+                        "transactionid": "TX-100",
+                        "createdon": "2026-12-10T10:00:00Z",
+                        "entityname": "incident",
+                        "objectid": "11111111-1111-1111-1111-111111111111",
+                        "operation": "Update",
+                        "statecode": "1",
+                        "statuscode": "2",
+                    },
+                    {
+                        "transactionid": "TX-100",
+                        "createdon": "2026-12-10T10:00:01Z",
+                        "entityname": "incident",
+                        "objectid": "11111111-1111-1111-1111-111111111111",
+                        "operation": "Associate",
+                        "statecode": "1",
+                        "statuscode": "3",
+                    },
+                ]
+            ),
+            encoding="utf-8",
+        )
+        register_path = root / "evidence_register.json"
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "--incident-id",
+                "INC-100",
+                "--objective",
+                "Test transaction grouping",
+                "--input",
+                str(evidence),
+                "--output",
+                str(register_path),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(result.stdout)
+        assert payload["incident_id"] == "INC-100"
+        assert payload["authorization"]["actor"] == "CRM System Administrator"
+        assert payload["authorization"]["owner_escalation"] == "FORBIDDEN"
+        assert len(payload["observations"]) == 2
+        assert all(row["state"] == "UNVERIFIED" for row in payload["observations"])
+        assert set(payload["evidence_states"]) == {
+            "VERIFIED",
+            "CORROBORATED",
+            "INFERRED",
+            "CONTRADICTED",
+            "UNVERIFIED",
+            "SUPERSEDED",
+            "EXHAUSTED",
+        }
+        assert "TX-100" in payload["transaction_groups"]
+        group = payload["transaction_groups"]["TX-100"]
+        assert group["atomicity_assessment"] == "UNVERIFIED"
+        assert len(group["observations"]) == 2
+        assert len(payload["sources"][0]["sha256"]) == 64
+
+
+def test_d365_checkpoint_bundle_round_trip_and_revision_guard() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-rca-deliverables-checkpoint"
+        / "scripts"
+        / "build_checkpoint_bundle.py"
+    )
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        register = {
+            "schema": "m365.d365-evidence-register.v1",
+            "incident_id": "INC-200",
+            "objective": "Test D365 checkpoint",
+            "claims": [],
+            "hypotheses": [],
+            "completed_queries": ["Uploaded synthetic audit export"],
+            "remaining_actions": ["Resolve the single remaining discriminating fact"],
+        }
+        (source / "evidence_register.json").write_text(
+            json.dumps(register),
+            encoding="utf-8",
+        )
+        deliverable_names = (
+            "Checkpoint_INC-200_v1.md",
+            "RCA_INC-200_v1.md",
+            "Guide_INC-200_v1.md",
+            "Requester_Response_INC-200.md",
+            "Internal_Tech_Note_INC-200.md",
+        )
+        for name in deliverable_names:
+            (source / name).write_text(
+                f"# {name}\n\nSynthetic deliverable content.\n",
+                encoding="utf-8",
+            )
+
+        bundle = root / "Checkpoint_INC-200_v1.zip"
+        build_result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "build",
+                "--source",
+                str(source),
+                "--output",
+                str(bundle),
+                "--incident-id",
+                "INC-200",
+                "--version",
+                "1",
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert build_result.returncode == 0, build_result.stderr
+        build_payload = json.loads(build_result.stdout)
+        assert build_payload["entries"] >= 8
+        assert bundle.is_file()
+
+        verify_result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "verify",
+                "--bundle",
+                str(bundle),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert verify_result.returncode == 0, verify_result.stderr
+        verification = json.loads(verify_result.stdout)
+        assert verification["ok"] is True
+        assert "sha256-manifest.json" in verification["files"]
+        assert ".state/session_startup_packet.json" not in verification["files"]
+
+        (source / "Checkpoint_INC-200_v1.md").write_text(
+            "# Checkpoint\n\nConfirmed conclusion: Old root cause.\n",
+            encoding="utf-8",
+        )
+        revised_register = dict(register)
+        revised_register["claims"] = [
+            {
+                "text": "Old root cause",
+                "state": "SUPERSEDED",
+            }
+        ]
+        (source / "evidence_register.json").write_text(
+            json.dumps(revised_register),
+            encoding="utf-8",
+        )
+        rejected_bundle = root / "rejected.zip"
+        rejected_result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "build",
+                "--source",
+                str(source),
+                "--output",
+                str(rejected_bundle),
+                "--incident-id",
+                "INC-200",
+                "--version",
+                "2",
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert rejected_result.returncode == 1
+        assert "Revision consistency failed" in rejected_result.stderr
+        assert not rejected_bundle.exists()
 
 
 def test_rubber_duck_adversarial_skill_is_advisory_and_read_only() -> None:
@@ -690,6 +926,9 @@ def test_m365_catalog_documentation_matches_inventory() -> None:
         "m365-copilot-capacity-auditor",
         "power-automate-d365-flow-expert",
         "rubber-duck-adversarial",
+        "d365-evidence-query-gate",
+        "d365-adversarial-stop-gate",
+        "d365-rca-deliverables-checkpoint",
     }
     actual_skills = {path.name for path in (CATALOG_ROOT / "skills").iterdir() if path.is_dir()}
     assert actual_skills == expected_skills

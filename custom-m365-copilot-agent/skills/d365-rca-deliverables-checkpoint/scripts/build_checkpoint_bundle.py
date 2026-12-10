@@ -1,0 +1,700 @@
+#!/usr/bin/env python3
+"""Build or verify a safe Dynamics 365 investigation checkpoint bundle."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import stat
+import sys
+import zipfile
+from pathlib import Path, PurePosixPath
+from typing import Any, Iterable
+
+FIXED_TIMESTAMP = "1980-01-01T00:00:00Z"
+MAX_FILES = 350
+MAX_INDIVIDUAL_BYTES = 25 * 1024 * 1024
+MAX_TOTAL_BYTES = 128 * 1024 * 1024
+MAX_ARCHIVE_BYTES = 128 * 1024 * 1024
+
+SOURCE_ONLY_DIRS = {
+    ".git",
+    ".github",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".venv",
+    "__pycache__",
+    "build",
+    "dist",
+    "node_modules",
+    "venv",
+}
+SOURCE_ONLY_SUFFIXES = {
+    ".pyc",
+    ".pyo",
+    ".tmp",
+    ".log",
+    ".bak",
+    ".swp",
+}
+TEXT_SUFFIXES = {
+    ".md",
+    ".txt",
+    ".utf8",
+    ".json",
+    ".csv",
+    ".tsv",
+    ".xml",
+    ".yaml",
+    ".yml",
+    ".ini",
+    ".config",
+    ".html",
+    ".htm",
+}
+
+EMAIL_PATTERN = re.compile(
+    r"(?<![\w.+%-])[\w.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9-]+"
+    r"(?:\.[A-Za-z0-9-]+)*(?:\.[A-Za-z]{2,})(?![\w.-])",
+    re.IGNORECASE,
+)
+PHONE_PATTERN = re.compile(
+    r"(?<!\d)(?:\+1[-.\s]?)?(?:\(?[2-9]\d{2}\)?[-.\s]?)\d{3}[-.\s]?\d{4}(?!\d)"
+)
+IPV4_PATTERN = re.compile(
+    r"(?<!\d)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}" r"(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d)"
+)
+PRIVATE_KEY_PATTERN = re.compile(
+    r"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----"
+    r".*?"
+    r"-----END (?:[A-Z0-9]+ )?PRIVATE KEY-----",
+    re.DOTALL,
+)
+BEARER_PATTERN = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+")
+JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")
+GITHUB_TOKEN_PATTERN = re.compile(
+    r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{36,})\b"
+)
+CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
+    (?<![a-z0-9_-])
+    (?P<name>
+        "[^"\r\n]+" |
+        '[^'\r\n]*' |
+        [a-z][a-z0-9_-]*
+    )
+    \s*(?:[:=])\s*
+    (?P<value>
+        "[^"\r\n]*" |
+        '[^'\r\n]*' |
+        [^\r\n,;|&\)\]\}]*?
+        (?=
+            \s+[a-z][a-z0-9_-]*\s*(?:[:=]) |
+            [,\;|&\)\]\}] |
+            $
+        )
+    )
+    """)
+
+
+class CheckpointError(ValueError):
+    """Raised when a checkpoint is unsafe or internally inconsistent."""
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def safe_relative_name(name: str) -> PurePosixPath:
+    if not name or "\x00" in name or "\\" in name:
+        raise CheckpointError(f"Unsafe checkpoint entry name: {name!r}")
+    if name.startswith("/") or re.match(r"^[A-Za-z]:", name):
+        raise CheckpointError(f"Absolute checkpoint entry name: {name}")
+    posix = PurePosixPath(name)
+    if posix.is_absolute() or ".." in posix.parts:
+        raise CheckpointError(f"Unsafe checkpoint entry path: {name}")
+    if posix.as_posix() != name.rstrip("/"):
+        raise CheckpointError(f"Non-canonical checkpoint entry name: {name}")
+    return posix
+
+
+def normalize_key(value: object) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(value).lower())
+
+
+def is_secret_key(key: object) -> bool:
+    compact = normalize_key(key)
+    markers = (
+        "password",
+        "passwd",
+        "secret",
+        "apikey",
+        "privatekey",
+        "accesstoken",
+        "refreshtoken",
+        "bearertoken",
+        "credential",
+        "authtoken",
+        "authheader",
+        "clientsecret",
+        "connectionkey",
+        "sharedsecret",
+        "signature",
+        "token",
+    )
+    false_positive = {
+        "assignment",
+        "assignee",
+        "design",
+        "designation",
+        "tokenization",
+    }
+    if compact in false_positive or compact.startswith(tuple(false_positive)):
+        return False
+    return compact in markers or any(compact.endswith(marker) for marker in markers)
+
+
+def sanitize_text(value: str) -> str:
+    value = PRIVATE_KEY_PATTERN.sub("[REDACTED]", value)
+    value = BEARER_PATTERN.sub("[REDACTED]", value)
+    value = JWT_PATTERN.sub("[REDACTED]", value)
+    value = GITHUB_TOKEN_PATTERN.sub("[REDACTED]", value)
+    value = EMAIL_PATTERN.sub("[REDACTED]", value)
+    value = PHONE_PATTERN.sub("[REDACTED]", value)
+    value = IPV4_PATTERN.sub("[REDACTED]", value)
+
+    def replace_assignment(match: re.Match[str]) -> str:
+        if is_secret_key(match.group("name").strip("\"'")):
+            return "[REDACTED]"
+        return match.group(0)
+
+    return CREDENTIAL_ASSIGNMENT_PATTERN.sub(replace_assignment, value)
+
+
+def sanitize_object(value: object) -> object:
+    if isinstance(value, dict):
+        result: dict[str, object] = {}
+        for key, child in value.items():
+            redacted_key = sanitize_text(str(key))
+            if is_secret_key(redacted_key):
+                result[redacted_key] = "[REDACTED]"
+            else:
+                result[redacted_key] = sanitize_object(child)
+        return result
+    if isinstance(value, list):
+        return [sanitize_object(child) for child in value]
+    if isinstance(value, str):
+        return sanitize_text(value)
+    return value
+
+
+def sanitize_payload(name: str, data: bytes) -> bytes:
+    suffix = PurePosixPath(name).suffix.lower()
+    if suffix not in TEXT_SUFFIXES:
+        return data
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise CheckpointError(f"Checkpoint text payload must be UTF-8: {name}") from exc
+    if suffix == ".json":
+        stripped = text.strip()
+        try:
+            parsed = json.loads(stripped)
+        except json.JSONDecodeError:
+            return sanitize_text(text).encode("utf-8")
+        sanitized = sanitize_object(parsed)
+        return json.dumps(
+            sanitized,
+            indent=2,
+            sort_keys=True,
+            ensure_ascii=False,
+        ).encode("utf-8")
+    return sanitize_text(text).encode("utf-8")
+
+
+def load_evidence_register(source: Path) -> dict[str, Any]:
+    register_path = source / "evidence_register.json"
+    if not register_path.is_file():
+        raise CheckpointError("source is missing evidence_register.json")
+    try:
+        register = json.loads(register_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise CheckpointError(f"Invalid evidence_register.json: {exc}") from exc
+    if not isinstance(register, dict):
+        raise CheckpointError("evidence_register.json must contain a JSON object")
+    return register
+
+
+def inactive_claim_texts(register: dict[str, Any]) -> list[str]:
+    texts: list[str] = []
+    for collection_name in (
+        "claims",
+        "observations",
+        "findings",
+        "hypotheses",
+    ):
+        collection = register.get(collection_name, [])
+        if not isinstance(collection, list):
+            continue
+        for item in collection:
+            if not isinstance(item, dict):
+                continue
+            state = str(
+                item.get("state") or item.get("evidence_state") or item.get("status") or ""
+            ).upper()
+            if state not in {"SUPERSEDED", "CONTRADICTED"}:
+                continue
+            claim = (
+                item.get("text")
+                or item.get("claim")
+                or item.get("finding")
+                or item.get("hypothesis")
+            )
+            if isinstance(claim, str) and claim.strip():
+                texts.append(claim.strip())
+    return sorted(set(texts))
+
+
+def validate_revision_consistency(
+    register: dict[str, Any],
+    markdown_payloads: Iterable[tuple[str, bytes]],
+) -> None:
+    inactive = inactive_claim_texts(register)
+    if not inactive:
+        return
+    for name, data in markdown_payloads:
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise CheckpointError(f"Deliverable Markdown must be UTF-8: {name}") from exc
+        for line in text.splitlines():
+            upper = line.upper()
+            for claim in inactive:
+                if claim in line:
+                    if "SUPERSEDED" not in upper and "CONTRADICTED" not in upper:
+                        raise CheckpointError(
+                            "Revision consistency failed: "
+                            f"{name} lists inactive claim as active: {claim}"
+                        )
+
+
+def collect_payload(source: Path, output: Path) -> dict[str, bytes]:
+    payload: dict[str, bytes] = {}
+    total = 0
+    checkpoint_count = 0
+
+    for path in sorted(source.rglob("*")):
+        if not path.is_file():
+            continue
+        if path.is_symlink():
+            raise CheckpointError(
+                f"Symlinks are prohibited in checkpoint payload: "
+                f"{path.relative_to(source).as_posix()}"
+            )
+        relative = path.relative_to(source)
+        if any(part in SOURCE_ONLY_DIRS for part in relative.parts):
+            continue
+        if relative.parts and relative.parts[0] == ".state":
+            continue
+        if relative.suffix.lower() in SOURCE_ONLY_SUFFIXES:
+            continue
+        try:
+            if path.resolve() == output.resolve():
+                continue
+        except OSError:
+            pass
+
+        name = safe_relative_name(relative.as_posix()).as_posix()
+        data = path.read_bytes()
+        if len(data) > MAX_INDIVIDUAL_BYTES:
+            raise CheckpointError(f"Checkpoint payload exceeds 25 MB: {name}")
+        data = sanitize_payload(name, data)
+        if len(data) > MAX_INDIVIDUAL_BYTES:
+            raise CheckpointError(f"Sanitized checkpoint payload exceeds 25 MB: {name}")
+        if name in payload:
+            raise CheckpointError(f"Duplicate checkpoint payload entry: {name}")
+        payload[name] = data
+        total += len(data)
+        if total > MAX_TOTAL_BYTES:
+            raise CheckpointError("Checkpoint payload exceeds 128 MB")
+        if relative.name.startswith("Checkpoint_") and relative.suffix.lower() == ".md":
+            checkpoint_count += 1
+
+    if len(payload) > MAX_FILES:
+        raise CheckpointError("Checkpoint payload exceeds 350 files")
+    if "evidence_register.json" not in payload:
+        raise CheckpointError("Checkpoint source is missing evidence_register.json")
+    if checkpoint_count != 1:
+        raise CheckpointError(
+            "Checkpoint source must contain exactly one Checkpoint_<IncidentID>_vN.md"
+        )
+    return payload
+
+
+def file_role(name: str) -> str:
+    upper = name.upper()
+    if name == "evidence_register.json":
+        return "evidence_register"
+    if name.startswith("RCA_") and name.lower().endswith(".md"):
+        return "technical_rca"
+    if name.startswith("Guide_") and name.lower().endswith(".md"):
+        return "continuation_or_closeout_guide"
+    if name.startswith("Requester_Response_") and name.lower().endswith(".md"):
+        return "requester_response"
+    if name.startswith("Internal_Tech_Note_") and name.lower().endswith(".md"):
+        return "internal_technical_note"
+    if name.startswith("Checkpoint_") and name.lower().endswith(".md"):
+        return "checkpoint"
+    if upper.endswith(".CSV") or upper.endswith(".JSON"):
+        return "evidence_artifact"
+    return "artifact"
+
+
+def build_archive(
+    source: Path,
+    output: Path,
+    incident_id: str,
+    version: int,
+    objective: str,
+) -> dict[str, Any]:
+    if isinstance(version, bool) or version < 1:
+        raise CheckpointError("Checkpoint version must be a positive integer")
+    register = load_evidence_register(source)
+    resolved_incident = incident_id or str(register.get("incident_id") or "UNASSIGNED")
+    resolved_objective = objective or str(
+        register.get("objective") or "Dynamics 365 evidence investigation"
+    )
+    payload = collect_payload(source, output)
+
+    markdown_payloads = [
+        (name, data)
+        for name, data in payload.items()
+        if PurePosixPath(name).suffix.lower() == ".md"
+    ]
+    validate_revision_consistency(register, markdown_payloads)
+
+    file_hashes = {name: sha256_bytes(payload[name]) for name in sorted(payload)}
+    standalone_manifest = {
+        "schema": "m365.d365-sha256-manifest.v1",
+        "incident_id": resolved_incident,
+        "version": version,
+        "files": dict(sorted(file_hashes.items())),
+    }
+    standalone_bytes = (
+        json.dumps(
+            standalone_manifest,
+            indent=2,
+            sort_keys=True,
+            ensure_ascii=False,
+        ).encode("utf-8")
+        + b"\n"
+    )
+    if "sha256-manifest.json" in payload:
+        raise CheckpointError("Source already contains sha256-manifest.json")
+    payload["sha256-manifest.json"] = standalone_bytes
+    file_hashes["sha256-manifest.json"] = sha256_bytes(standalone_bytes)
+    file_hashes = dict(sorted(file_hashes.items()))
+
+    file_roles = {name: file_role(name) for name in sorted(file_hashes)}
+    completed = register.get("completed_queries", [])
+    if not isinstance(completed, list):
+        completed = []
+    pending = register.get("remaining_actions", [])
+    if not isinstance(pending, list):
+        pending = register.get("pending_queue", [])
+    if not isinstance(pending, list):
+        pending = []
+
+    ledger_entry = {
+        "event": "d365_checkpoint_export",
+        "timestamp": FIXED_TIMESTAMP,
+        "iteration": version,
+        "details": {
+            "incident_id": resolved_incident,
+            "objective": resolved_objective,
+        },
+    }
+    ledger_bytes = (
+        json.dumps(
+            ledger_entry,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        ).encode("utf-8")
+        + b"\n"
+    )
+    ledger_hash = sha256_bytes(ledger_bytes)
+
+    state_manifest = {
+        "schema_version": 1,
+        "created_at": FIXED_TIMESTAMP,
+        "iteration": version,
+        "objective": resolved_objective,
+        "completed_steps": [str(step) for step in completed],
+        "pending_queue": [str(step) for step in pending],
+        "file_roles": file_roles,
+        "file_hashes": file_hashes,
+        "sha256": file_hashes,
+        "constraints": {
+            "checkpoint_seconds": 220,
+            "network": False,
+            "package_install": False,
+            "execute_untrusted_archives": False,
+            "bootstrap_execution": "none",
+        },
+        "ledger": ".state/ledger.jsonl",
+        "ledger_sha256": ledger_hash,
+    }
+    state_bytes = (
+        json.dumps(
+            state_manifest,
+            indent=2,
+            sort_keys=True,
+            ensure_ascii=False,
+        ).encode("utf-8")
+        + b"\n"
+    )
+
+    entries: dict[str, bytes] = dict(payload)
+    entries[".state/session_startup_packet.json"] = state_bytes
+    entries[".state/ledger.jsonl"] = ledger_bytes
+    if len(entries) > MAX_FILES:
+        raise CheckpointError("Checkpoint archive exceeds 350 entries")
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.comment = b""
+        for name in sorted(entries):
+            safe_relative_name(name)
+            data = entries[name]
+            if len(data) > MAX_INDIVIDUAL_BYTES:
+                raise CheckpointError(f"Checkpoint archive entry exceeds 25 MB: {name}")
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3
+            info.external_attr = (stat.S_IFREG | 0o100644) << 16
+            archive.writestr(info, data)
+
+    if output.stat().st_size > MAX_ARCHIVE_BYTES:
+        raise CheckpointError("Checkpoint archive exceeds 128 MB")
+    return {
+        "ok": True,
+        "output": str(output.resolve()),
+        "incident_id": resolved_incident,
+        "version": version,
+        "entries": len(entries),
+        "size": output.stat().st_size,
+        "sha256": sha256_file(output),
+    }
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def read_safe_archive(bundle: Path) -> dict[str, bytes]:
+    if not bundle.is_file():
+        raise CheckpointError(f"Checkpoint archive not found: {bundle}")
+    if bundle.stat().st_size > MAX_ARCHIVE_BYTES:
+        raise CheckpointError("Checkpoint archive exceeds 128 MB")
+
+    entries: dict[str, bytes] = {}
+    names: set[str] = set()
+    total = 0
+    with zipfile.ZipFile(bundle, "r") as archive:
+        infos = archive.infolist()
+        if len(infos) > MAX_FILES:
+            raise CheckpointError("Checkpoint archive exceeds 350 entries")
+        for info in infos:
+            name = info.filename
+            if info.is_dir():
+                raise CheckpointError(
+                    f"Directory entries are prohibited in checkpoint archives: {name}"
+                )
+            posix = safe_relative_name(name)
+            normalized = posix.as_posix()
+            if normalized in names:
+                raise CheckpointError(f"Duplicate checkpoint archive entry: {normalized}")
+            names.add(normalized)
+            if info.flag_bits & 0x1:
+                raise CheckpointError(f"Encrypted checkpoint entries are prohibited: {name}")
+            mode = (info.external_attr >> 16) & 0xFFFF
+            if stat.S_ISLNK(mode):
+                raise CheckpointError(f"Symbolic-link checkpoint entries are prohibited: {name}")
+            if mode and stat.S_ISCHR(mode):
+                raise CheckpointError(f"Character-device checkpoint entries are prohibited: {name}")
+            if mode and stat.S_ISBLK(mode):
+                raise CheckpointError(f"Block-device checkpoint entries are prohibited: {name}")
+            if mode and stat.S_ISFIFO(mode):
+                raise CheckpointError(f"FIFO checkpoint entries are prohibited: {name}")
+            if any(part in SOURCE_ONLY_DIRS for part in posix.parts):
+                raise CheckpointError(f"Source-only archive entry is prohibited: {name}")
+            if posix.suffix.lower() in SOURCE_ONLY_SUFFIXES:
+                raise CheckpointError(
+                    f"Temporary or source-only archive entry is prohibited: {name}"
+                )
+            if info.file_size > MAX_INDIVIDUAL_BYTES:
+                raise CheckpointError(f"Checkpoint archive entry exceeds 25 MB: {name}")
+            total += info.file_size
+            if total > MAX_TOTAL_BYTES:
+                raise CheckpointError("Checkpoint archive exceeds 128 MB")
+            try:
+                data = archive.read(info)
+            except (RuntimeError, zipfile.BadZipFile, OSError) as exc:
+                raise CheckpointError(f"Cannot safely read checkpoint entry {name}: {exc}") from exc
+            entries[normalized] = data
+        bad_member = archive.testzip()
+        if bad_member:
+            raise CheckpointError(f"Checkpoint CRC check failed for entry: {bad_member}")
+    return entries
+
+
+def verify_archive(bundle: Path) -> dict[str, Any]:
+    entries = read_safe_archive(bundle)
+    manifest_data = entries.get(".state/session_startup_packet.json")
+    ledger_data = entries.get(".state/ledger.jsonl")
+    if manifest_data is None:
+        raise CheckpointError("Checkpoint archive is missing .state/session_startup_packet.json")
+    if ledger_data is None:
+        raise CheckpointError("Checkpoint archive is missing .state/ledger.jsonl")
+
+    try:
+        manifest = json.loads(manifest_data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise CheckpointError(f"Invalid checkpoint state manifest: {exc}") from exc
+    if not isinstance(manifest, dict):
+        raise CheckpointError("Checkpoint state manifest must be a JSON object")
+    for required in (
+        "iteration",
+        "objective",
+        "completed_steps",
+        "pending_queue",
+        "file_roles",
+        "file_hashes",
+        "ledger_sha256",
+        "constraints",
+    ):
+        if required not in manifest:
+            raise CheckpointError(
+                f"Checkpoint state manifest is missing required field: {required}"
+            )
+    hashes = manifest["file_hashes"]
+    roles = manifest["file_roles"]
+    if not isinstance(hashes, dict) or not isinstance(roles, dict):
+        raise CheckpointError("Checkpoint manifest hashes and roles must be JSON objects")
+
+    payload_names = sorted(name for name in entries if not name.startswith(".state/"))
+    if set(payload_names) != set(hashes):
+        raise CheckpointError("Checkpoint manifest payload names do not match archive entries")
+    if set(payload_names) != set(roles):
+        raise CheckpointError("Checkpoint manifest file roles do not match archive entries")
+    for name in payload_names:
+        digest = str(hashes[name]).strip().lower()
+        if len(digest) != 64:
+            raise CheckpointError(f"Invalid SHA-256 for checkpoint payload: {name}")
+        if sha256_bytes(entries[name]) != digest:
+            raise CheckpointError(f"SHA-256 mismatch for checkpoint payload: {name}")
+
+    ledger_hash = manifest["ledger_sha256"]
+    if not isinstance(ledger_hash, str) or sha256_bytes(ledger_data) != ledger_hash:
+        raise CheckpointError("Checkpoint ledger SHA-256 mismatch")
+
+    standalone = entries.get("sha256-manifest.json")
+    if standalone is None:
+        raise CheckpointError("Checkpoint archive is missing sha256-manifest.json")
+    try:
+        sha_manifest = json.loads(standalone.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise CheckpointError(f"Invalid sha256-manifest.json: {exc}") from exc
+    if not isinstance(sha_manifest, dict) or not isinstance(sha_manifest.get("files"), dict):
+        raise CheckpointError("SHA-256 manifest must contain a files object")
+    standalone_hashes = sha_manifest["files"]
+    expected_payload_hashes = {
+        name: str(hashes[name]) for name in payload_names if name != "sha256-manifest.json"
+    }
+    if standalone_hashes != expected_payload_hashes:
+        raise CheckpointError("Standalone SHA-256 manifest does not match checkpoint payloads")
+
+    evidence_data = entries.get("evidence_register.json")
+    if evidence_data is None:
+        raise CheckpointError("Checkpoint archive is missing evidence_register.json")
+    try:
+        register = json.loads(evidence_data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise CheckpointError(f"Invalid checkpoint evidence register: {exc}") from exc
+    if not isinstance(register, dict):
+        raise CheckpointError("Checkpoint evidence register must be a JSON object")
+    markdown_payloads = [
+        (name, data)
+        for name, data in entries.items()
+        if PurePosixPath(name).suffix.lower() == ".md"
+    ]
+    validate_revision_consistency(register, markdown_payloads)
+
+    return {
+        "ok": True,
+        "bundle": str(bundle.resolve()),
+        "manifest": manifest,
+        "files": payload_names,
+        "sha256": sha256_file(bundle),
+    }
+
+
+def build_argument_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    build = subparsers.add_parser("build", help="Build a checkpoint archive")
+    build.add_argument("--source", required=True)
+    build.add_argument("--output", required=True)
+    build.add_argument("--incident-id", default="")
+    build.add_argument("--version", type=int, default=1)
+    build.add_argument("--objective", default="")
+    build.add_argument("--json", action="store_true")
+
+    verify = subparsers.add_parser("verify", help="Verify a checkpoint archive")
+    verify.add_argument("--bundle", required=True)
+    verify.add_argument("--json", action="store_true")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_argument_parser()
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "build":
+            source = Path(args.source)
+            if not source.is_dir():
+                raise CheckpointError(f"Checkpoint source not found: {source}")
+            result = build_archive(
+                source,
+                Path(args.output),
+                args.incident_id,
+                args.version,
+                args.objective,
+            )
+        else:
+            result = verify_archive(Path(args.bundle))
+        if args.json:
+            sys.stdout.write(json.dumps(result, indent=2, sort_keys=True) + "\n")
+        else:
+            if args.command == "build":
+                print(
+                    f"Built checkpoint bundle: {result['output']} " f"({result['entries']} entries)"
+                )
+            else:
+                print(f"Verified checkpoint bundle: {result['bundle']}")
+        return 0
+    except (CheckpointError, OSError, json.JSONDecodeError, zipfile.BadZipFile) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

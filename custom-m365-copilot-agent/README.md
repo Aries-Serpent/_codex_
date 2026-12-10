@@ -160,6 +160,9 @@ build intermediates, tenant values, or external runtime configuration.
 | EASM Validator | [Standalone SKILL.md](skills/easm-validator/SKILL.md) | [Skill ZIP](dist/skills/easm-validator.skill.zip) |
 | Rubber-Duck Adversarial | [Standalone SKILL.md](skills/rubber-duck-adversarial/SKILL.md) | [Skill ZIP](dist/skills/rubber-duck-adversarial.skill.zip) |
 | M365 Copilot Capacity Auditor | [Standalone SKILL.md](skills/m365-copilot-capacity-auditor/SKILL.md) | [Skill ZIP](dist/skills/m365-copilot-capacity-auditor.skill.zip) |
+| D365 Evidence Query Gate | [Standalone SKILL.md](skills/d365-evidence-query-gate/SKILL.md) | [Skill ZIP](dist/skills/d365-evidence-query-gate.skill.zip) |
+| D365 Adversarial Stop Gate | [Standalone SKILL.md](skills/d365-adversarial-stop-gate/SKILL.md) | [Skill ZIP](dist/skills/d365-adversarial-stop-gate.skill.zip) |
+| D365 RCA Deliverables Checkpoint | [Standalone SKILL.md](skills/d365-rca-deliverables-checkpoint/SKILL.md) | [Skill ZIP](dist/skills/d365-rca-deliverables-checkpoint.skill.zip) |
 
 Each skill uses one root `SKILL.md`, trigger-rich YAML front matter, and
 progressive disclosure through optional `references/`, `assets/`, and
@@ -213,10 +216,41 @@ attached to an Agent Builder host:
 The detailed copy-paste fields are in
 `skills/m365-copilot-capacity-auditor/references/m365-host-routing.md`.
 
+### D365 Evidence and RCA host blueprint
+
+Use three standalone skill ZIPs as a read-only Dynamics 365 investigation
+workflow attached to one Agent Builder host:
+
+* **Title:** D365 Evidence & RCA Agent
+* **Description:** Evidence-driven investigator for Dynamics 365, Dataverse,
+  SQL 4 CDS, Power Automate, email tracking-token correlation, adversarial
+  validation, stopping decisions, and standalone closeout packages.
+* **Knowledge:** approved RCA and CRM administrator SOP documents only.
+* **Work content:** scoped Cloud files, Outlook, Teams, and uploaded evidence.
+* **Skills:** attach
+  `dist/skills/d365-evidence-query-gate.skill.zip`,
+  `dist/skills/d365-adversarial-stop-gate.skill.zip`, and
+  `dist/skills/d365-rca-deliverables-checkpoint.skill.zip`.
+* **Capabilities:** Code Interpreter for uploaded parsing and artifact
+  generation; no live actions, API plugins, MCP servers, credentials,
+  endpoints, or external runtime setup.
+* **Human-in-the-loop:** generate bounded prefilled SQL 4 CDS or FetchXML
+  instruments, let the CRM System Administrator execute authorized collection,
+  and require CSV or JSON upload back into the session.
+
+The complete field reconstruction is in
+[D365 Evidence Host Blueprint](docs/d365-evidence-host-blueprint.md).
+The evidence skill reuses the existing Power Automate D365 Expert for solution
+and flow-structure analysis. The adversarial skill reuses the existing
+Rubber-Duck Adversarial pattern for parallel hypotheses and dissent. The
+checkpoint package preserves the existing catalog `.state` manifest and ledger
+format instead of introducing a parallel state-bundle mechanism.
+
 ### Existing host-agent and standalone-skill review status
 
-The current catalog has two historical declarative-app agents and four
-source-reviewed host skills with direct copy-paste reconstruction guidance:
+The current catalog has two historical declarative-app agents and
+source-reviewed standalone host skills with direct copy-paste reconstruction
+guidance:
 
 | Host or standalone skill | Purpose | Standalone source | Reproducible ZIP | Reconstruction |
 |---|---|---|---|---|
@@ -224,11 +258,17 @@ source-reviewed host skills with direct copy-paste reconstruction guidance:
 | M365 Capacity Auditor | Evidence-first capacity assessment | [SKILL.md](skills/m365-copilot-capacity-auditor/SKILL.md) | [Skill ZIP](dist/skills/m365-copilot-capacity-auditor.skill.zip) | [Host routing](skills/m365-copilot-capacity-auditor/references/m365-host-routing.md) |
 | Rubber-Duck Adversarial | Read-only reasoning and adversarial review | [SKILL.md](skills/rubber-duck-adversarial/SKILL.md) | [Skill ZIP](dist/skills/rubber-duck-adversarial.skill.zip) | [Host routing](skills/rubber-duck-adversarial/references/m365-host-routing.md) |
 | Power Automate D365 Expert | Historical app agent and solution-aware flow reviewer | [SKILL.md](skills/power-automate-d365-flow-expert/SKILL.md) | [Skill ZIP](dist/skills/power-automate-d365-flow-expert.skill.zip) | [Host blueprint](power-automate-d365-flow-expert/README.md#copy-paste-agent-builder-blueprint) |
+| D365 Evidence Query Gate | Evidence register, timeline reconstruction, and bounded query gate | [SKILL.md](skills/d365-evidence-query-gate/SKILL.md) | [Skill ZIP](dist/skills/d365-evidence-query-gate.skill.zip) | [D365 host blueprint](docs/d365-evidence-host-blueprint.md) |
+| D365 Adversarial Stop Gate | Dual validation passes and Evidence Exhaustion Gate | [SKILL.md](skills/d365-adversarial-stop-gate/SKILL.md) | [Skill ZIP](dist/skills/d365-adversarial-stop-gate.skill.zip) | [D365 host blueprint](docs/d365-evidence-host-blueprint.md) |
+| D365 RCA Deliverables Checkpoint | Standalone RCA, closeout, communication, and checksum bundle | [SKILL.md](skills/d365-rca-deliverables-checkpoint/SKILL.md) | [Skill ZIP](dist/skills/d365-rca-deliverables-checkpoint.skill.zip) | [D365 host blueprint](docs/d365-evidence-host-blueprint.md) |
 
-The historical app ZIPs remain reference-only architecture. Each host
-reconstruction attaches exactly one standalone skill ZIP and declares no live
-action or MCP declaration. Tenant approval, Preview feedback, and live
-enablement remain external follow-ups rather than structural-completion gates.
+The historical app ZIPs remain reference-only architecture. Existing
+single-workflow hosts attach exactly one standalone skill ZIP. The D365
+investigation host attaches three modular skill ZIPs, one for evidence and
+queries, one for adversarial validation and stopping, and one for deliverables
+and checkpoints. All host reconstructions declare no live action or MCP
+declaration. Tenant approval, Preview feedback, and live enablement remain
+external follow-ups rather than structural-completion gates.
 
 
 ## Standalone package layout
