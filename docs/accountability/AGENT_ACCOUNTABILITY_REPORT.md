@@ -14,6 +14,7 @@
 ### Validation Evidence
 - The PR 5917 fixture replay passes and produces the reference current-SHA structure and continuation block.
 - Focused reviewer fixture tests and routing/reconciler tests pass locally.
+- Nested review-thread comment pagination, persistent nested-comment failure state, final PR head/base rebind, and head-SHA-filtered workflow collection have focused regressions.
 - Changed Python modules compile and `git diff --check` passes.
 - Live PR publication, hosted CI, and tenant behavior remain outside this implementation session.
 

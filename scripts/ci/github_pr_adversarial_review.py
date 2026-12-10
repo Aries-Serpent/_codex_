@@ -257,6 +257,7 @@ def collect_review_threads(
     """
     nodes: list[Any] = []
     cursor: str | None = None
+    nested_comment_error_value: str | None = None
     for _ in range(MAX_PAGES):
         result = _post_json(
             f"{GITHUB_API}/graphql",
@@ -299,18 +300,19 @@ def collect_review_threads(
         page_info = connection.get("pageInfo")
         if not isinstance(page_nodes, list) or not isinstance(page_info, dict):
             raise RuntimeError("GitHub GraphQL review-thread inventory is incomplete")
-        nested_comment_error: str | None = None
         for node in page_nodes:
             if not isinstance(node, dict):
                 continue
             thread_id = node.get("id")
             if not isinstance(thread_id, str) or not thread_id:
-                nested_comment_error = "review thread ID missing"
+                if nested_comment_error_value is None:
+                    nested_comment_error_value = "review thread ID missing"
                 continue
             try:
                 complete_comments = _collect_thread_comments(token, thread_id)
             except RuntimeError as exc:
-                nested_comment_error = str(exc)
+                if nested_comment_error_value is None:
+                    nested_comment_error_value = str(exc)
                 continue
             node["comments"] = {"nodes": complete_comments}
         nodes.extend(page_nodes)
@@ -323,9 +325,6 @@ def collect_review_threads(
         raise RuntimeError("GitHub GraphQL review-thread pagination exceeded 100 pages")
 
     inventory = _normalize_threads(nodes)
-    nested_comment_error_value = (
-        nested_comment_error if "nested_comment_error" in locals() else None
-    )
     inventory["available"] = nested_comment_error_value is None
     inventory["reason"] = nested_comment_error_value
     return inventory
@@ -420,7 +419,7 @@ def collect_live_pr_context(
     for page in range(1, MAX_PAGES + 1):
         workflow_runs_payload = _get_json(
             f"{GITHUB_API}/repos/{repository}/actions/runs"
-            f"?per_page={MAX_PAGED_ITEMS}&page={page}",
+            f"?per_page={MAX_PAGED_ITEMS}&page={page}&head_sha={head_sha}",
             token,
         )
         if not isinstance(workflow_runs_payload, dict) or not isinstance(

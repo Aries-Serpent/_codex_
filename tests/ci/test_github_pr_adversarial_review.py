@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
 
+import scripts.ci.github_pr_adversarial_review as pr_review
 from scripts.ci.github_pr_adversarial_review import (
     _normalize_threads,
     _truncate_utf8,
@@ -112,6 +114,247 @@ def test_thread_inventory_deduplicates_comments() -> None:
     assert inventory["unresolved"] == 1
     assert inventory["resolved"] == 0
     assert len(inventory["unresolved_comments"]) == 1
+
+
+def test_nested_thread_comment_pagination(monkeypatch) -> None:
+    def fake_post(_url: str, _token: str, payload: dict) -> dict:
+        cursor = payload["variables"]["cursor"]
+        if cursor is None:
+            return {
+                "data": {
+                    "node": {
+                        "comments": {
+                            "pageInfo": {"hasNextPage": True, "endCursor": "comment-cursor-2"},
+                            "nodes": [
+                                {
+                                    "databaseId": 1,
+                                    "url": "https://github.com/example/comment/1",
+                                    "body": "first",
+                                    "path": "a.py",
+                                    "line": 10,
+                                    "author": {"login": "reviewer"},
+                                }
+                            ],
+                        }
+                    }
+                }
+            }
+        assert cursor == "comment-cursor-2"
+        return {
+            "data": {
+                "node": {
+                    "comments": {
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                        "nodes": [
+                            {
+                                "databaseId": 2,
+                                "url": "https://github.com/example/comment/2",
+                                "body": "second",
+                                "path": "a.py",
+                                "line": 20,
+                                "author": {"login": "reviewer"},
+                            }
+                        ],
+                    }
+                }
+            }
+        }
+
+    monkeypatch.setattr(pr_review, "_post_json", fake_post)
+    comments = pr_review._collect_thread_comments("read-token", "thread-id")
+    assert [comment["databaseId"] for comment in comments] == [1, 2]
+
+
+def test_nested_thread_comment_error_persists_across_thread_pages(monkeypatch) -> None:
+    def fake_post(_url: str, _token: str, payload: dict) -> dict:
+        cursor = payload["variables"]["cursor"]
+        if cursor is None:
+            return {
+                "data": {
+                    "repository": {
+                        "pullRequest": {
+                            "reviewThreads": {
+                                "pageInfo": {"hasNextPage": True, "endCursor": "thread-cursor-2"},
+                                "nodes": [
+                                    {
+                                        "id": "thread-1",
+                                        "isResolved": False,
+                                        "isOutdated": False,
+                                        "comments": {"nodes": []},
+                                    }
+                                ],
+                            }
+                        }
+                    }
+                }
+            }
+        assert cursor == "thread-cursor-2"
+        return {
+            "data": {
+                "repository": {
+                    "pullRequest": {
+                        "reviewThreads": {
+                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                            "nodes": [
+                                {
+                                    "id": "thread-2",
+                                    "isResolved": False,
+                                    "isOutdated": False,
+                                    "comments": {"nodes": []},
+                                }
+                            ],
+                        }
+                    }
+                }
+            }
+        }
+
+    def fake_collect_thread(_token: str, thread_id: str) -> list[dict]:
+        if thread_id == "thread-1":
+            raise RuntimeError("nested comment page unavailable")
+        return []
+
+    monkeypatch.setattr(pr_review, "_post_json", fake_post)
+    monkeypatch.setattr(pr_review, "_collect_thread_comments", fake_collect_thread)
+    inventory = pr_review.collect_review_threads(
+        "read-token",
+        "Aries-Serpent/_codex_",
+        5917,
+    )
+    assert inventory["available"] is False
+    assert inventory["reason"] == "nested comment page unavailable"
+
+
+@pytest.mark.parametrize(
+    ("final_head", "final_base", "expected"),
+    [
+        ("a" * 40, "2b4d87fa4e6e24f164b2c36abe1e3638835a5473", "head SHA"),
+        ("4d5a1996912aea407cf448aca88084c39cb7e95e", "a" * 40, "base SHA"),
+    ],
+)
+def test_live_context_rebind_rejects_mid_collection_change(
+    monkeypatch,
+    final_head: str,
+    final_base: str,
+    expected: str,
+) -> None:
+    initial_head = "4d5a1996912aea407cf448aca88084c39cb7e95e"
+    initial_base = "2b4d87fa4e6e24f164b2c36abe1e3638835a5473"
+    pull_calls = 0
+
+    monkeypatch.setattr(
+        pr_review,
+        "resolve_credential",
+        lambda *args, **kwargs: SimpleNamespace(token="read-token"),
+    )
+    monkeypatch.setattr(pr_review, "_paginate", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        pr_review,
+        "collect_review_threads",
+        lambda *args, **kwargs: {
+            "total": 0,
+            "resolved": 0,
+            "unresolved": 0,
+            "outdated": 0,
+            "available": True,
+            "reason": None,
+            "unresolved_comments": [],
+        },
+    )
+    monkeypatch.setattr(
+        pr_review,
+        "collect_security_inventory",
+        lambda *args, **kwargs: {"available": True},
+    )
+
+    def fake_get(url: str, _token: str) -> dict:
+        nonlocal pull_calls
+        if "/pulls/5917" in url:
+            pull_calls += 1
+            if pull_calls == 1:
+                head = initial_head
+                base = initial_base
+            else:
+                head = final_head
+                base = final_base
+            return {
+                "title": "Reference PR",
+                "body": "Reference body",
+                "head": {"sha": head},
+                "base": {"sha": base},
+            }
+        if "/check-runs" in url:
+            return {"check_runs": []}
+        if "/actions/runs" in url:
+            return {"workflow_runs": []}
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    monkeypatch.setattr(pr_review, "_get_json", fake_get)
+    with pytest.raises(RuntimeError, match=expected):
+        pr_review.collect_live_pr_context(
+            "Aries-Serpent/_codex_",
+            5917,
+            sha=initial_head,
+        )
+
+
+def test_live_context_workflow_query_is_filtered_by_head_sha(monkeypatch) -> None:
+    initial_head = "4d5a1996912aea407cf448aca88084c39cb7e95e"
+    initial_base = "2b4d87fa4e6e24f164b2c36abe1e3638835a5473"
+    pull_calls = 0
+    action_urls: list[str] = []
+
+    monkeypatch.setattr(
+        pr_review,
+        "resolve_credential",
+        lambda *args, **kwargs: SimpleNamespace(token="read-token"),
+    )
+    monkeypatch.setattr(pr_review, "_paginate", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        pr_review,
+        "collect_review_threads",
+        lambda *args, **kwargs: {
+            "total": 0,
+            "resolved": 0,
+            "unresolved": 0,
+            "outdated": 0,
+            "available": True,
+            "reason": None,
+            "unresolved_comments": [],
+        },
+    )
+    monkeypatch.setattr(
+        pr_review,
+        "collect_security_inventory",
+        lambda *args, **kwargs: {"available": True},
+    )
+
+    def fake_get(url: str, _token: str) -> dict:
+        nonlocal pull_calls
+        if "/pulls/5917" in url:
+            pull_calls += 1
+            return {
+                "title": "Reference PR",
+                "body": "Reference body",
+                "head": {"sha": initial_head},
+                "base": {"sha": initial_base},
+            }
+        if "/check-runs" in url:
+            return {"check_runs": []}
+        if "/actions/runs" in url:
+            action_urls.append(url)
+            return {"workflow_runs": []}
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    monkeypatch.setattr(pr_review, "_get_json", fake_get)
+    context = pr_review.collect_live_pr_context(
+        "Aries-Serpent/_codex_",
+        5917,
+        sha=initial_head,
+    )
+    assert context["head_sha"] == initial_head
+    assert action_urls
+    assert f"head_sha={initial_head}" in action_urls[0]
 
 
 def test_profile_is_read_only_and_wraps_existing_skill() -> None:
