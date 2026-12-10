@@ -1,0 +1,924 @@
+#!/usr/bin/env python3
+"""Read-only GitHub PR context collection and adversarial review formatting."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any, Iterable, Mapping
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "src"))
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from aries_serpent_core.skills.assurance import rubber_duck_adversarial_review
+from scripts.ci._token_resolver import resolve_credential
+
+GITHUB_API = "https://api.github.com"
+SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$", re.IGNORECASE)
+MAX_DIFF_BYTES = 2 * 1024 * 1024
+MAX_PAGED_ITEMS = 100
+MAX_PAGES = 100
+
+
+def _get_json(url: str, token: str) -> Any:
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": "Bearer " + token,
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "github-pr-adversarial-review/1.0",
+        },
+        method="GET",
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _post_json(url: str, token: str, payload: Mapping[str, Any]) -> Any:
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": "Bearer " + token,
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "github-pr-adversarial-review/1.0",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _paginate(url: str, token: str) -> list[Any]:
+    items: list[Any] = []
+    separator = "&" if "?" in url else "?"
+    for page in range(1, MAX_PAGES + 1):
+        page_url = f"{url}{separator}per_page={MAX_PAGED_ITEMS}&page={page}"
+        batch = _get_json(page_url, token)
+        if not isinstance(batch, list):
+            raise RuntimeError("GitHub REST inventory response is not a list")
+        items.extend(batch)
+        if len(batch) < MAX_PAGED_ITEMS:
+            break
+    else:
+        raise RuntimeError("GitHub REST inventory pagination exceeded 100 pages")
+    return items
+
+
+def _safe_int(value: Any, default: int = 0) -> int:
+    if type(value) is int and value >= 0:
+        return value
+    return default
+
+
+def validate_identity(repository: str, pr_number: int, base_sha: str, head_sha: str) -> None:
+    if repository.count("/") != 1 or any(not part for part in repository.split("/", 1)):
+        raise ValueError("repository must use owner/name format")
+    if type(pr_number) is not int or pr_number < 1:
+        raise ValueError("pr_number must be a positive integer")
+    if not SHA_PATTERN.fullmatch(base_sha):
+        raise ValueError("base_sha must be a 40-character hexadecimal SHA")
+    if not SHA_PATTERN.fullmatch(head_sha):
+        raise ValueError("head_sha must be a 40-character hexadecimal SHA")
+
+
+def _normalize_threads(nodes: Iterable[Any]) -> dict[str, Any]:
+    threads: list[dict[str, Any]] = []
+    unresolved_comments: list[dict[str, Any]] = []
+    seen_comments: set[str] = set()
+    total = 0
+    resolved = 0
+    outdated = 0
+
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        total += 1
+        is_resolved = node.get("isResolved") is True
+        is_outdated = node.get("isOutdated") is True
+        if is_resolved:
+            resolved += 1
+        if is_outdated:
+            outdated += 1
+
+        comments = node.get("comments", {}).get("nodes", [])
+        if not isinstance(comments, list):
+            continue
+        for comment in comments:
+            if not isinstance(comment, dict):
+                continue
+            url = str(comment.get("url") or "").strip()
+            database_id = comment.get("databaseId")
+            body = str(comment.get("body") or "").strip()
+            path = str(comment.get("path") or "").strip()
+            line = comment.get("line")
+            key = url or (
+                f"{database_id}:{path}:{line}:{body}"
+                if database_id is not None
+                else f"{path}:{line}:{body}"
+            )
+            if key in seen_comments:
+                continue
+            seen_comments.add(key)
+            if not is_resolved:
+                author = comment.get("author")
+                unresolved_comments.append(
+                    {
+                        "id": str(database_id) if database_id is not None else None,
+                        "url": url or None,
+                        "body": body,
+                        "path": path or None,
+                        "line": line if type(line) is int else None,
+                        "author": (
+                            str(author.get("login"))
+                            if isinstance(author, dict) and author.get("login")
+                            else None
+                        ),
+                    }
+                )
+
+        threads.append(
+            {
+                "resolved": is_resolved,
+                "outdated": is_outdated,
+                "comments": comments,
+            }
+        )
+
+    return {
+        "total": total,
+        "resolved": resolved,
+        "unresolved": total - resolved,
+        "outdated": outdated,
+        "threads": threads,
+        "unresolved_comments": unresolved_comments,
+    }
+
+
+def collect_review_threads(
+    token: str,
+    repository: str,
+    pr_number: int,
+) -> dict[str, Any]:
+    owner, name = repository.split("/", 1)
+    query = """
+    query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
+      repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) {
+          reviewThreads(first: 100, after: $cursor) {
+            pageInfo { hasNextPage endCursor }
+            nodes {
+              isResolved
+              isOutdated
+              comments(first: 100) {
+                nodes {
+                  databaseId
+                  url
+                  body
+                  path
+                  line
+                  author { login }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    """
+    nodes: list[Any] = []
+    cursor: str | None = None
+    for _ in range(MAX_PAGES):
+        result = _post_json(
+            f"{GITHUB_API}/graphql",
+            token,
+            {
+                "query": query,
+                "variables": {
+                    "owner": owner,
+                    "name": name,
+                    "number": pr_number,
+                    "cursor": cursor,
+                },
+            },
+        )
+        if result.get("errors"):
+            return {
+                "total": 0,
+                "resolved": 0,
+                "unresolved": 0,
+                "outdated": 0,
+                "threads": [],
+                "unresolved_comments": [],
+                "available": False,
+                "reason": "GitHub GraphQL returned errors",
+            }
+        payload = result.get("data", {}).get("repository", {}).get("pullRequest")
+        connection = payload.get("reviewThreads") if isinstance(payload, dict) else None
+        if not isinstance(connection, dict):
+            return {
+                "total": 0,
+                "resolved": 0,
+                "unresolved": 0,
+                "outdated": 0,
+                "threads": [],
+                "unresolved_comments": [],
+                "available": False,
+                "reason": "review threads unavailable",
+            }
+        page_nodes = connection.get("nodes")
+        page_info = connection.get("pageInfo")
+        if not isinstance(page_nodes, list) or not isinstance(page_info, dict):
+            raise RuntimeError("GitHub GraphQL review-thread inventory is incomplete")
+        nodes.extend(page_nodes)
+        if not page_info.get("hasNextPage"):
+            break
+        cursor = page_info.get("endCursor")
+        if not isinstance(cursor, str) or not cursor:
+            raise RuntimeError("GitHub GraphQL review-thread pagination lacks a cursor")
+    else:
+        raise RuntimeError("GitHub GraphQL review-thread pagination exceeded 100 pages")
+
+    inventory = _normalize_threads(nodes)
+    inventory["available"] = True
+    inventory["reason"] = None
+    return inventory
+
+
+def collect_security_inventory(token: str, repository: str, head_sha: str) -> dict[str, Any]:
+    security: dict[str, Any] = {
+        "available": True,
+        "code_scanning": {"available": False, "reason": "not queried", "alerts": []},
+        "secret_scanning": {"available": False, "reason": "not queried", "alerts": []},
+    }
+    endpoints = (
+        ("code_scanning", f"{GITHUB_API}/repos/{repository}/code-scanning/alerts?state=open"),
+        (
+            "secret_scanning",
+            f"{GITHUB_API}/repos/{repository}/secret-scanning/alerts?state=open",
+        ),
+    )
+    for name, url in endpoints:
+        if name == "code_scanning":
+            url = f"{GITHUB_API}/repos/{repository}/code-scanning/alerts?state=open"
+        try:
+            alerts = _paginate(url, token)
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
+            security[name] = {
+                "available": False,
+                "reason": f"{name} unavailable: {exc}",
+                "alerts": [],
+            }
+            continue
+        security[name] = {
+            "available": True,
+            "head_sha": head_sha,
+            "alerts": alerts,
+        }
+    return security
+
+
+def collect_live_pr_context(
+    repository: str,
+    pr_number: int,
+    *,
+    sha: str | None = None,
+) -> dict[str, Any]:
+    credential = resolve_credential("read", repository=repository)
+    token = credential.token
+    pr = _get_json(f"{GITHUB_API}/repos/{repository}/pulls/{pr_number}", token)
+    if not isinstance(pr, dict):
+        raise RuntimeError("Pull request inventory is malformed")
+
+    head_sha = str((pr.get("head") or {}).get("sha") or "")
+    base_sha = str((pr.get("base") or {}).get("sha") or "")
+    validate_identity(repository, pr_number, base_sha, head_sha)
+    if sha and head_sha.casefold() != sha.casefold():
+        raise RuntimeError("Pull request head SHA changed from the requested SHA")
+
+    files = _paginate(
+        f"{GITHUB_API}/repos/{repository}/pulls/{pr_number}/files",
+        token,
+    )
+    commits = _paginate(
+        f"{GITHUB_API}/repos/{repository}/pulls/{pr_number}/commits",
+        token,
+    )
+    reviews = _paginate(
+        f"{GITHUB_API}/repos/{repository}/pulls/{pr_number}/reviews",
+        token,
+    )
+    issue_comments = _paginate(
+        f"{GITHUB_API}/repos/{repository}/issues/{pr_number}/comments",
+        token,
+    )
+    review_threads = collect_review_threads(token, repository, pr_number)
+
+    check_runs: list[Any] = []
+    for page in range(1, MAX_PAGES + 1):
+        url = (
+            f"{GITHUB_API}/repos/{repository}/commits/{head_sha}/check-runs"
+            f"?per_page={MAX_PAGED_ITEMS}&page={page}"
+        )
+        payload = _get_json(url, token)
+        if not isinstance(payload, dict) or not isinstance(payload.get("check_runs"), list):
+            raise RuntimeError("GitHub check-run inventory is malformed")
+        batch = payload["check_runs"]
+        check_runs.extend(batch)
+        if len(batch) < MAX_PAGED_ITEMS:
+            break
+    else:
+        raise RuntimeError("GitHub check-run pagination exceeded 100 pages")
+
+    workflow_runs_payload = _get_json(
+        f"{GITHUB_API}/repos/{repository}/actions/runs" f"?per_page={MAX_PAGED_ITEMS}",
+        token,
+    )
+    workflow_runs = (
+        workflow_runs_payload.get("workflow_runs", [])
+        if isinstance(workflow_runs_payload, dict)
+        else []
+    )
+    if not isinstance(workflow_runs, list):
+        raise RuntimeError("GitHub workflow-run inventory is malformed")
+    workflow_runs = [
+        run
+        for run in workflow_runs
+        if isinstance(run, dict) and str(run.get("head_sha") or "") == head_sha
+    ]
+
+    security = collect_security_inventory(token, repository, head_sha)
+
+    changed_file_names: list[str] = []
+    diff_sections: list[str] = []
+    patchless_files: list[dict[str, str]] = []
+    diff_bytes = 0
+    for item in files:
+        if not isinstance(item, dict):
+            continue
+        filename = str(item.get("filename") or "").strip()
+        if not filename:
+            continue
+        changed_file_names.append(filename)
+        patch = item.get("patch")
+        if isinstance(patch, str) and patch:
+            section = (
+                f"diff --git a/{filename} b/{filename}\n"
+                f"--- a/{filename}\n"
+                f"+++ b/{filename}\n"
+                f"{patch.rstrip()}"
+            )
+            diff_sections.append(section)
+            diff_bytes += len(section.encode("utf-8"))
+        else:
+            patchless_files.append(
+                {
+                    "previous": str(item.get("previous_filename") or filename),
+                    "current": filename,
+                }
+            )
+    diff = "\n".join(diff_sections)
+    if diff_bytes > MAX_DIFF_BYTES:
+        diff = diff[:MAX_DIFF_BYTES]
+
+    status_counts: dict[str, int] = {}
+    for check in check_runs:
+        if not isinstance(check, dict):
+            continue
+        conclusion = str(check.get("conclusion") or "pending")
+        status_counts[conclusion] = status_counts.get(conclusion, 0) + 1
+
+    workflow_counts: dict[str, int] = {}
+    for run in workflow_runs:
+        conclusion = str(run.get("conclusion") or run.get("status") or "pending")
+        workflow_counts[conclusion] = workflow_counts.get(conclusion, 0) + 1
+
+    title = str(pr.get("title") or "").strip()
+    body = str(pr.get("body") or "").strip()
+    objective = title or f"Adversarial review of pull request #{pr_number}"
+    source = "\n".join(
+        [
+            f"Repository: {repository}",
+            f"Pull request: #{pr_number}",
+            f"Base: {base_sha}",
+            f"Head: {head_sha}",
+            f"Title: {title}",
+            "Description:",
+            body,
+            "Changed files:",
+            "\n".join(changed_file_names),
+            "Diff:",
+            diff,
+        ]
+    )
+
+    return {
+        "repository": repository,
+        "pr_number": pr_number,
+        "base_sha": base_sha,
+        "head_sha": head_sha,
+        "objective": objective,
+        "source": source,
+        "acceptance_criteria": [
+            "Preserve the claimed PR behavior and primary intent",
+            "Avoid introduced correctness, security, contract, or documentation regressions",
+            "Keep live, structural, and production claims evidence-bound",
+        ],
+        "changed_files": len(changed_file_names),
+        "changed_file_names": changed_file_names,
+        "commits": len(commits),
+        "commit_shas": [
+            str(commit.get("sha"))
+            for commit in commits
+            if isinstance(commit, dict) and commit.get("sha")
+        ],
+        "review_threads": review_threads,
+        "issue_comments": len(issue_comments),
+        "reviews": len(reviews),
+        "check_runs": status_counts,
+        "workflow_runs": workflow_counts,
+        "security": security,
+        "diff_bytes": diff_bytes,
+        "diff_truncated": diff_bytes > MAX_DIFF_BYTES,
+        "patchless_files": patchless_files,
+        "local_validation": [],
+        "findings": [],
+        "disposition": "COMMENTED",
+        "next_owner": "implementation session",
+        "no_merge": True,
+        "no_deployment": True,
+        "no_tenant_mutation": True,
+        "formal_review_authorized": False,
+        "comment_mutation_authorized": False,
+        "candidate_context": {
+            "objective": objective,
+            "scope": "github-pr-adversarial-review",
+        },
+        "candidate_files": [
+            {
+                "path": f"github-pr/{repository.replace('/', '-')}-{pr_number}.context.txt",
+                "content": source,
+                "kind": "file",
+                "mode": 0o444,
+            }
+        ],
+    }
+
+
+def merge_payload_context(
+    context: Mapping[str, Any],
+    supplied: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    result = dict(context)
+    if supplied:
+        result.update(dict(supplied))
+    for key in (
+        "repository",
+        "pr_number",
+        "base_sha",
+        "head_sha",
+        "changed_files",
+        "commits",
+        "review_threads",
+        "issue_comments",
+        "check_runs",
+        "workflow_runs",
+        "security",
+    ):
+        if key in context:
+            result[key] = context[key]
+    validate_identity(
+        str(result["repository"]),
+        int(result["pr_number"]),
+        str(result["base_sha"]),
+        str(result["head_sha"]),
+    )
+    return result
+
+
+def _dedupe_findings(findings: list[Any]) -> list[dict[str, Any]]:
+    result: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in findings:
+        if not isinstance(item, dict):
+            continue
+        finding = dict(item)
+        severity = str(finding.get("severity") or "P3").upper()
+        if severity not in {"P0", "P1", "P2", "P3"}:
+            severity = "P3"
+        finding["severity"] = severity
+        confidence = str(finding.get("confidence") or "unknown").lower()
+        if confidence not in {"high", "medium", "low", "unknown"}:
+            confidence = "unknown"
+        finding["confidence"] = confidence
+        key = (
+            f"{severity}:"
+            f"{finding.get('file') or ''}:"
+            f"{finding.get('line') or ''}:"
+            f"{finding.get('observed') or finding.get('statement') or ''}"
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(finding)
+    severity_order = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
+    return sorted(result, key=lambda item: severity_order[str(item["severity"])])
+
+
+def render_adversarial_pr_review(
+    payload: Mapping[str, Any],
+    reconciler: Mapping[str, Any] | None = None,
+) -> str:
+    repository = str(payload["repository"])
+    pr_number = int(payload["pr_number"])
+    base_sha = str(payload["base_sha"])
+    head_sha = str(payload["head_sha"])
+    validate_identity(repository, pr_number, base_sha, head_sha)
+
+    disposition = str(payload.get("disposition") or "COMMENTED").upper()
+    findings_value = payload.get("findings")
+    findings_items = findings_value if isinstance(findings_value, list) else []
+    findings = _dedupe_findings(findings_items)
+
+    blocking = [
+        finding
+        for finding in findings
+        if finding["severity"] in {"P0", "P1"} or finding.get("blocking") is True
+    ]
+    moderate = [
+        finding for finding in findings if finding not in blocking and finding["severity"] == "P2"
+    ]
+    advisory = [
+        finding for finding in findings if finding not in blocking and finding not in moderate
+    ]
+
+    review_threads = payload.get("review_threads")
+    if not isinstance(review_threads, dict):
+        review_threads = {}
+    threads_nested = review_threads
+    open_threads = _safe_int(review_threads.get("unresolved"))
+    if open_threads == 0 and isinstance(review_threads.get("threads"), dict):
+        open_threads = _safe_int(review_threads["threads"].get("unresolved"))
+
+    check_runs = payload.get("check_runs")
+    if not isinstance(check_runs, dict):
+        check_runs = {}
+    failed_checks = sum(
+        count
+        for conclusion, count in check_runs.items()
+        if conclusion.lower() in {"failure", "timed_out", "action_required", "startup_failure"}
+        for count in [_safe_int(count)]
+    )
+    pending_checks = sum(
+        count
+        for conclusion, count in check_runs.items()
+        if conclusion.lower() in {"pending", "queued", "in_progress", "requested", "waiting"}
+        for count in [_safe_int(count)]
+    )
+
+    lines = [
+        f"## Adversarial current-SHA review — {disposition}",
+        "",
+        f"Repository: `{repository}`  ",
+        f"Base: `{base_sha}`  ",
+        f"Head: `{head_sha}`",
+        "",
+        "### Blocking / merge-readiness findings",
+    ]
+    if blocking:
+        for finding in blocking:
+            lines.extend(_render_finding(finding))
+    else:
+        lines.append("- No concrete blocking finding is retained at the exact reviewed SHA.")
+
+    if moderate:
+        lines.extend(["", "### Moderate findings"])
+        for finding in moderate:
+            lines.extend(_render_finding(finding))
+    if advisory:
+        lines.extend(["", "### Advisory findings"])
+        for finding in advisory:
+            lines.extend(_render_finding(finding))
+
+    lines.extend(
+        [
+            "",
+            "### Inventory",
+            "",
+            "| Item | Evidence |",
+            "|---|---|",
+            f"| Repository / PR | `{repository}` / `#{pr_number}` |",
+            f"| Base SHA | `{base_sha}` |",
+            f"| Reviewed head SHA | `{head_sha}` |",
+            f"| Changed files | {_safe_int(payload.get('changed_files'))} |",
+            f"| Commits | {_safe_int(payload.get('commits'))} |",
+            f"| Open unresolved review threads | {open_threads} |",
+            f"| Issue comments | {_safe_int(payload.get('issue_comments'))} |",
+            f"| Failed/pending current-SHA checks | {failed_checks}/{pending_checks} |",
+            (
+                "| Bounded diff | Truncated |"
+                if payload.get("diff_truncated") is True
+                else "| Bounded diff | Complete within the review limit |"
+            ),
+            (
+                f"| Patchless files | "
+                f"{len(payload['patchless_files']) if isinstance(payload.get('patchless_files'), list) else 0} |"
+            ),
+        ]
+    )
+
+    security = payload.get("security")
+    if isinstance(security, dict):
+        code = security.get("code_scanning")
+        secret = security.get("secret_scanning")
+        code_available = isinstance(code, dict) and code.get("available") is True
+        secret_available = isinstance(secret, dict) and secret.get("available") is True
+        code_alerts = code.get("alerts") if isinstance(code, dict) else None
+        secret_alerts = secret.get("alerts") if isinstance(secret, dict) else None
+        code_text = (
+            str(len(code_alerts))
+            if code_available and isinstance(code_alerts, list)
+            else "unavailable"
+        )
+        secret_text = (
+            str(len(secret_alerts))
+            if secret_available and isinstance(secret_alerts, list)
+            else "unavailable"
+        )
+        lines.append(f"| Secret/code-scanning alerts | {secret_text}/{code_text} |")
+
+    local_validation = payload.get("local_validation")
+    lines.extend(["", "### Local validation"])
+    if isinstance(local_validation, list) and local_validation:
+        for item in local_validation:
+            if isinstance(item, str):
+                lines.append(f"- {item}")
+            elif isinstance(item, dict):
+                name = str(item.get("name") or item.get("check") or "check")
+                status = str(item.get("status") or "unknown").upper()
+                detail = str(item.get("detail") or "").strip()
+                lines.append(f"- `{name}`: **{status}**" + (f" — {detail}" if detail else ""))
+    else:
+        lines.append("- No local validation inventory was supplied.")
+
+    unresolved_comments = payload.get("unresolved_comments")
+    if not isinstance(unresolved_comments, list):
+        unresolved_comments = (
+            threads_nested.get("unresolved_comments") if isinstance(threads_nested, dict) else []
+        )
+    if isinstance(unresolved_comments, list) and unresolved_comments:
+        lines.extend(["", "### Unresolved review comments"])
+        seen_urls: set[str] = set()
+        for comment in unresolved_comments:
+            if not isinstance(comment, dict):
+                continue
+            url = str(comment.get("url") or "").strip()
+            path = str(comment.get("path") or "").strip()
+            line_number = comment.get("line")
+            label = f"`{path}" + (f":{line_number}" if type(line_number) is int else "") + "`"
+            if url:
+                if url in seen_urls:
+                    continue
+                seen_urls.add(url)
+                lines.append(f"- [{label}]({url})")
+            elif label:
+                lines.append(f"- {label}")
+
+    next_owner = str(payload.get("next_owner") or "implementation session")
+    lines.extend(
+        [
+            "",
+            "### Copyable review continuation block",
+            "",
+            "```text",
+            "Adversarial PR review continuation",
+            f"repository={repository}",
+            f"base={base_sha}",
+            f"head={head_sha}",
+            f"formal_review={str(payload.get('formal_review') or 'none')}",
+            f"disposition={disposition}",
+            f"open_threads={open_threads}",
+            f"failed_current_sha_checks={failed_checks}",
+            f"pending_current_sha_checks={pending_checks}",
+            f"next_owner={next_owner}",
+            "no_merge=true",
+            "no_deployment=true",
+            "no_tenant_mutation=true",
+            "```",
+            "",
+            "No mergeability, hosted-CI-green, live-tenant, or production claim is made beyond this evidence.",
+        ]
+    )
+    if reconciler:
+        convergence = str(reconciler.get("convergence") or "continue")
+        lines.extend(
+            [
+                "",
+                f"Reconciliation convergence: `{convergence}`.",
+                "This review is advisory and does not authorize execution or publication.",
+            ]
+        )
+    return "\n".join(lines) + "\n"
+
+
+def _render_finding(finding: Mapping[str, Any]) -> list[str]:
+    severity = str(finding.get("severity") or "P3")
+    confidence = str(finding.get("confidence") or "unknown")
+    classification = str(finding.get("classification") or "unable-to-classify")
+    blocking = "blocking" if finding.get("blocking") is True else "non-blocking"
+    file_name = str(finding.get("file") or "").strip()
+    line = finding.get("line")
+    location = f"`{file_name}" + (f":{line}" if type(line) is int else "") + "`"
+    statement = str(
+        finding.get("observed")
+        or finding.get("statement")
+        or finding.get("finding")
+        or "Retained review finding"
+    )
+    lines = [
+        f"- {severity} ({confidence}; {classification}; {blocking})"
+        + (f" {location}: {statement}" if file_name else f": {statement}")
+    ]
+    for label, key in (
+        ("Source condition", "source_condition"),
+        ("Impact", "impact"),
+        ("Alternative explanation", "alternative_explanation"),
+        ("Discriminating test", "discriminating_test"),
+        ("Minimal remediation", "remediation"),
+    ):
+        value = finding.get(key)
+        if isinstance(value, str) and value.strip():
+            lines.append(f"  - {label}: {value.strip()}")
+    return lines
+
+
+def build_skill_payload(
+    context: Mapping[str, Any],
+    supplied: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    payload = merge_payload_context(context, supplied)
+    objective = str(payload.get("objective") or "").strip()
+    if not objective:
+        objective = f"Adversarial review of pull request #{payload['pr_number']}"
+        payload["objective"] = objective
+
+    required_checks = ["negative", "boundary", "regression", "holdout"]
+    payload["required_checks"] = required_checks
+    payload["validation"] = {
+        "required_checks": required_checks,
+        "checks": payload.get("checks") if isinstance(payload.get("checks"), list) else [],
+        "base_sha": str(payload["base_sha"]),
+        "run_id": f"github-pr-{payload['pr_number']}-{payload['head_sha'][:12]}",
+        "lane_id": "github-pr-review",
+        "author": "review-agent",
+        "observer": "independent-adversarial-review",
+    }
+    if "checks" not in payload:
+        payload["checks"] = payload["validation"]["checks"]
+    payload.setdefault("hypothesis_spaces", [])
+    payload.setdefault("reasoning_steps", [])
+    payload.setdefault("assumptions", [])
+    payload.setdefault("dependencies", [])
+    payload.setdefault("alternative_explanations", [])
+    payload.setdefault("discriminating_tests", [])
+    payload.setdefault("uncertainty", [])
+    payload.setdefault("dissent", [])
+    payload.setdefault("evidence", [])
+    payload.setdefault("relations", [])
+    payload.setdefault("bearing_lanes", [])
+    payload.setdefault("lane_outputs", [])
+
+    if not str(payload.get("source") or "").strip():
+        findings = payload.get("findings") if isinstance(payload.get("findings"), list) else []
+        source_sections = [
+            f"Repository: {payload['repository']}",
+            f"Pull request: #{payload['pr_number']}",
+            f"Base: {payload['base_sha']}",
+            f"Head: {payload['head_sha']}",
+            "Findings:",
+            json.dumps(findings, sort_keys=True),
+        ]
+        payload["source"] = "\n".join(source_sections)
+    payload.setdefault(
+        "candidate_context",
+        {
+            "objective": objective,
+            "scope": "github-pr-adversarial-review",
+        },
+    )
+    payload.setdefault(
+        "candidate_files",
+        [
+            {
+                "path": (
+                    f"github-pr/{payload['repository'].replace('/', '-')}-"
+                    f"{payload['pr_number']}.context.txt"
+                ),
+                "content": str(payload["source"]),
+                "kind": "file",
+                "mode": 0o444,
+            }
+        ],
+    )
+
+    payload["approval_authority"] = False
+    payload["execution_authorized"] = False
+    payload["patch_authored"] = False
+    payload["mutation_authorized"] = False
+    payload["publication_authorized"] = False
+    payload["authenticated_review"] = False
+    payload["production_proof"] = False
+    return payload
+
+
+def run_adversarial_pr_review(
+    context: Mapping[str, Any],
+    supplied: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    payload = build_skill_payload(context, supplied)
+    reconciler = rubber_duck_adversarial_review(payload)
+    review_markdown = render_adversarial_pr_review(payload, reconciler)
+    return {
+        "status": reconciler.get("status", "unknown"),
+        "convergence": reconciler.get("convergence", "continue"),
+        "payload": payload,
+        "reconciler": reconciler,
+        "review_markdown": review_markdown,
+        "publication": {
+            "formal_review_authorized": False,
+            "comment_mutation_authorized": False,
+            "merge_authorized": False,
+            "deployment_authorized": False,
+            "tenant_mutation_authorized": False,
+        },
+    }
+
+
+def load_fixture(path: str | Path) -> dict[str, Any]:
+    fixture = Path(path).expanduser().resolve()
+    return json.loads(fixture.read_text(encoding="utf-8"))
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", default="Aries-Serpent/_codex_")
+    parser.add_argument("--pr", type=int)
+    parser.add_argument("--sha")
+    parser.add_argument("--fixture", type=Path)
+    parser.add_argument("--payload-file", type=Path)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+
+    try:
+        supplied: dict[str, Any] | None = None
+        if args.payload_file:
+            supplied = json.loads(args.payload_file.read_text(encoding="utf-8"))
+            if not isinstance(supplied, dict):
+                raise ValueError("payload-file must contain a JSON object")
+        if args.fixture:
+            fixture = load_fixture(args.fixture)
+            if supplied:
+                fixture.update(supplied)
+            result = run_adversarial_pr_review(fixture, supplied=None)
+        else:
+            if not args.pr:
+                parser.error("--pr is required unless --fixture is supplied")
+            context = collect_live_pr_context(args.repo, args.pr, sha=args.sha)
+            result = run_adversarial_pr_review(context, supplied)
+
+        if args.output:
+            args.output.write_text(
+                (
+                    json.dumps(result, indent=2, sort_keys=True) + "\n"
+                    if args.json
+                    else result["review_markdown"]
+                ),
+                encoding="utf-8",
+            )
+        if args.json:
+            print(json.dumps(result, indent=2, sort_keys=True))
+        else:
+            print(result["review_markdown"], end="")
+        return 0
+    except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as exc:
+        if args.json:
+            print(json.dumps({"ok": False, "error": str(exc)}, sort_keys=True))
+        else:
+            print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed - GitHub PR adversarial reviewer (2026-12-10)
+- Added a read-only `github-pr-adversarial-reviewer` profile that wraps `rubber.duck.adversarial.review` and preserves exact-SHA, azimuthal, dissent, and irreducible-uncertainty behavior.
+- Added bounded live PR context collection and a PR 5917 replay fixture covering blocking/moderate/advisory findings, unresolved threads, checks, and copyable continuation output.
+- Added explicit routing for pull-request adversarial reviews while keeping generic review requests and inactive reconciler registrations from restoring an incorrect specialist.
+- Kept formal review submission, comment mutation, merge, deployment, branch mutation, and tenant mutation disabled in the profile and replay contract.
+
 ### Fixed - PR #5917 adversarial P1/P2/P3 remediation (2026-12-10)
 - Resolving code commit `5aaf5ab608904901126e470692003e7c76db6345` enforces holdout check name/kind binding and prevents generic review words from overriding specialist routing.
 - Added cumulative PII and PEM redaction for flow reports and state-bundle exports, including ledger and standalone analyzer parity.

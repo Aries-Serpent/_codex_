@@ -6,8 +6,9 @@ from pathlib import Path
 
 import jsonschema
 import pytest
-import scripts.ci.orchestrator_routing as orchestrator_routing
 import yaml
+
+import scripts.ci.orchestrator_routing as orchestrator_routing
 from aries_serpent_core.skills import assurance
 from aries_serpent_core.skills.envelope import ExecutionEnvelope
 from aries_serpent_core.skills.models import SkillManifest
@@ -478,6 +479,46 @@ def test_orchestrator_exact_reconciler_id_has_priority():
         select_specialist("handle rubber-duck-reconciler review request")
         == "rubber-duck-reconciler"
     )
+
+
+def test_local_github_pr_adversarial_reviewer_profile_is_read_only():
+    repo = Path(__file__).resolve().parents[2]
+    profile_path = repo / ".codex" / "agents" / "github-pr-adversarial-reviewer" / "agent.yaml"
+    profile = yaml.safe_load(profile_path.read_text())
+    assert profile["id"] == "github-pr-adversarial-reviewer"
+    assert set(profile["tools"]) <= {"read", "search"}
+    assert profile["authority"] == "none"
+    assert profile["execution"]["read_only"] is True
+    assert profile["execution"]["may_publish_review"] is False
+    assert profile["execution"]["may_mutate_pr"] is False
+    assert profile["execution"]["may_merge"] is False
+    assert profile["execution"]["may_deploy"] is False
+    assert profile["execution"]["may_mutate_tenant"] is False
+    assert profile["skills"][0]["id"] == "rubber.duck.adversarial.review"
+
+
+def test_orchestrator_exact_github_pr_reviewer_id_has_priority():
+    assert (
+        select_specialist("handle github-pr-adversarial-reviewer for PR 5917")
+        == "github-pr-adversarial-reviewer"
+    )
+
+
+@pytest.mark.parametrize(
+    "task",
+    [
+        "perform adversarial pull request review",
+        "run a github pr adversarial review",
+        "review pull request 5917",
+    ],
+)
+def test_orchestrator_explicit_github_pr_review_routes_to_reviewer(task):
+    assert select_specialist(task, top_k=1) == "github-pr-adversarial-reviewer"
+
+
+def test_orchestrator_generic_review_words_do_not_route_to_github_pr_reviewer():
+    assert select_specialist("review failing CI tests", top_k=1) != "github-pr-adversarial-reviewer"
+    assert select_specialist("review security alert", top_k=1) != "github-pr-adversarial-reviewer"
 
 
 def test_orchestrator_exact_maintainer_id_has_priority():

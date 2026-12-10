@@ -56,18 +56,57 @@ _LOCAL_RECONCILER_PROFILE = {
     ],
 }
 
+_LOCAL_PR_REVIEWER_PROFILE = {
+    "id": "github-pr-adversarial-reviewer",
+    "name": "GitHub PR Adversarial Reviewer",
+    "status": "active",
+    "maturity": "experimental",
+    "description": "Read-only exact-SHA GitHub PR adversarial review and continuation handoff.",
+    "capability_tags": [
+        "github",
+        "pull-request",
+        "pr-review",
+        "rubber-duck",
+        "adversarial",
+        "reasoning",
+        "evidence",
+        "uncertainty",
+        "reconciliation",
+    ],
+    "capabilities": [
+        "current_sha_pr_inventory",
+        "parallel_hypothesis_review",
+        "sequential_reasoning_externalization",
+        "adversarial_evidence_validation",
+        "stale_thread_deduplication",
+        "review_markdown_formatting",
+        "copyable_continuation_generation",
+        "irreducible_uncertainty_reporting",
+    ],
+}
+
 
 def _load_registry() -> list[dict[str, Any]]:
     """Load active agents from AGENT_REGISTRY.yaml."""
     agents: list[dict[str, Any]] = []
+    registered_ids: set[str] = set()
     if REGISTRY_PATH.exists():
         data = yaml.safe_load(REGISTRY_PATH.read_text(encoding="utf-8")) or {}
         registered = data.get("agents", []) or []
         agents = [a for a in registered if a.get("status") == "active"]
-        if any(a.get("id") == "rubber-duck-reconciler" for a in registered):
-            return agents
-    if not any(a.get("id") == "rubber-duck-reconciler" for a in agents):
+        registered_ids = {
+            str(agent.get("id"))
+            for agent in registered
+            if isinstance(agent, dict) and agent.get("id")
+        }
+    if "rubber-duck-reconciler" not in registered_ids and not any(
+        a.get("id") == "rubber-duck-reconciler" for a in agents
+    ):
         agents.append(_LOCAL_RECONCILER_PROFILE)
+    if "github-pr-adversarial-reviewer" not in registered_ids and not any(
+        a.get("id") == "github-pr-adversarial-reviewer" for a in agents
+    ):
+        agents.append(_LOCAL_PR_REVIEWER_PROFILE)
     return agents
 
 
@@ -128,9 +167,20 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
         task_description,
         "rubber-duck-reconciler",
     )
+    pr_reviewer_exact = _contains_exact_agent_id(
+        task_description,
+        "github-pr-adversarial-reviewer",
+    )
     maintainer_exact = _contains_exact_agent_id(
         task_description,
         "m365-copilot-agent-maintainer",
+    )
+    pr_review_explicit_intent = bool(
+        re.search(
+            r"\b(?:github\s+pr|pull[\s-]*request|adversarial[\s-]+pr)"
+            r"(?:[\s-]+(?:review|reconcile|reconciliation|adversarial|evidence))?\b",
+            normalized_task,
+        )
     )
     reconciler_explicit_intent = bool(
         re.search(
@@ -165,6 +215,12 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
         if re.search(rf"\b{re.escape(term)}(?:s)?\b", normalized_task)
     }
     reconciler_combined_context = reconciler_review_context and len(reconciler_context_terms) >= 2
+    generic_review_request = bool(
+        re.search(r"\breview\b", normalized_task)
+        and not pr_review_explicit_intent
+        and not reconciler_explicit_intent
+        and not reconciler_combined_context
+    )
 
     if maintainer_exact:
         maintainer_active = any(
@@ -176,6 +232,17 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
                 return maintainer
             others = [agent["id"] for agent in agents if agent["id"] != maintainer]
             return "\n".join([maintainer, *others[: limit - 1]])
+
+    if pr_reviewer_exact:
+        reviewer_active = any(
+            agent.get("id") == "github-pr-adversarial-reviewer" for agent in agents
+        )
+        if reviewer_active:
+            reviewer = "github-pr-adversarial-reviewer"
+            if limit == 1:
+                return reviewer
+            others = [agent["id"] for agent in agents if agent["id"] != reviewer]
+            return "\n".join([reviewer, *others[: limit - 1]])
 
     if reconciler_exact:
         maintainer_active = any(
@@ -199,7 +266,11 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
         (
             agent["id"]
             for agent in agents
-            if agent["id"] != "rubber-duck-reconciler"
+            if agent["id"]
+            not in {
+                "rubber-duck-reconciler",
+                "github-pr-adversarial-reviewer",
+            }
             and _contains_exact_agent_id(task_description, agent["id"])
         ),
         None,
@@ -221,6 +292,17 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
             others = [agent["id"] for agent in agents if agent["id"] != maintainer]
             return "\n".join([maintainer, *others[: limit - 1]])
 
+    if pr_review_explicit_intent and not maintenance_intent:
+        reviewer_active = any(
+            agent.get("id") == "github-pr-adversarial-reviewer" for agent in agents
+        )
+        if reviewer_active:
+            reviewer = "github-pr-adversarial-reviewer"
+            if limit == 1:
+                return reviewer
+            others = [agent["id"] for agent in agents if agent["id"] != reviewer]
+            return "\n".join([reviewer, *others[: limit - 1]])
+
     if (reconciler_explicit_intent or reconciler_combined_context) and not maintenance_intent:
         reconciler_active = any(agent.get("id") == "rubber-duck-reconciler" for agent in agents)
         if reconciler_active:
@@ -232,7 +314,7 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
 
     # Strategy 1: FAISS semantic search (requires Phase 3 index)
     try:
-        from scripts.ci.query_corpus import query as corpus_query  # type: ignore[import]
+        from scripts.ci.query_corpus import query as corpus_query
 
         limit = max(1, int(top_k))
         results = corpus_query(
@@ -246,6 +328,11 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
             if ".github/agents/" not in source and "AGENT_REGISTRY" not in source:
                 continue
             agent_id = _agent_id_from_source(source)
+            if generic_review_request and agent_id in {
+                "rubber-duck-reconciler",
+                "github-pr-adversarial-reviewer",
+            }:
+                continue
             if agent_id in active_ids and agent_id not in agent_ids:
                 agent_ids.append(agent_id)
             if len(agent_ids) >= limit:
@@ -262,6 +349,11 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
     scored: list[tuple[int, str]] = []
 
     for agent in agents:
+        if generic_review_request and agent["id"] in {
+            "rubber-duck-reconciler",
+            "github-pr-adversarial-reviewer",
+        }:
+            continue
         tags = [t.lower() for t in agent.get("capability_tags", [])]
         capabilities = [c.lower() for c in agent.get("capabilities", [])]
         all_terms = tags + capabilities + [agent.get("id", "").lower()]

@@ -1,3 +1,23 @@
+## Session: GitHub PR adversarial reviewer implementation — 2026-12-10
+
+### Agents Used
+- `PR review integration scout` — read-only exploration of existing reconciler, skill, routing, and PR review patterns.
+- Direct execution — implementation and focused validation.
+
+### Work Completed
+- Added `.codex/agents/github-pr-adversarial-reviewer/` as a read-only profile and runner wrapping `rubber.duck.adversarial.review`.
+- Added `scripts/ci/github_pr_adversarial_review.py` for exact-SHA PR context collection, bounded diff handling, thread deduplication, reference-style Markdown, and copyable continuation output.
+- Added a PR 5917 replay fixture and focused reviewer/routing tests.
+- Preserved no-formal-review, no-comment-mutation, no-merge, no-deployment, no-branch-mutation, and no-tenant-mutation behavior.
+
+### Validation Evidence
+- The PR 5917 fixture replay passes and produces the reference current-SHA structure and continuation block.
+- Focused reviewer fixture tests and routing/reconciler tests pass locally.
+- Changed Python modules compile and `git diff --check` passes.
+- Live PR publication, hosted CI, and tenant behavior remain outside this implementation session.
+
+---
+
 ## Session: PR #5917 adversarial current-SHA remediation — 2026-12-10
 
 ### Agents Used
