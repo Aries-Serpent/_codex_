@@ -82,6 +82,12 @@ def _safe_int(value: Any, default: int = 0) -> int:
     return default
 
 
+def _truncate_utf8(text: str, max_bytes: int) -> str:
+    if max_bytes < 0:
+        return ""
+    return text.encode("utf-8")[:max_bytes].decode("utf-8", "ignore")
+
+
 def validate_identity(repository: str, pr_number: int, base_sha: str, head_sha: str) -> None:
     if repository.count("/") != 1 or any(not part for part in repository.split("/", 1)):
         raise ValueError("repository must use owner/name format")
@@ -112,7 +118,8 @@ def _normalize_threads(nodes: Iterable[Any]) -> dict[str, Any]:
         if is_outdated:
             outdated += 1
 
-        comments = node.get("comments", {}).get("nodes", [])
+        comments_group = node.get("comments")
+        comments = comments_group.get("nodes", []) if isinstance(comments_group, dict) else []
         if not isinstance(comments, list):
             continue
         for comment in comments:
@@ -166,6 +173,56 @@ def _normalize_threads(nodes: Iterable[Any]) -> dict[str, Any]:
     }
 
 
+def _collect_thread_comments(token: str, thread_id: str) -> list[dict[str, Any]]:
+    query = """
+    query($thread: ID!, $cursor: String) {
+      node(id: $thread) {
+        ... on PullRequestReviewThread {
+          comments(first: 100, after: $cursor) {
+            pageInfo { hasNextPage endCursor }
+            nodes {
+              databaseId
+              url
+              body
+              path
+              line
+              author { login }
+            }
+          }
+        }
+      }
+    }
+    """
+    comments: list[dict[str, Any]] = []
+    cursor: str | None = None
+    for _ in range(MAX_PAGES):
+        result = _post_json(
+            f"{GITHUB_API}/graphql",
+            token,
+            {
+                "query": query,
+                "variables": {"thread": thread_id, "cursor": cursor},
+            },
+        )
+        if result.get("errors"):
+            raise RuntimeError("GitHub GraphQL returned errors while resolving thread comments")
+        node = result.get("data", {}).get("node")
+        connection = node.get("comments") if isinstance(node, dict) else None
+        if not isinstance(connection, dict):
+            raise RuntimeError("GitHub GraphQL thread-comment inventory is incomplete")
+        page_nodes = connection.get("nodes")
+        page_info = connection.get("pageInfo")
+        if not isinstance(page_nodes, list) or not isinstance(page_info, dict):
+            raise RuntimeError("GitHub GraphQL thread-comment pagination is incomplete")
+        comments.extend(comment for comment in page_nodes if isinstance(comment, dict))
+        if not page_info.get("hasNextPage"):
+            return comments
+        cursor = page_info.get("endCursor")
+        if not isinstance(cursor, str) or not cursor:
+            raise RuntimeError("GitHub GraphQL thread-comment pagination lacks a cursor")
+    raise RuntimeError("GitHub GraphQL thread-comment pagination exceeded 100 pages")
+
+
 def collect_review_threads(
     token: str,
     repository: str,
@@ -179,6 +236,7 @@ def collect_review_threads(
           reviewThreads(first: 100, after: $cursor) {
             pageInfo { hasNextPage endCursor }
             nodes {
+              id
               isResolved
               isOutdated
               comments(first: 100) {
@@ -241,6 +299,20 @@ def collect_review_threads(
         page_info = connection.get("pageInfo")
         if not isinstance(page_nodes, list) or not isinstance(page_info, dict):
             raise RuntimeError("GitHub GraphQL review-thread inventory is incomplete")
+        nested_comment_error: str | None = None
+        for node in page_nodes:
+            if not isinstance(node, dict):
+                continue
+            thread_id = node.get("id")
+            if not isinstance(thread_id, str) or not thread_id:
+                nested_comment_error = "review thread ID missing"
+                continue
+            try:
+                complete_comments = _collect_thread_comments(token, thread_id)
+            except RuntimeError as exc:
+                nested_comment_error = str(exc)
+                continue
+            node["comments"] = {"nodes": complete_comments}
         nodes.extend(page_nodes)
         if not page_info.get("hasNextPage"):
             break
@@ -251,8 +323,11 @@ def collect_review_threads(
         raise RuntimeError("GitHub GraphQL review-thread pagination exceeded 100 pages")
 
     inventory = _normalize_threads(nodes)
-    inventory["available"] = True
-    inventory["reason"] = None
+    nested_comment_error_value = (
+        nested_comment_error if "nested_comment_error" in locals() else None
+    )
+    inventory["available"] = nested_comment_error_value is None
+    inventory["reason"] = nested_comment_error_value
     return inventory
 
 
@@ -341,24 +416,41 @@ def collect_live_pr_context(
     else:
         raise RuntimeError("GitHub check-run pagination exceeded 100 pages")
 
-    workflow_runs_payload = _get_json(
-        f"{GITHUB_API}/repos/{repository}/actions/runs" f"?per_page={MAX_PAGED_ITEMS}",
-        token,
-    )
-    workflow_runs = (
-        workflow_runs_payload.get("workflow_runs", [])
-        if isinstance(workflow_runs_payload, dict)
-        else []
-    )
-    if not isinstance(workflow_runs, list):
-        raise RuntimeError("GitHub workflow-run inventory is malformed")
+    workflow_runs_all: list[Any] = []
+    for page in range(1, MAX_PAGES + 1):
+        workflow_runs_payload = _get_json(
+            f"{GITHUB_API}/repos/{repository}/actions/runs"
+            f"?per_page={MAX_PAGED_ITEMS}&page={page}",
+            token,
+        )
+        if not isinstance(workflow_runs_payload, dict) or not isinstance(
+            workflow_runs_payload.get("workflow_runs"), list
+        ):
+            raise RuntimeError("GitHub workflow-run inventory is malformed")
+        batch = workflow_runs_payload["workflow_runs"]
+        workflow_runs_all.extend(batch)
+        if len(batch) < MAX_PAGED_ITEMS:
+            break
+    else:
+        raise RuntimeError("GitHub workflow-run pagination exceeded 100 pages")
+
     workflow_runs = [
         run
-        for run in workflow_runs
+        for run in workflow_runs_all
         if isinstance(run, dict) and str(run.get("head_sha") or "") == head_sha
     ]
 
     security = collect_security_inventory(token, repository, head_sha)
+
+    final_pr = _get_json(f"{GITHUB_API}/repos/{repository}/pulls/{pr_number}", token)
+    if not isinstance(final_pr, dict):
+        raise RuntimeError("Final pull request head rebind inventory is malformed")
+    final_head_sha = str((final_pr.get("head") or {}).get("sha") or "")
+    final_base_sha = str((final_pr.get("base") or {}).get("sha") or "")
+    if final_head_sha != head_sha:
+        raise RuntimeError("Pull request head SHA changed during context collection")
+    if final_base_sha != base_sha:
+        raise RuntimeError("Pull request base SHA changed during context collection")
 
     changed_file_names: list[str] = []
     diff_sections: list[str] = []
@@ -390,7 +482,7 @@ def collect_live_pr_context(
             )
     diff = "\n".join(diff_sections)
     if diff_bytes > MAX_DIFF_BYTES:
-        diff = diff[:MAX_DIFF_BYTES]
+        diff = _truncate_utf8(diff, MAX_DIFF_BYTES)
 
     status_counts: dict[str, int] = {}
     for check in check_runs:

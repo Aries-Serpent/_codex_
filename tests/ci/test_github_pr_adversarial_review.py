@@ -8,6 +8,7 @@ import yaml
 
 from scripts.ci.github_pr_adversarial_review import (
     _normalize_threads,
+    _truncate_utf8,
     load_fixture,
     render_adversarial_pr_review,
     run_adversarial_pr_review,
@@ -166,3 +167,9 @@ def test_diff_truncation_is_explicit_in_review_inventory() -> None:
     markdown = render_adversarial_pr_review(payload)
     assert "| Bounded diff | Truncated |" in markdown
     assert "| Patchless files | 1 |" in markdown
+
+
+def test_utf8_diff_truncation_is_byte_bounded() -> None:
+    text = "ascii-" + ("é" * 40)
+    truncated = _truncate_utf8(text, 12)
+    assert len(truncated.encode("utf-8")) <= 12

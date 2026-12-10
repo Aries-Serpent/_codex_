@@ -7,6 +7,7 @@
 ### Work Completed
 - Added `.codex/agents/github-pr-adversarial-reviewer/` as a read-only profile and runner wrapping `rubber.duck.adversarial.review`.
 - Added `scripts/ci/github_pr_adversarial_review.py` for exact-SHA PR context collection, bounded diff handling, thread deduplication, reference-style Markdown, and copyable continuation output.
+- Hardened live collection after code review with final head/base rebind checks, nested thread-comment pagination, workflow-run pagination, and byte-safe UTF-8 diff truncation.
 - Added a PR 5917 replay fixture and focused reviewer/routing tests.
 - Preserved no-formal-review, no-comment-mutation, no-merge, no-deployment, no-branch-mutation, and no-tenant-mutation behavior.
 
