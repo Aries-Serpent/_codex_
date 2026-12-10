@@ -213,6 +213,11 @@ def test_generic_credential_labels_are_redacted() -> None:
     assert _is_secret_key("consumerKey")
     assert _is_secret_key("signingKey")
     assert _is_secret_key("encryptionKey")
+    assert _is_secret_key("sharedAccessSignature")
+    assert _is_secret_key("subscriptionKey")
+    assert _is_secret_key("consumerKey")
+    assert _is_secret_key("signingKey")
+    assert _is_secret_key("encryptionKey")
     assert _is_secret_key("symmetricKey")
     assert _is_secret_key("sharedAccessSignature")
     assert _is_secret_key("subscriptionKey")
@@ -262,6 +267,8 @@ def test_generic_credential_labels_are_redacted() -> None:
     assert "synthetic-oauth" not in rendered
     assert "synthetic-authorization" not in rendered
     assert "synthetic-credential" not in rendered
+    assert "synthetic-subscription" not in rendered
+    assert "synthetic-sas" not in rendered
     assert "synthetic-subscription" not in rendered
     assert "synthetic-sas" not in rendered
 
@@ -344,6 +351,21 @@ def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
         standalone_redacted = str(module.redact(sample))
         assert "hunter two" not in standalone_redacted
         assert "synthetic key" not in standalone_redacted
+
+    guid = "12345678-1234-1234-1234-123456789abc"
+    redacted_report = module.redact(
+        {
+            "triggers": {"api_key=synthetic-key": {"type": "Recurrence"}},
+            "actions": {
+                guid: {"type": "Compose", "runAfter": {}},
+                "Child": {"type": "Compose", "runAfter": {guid: ["Succeeded"]}},
+            },
+        }
+    )
+    dumped_report = json.dumps(redacted_report)
+    assert "api_key=synthetic-key" not in dumped_report
+    assert guid not in dumped_report
+    assert "[REDACTED" in dumped_report
 
 
 def test_standalone_zip_inspector_report_redacts_action_and_run_after_names() -> None:

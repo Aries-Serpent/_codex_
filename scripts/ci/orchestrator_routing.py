@@ -110,7 +110,8 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
 
     maintenance_intent = bool(
         re.search(
-            r"\b(?:maintain|maintainer|implement|patch|fix|modify|publish)\b",
+            r"\b(?:maintain|maintainer|maintenanc(?:e|ing)|"
+            r"implement|implementation|patch|fix|modify|change|update|edit|publish)\b",
             normalized_task,
         )
     )
@@ -118,7 +119,8 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
         re.search(
             r"(?<![a-z0-9_])(?:m365|m 365|power automate|dynamics|d365|"
             r"declarative agent|mermaid|custom m365 copilot agent|"
-            r"standalone m365|standalone declarative agent)(?![a-z0-9_])",
+            r"standalone m365|standalone declarative agent|"
+            r"custom-m365-copilot-agent|custom m365 copilot agent)(?![a-z0-9_])",
             normalized_task,
         )
     )

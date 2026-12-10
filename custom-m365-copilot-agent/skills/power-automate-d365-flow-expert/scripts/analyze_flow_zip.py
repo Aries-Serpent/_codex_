@@ -197,7 +197,8 @@ def parse_actions(
     if not isinstance(value, dict):
         return []
 
-    identity_map = identity_map or {}
+    if identity_map is None:
+        identity_map = {}
     actions: list[dict[str, Any]] = []
 
     def visit(action_map: object, branch: str | None = None, depth: int = 0) -> None:
@@ -258,7 +259,8 @@ def parse_triggers(
 ) -> list[dict[str, Any]]:
     if not isinstance(value, dict):
         return []
-    identity_map = identity_map or {}
+    if identity_map is None:
+        identity_map = {}
     return [
         {
             "name": _redact_string(str(name), identity_map),
@@ -322,9 +324,6 @@ def is_secret_name(name: str) -> bool:
         "symmetrickey",
         "sharedaccesssignature",
         "sharedaccesskey",
-        "sas",
-        "sig",
-        "sas",
         "token",
     )
     return any(marker in compact for marker in markers)

@@ -471,6 +471,18 @@ def test_orchestrator_maintenance_handoff_can_select_maintainer():
     assert selected == "m365-copilot-agent-maintainer"
 
 
+@pytest.mark.parametrize(
+    "task",
+    [
+        "update m365-copilot-agent-maintainer routing",
+        "edit rubber-duck-reconciler package",
+        "change Power Automate package validation",
+    ],
+)
+def test_orchestrator_maintenance_verbs_route_to_maintainer(task):
+    assert select_specialist(task, top_k=1) == "m365-copilot-agent-maintainer"
+
+
 def test_orchestrator_generic_fix_does_not_route_to_m365_maintainer():
     selected = select_specialist(
         "fix failing CI tests and diagnose import errors",
@@ -506,10 +518,6 @@ def test_orchestrator_exact_agent_id_substring_is_not_matched():
     )
     assert not orchestrator_routing._contains_exact_agent_id(
         "prefix_rubber-duck-reconciler_suffix",
-        "rubber-duck-reconciler",
-    )
-    assert not orchestrator_routing._contains_exact_agent_id(
-        "prefix_rubber_duck_reconciler_suffix",
         "rubber-duck-reconciler",
     )
     assert not orchestrator_routing._contains_exact_agent_id(

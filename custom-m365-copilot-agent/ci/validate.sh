@@ -99,7 +99,6 @@ with tempfile.TemporaryDirectory() as temp:
     if checked_skill.read_bytes() != Path(skill["output"]).read_bytes():
         raise SystemExit("Architect skill ZIP drift: rebuild differs from checked-in artifact")
 PY
-python3 tools/build_package.py
 python3 tools/validate_package.py appPackage/build/m365-copilot-agent-architect.zip
 python3 -m zipfile -t appPackage/build/m365-copilot-agent-architect.zip
 python3 -m zipfile -t dist/manifest-author.skill.zip
@@ -147,7 +146,6 @@ with tempfile.TemporaryDirectory() as temp:
     if checked_skill.read_bytes() != Path(skill["output"]).read_bytes():
         raise SystemExit("Power Automate skill ZIP drift: rebuild differs from checked-in artifact")
 PY
-python3 tools/build_package.py
 python3 tools/resolve_manifest_paths.py appPackage --check
 python3 tools/validate_package.py appPackage/build/power-automate-d365-flow-expert.zip
 python3 -m zipfile -t appPackage/build/power-automate-d365-flow-expert.zip

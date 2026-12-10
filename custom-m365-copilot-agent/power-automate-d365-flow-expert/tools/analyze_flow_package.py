@@ -195,9 +195,6 @@ def _is_secret_key(key: object) -> bool:
         "symmetrickey",
         "sharedaccesssignature",
         "sharedaccesskey",
-        "sas",
-        "sas",
-        "sig",
         "token",
     )
     return any(marker in compact for marker in markers)
@@ -1146,10 +1143,10 @@ def _build_report(
         "environmentVariables": environment_variables,
         "warnings": warnings,
     }
-    report_input["mermaid"] = generate_mermaid(report_input)
     report = redact_secrets(report_input)
     if not isinstance(report, dict):
         raise ValueError("Redacted report unexpectedly lost its JSON object shape")
+    report["mermaid"] = generate_mermaid(report)
     return report
 
 
