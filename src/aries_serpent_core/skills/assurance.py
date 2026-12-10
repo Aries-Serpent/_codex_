@@ -50,6 +50,16 @@ def _valid_command(value: Any) -> bool:
     return isinstance(value, list) and bool(value) and all(_nonempty_text(arg) for arg in value)
 
 
+def _required_check_is_bound(checks: list[Any], name: str) -> bool:
+    """Require one distinct check whose name and kind both identify the requirement."""
+    matches = [
+        check
+        for check in checks
+        if isinstance(check, dict) and check.get("name") == name and check.get("kind") == name
+    ]
+    return len(matches) == 1
+
+
 def _valid_observation_times(observation: dict[str, Any]) -> bool:
     keys = ("timestamp", "observed_at", "started_at", "completed_at")
     if not all(_valid_timestamp(observation[key]) for key in keys if key in observation):
@@ -170,6 +180,7 @@ def adversarial_validation(payload: dict[str, Any]) -> dict[str, Any]:
         and isinstance(required, list)
         and required
         and all(_nonempty_text(name) for name in required)
+        and set(MANDATORY_RUBBER_DUCK_CHECKS).issubset(set(required))
         and len(set(required)) == len(required)
         and isinstance(checks, list)
     ):
@@ -179,6 +190,7 @@ def adversarial_validation(payload: dict[str, Any]) -> dict[str, Any]:
             and all(_nonempty_text(name) for name in names)
             and len(set(names)) == len(names)
             and set(names) == set(required)
+            and all(_required_check_is_bound(checks, name) for name in required)
             and all(
                 check.get("completed") is True
                 and type(check.get("returncode")) is int
@@ -202,7 +214,7 @@ def adversarial_validation(payload: dict[str, Any]) -> dict[str, Any]:
                 and _valid_observation_times(check)
                 for check in checks
             )
-            and {"negative", "boundary", "regression"}
+            and set(MANDATORY_RUBBER_DUCK_CHECKS)
             <= {check.get("kind") for check in checks if _nonempty_text(check.get("kind"))}
             and _valid_observation_times(payload)
         )
@@ -778,9 +790,7 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(checks, list):
         checks = []
     missing_mandatory_checks = [
-        name
-        for name in MANDATORY_RUBBER_DUCK_CHECKS
-        if not any(isinstance(check, dict) and check.get("name") == name for check in checks)
+        name for name in MANDATORY_RUBBER_DUCK_CHECKS if not _required_check_is_bound(checks, name)
     ]
     validation_payload = {
         **validation_payload,

@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import stat
 import sys
@@ -46,9 +47,266 @@ SOURCE_ONLY_SUFFIXES = {
     ".swp",
 }
 
+EMAIL_PATTERN = re.compile(
+    r"(?<![\w.+%-])[\w.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9-]+"
+    r"(?:\.[A-Za-z0-9-]+)*(?:\.[A-Za-z]{2,})(?![\w.-])",
+    re.IGNORECASE,
+)
+US_PHONE_PATTERN = re.compile(
+    r"(?<!\d)(?:\+1[-.\s]?)?(?:\(?[2-9]\d{2}\)?[-.\s]?)\d{3}[-.\s]?\d{4}(?!\d)"
+)
+PHONE_PATTERN = US_PHONE_PATTERN
+IPV4_PATTERN = re.compile(
+    r"(?<!\d)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}" r"(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d)"
+)
+BEARER_VALUE_PATTERN = re.compile(r"(?i)\bbearer\s+(?:[A-Za-z0-9._~+/=-]+|\*{3,})")
+MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
+JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")
+AWS_ACCESS_KEY_PATTERN = re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")
+GITHUB_TOKEN_PATTERN = re.compile(
+    r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{36,})\b"
+)
+PRIVATE_KEY_PATTERN = re.compile(
+    r"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----"
+    r".*?"
+    r"-----END (?:[A-Z0-9]+ )?PRIVATE KEY-----",
+    re.DOTALL,
+)
+CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
+    (?<![a-z0-9_-])
+    (?P<name>
+        "[^"\r\n]+" |
+        '[^'\r\n]+' |
+        [a-z][a-z0-9_-]*
+    )
+    \s*(?:[:=])\s*
+    (?P<value>
+        "[^"\r\n]*" |
+        '[^'\r\n]*' |
+        [^\r\n,;|&\)\]\}]*?
+        (?=
+            \s+[a-z][a-z0-9_-]*\s*(?:[:=]) |
+            [,\;|&\)\]\}] |
+            $
+        )
+    )
+    """)
+
 
 class StateBundleError(ValueError):
     """Raised when a state bundle or manifest is unsafe or inconsistent."""
+
+
+def _compact_key(key: object) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(key).lower())
+
+
+def _is_secret_key(key: object) -> bool:
+    compact = _compact_key(key)
+    markers = (
+        "password",
+        "passwd",
+        "secret",
+        "apikey",
+        "privatekey",
+        "accesstoken",
+        "refreshtoken",
+        "bearertoken",
+        "oauth",
+        "authorization",
+        "credential",
+        "authtoken",
+        "authheader",
+        "clienttoken",
+        "primarykey",
+        "accountkey",
+        "accesskey",
+        "sharedsecret",
+        "secretkey",
+        "connectionkey",
+        "subscriptionkey",
+        "consumerkey",
+        "signingkey",
+        "encryptionkey",
+        "symmetrickey",
+        "sharedaccesssignature",
+        "sharedaccesskey",
+        "signature",
+        "token",
+    )
+    false_positive_names = {
+        "sas",
+        "sig",
+        "sasl",
+        "secretary",
+        "secretariat",
+        "tokenization",
+        "assignment",
+        "assignee",
+        "design",
+    }
+    if compact in false_positive_names:
+        return False
+    if compact.startswith(
+        (
+            "secretary",
+            "secretariat",
+            "tokenization",
+            "assignment",
+            "assignee",
+            "design",
+        )
+    ):
+        return False
+    prefixes = (
+        "password",
+        "passwd",
+        "secret",
+        "apikey",
+        "privatekey",
+        "accesstoken",
+        "refreshtoken",
+        "bearertoken",
+        "oauth",
+        "authorization",
+        "credential",
+        "authtoken",
+        "authheader",
+        "clienttoken",
+        "primarykey",
+        "accountkey",
+        "accesskey",
+        "sharedsecret",
+        "secretkey",
+        "connectionkey",
+        "subscriptionkey",
+        "consumerkey",
+        "signingkey",
+        "encryptionkey",
+        "symmetrickey",
+        "sharedaccesssignature",
+        "sharedaccesskey",
+        "signature",
+        "sastoken",
+        "signtoken",
+    )
+    return (
+        compact in markers
+        or any(compact.endswith(marker) for marker in markers)
+        or compact.startswith(prefixes)
+    )
+
+
+def _redact_sensitive_text(value: str) -> str:
+    value = PRIVATE_KEY_PATTERN.sub("[REDACTED]", value)
+    value = BEARER_VALUE_PATTERN.sub("[REDACTED]", value)
+    value = JWT_PATTERN.sub("[REDACTED]", value)
+    value = AWS_ACCESS_KEY_PATTERN.sub("[REDACTED]", value)
+    value = GITHUB_TOKEN_PATTERN.sub("[REDACTED]", value)
+    value = MASKED_SECRET_PATTERN.sub("[REDACTED]", value)
+
+    def replace_assignment(match: re.Match[str]) -> str:
+        if _is_secret_key(match.group("name").strip("\"'")):
+            return "[REDACTED]"
+        return match.group(0)
+
+    value = CREDENTIAL_ASSIGNMENT_PATTERN.sub(replace_assignment, value)
+    value = EMAIL_PATTERN.sub("[REDACTED]", value)
+    value = US_PHONE_PATTERN.sub("[REDACTED]", value)
+    value = IPV4_PATTERN.sub("[REDACTED]", value)
+    return value
+
+
+def _sanitize_sensitive_object(value: object) -> object:
+    if isinstance(value, dict):
+        result: dict[str, object] = {}
+        for key, child in value.items():
+            key_text = _redact_sensitive_text(str(key))
+            if _is_secret_key(key_text):
+                result[key_text] = "[REDACTED]"
+            else:
+                result[key_text] = _sanitize_sensitive_object(child)
+        return result
+    if isinstance(value, list):
+        return [_sanitize_sensitive_object(child) for child in value]
+    if isinstance(value, str):
+        return _redact_sensitive_text(value)
+    return value
+
+
+def _sanitize_payload_text(text: str) -> str:
+    stripped = text.strip()
+    if stripped.startswith("{") or stripped.startswith("["):
+        try:
+            parsed = json.loads(stripped)
+        except json.JSONDecodeError:
+            pass
+        else:
+            sanitized = _sanitize_sensitive_object(parsed)
+            return json.dumps(
+                sanitized,
+                indent=None,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+            )
+
+    lines = text.splitlines()
+    nonempty = [line for line in lines if line.strip()]
+    if nonempty and all(line.lstrip().startswith("{") for line in nonempty):
+        sanitized_lines: list[str] = []
+        try:
+            for line in nonempty:
+                parsed = json.loads(line)
+                sanitized = _sanitize_sensitive_object(parsed)
+                sanitized_lines.append(
+                    json.dumps(
+                        sanitized,
+                        sort_keys=True,
+                        separators=(",", ":"),
+                        ensure_ascii=False,
+                    )
+                )
+        except json.JSONDecodeError:
+            pass
+        else:
+            return "\n".join(sanitized_lines) + ("\n" if text.endswith("\n") else "")
+
+    return _redact_sensitive_text(text)
+
+
+def sanitize_payload_bytes(name: str, data: bytes) -> bytes:
+    """Deterministically redact PII and secret-shaped text in textual payload bytes."""
+    if not isinstance(data, bytes):
+        raise StateBundleError(f"State payload must be bytes: {name}")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data
+    return _sanitize_payload_text(text).encode("utf-8")
+
+
+def _sanitize_payload_name(name: str) -> str:
+    return _safe_relative_name(_redact_sensitive_text(name)).as_posix()
+
+
+def _contains_sensitive_text(text: str) -> bool:
+    if (
+        EMAIL_PATTERN.search(text)
+        or US_PHONE_PATTERN.search(text)
+        or IPV4_PATTERN.search(text)
+        or BEARER_VALUE_PATTERN.search(text)
+        or JWT_PATTERN.search(text)
+        or AWS_ACCESS_KEY_PATTERN.search(text)
+        or GITHUB_TOKEN_PATTERN.search(text)
+        or PRIVATE_KEY_PATTERN.search(text)
+        or MASKED_SECRET_PATTERN.search(text)
+    ):
+        return True
+    for match in CREDENTIAL_ASSIGNMENT_PATTERN.finditer(text):
+        if _is_secret_key(match.group("name").strip("\"'")):
+            return True
+    return False
 
 
 def utc_now() -> str:
@@ -247,7 +505,10 @@ def append_ledger_entry(
         entry["iteration"] = iteration
     if details:
         entry["details"] = dict(sorted(details.items()))
-    line = json.dumps(entry, sort_keys=True, separators=(",", ":")) + "\n"
+    sanitized_entry = _sanitize_sensitive_object(entry)
+    if not isinstance(sanitized_entry, dict):
+        raise StateBundleError("Sanitized ledger entry must remain a JSON object")
+    line = json.dumps(sanitized_entry, sort_keys=True, separators=(",", ":")) + "\n"
     with path.open("a", encoding="utf-8", newline="\n") as handle:
         handle.write(line)
         handle.flush()
@@ -320,13 +581,17 @@ def _collect_directory_payload(
                 # the normal file read below remains the definitive check.
                 pass
         data = path.read_bytes()
+        name = _sanitize_payload_name(relative.as_posix())
         if len(data) > MAX_STATE_FILE_BYTES:
             raise StateBundleError(
                 f"State payload file exceeds "
                 f"{MAX_STATE_FILE_BYTES // (1024 * 1024)} MB: "
-                f"{relative.as_posix()}"
+                f"{name}"
             )
-        payload[relative.as_posix()] = data
+        data = sanitize_payload_bytes(name, data)
+        if name in payload:
+            raise StateBundleError(f"Duplicate state payload entry after PII normalization: {name}")
+        payload[name] = data
     if len(payload) > MAX_STATE_FILES:
         raise StateBundleError(f"State payload exceeds {MAX_STATE_FILES} files")
     total = sum(len(data) for data in payload.values())
@@ -342,7 +607,7 @@ def _normalize_payload_mapping(
 ) -> dict[str, bytes]:
     payload: dict[str, bytes] = {}
     for raw_name, data in source.items():
-        name = _safe_relative_name(str(raw_name)).as_posix()
+        name = _sanitize_payload_name(str(raw_name))
         if name.startswith(f"{STATE_DIR}/"):
             continue
         if any(part in SOURCE_ONLY_DIRS for part in PurePosixPath(name).parts):
@@ -359,6 +624,9 @@ def _normalize_payload_mapping(
             raise StateBundleError(
                 f"State payload file exceeds " f"{MAX_STATE_FILE_BYTES // (1024 * 1024)} MB: {name}"
             )
+        data = sanitize_payload_bytes(name, data)
+        if name in payload:
+            raise StateBundleError(f"Duplicate state payload entry after PII normalization: {name}")
         payload[name] = data
     if len(payload) > MAX_STATE_FILES:
         raise StateBundleError(f"State payload exceeds {MAX_STATE_FILES} files")
@@ -375,7 +643,22 @@ def _write_deterministic_zip(
     staged: Mapping[str, bytes],
 ) -> dict[str, object]:
     output.parent.mkdir(parents=True, exist_ok=True)
-    names = list(sorted(staged))
+    sanitized_staged: dict[str, bytes] = {}
+    for raw_name, data in staged.items():
+        name = _sanitize_payload_name(str(raw_name))
+        data = sanitize_payload_bytes(name, data)
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            text = ""
+        if text and _contains_sensitive_text(text):
+            raise StateBundleError(
+                f"Sensitive PII or secret-shaped text remains in state payload: {name}"
+            )
+        if name in sanitized_staged:
+            raise StateBundleError(f"Duplicate state payload entry after PII normalization: {name}")
+        sanitized_staged[name] = data
+    names = list(sorted(sanitized_staged))
     if len(names) != len(set(names)):
         raise StateBundleError("Duplicate state-bundle entries detected")
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -386,7 +669,7 @@ def _write_deterministic_zip(
             info.compress_type = zipfile.ZIP_DEFLATED
             info.create_system = 3
             info.external_attr = (stat.S_IFREG | 0o100644) << 16
-            archive.writestr(info, staged[name])
+            archive.writestr(info, sanitized_staged[name])
     if output.stat().st_size > MAX_STATE_BUNDLE_BYTES:
         raise StateBundleError(
             f"State bundle exceeds " f"{MAX_STATE_BUNDLE_BYTES // (1024 * 1024)} MB"
@@ -418,6 +701,17 @@ def export_state_bundle(
     if not output_path.is_absolute():
         output_path = Path.cwd() / output_path
     output_path = output_path.resolve()
+    objective_text = _redact_sensitive_text(str(objective).strip())
+    completed_steps_safe = [
+        _redact_sensitive_text(str(step).strip())
+        for step in (completed_steps or [])
+        if str(step).strip()
+    ]
+    pending_queue_safe = [
+        _redact_sensitive_text(str(step).strip())
+        for step in (pending_queue or [])
+        if str(step).strip()
+    ]
 
     if isinstance(source, Mapping):
         payload = _normalize_payload_mapping(source)
@@ -452,14 +746,19 @@ def export_state_bundle(
                 ) from exc
             if not isinstance(value, dict):
                 raise StateBundleError(f"Existing ledger line {line_number} must be a JSON object")
-            ledger_lines.append(json.dumps(value, sort_keys=True, separators=(",", ":")))
+            sanitized_value = _sanitize_sensitive_object(value)
+            if not isinstance(sanitized_value, dict):
+                raise StateBundleError(
+                    f"Existing ledger line {line_number} must remain a JSON object"
+                )
+            ledger_lines.append(json.dumps(sanitized_value, sort_keys=True, separators=(",", ":")))
 
     ledger_lines.append(
         json.dumps(
             {
                 "event": "state_bundle_export",
                 "iteration": iteration,
-                "objective": str(objective).strip(),
+                "objective": objective_text,
                 "timestamp": timestamp or FIXED_TIMESTAMP,
             },
             sort_keys=True,
@@ -474,20 +773,29 @@ def export_state_bundle(
         event = str(entry.get("event", "")).strip()
         if not event:
             raise StateBundleError("Supplied ledger entry is missing event")
-        ledger_lines.append(json.dumps(entry, sort_keys=True, separators=(",", ":")))
+        sanitized_entry = _sanitize_sensitive_object(entry)
+        if not isinstance(sanitized_entry, dict):
+            raise StateBundleError("Sanitized ledger entry must remain a JSON object")
+        ledger_lines.append(json.dumps(sanitized_entry, sort_keys=True, separators=(",", ":")))
     ledger_data = ("\n".join(ledger_lines) + "\n").encode("utf-8")
+    ledger_data = sanitize_payload_bytes(LEDGER_NAME, ledger_data)
 
     normalized_roles = _normalize_role_mapping(file_roles)
     for name in payload:
         normalized_roles.setdefault(name, "artifact")
+    sanitized_constraints: dict[str, object] | None = None
+    if isinstance(constraints, Mapping):
+        sanitized_constraints_value = _sanitize_sensitive_object(dict(constraints))
+        if isinstance(sanitized_constraints_value, dict):
+            sanitized_constraints = cast(dict[str, object], sanitized_constraints_value)
     manifest = build_state_manifest(
-        objective,
+        objective_text,
         normalized_roles,
         files=payload,
         iteration=iteration,
-        completed_steps=completed_steps,
-        pending_queue=pending_queue,
-        constraints=constraints,
+        completed_steps=completed_steps_safe,
+        pending_queue=pending_queue_safe,
+        constraints=sanitized_constraints,
         ledger_sha256=sha256_bytes(ledger_data),
         created_at=timestamp or FIXED_TIMESTAMP,
     )

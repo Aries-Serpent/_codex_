@@ -132,12 +132,39 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
         task_description,
         "m365-copilot-agent-maintainer",
     )
-    reconciler_review_intent = bool(
+    reconciler_explicit_intent = bool(
         re.search(
-            r"\b(?:rubber duck|adversarial|reasoning|review|evidence|hypothesis)\b",
+            r"\b(?:rubber[\s-]*duck|adversarial|reconcile|reconciliation|"
+            r"contradictory[\s-]+evidence|disagreeing[\s-]+evidence)\b",
             normalized_task,
         )
     )
+    reconciler_review_context = bool(
+        re.search(
+            r"\b(?:review|reason(?:ing)?|analy(?:se|ze|sis)|evaluate|compare|investigate)\b",
+            normalized_task,
+        )
+    )
+    reconciler_context_terms = {
+        term
+        for term in (
+            "evidence",
+            "hypothesis",
+            "hypotheses",
+            "assumption",
+            "assumptions",
+            "dissent",
+            "uncertainty",
+            "alternative",
+            "alternatives",
+            "contradictory",
+            "contradiction",
+            "conflict",
+            "conflicting",
+        )
+        if re.search(rf"\b{re.escape(term)}(?:s)?\b", normalized_task)
+    }
+    reconciler_combined_context = reconciler_review_context and len(reconciler_context_terms) >= 2
 
     if maintainer_exact:
         maintainer_active = any(
@@ -194,7 +221,7 @@ def select_specialist(task_description: str, top_k: int = 1) -> str:
             others = [agent["id"] for agent in agents if agent["id"] != maintainer]
             return "\n".join([maintainer, *others[: limit - 1]])
 
-    if reconciler_review_intent and not maintenance_intent:
+    if (reconciler_explicit_intent or reconciler_combined_context) and not maintenance_intent:
         reconciler_active = any(agent.get("id") == "rubber-duck-reconciler" for agent in agents)
         if reconciler_active:
             reconciler = "rubber-duck-reconciler"

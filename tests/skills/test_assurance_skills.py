@@ -6,9 +6,8 @@ from pathlib import Path
 
 import jsonschema
 import pytest
-import yaml
-
 import scripts.ci.orchestrator_routing as orchestrator_routing
+import yaml
 from aries_serpent_core.skills import assurance
 from aries_serpent_core.skills.envelope import ExecutionEnvelope
 from aries_serpent_core.skills.models import SkillManifest
@@ -35,7 +34,7 @@ def validation():
         "base_sha": SHA,
         "run_id": "fixture-run",
         "lane_id": "packaging",
-        "required_checks": ["negative", "boundary", "regression"],
+        "required_checks": ["negative", "boundary", "regression", "holdout"],
         "checks": [
             {
                 "name": kind,
@@ -49,7 +48,7 @@ def validation():
                 "lane_id": "packaging",
                 "timestamp": "2026-10-31T00:00:00Z",
             }
-            for kind in ("negative", "boundary", "regression")
+            for kind in ("negative", "boundary", "regression", "holdout")
         ],
     }
 
@@ -266,6 +265,23 @@ def test_partial_or_self_validation_unknown():
     assert assurance.adversarial_validation(payload)["status"] == "unknown"
 
 
+@pytest.mark.parametrize(
+    ("check_name", "check_kind"),
+    [
+        ("negative", "boundary"),
+        ("holdout", "regression"),
+    ],
+)
+def test_direct_adversarial_validation_requires_name_kind_binding(
+    check_name,
+    check_kind,
+):
+    payload = unified_validation()
+    check = next(item for item in payload["checks"] if item["name"] == check_name)
+    check["kind"] = check_kind
+    assert assurance.adversarial_validation(payload)["status"] == "unknown"
+
+
 def test_unified_review_passes_only_complete_adversarial_evidence():
     result = assurance.rubber_duck_adversarial_review(unified_review_payload())
     assert result["status"] == "pass"
@@ -331,6 +347,21 @@ def test_unified_review_cannot_replace_mandatory_holdout_checks():
         check for check in payload["validation"]["checks"] if check["name"] != "holdout"
     ]
     result = assurance.rubber_duck_adversarial_review(payload)
+    assert result["status"] == "blocked"
+    assert result["convergence"] == "stop_safely"
+    assert any(
+        blocker.get("pending_requirement") == "mandatory-adversarial-checks"
+        for blocker in result["blockers"]
+    )
+
+
+def test_unified_review_rejects_holdout_name_kind_mismatch():
+    payload = unified_review_payload()
+    holdout = next(check for check in payload["validation"]["checks"] if check["name"] == "holdout")
+    holdout["kind"] = "regression"
+
+    result = assurance.rubber_duck_adversarial_review(payload)
+
     assert result["status"] == "blocked"
     assert result["convergence"] == "stop_safely"
     assert any(
@@ -507,6 +538,29 @@ def test_orchestrator_m365_substring_does_not_create_context():
         top_k=1,
     )
     assert selected != "m365-copilot-agent-maintainer"
+
+
+@pytest.mark.parametrize(
+    "task",
+    [
+        "review failing CI tests",
+        "review security alert",
+        "review pull request",
+    ],
+)
+def test_orchestrator_generic_review_words_do_not_route_to_reconciler(task):
+    assert select_specialist(task, top_k=1) != "rubber-duck-reconciler"
+
+
+@pytest.mark.parametrize(
+    "task",
+    [
+        "perform adversarial review of failing CI tests",
+        "reconcile contradictory evidence and conflicting hypotheses",
+    ],
+)
+def test_orchestrator_explicit_reconciler_intent_routes_to_reconciler(task):
+    assert select_specialist(task, top_k=1) == "rubber-duck-reconciler"
 
 
 def test_orchestrator_exact_agent_id_substring_is_not_matched():

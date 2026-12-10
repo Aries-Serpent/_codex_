@@ -31,16 +31,19 @@ def strip_fenced_regions(text: str) -> str:
     fence_length = 0
     for line in lines:
         if fence_char is not None:
-            close_match = re.fullmatch(r"\s*(`{3,}|~{3,})\s*", line)
+            close_match = re.fullmatch(r" {0,3}(`{3,}|~{3,})[ \t]*", line)
             if close_match:
                 marker = close_match.group(1)
                 if marker[0] == fence_char and len(marker) >= fence_length:
                     fence_char = None
                     fence_length = 0
             continue
-        match = re.match(r"^\s*(`{3,}|~{3,})", line)
+        match = re.match(r"^ {0,3}(?P<marker>`{3,}|~{3,})(?P<tail>.*)$", line)
         if match:
-            marker = match.group(1)
+            marker = match.group("marker")
+            tail = match.group("tail")
+            if marker.startswith("`") and "`" in tail:
+                continue
             fence_char = marker[0]
             fence_length = len(marker)
             continue

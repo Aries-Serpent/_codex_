@@ -334,6 +334,8 @@ def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
         + "****** "
         + "https://tenant.example.invalid/private "
         + "12345678-1234-1234-1234-123456789abc"
+        + "-----BEGIN PRIVATE KEY-----synthetic-private-key-body"
+        + "-----END PRIVATE KEY-----"
     )
     redacted = module.redact(mixed)
     redacted_string = str(redacted)
@@ -341,6 +343,7 @@ def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
     assert "synthetic-token-123456" not in redacted_string
     assert "tenant.example.invalid" not in redacted_string
     assert "12345678-1234-1234-1234-123456789abc" not in redacted_string
+    assert "synthetic-private-key-body" not in redacted_string
 
     redacted_dict = module.redact(
         {

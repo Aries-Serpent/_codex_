@@ -4,8 +4,8 @@ import json
 from copy import deepcopy
 
 import pytest
-
 from aries_serpent_core.skills import assurance
+
 from tests.skills.test_assurance_skills import SHA, brief, contract, validation
 
 
@@ -96,13 +96,20 @@ def test_validation_must_match_handoff_identity(key):
 
 def test_contract_required_checks_cannot_be_replaced():
     item = contract()
-    item["required_checks"] = ["negative", "boundary", "regression", "imports"]
+    item["required_checks"] = [
+        "negative",
+        "boundary",
+        "regression",
+        "holdout",
+        "imports",
+    ]
     handoff = passed_handoff()
     with pytest.raises(ValueError, match="required checks"):
         assurance.lane_contract_and_handoff({"contract": item, "handoff": handoff})
     handoff["validation"]["required_checks"].append("imports")
     extra = deepcopy(handoff["validation"]["checks"][0])
     extra["name"] = "imports"
+    extra["kind"] = "imports"
     handoff["validation"]["checks"].append(extra)
     assert (
         assurance.lane_contract_and_handoff({"contract": item, "handoff": handoff})["status"]

@@ -172,9 +172,27 @@ class SkillBuildError(ValueError):
     """Raised when a skill package is unsafe or invalid."""
 
 
+def _resolve_catalog_path(path: str | Path, label: str) -> Path:
+    """Resolve a public path and require it to remain in the M365 catalog."""
+    candidate = Path(path).expanduser()
+    if not candidate.is_absolute():
+        candidate = Path.cwd() / candidate
+    resolved = candidate.resolve()
+    catalog_root = CATALOG_ROOT.resolve()
+    try:
+        resolved.relative_to(catalog_root)
+    except ValueError as exc:
+        raise SkillBuildError(
+            f"{label} must remain inside the custom-m365-copilot-agent catalog: " f"{resolved}"
+        ) from exc
+    return resolved
+
+
 def _safe_relative_name(name: str) -> PurePosixPath:
     if not isinstance(name, str) or not name or "\x00" in name or "\\" in name:
         raise SkillBuildError(f"Unsafe skill entry name: {name!r}")
+    if re.match(r"^[A-Za-z]:", name):
+        raise SkillBuildError(f"Drive-style skill entry is prohibited: {name}")
     posix = PurePosixPath(name)
     if name.startswith("/") or posix.is_absolute() or ".." in posix.parts:
         raise SkillBuildError(f"Unsafe or absolute skill entry: {name}")
@@ -244,10 +262,7 @@ def check_script_safety(name: str, data: bytes) -> None:
 
 
 def validate_skill_source(source: str | Path) -> dict[str, object]:
-    source_dir = Path(source).expanduser()
-    if not source_dir.is_absolute():
-        source_dir = Path.cwd() / source_dir
-    source_dir = source_dir.resolve()
+    source_dir = _resolve_catalog_path(source, "Skill source")
     if not source_dir.is_dir():
         raise SkillBuildError(f"Skill source directory not found: {source_dir}")
 
@@ -330,10 +345,7 @@ def write_deterministic_skill_zip(
     output: str | Path,
     staged: dict[str, bytes],
 ) -> dict[str, object]:
-    output_path = Path(output).expanduser()
-    if not output_path.is_absolute():
-        output_path = Path.cwd() / output_path
-    output_path = output_path.resolve()
+    output_path = _resolve_catalog_path(output, "Skill ZIP output")
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     names = sorted(staged)
@@ -378,10 +390,7 @@ def build_skill_package(
 
 
 def read_safe_skill_zip(path: str | Path) -> dict[str, bytes]:
-    zip_path = Path(path).expanduser()
-    if not zip_path.is_absolute():
-        zip_path = Path.cwd() / zip_path
-    zip_path = zip_path.resolve()
+    zip_path = _resolve_catalog_path(path, "Skill ZIP")
     if not zip_path.is_file():
         raise SkillBuildError(f"Skill ZIP not found: {zip_path}")
     if zip_path.stat().st_size > MAX_SKILL_ZIP_BYTES:
@@ -499,10 +508,7 @@ def validate_skill_zip(path: str | Path) -> dict[str, object]:
 
 
 def discover_skill_sources(source_root: str | Path) -> list[Path]:
-    root = Path(source_root).expanduser()
-    if not root.is_absolute():
-        root = Path.cwd() / root
-    root = root.resolve()
+    root = _resolve_catalog_path(source_root, "Skill source root")
     if not root.is_dir():
         raise SkillBuildError(f"Skill source root not found: {root}")
     sources = [
@@ -518,10 +524,7 @@ def build_all_skill_packages(
     output_root: str | Path = DEFAULT_OUTPUT_ROOT,
 ) -> dict[str, object]:
     sources = discover_skill_sources(source_root)
-    output_directory = Path(output_root).expanduser()
-    if not output_directory.is_absolute():
-        output_directory = Path.cwd() / output_directory
-    output_directory = output_directory.resolve()
+    output_directory = _resolve_catalog_path(output_root, "Skill output root")
     output_directory.mkdir(parents=True, exist_ok=True)
 
     validated: list[tuple[dict[str, object], Path]] = []

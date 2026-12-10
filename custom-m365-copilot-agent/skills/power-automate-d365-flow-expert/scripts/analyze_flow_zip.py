@@ -19,6 +19,18 @@ URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
 GUID_PATTERN = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
 )
+EMAIL_PATTERN = re.compile(
+    r"(?<![\w.+%-])[\w.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9-]+"
+    r"(?:\.[A-Za-z0-9-]+)*(?:\.[A-Za-z]{2,})(?![\w.-])",
+    re.IGNORECASE,
+)
+US_PHONE_PATTERN = re.compile(
+    r"(?<!\d)(?:\+1[-.\s]?)?(?:\(?[2-9]\d{2}\)?[-.\s]?)\d{3}[-.\s]?\d{4}(?!\d)"
+)
+PHONE_PATTERN = US_PHONE_PATTERN
+IPV4_PATTERN = re.compile(
+    r"(?<!\d)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}" r"(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d)"
+)
 CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
     (?<![a-z0-9_-])
     (?P<name>
@@ -41,6 +53,12 @@ CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
 BEARER_VALUE_PATTERN = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+")
 MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
 JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")
+PRIVATE_KEY_PATTERN = re.compile(
+    r"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----"
+    r".*?"
+    r"-----END (?:[A-Z0-9]+ )?PRIVATE KEY-----",
+    re.DOTALL,
+)
 
 
 class UnsafeArchiveError(ValueError):
@@ -141,10 +159,35 @@ def redact(value: object) -> object:
     return _redact(value, {})
 
 
+def _redact_pii_string(value: str) -> str:
+    """Redact email addresses, US-style phone numbers, and IPv4 addresses."""
+    value = EMAIL_PATTERN.sub("[REDACTED]", value)
+    value = US_PHONE_PATTERN.sub("[REDACTED]", value)
+    value = IPV4_PATTERN.sub("[REDACTED]", value)
+    return value
+
+
+def redact_pii(value: object) -> object:
+    """Return a copy with email, US phone, and IPv4 PII redacted."""
+    return _redact_pii(value)
+
+
+def _redact_pii(value: object) -> object:
+    if isinstance(value, dict):
+        return {_redact_pii_string(str(key)): _redact_pii(child) for key, child in value.items()}
+    if isinstance(value, list):
+        return [_redact_pii(child) for child in value]
+    if isinstance(value, str):
+        return _redact_pii_string(value)
+    return value
+
+
 def _redact_string(value: str, identity_map: dict[str, str]) -> str:
+    value = PRIVATE_KEY_PATTERN.sub("[REDACTED]", value)
     value = BEARER_VALUE_PATTERN.sub("[REDACTED]", value)
     value = MASKED_SECRET_PATTERN.sub("[REDACTED]", value)
     value = JWT_PATTERN.sub("[REDACTED]", value)
+    value = _redact_pii_string(value)
 
     def replace_assignment(match: re.Match[str]) -> str:
         if is_secret_name(match.group("name").strip("\"'")):
@@ -494,6 +537,7 @@ def render_mermaid(
     prefix: str = "",
 ) -> str:
     del flow_name
+    identity_map: dict[str, str] = {}
     start = f"{prefix}_start" if prefix else "start"
     done = f"{prefix}_done" if prefix else "done"
     lines = ["flowchart TD", f'  {start}["Start"]']
@@ -505,25 +549,27 @@ def render_mermaid(
             r"[^A-Za-z0-9]", "_", trigger["name"]
         )
         node_ids[str(trigger["name"])] = node
-        label = re.sub(r'["\n]', "'", trigger["name"])
+        label = re.sub(r'["\n]', "'", _redact_string(str(trigger["name"]), identity_map))
         lines.append(f'  {node}["Trigger: {label}"]')
         lines.append(f"  {predecessor} --> {node}")
         predecessor = node
     for index, action in enumerate(actions, start=1):
         node = f"{prefix}_action_{index}" if prefix else f"action_{index}"
         node_ids[str(action["name"])] = node
-        label = re.sub(r'["\n]', "'", action["name"])
-        action_type = re.sub(r'["\n]', "'", action["type"])
+        label = re.sub(r'["\n]', "'", _redact_string(str(action["name"]), identity_map))
+        action_type = re.sub(r'["\n]', "'", _redact_string(str(action["type"]), identity_map))
         branch = action.get("branch")
+        if branch is not None:
+            branch = _redact_string(str(branch), identity_map)
         branch_suffix = f" [{branch}]" if branch else ""
         lines.append(f'  {node}["{action_type}: {label}{branch_suffix}"]')
         run_after = action.get("runAfter")
         if isinstance(run_after, dict) and run_after:
             for predecessor_name, statuses in run_after.items():
                 status_label = (
-                    ", ".join(str(status) for status in statuses)
+                    ", ".join(_redact_string(str(status), identity_map) for status in statuses)
                     if isinstance(statuses, list)
-                    else str(statuses)
+                    else _redact_string(str(statuses), identity_map)
                 )
                 pending_edges.append((str(predecessor_name), node, status_label or "runAfter"))
         else:
@@ -655,7 +701,8 @@ def analyze(path: Path) -> dict[str, Any]:
         "warnings": [],
         "mermaid": mermaid,
     }
-    return _redact(report, identity_map)
+    report = _redact(report, identity_map)
+    return redact_pii(report)
 
 
 def main() -> int:

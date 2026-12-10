@@ -2,7 +2,7 @@
 
 **Version**: 1.4.1
 **Last Updated**: 2026-06-26T04:25:00Z
-**Total Agents**: 149 active (161 total; 12 archived)
+**Total Agents**: 104 active (123 total; 19 archived)
 **Standardized**: 7 (ci-diagnostician, test-assertion-updater, batch-triage-agent, root-organizer-agent, reference-updater-agent, documentation-consolidator, artifact-monitor-agent)
 
 > ⚠️ **Consolidation notice (Phase 5 S174 + Phase 6 sweep):** Agents marked `DEPRECATED` below have been consolidated into unified entry points. See [`agents/AGENT_CONSOLIDATION_MATRIX.md`](../../src/agents/AGENT_CONSOLIDATION_MATRIX.md) for full details.

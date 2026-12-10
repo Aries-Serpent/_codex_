@@ -18,6 +18,20 @@ import yaml
 CATALOG_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CATALOG_ROOT))
 
+
+@pytest.fixture(autouse=True)
+def clean_catalog_python_caches():
+    for cache_dir in CATALOG_ROOT.rglob("__pycache__"):
+        shutil.rmtree(cache_dir, ignore_errors=True)
+    for bytecode in CATALOG_ROOT.rglob("*.pyc"):
+        bytecode.unlink(missing_ok=True)
+    yield
+    for cache_dir in CATALOG_ROOT.rglob("__pycache__"):
+        shutil.rmtree(cache_dir, ignore_errors=True)
+    for bytecode in CATALOG_ROOT.rglob("*.pyc"):
+        bytecode.unlink(missing_ok=True)
+
+
 from tools.build_skill_packages import (  # noqa: E402
     SkillBuildError,
     build_all_skill_packages,
@@ -25,6 +39,7 @@ from tools.build_skill_packages import (  # noqa: E402
     read_safe_skill_zip,
     validate_skill_source,
     validate_skill_zip,
+    write_deterministic_skill_zip,
 )
 
 
@@ -54,7 +69,7 @@ def write_skill_source(
 
 
 def test_catalog_builds_all_uploadable_skill_packages() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         output = Path(temp) / "dist" / "skills"
         result = build_all_skill_packages(
             CATALOG_ROOT / "skills",
@@ -116,7 +131,7 @@ def test_rubber_duck_adversarial_skill_is_advisory_and_read_only() -> None:
     assert "Do not attach a full app ZIP" in host_text
     assert not (source / "scripts").exists()
 
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         zip_path = Path(temp) / "rubber-duck-adversarial.skill.zip"
         result = build_skill_package(source, zip_path)
         validation = validate_skill_zip(zip_path)
@@ -626,7 +641,7 @@ def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
     )
     assert csv_file_run.returncode == 0, csv_file_run.stderr
 
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         zip_path = Path(temp) / "m365-copilot-capacity-auditor.skill.zip"
         result = build_skill_package(source, zip_path)
         validation = validate_skill_zip(zip_path)
@@ -934,7 +949,7 @@ def test_existing_dedicated_agents_have_reviewed_standalone_package_parity() -> 
         assert zip_path.is_file()
         assert app_zip.is_file()
 
-        with tempfile.TemporaryDirectory() as temp:
+        with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
             rebuilt = Path(temp) / f"{name}.skill.zip"
             build_result = build_skill_package(source, rebuilt)
             assert build_result["name"] == name
@@ -975,7 +990,7 @@ def test_existing_dedicated_agents_have_reviewed_standalone_package_parity() -> 
 
 
 def test_duplicate_frontmatter_keys_are_rejected() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = root / "duplicate-key"
         source.mkdir()
@@ -991,8 +1006,35 @@ def test_duplicate_frontmatter_keys_are_rejected() -> None:
             validate_skill_source(source)
 
 
+def test_skill_package_paths_must_remain_inside_catalog() -> None:
+    outside_output = Path("/tmp/m365-catalog-outside-probe.skill.zip")
+    staged = {"SKILL.md": b"---\nname: boundary-probe\ndescription: Boundary probe.\n---\n"}
+
+    with pytest.raises(SkillBuildError, match="custom-m365-copilot-agent catalog"):
+        write_deterministic_skill_zip(outside_output, staged)
+
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        inside_output = Path(temp) / "boundary.skill.zip"
+        for unsafe_name in ("..\\escape.txt", "C:/escape.txt"):
+            unsafe_staged = {
+                "SKILL.md": staged["SKILL.md"],
+                unsafe_name: b"escape",
+            }
+            with pytest.raises(SkillBuildError, match="Unsafe|Drive-style"):
+                write_deterministic_skill_zip(inside_output, unsafe_staged)
+
+    with pytest.raises(SkillBuildError, match="custom-m365-copilot-agent catalog"):
+        validate_skill_source("/etc")
+
+    with pytest.raises(SkillBuildError, match="custom-m365-copilot-agent catalog"):
+        build_skill_package(
+            CATALOG_ROOT / "skills" / "rubber-duck-adversarial",
+            outside_output,
+        )
+
+
 def test_malformed_frontmatter_and_overlong_instruction_body_are_rejected() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         malformed = root / "malformed"
         malformed.mkdir()
@@ -1015,7 +1057,7 @@ def test_malformed_frontmatter_and_overlong_instruction_body_are_rejected() -> N
 
 
 def test_duplicate_catalog_skill_names_are_rejected() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         first = root / "first"
         second = root / "second"
@@ -1034,7 +1076,7 @@ def test_duplicate_catalog_skill_names_are_rejected() -> None:
 
 
 def test_ast_rejects_subscript_dynamic_execution() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = write_skill_source(root, name="dynamic-execution")
         scripts = source / "scripts"
@@ -1048,7 +1090,7 @@ def test_ast_rejects_subscript_dynamic_execution() -> None:
 
 
 def test_multi_skill_archive_is_rejected() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = root / "multi"
         (source / "one").mkdir(parents=True)
@@ -1066,7 +1108,7 @@ def test_multi_skill_archive_is_rejected() -> None:
 
 
 def test_frontmatter_name_and_description_limits() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         bad_name = write_skill_source(root, name="Bad--Name")
         with pytest.raises(SkillBuildError, match="name"):
@@ -1082,7 +1124,7 @@ def test_frontmatter_name_and_description_limits() -> None:
 
 
 def test_reference_urls_are_allowed() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = write_skill_source(
             root,
@@ -1101,7 +1143,7 @@ def test_reference_urls_are_allowed() -> None:
 
 
 def test_cumulative_decompressed_size_is_rejected() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         archive_path = root / "oversized-decompressed.zip"
         payload = b"A" * (25 * 1024 * 1024)
@@ -1117,7 +1159,7 @@ def test_cumulative_decompressed_size_is_rejected() -> None:
 
 
 def test_source_only_and_extra_output_entries_are_rejected() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = write_skill_source(root)
         (source / "tests").mkdir()
@@ -1125,7 +1167,7 @@ def test_source_only_and_extra_output_entries_are_rejected() -> None:
         with pytest.raises(SkillBuildError, match="Source-control"):
             validate_skill_source(source)
 
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         output = root / "dist" / "skills"
         output.mkdir(parents=True)
@@ -1137,7 +1179,7 @@ def test_source_only_and_extra_output_entries_are_rejected() -> None:
 
 
 def test_bom_is_rejected() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = write_skill_source(root)
         skill = source / "SKILL.md"
@@ -1151,7 +1193,7 @@ def test_bom_is_rejected() -> None:
     ["socketserver", "imaplib", "poplib", "xmlrpc.client", "nntplib"],
 )
 def test_ast_rejects_additional_network_modules(module_name: str) -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = write_skill_source(root)
         scripts = source / "scripts"
@@ -1165,7 +1207,7 @@ def test_ast_rejects_additional_network_modules(module_name: str) -> None:
 
 
 def test_ast_rejects_native_execution_and_ctypes() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = write_skill_source(root)
         scripts = source / "scripts"
@@ -1177,7 +1219,7 @@ def test_ast_rejects_native_execution_and_ctypes() -> None:
         with pytest.raises(SkillBuildError, match="prohibited"):
             validate_skill_source(source)
 
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = write_skill_source(root, name="ctypes-skill")
         scripts = source / "scripts"
@@ -1191,7 +1233,7 @@ def test_ast_rejects_native_execution_and_ctypes() -> None:
 
 
 def test_script_network_and_package_fetch_are_rejected() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = write_skill_source(root)
         scripts = source / "scripts"
@@ -1205,7 +1247,7 @@ def test_script_network_and_package_fetch_are_rejected() -> None:
 
 
 def test_zip_traversal_duplicate_symlink_and_encryption_are_rejected() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
 
         traversal = root / "traversal.zip"
@@ -1232,7 +1274,7 @@ def test_zip_traversal_duplicate_symlink_and_encryption_are_rejected() -> None:
 
 
 def test_zip_encryption_and_crc_corruption_are_rejected() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
 
         encrypted = root / "encrypted.zip"
@@ -1276,7 +1318,7 @@ def test_zip_encryption_and_crc_corruption_are_rejected() -> None:
 
 
 def test_easm_context_compiler_emits_json_and_markdown() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = root / "easm.json"
         source.write_text(
@@ -1313,7 +1355,7 @@ def test_easm_context_compiler_emits_json_and_markdown() -> None:
 
 
 def test_easm_authority_resolver_prefers_latest_effective_time() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = root / "candidates.json"
         source.write_text(
@@ -1358,7 +1400,7 @@ def test_easm_authority_resolver_prefers_latest_effective_time() -> None:
 
 
 def test_easm_evaluation_harness_ignores_fenced_heading_examples() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         response = root / "response.txt"
         response.write_text(
@@ -1393,8 +1435,91 @@ def test_easm_evaluation_harness_ignores_fenced_heading_examples() -> None:
         assert "heading_count" not in payload
 
 
+@pytest.mark.parametrize("indent", [" ", "  ", "   "])
+def test_easm_evaluation_harness_ignores_up_to_three_space_fences(indent: str) -> None:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        response = root / "response.txt"
+        response.write_text(
+            "\n".join(
+                [
+                    f"{indent}```markdown",
+                    "## Direct Answer",
+                    "## Evidence",
+                    "## Verified Facts",
+                    "## Inferences",
+                    "## Assumptions",
+                    "## Gaps",
+                    "## Next Actions",
+                    "## Confidence & Source Assessment",
+                    f"{indent}```",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-evaluation-harness" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(response)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 1
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "FAIL"
+        assert "missing required heading" in payload["errors"]
+
+
+def test_easm_evaluation_harness_keeps_four_space_indented_backticks() -> None:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        response = root / "response.txt"
+        response.write_text(
+            "\n".join(
+                [
+                    "    ```markdown",
+                    "    ## Not A Contract Heading",
+                    "    ```",
+                    "## Direct Answer",
+                    "The answer.",
+                    "## Evidence",
+                    "- Source: fixture",
+                    "## Verified Facts",
+                    "- Fixture fact.",
+                    "## Inferences",
+                    "- Fixture inference.",
+                    "## Assumptions",
+                    "- Fixture assumption.",
+                    "## Gaps",
+                    "- Blocking: no",
+                    "- Impact: low",
+                    "- Resolution: none",
+                    "## Next Actions",
+                    "- None.",
+                    "## Confidence & Source Assessment",
+                    "- Known / Verified: 60%",
+                    "- Inferred / Observed: 30%",
+                    "- Assumed / Unverified: 10%",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-evaluation-harness" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(response)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stdout
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "PASS"
+
+
 def test_easm_evaluation_harness_rejects_short_fence_closer() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         response = root / "response.txt"
         response.write_text(
@@ -1429,7 +1554,7 @@ def test_easm_evaluation_harness_rejects_short_fence_closer() -> None:
 
 
 def test_easm_evaluation_harness_moves_supersession_semantics_to_manual_review() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         response = root / "response.txt"
         response.write_text(
@@ -1475,7 +1600,7 @@ def test_easm_evaluation_harness_moves_supersession_semantics_to_manual_review()
 
 
 def test_manifest_author_frontmatter_checker_is_standalone() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         standalone = root / "check_frontmatter.py"
         shutil.copy2(
@@ -1505,8 +1630,44 @@ def test_manifest_author_frontmatter_checker_is_standalone() -> None:
         assert result.returncode == 0, result.stderr
 
 
+def test_manifest_author_frontmatter_checker_rejects_duplicate_keys() -> None:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        standalone = root / "check_frontmatter.py"
+        shutil.copy2(
+            CATALOG_ROOT
+            / "m365-copilot-agent-architect"
+            / "appPackage"
+            / "agents"
+            / "skills"
+            / "manifest-author"
+            / "scripts"
+            / "check_frontmatter.py",
+            standalone,
+        )
+        skill = root / "SKILL.md"
+        skill.write_text(
+            "---\n"
+            "name: manifest-author\n"
+            "name: duplicate-name\n"
+            "description: Review declarative-agent manifests.\n"
+            "---\n"
+            "# Manifest Author\n",
+            encoding="utf-8",
+        )
+        result = subprocess.run(
+            [sys.executable, str(standalone), str(skill)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 1
+        assert "duplicate key" in result.stderr
+
+
 def test_manifest_author_frontmatter_checker_rejects_invalid_names() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         standalone = root / "check_frontmatter.py"
         shutil.copy2(
@@ -1554,7 +1715,7 @@ def test_validate_skill_cli_accepts_direct_skill_directory() -> None:
 
 
 def test_easm_evaluation_harness_confidence_gate() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         response = root / "response.txt"
         response.write_text(
@@ -1596,7 +1757,7 @@ def test_easm_evaluation_harness_confidence_gate() -> None:
 
 
 def test_easm_evaluation_harness_confidence_must_be_in_contract_section() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         response = root / "response.txt"
         response.write_text(
@@ -1638,7 +1799,7 @@ def test_easm_evaluation_harness_confidence_must_be_in_contract_section() -> Non
 
 
 def test_easm_evaluation_harness_inline_confidence_label_does_not_count() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         response = root / "response.txt"
         response.write_text(
@@ -1680,7 +1841,7 @@ def test_easm_evaluation_harness_inline_confidence_label_does_not_count() -> Non
 
 
 def test_easm_evaluation_harness_requires_gap_contract_fields() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         response = root / "response.txt"
         response.write_text(
@@ -1722,7 +1883,7 @@ def test_easm_evaluation_harness_requires_gap_contract_fields() -> None:
 
 
 def test_power_automate_standalone_script_handles_multiple_candidates() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         archive_path = root / "solution.zip"
         with zipfile.ZipFile(
@@ -1769,7 +1930,7 @@ def test_power_automate_standalone_script_handles_multiple_candidates() -> None:
 
 
 def test_power_automate_standalone_script_handles_direct_else_actions() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         flow = root / "direct-else.json"
         flow.write_text(
@@ -1809,7 +1970,7 @@ def test_power_automate_standalone_script_handles_direct_else_actions() -> None:
 
 
 def test_power_automate_standalone_script_recurses_containers() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         flow = root / "nested.json"
         flow.write_text(
@@ -1875,7 +2036,7 @@ def test_power_automate_standalone_script_recurses_containers() -> None:
 
 
 def test_power_automate_standalone_script_resolves_forward_run_after() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         flow = root / "forward.json"
         flow.write_text(
@@ -1937,7 +2098,7 @@ def test_standalone_and_app_power_automate_scripts_are_identical() -> None:
 
 
 def test_power_automate_standalone_script_redacts_urls_guids_and_secrets() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         flow = root / "redaction.json"
         flow.write_text(
@@ -1988,7 +2149,7 @@ def test_power_automate_standalone_script_redacts_urls_guids_and_secrets() -> No
 
 
 def test_shipped_power_automate_app_skill_script_recurses_containers() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         flow = root / "nested.json"
         flow.write_text(
@@ -2035,7 +2196,7 @@ def test_shipped_power_automate_app_skill_script_recurses_containers() -> None:
 
 
 def test_easm_validator_duplicate_and_confidence_checks() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = root / "easm.json"
         source.write_text(
@@ -2079,7 +2240,7 @@ def test_easm_validator_duplicate_and_confidence_checks() -> None:
 
 
 def test_easm_validator_rejects_empty_canonical_id_and_boolean_format_version() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = root / "easm.json"
         source.write_text(
@@ -2114,7 +2275,7 @@ def test_easm_validator_rejects_empty_canonical_id_and_boolean_format_version() 
 
 
 def test_deterministic_skill_zip_metadata() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = write_skill_source(root)
         first = root / "first.zip"
@@ -2142,7 +2303,7 @@ def test_textual_script_safety_rejects_network_and_process(
     filename: str,
     content: str,
 ) -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = write_skill_source(root)
         scripts = source / "scripts"
@@ -2153,7 +2314,7 @@ def test_textual_script_safety_rejects_network_and_process(
 
 
 def test_easm_authority_resolver_requires_scope_and_effective_time() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = root / "candidates.json"
         source.write_text(
@@ -2186,7 +2347,7 @@ def test_easm_authority_resolver_requires_scope_and_effective_time() -> None:
 
 
 def test_easm_authority_resolver_rejects_unknown_authority_role() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = root / "candidates.json"
         source.write_text(
@@ -2220,7 +2381,7 @@ def test_easm_authority_resolver_rejects_unknown_authority_role() -> None:
 
 
 def test_easm_context_compiler_reports_dependencies_and_duplicates() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = root / "easm.json"
         source.write_text(
@@ -2266,7 +2427,7 @@ def test_easm_context_compiler_reports_dependencies_and_duplicates() -> None:
 
 
 def test_easm_context_compiler_excludes_missing_scope_records() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = root / "easm.json"
         source.write_text(
@@ -2302,7 +2463,7 @@ def test_easm_context_compiler_excludes_missing_scope_records() -> None:
 
 
 def test_easm_validator_rejects_live_declarations() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
         source = root / "easm.json"
         source.write_text(

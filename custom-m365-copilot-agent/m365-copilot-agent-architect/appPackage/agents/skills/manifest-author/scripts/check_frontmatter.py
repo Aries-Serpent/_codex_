@@ -12,19 +12,39 @@ from pathlib import Path
 SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
 
 
+def reject_duplicate_yaml_keys(path: Path, raw_yaml: str) -> None:
+    """Reject duplicate top-level mapping keys without external YAML dependencies."""
+    seen: set[str] = set()
+    for line in raw_yaml.splitlines():
+        match = re.match(r"""^\s*(?P<key>[A-Za-z0-9_-]+|"[^"]+"|'[^']+')\s*:""", line)
+        if not match:
+            continue
+        key = match.group("key").strip("\"'")
+        normalized = key.lower()
+        if normalized in seen:
+            raise ValueError(f"{path}: SKILL.md front matter contains duplicate key: {key}")
+        seen.add(normalized)
+
+
 def parse_frontmatter(path: Path) -> tuple[str, str]:
     text = path.read_text(encoding="utf-8")
     match = re.match(r"\A---\s*\n(.*?)\n---(?:\s*\n|\s*$)", text, re.DOTALL)
     if not match:
         raise ValueError(f"{path}: missing YAML-style frontmatter")
 
+    reject_duplicate_yaml_keys(path, match.group(1))
+
     fields: dict[str, str] = {}
+    seen_keys: set[str] = set()
     for line in match.group(1).splitlines():
         if ":" not in line:
             continue
         key, value = line.split(":", 1)
         key = key.strip()
         value = value.strip()
+        if key in seen_keys:
+            raise ValueError(f"{path}: SKILL.md front matter contains duplicate key: {key}")
+        seen_keys.add(key)
         if not key or not value:
             continue
         if value.startswith('"'):

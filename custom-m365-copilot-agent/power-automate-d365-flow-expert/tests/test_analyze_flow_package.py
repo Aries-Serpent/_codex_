@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 import stat
 import zipfile
@@ -80,6 +81,109 @@ def test_connection_display_name_redaction() -> None:
     assert "Synthetic Dataverse Connection" not in dumped
     assert "Synthetic Teams Connection" not in dumped
     assert "[REDACTED]" in dumped
+
+
+def test_email_phone_and_ipv4_are_redacted_in_report_and_mermaid() -> None:
+    scratch = PROJECT_ROOT / "fixtures" / "pii-flow-test.json"
+    try:
+        scratch.write_text(
+            json.dumps(
+                {
+                    "name": "PII alice@example.com",
+                    "triggers": {"When_started": {"type": "Recurrence"}},
+                    "actions": {
+                        "Notify alice@example.com 555-123-4567 192.168.1.20": {
+                            "type": "Compose",
+                            "runAfter": {},
+                            "inputs": "Contact alice@example.com",
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        report = analyze_package(scratch)
+        dumped = json.dumps(report)
+
+        assert "alice@example.com" not in dumped
+        assert "555-123-4567" not in dumped
+        assert "192.168.1.20" not in dumped
+        assert "REDACTED" in report["mermaid"]
+        assert "alice@example.com" not in report["mermaid"]
+        assert "555-123-4567" not in report["mermaid"]
+        assert "192.168.1.20" not in report["mermaid"]
+    finally:
+        scratch.unlink(missing_ok=True)
+
+
+def test_private_key_blocks_are_redacted_in_report_and_mermaid() -> None:
+    pem = "-----BEGIN PRIVATE KEY-----\n" "synthetic-private-key-body\n" "-----END PRIVATE KEY-----"
+    scratch = PROJECT_ROOT / "fixtures" / "private-key-flow-test.json"
+    try:
+        scratch.write_text(
+            json.dumps(
+                {
+                    "name": "Private Key Synthetic Flow",
+                    "triggers": {"When_started": {"type": "Recurrence"}},
+                    "actions": {
+                        "PrivateKeyAction": {
+                            "type": "Compose",
+                            "runAfter": {},
+                            "inputs": pem,
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        report = analyze_package(scratch)
+        dumped = json.dumps(report)
+        assert "BEGIN PRIVATE KEY" not in dumped
+        assert "synthetic-private-key-body" not in dumped
+        assert "BEGIN PRIVATE KEY" not in report["mermaid"]
+        assert "synthetic-private-key-body" not in report["mermaid"]
+    finally:
+        scratch.unlink(missing_ok=True)
+
+
+def test_standalone_analyzers_share_pii_redaction_behavior() -> None:
+    catalog_root = PROJECT_ROOT.parent
+    standalone_paths = [
+        catalog_root
+        / "power-automate-d365-flow-expert"
+        / "appPackage"
+        / "agents"
+        / "skills"
+        / "zip-solution-inspector"
+        / "scripts"
+        / "analyze_flow_zip.py",
+        catalog_root
+        / "skills"
+        / "power-automate-d365-flow-expert"
+        / "scripts"
+        / "analyze_flow_zip.py",
+    ]
+    assert standalone_paths[0].read_bytes() == standalone_paths[1].read_bytes()
+
+    for index, path in enumerate(standalone_paths):
+        spec = importlib.util.spec_from_file_location(
+            f"_standalone_flow_analyzer_{index}",
+            path,
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        redacted = module.redact_pii(
+            {
+                "contact": "alice@example.com",
+                "phone": "555-123-4567",
+                "host": "192.168.1.20",
+            }
+        )
+        dumped = json.dumps(redacted)
+        assert "alice@example.com" not in dumped
+        assert "555-123-4567" not in dumped
+        assert "192.168.1.20" not in dumped
 
 
 @pytest.mark.parametrize("unsafe_name", ["../escape.json", "/absolute.json", "C:/escape.json"])

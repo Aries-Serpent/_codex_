@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import json
+import shutil
 import struct
 import tempfile
 import zipfile
 from pathlib import Path
+
+import pytest
 
 from tools.build_package import build_app_package, build_standalone_skill
 from tools.resolve_manifest_paths import resolve_app_manifest
@@ -22,6 +25,14 @@ EXPECTED_SKILLS = {
     "flow-improvement-reviewer",
     "deployment-validation-guide",
 }
+
+
+@pytest.fixture(autouse=True)
+def clean_python_caches() -> None:
+    for cache_dir in PROJECT_ROOT.rglob("__pycache__"):
+        shutil.rmtree(cache_dir, ignore_errors=True)
+    for bytecode in PROJECT_ROOT.rglob("*.pyc"):
+        bytecode.unlink(missing_ok=True)
 
 
 def png_dimensions(path: Path) -> tuple[int, int]:

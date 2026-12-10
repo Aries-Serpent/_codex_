@@ -22,6 +22,18 @@ GUID_PATTERN = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
 )
 URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
+EMAIL_PATTERN = re.compile(
+    r"(?<![\w.+%-])[\w.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9-]+"
+    r"(?:\.[A-Za-z0-9-]+)*(?:\.[A-Za-z]{2,})(?![\w.-])",
+    re.IGNORECASE,
+)
+US_PHONE_PATTERN = re.compile(
+    r"(?<!\d)(?:\+1[-.\s]?)?(?:\(?[2-9]\d{2}\)?[-.\s]?)\d{3}[-.\s]?\d{4}(?!\d)"
+)
+PHONE_PATTERN = US_PHONE_PATTERN
+IPV4_PATTERN = re.compile(
+    r"(?<!\d)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}" r"(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d)"
+)
 CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
     (?<![a-z0-9_-])
     (?P<name>
@@ -44,6 +56,12 @@ CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
 BEARER_VALUE_PATTERN = re.compile(r"(?i)\bbearer\s+(?:[A-Za-z0-9._~+/=-]+|\*{3,})")
 MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
 JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")
+PRIVATE_KEY_PATTERN = re.compile(
+    r"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----"
+    r".*?"
+    r"-----END (?:[A-Z0-9]+ )?PRIVATE KEY-----",
+    re.DOTALL,
+)
 CONNECTION_KEY_PATTERN = re.compile(
     r"(?i)(?:connection[_-]?name(?:[_-]?reference)?|"
     r"connection[_-]?reference(?:[_-]?name)?|"
@@ -276,10 +294,20 @@ def _is_secret_key(key: object) -> bool:
     )
 
 
+def _redact_pii_string(value: str) -> str:
+    """Redact email addresses, US-style phone numbers, and IPv4 addresses."""
+    value = EMAIL_PATTERN.sub("[REDACTED]", value)
+    value = US_PHONE_PATTERN.sub("[REDACTED]", value)
+    value = IPV4_PATTERN.sub("[REDACTED]", value)
+    return value
+
+
 def _redact_string(value: str, identity_map: dict[str, str] | None = None) -> str:
+    value = PRIVATE_KEY_PATTERN.sub("[REDACTED]", value)
     value = BEARER_VALUE_PATTERN.sub("[REDACTED]", value)
     value = MASKED_SECRET_PATTERN.sub("[REDACTED]", value)
     value = JWT_PATTERN.sub("[REDACTED]", value)
+    value = _redact_pii_string(value)
 
     def replace_assignment(match: re.Match[str]) -> str:
         if _is_secret_key(match.group("name").strip("\"'")):
@@ -307,6 +335,21 @@ def redact_secrets(value: object) -> object:
     """Return a redacted copy of a JSON-like value."""
     identity_map: dict[str, str] = {}
     return _redact_secrets(value, identity_map)
+
+
+def redact_pii(value: object) -> object:
+    """Return a copy with email, US phone, and IPv4 PII redacted."""
+    return _redact_pii(value)
+
+
+def _redact_pii(value: object) -> object:
+    if isinstance(value, dict):
+        return {_redact_pii_string(str(key)): _redact_pii(child) for key, child in value.items()}
+    if isinstance(value, list):
+        return [_redact_pii(child) for child in value]
+    if isinstance(value, str):
+        return _redact_pii_string(value)
+    return copy.deepcopy(value)
 
 
 def _redact_secrets(value: object, identity_map: dict[str, str]) -> object:
@@ -848,7 +891,7 @@ def _safe_id(prefix: str, name: str, index: int) -> str:
 
 
 def _label(value: object, limit: int = 80) -> str:
-    text = str(value).replace("\n", " ").replace('"', "'")
+    text = _redact_string(str(value)).replace("\n", " ").replace('"', "'")
     text = re.sub(r"[{}\[\]|<>]", "", text)
     text = re.sub(r"\s+", " ", text).strip()
     if len(text) > limit:
@@ -867,6 +910,11 @@ def _status_label(statuses: object) -> str:
 
 def generate_mermaid(flow_or_report: Mapping[str, Any]) -> str:
     """Generate a Mermaid flowchart TD string for a flow or report mapping."""
+    redacted = redact_secrets(dict(flow_or_report))
+    redacted = redact_pii(redacted)
+    if not isinstance(redacted, dict):
+        raise ValueError("Redacted Mermaid input unexpectedly lost its object shape")
+    flow_or_report = redacted
 
     flows: list[dict[str, object]]
     if isinstance(flow_or_report.get("flows"), list):
@@ -1225,9 +1273,14 @@ def _build_report(
         "warnings": warnings,
     }
     report = redact_secrets(report_input)
+    report = redact_pii(report)
     if not isinstance(report, dict):
         raise ValueError("Redacted report unexpectedly lost its JSON object shape")
     report["mermaid"] = generate_mermaid(report)
+    report = redact_secrets(report)
+    report = redact_pii(report)
+    if not isinstance(report, dict):
+        raise ValueError("Final redacted report unexpectedly lost its JSON object shape")
     return report
 
 

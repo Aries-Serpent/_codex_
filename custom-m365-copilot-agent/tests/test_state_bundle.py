@@ -26,6 +26,90 @@ from tools.state_bundle import (  # noqa: E402
 )
 
 
+def test_mapping_export_redacts_pii_and_secret_shaped_payload() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        bundle = root / "mapping.zip"
+        export_state_bundle(
+            {
+                "payload.txt": (
+                    b"Contact alice@example.com 555-123-4567 192.168.1.20 "
+                    b"****** Authorization: ******"
+                )
+            },
+            bundle,
+            "PII alice@example.com",
+            completed_steps=["contact alice@example.com"],
+            ledger_entries=[{"event": "pii", "detail": "******"}],
+        )
+
+        with zipfile.ZipFile(bundle, "r") as archive:
+            dumped = b"\n".join(
+                archive.read(info.filename) for info in archive.infolist() if not info.is_dir()
+            )
+
+        assert b"alice@example.com" not in dumped
+        assert b"555-123-4567" not in dumped
+        assert b"192.168.1.20" not in dumped
+        assert b"hunter2" not in dumped
+        assert b"supersecret" not in dumped
+        assert b"[REDACTED]" in dumped
+
+
+def test_mapping_and_ledger_redact_complete_pem_blocks() -> None:
+    pem = "-----BEGIN PRIVATE KEY-----\n" "synthetic-private-key-body\n" "-----END PRIVATE KEY-----"
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        bundle = root / "pem.zip"
+        export_state_bundle(
+            {"payload.txt": pem.encode("utf-8")},
+            bundle,
+            "Private key gate",
+        )
+        with zipfile.ZipFile(bundle, "r") as archive:
+            dumped = b"\n".join(
+                archive.read(info.filename) for info in archive.infolist() if not info.is_dir()
+            )
+        assert b"BEGIN PRIVATE KEY" not in dumped
+        assert b"synthetic-private-key-body" not in dumped
+        assert b"END PRIVATE KEY" not in dumped
+
+        ledger = root / "ledger.jsonl"
+        append_ledger_entry(
+            ledger,
+            "private-key",
+            {"detail": pem},
+        )
+        ledger_text = ledger.read_text(encoding="utf-8")
+        assert "BEGIN PRIVATE KEY" not in ledger_text
+        assert "synthetic-private-key-body" not in ledger_text
+        assert "END PRIVATE KEY" not in ledger_text
+
+
+def test_directory_export_redacts_pii_and_secret_shaped_payload() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        (source / "payload.txt").write_text(
+            "Email bob@example.com from 555-123-4567 via 10.0.0.8 " "api_key=directorysecret",
+            encoding="utf-8",
+        )
+        bundle = root / "directory.zip"
+        export_state_bundle(source, bundle, "Directory PII gate")
+
+        with zipfile.ZipFile(bundle, "r") as archive:
+            dumped = b"\n".join(
+                archive.read(info.filename) for info in archive.infolist() if not info.is_dir()
+            )
+
+        assert b"bob@example.com" not in dumped
+        assert b"555-123-4567" not in dumped
+        assert b"10.0.0.8" not in dumped
+        assert b"directorysecret" not in dumped
+        assert b"[REDACTED]" in dumped
+
+
 def test_export_verify_rehydrate_round_trip() -> None:
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)

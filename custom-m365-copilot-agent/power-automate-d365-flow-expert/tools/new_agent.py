@@ -30,18 +30,66 @@ def slugify(value: str) -> str:
     return slug or "power-automate-d365-flow-expert"
 
 
+def normalize_declared_name(name: str) -> str:
+    return str(name).strip()[:30].strip() or "Power Automate D365 Expert"
+
+
 def scaffold_contract(name: str) -> dict[str, object]:
+    declared_name = normalize_declared_name(name)
     return {
-        "name": name,
+        "name": declared_name,
         "fixed_guid": FIXED_GUID,
         "declarative_schema": "v1.9",
         "agent_skills": list(EXPECTED_SKILLS),
-        "instructions_source": "$[file('instruction.txt')]",
+        "instructions_source": "inline",
         "code_interpreter": True,
         "embedded_knowledge": False,
         "live_actions": False,
         "live_plugin_endpoints": False,
     }
+
+
+def update_localization_names(
+    app_package: Path,
+    app_manifest: dict[str, object],
+    declared_name: str,
+) -> None:
+    """Update manifest localization entries alongside the declared app name."""
+    app_package_root = app_package.resolve()
+    localization_files = {app_package_root / "loc" / "en-US.json"}
+
+    localization_info = app_manifest.get("localizationInfo")
+    if isinstance(localization_info, dict):
+        additional_languages = localization_info.get("additionalLanguages")
+        if isinstance(additional_languages, list):
+            for entry in additional_languages:
+                if not isinstance(entry, dict):
+                    continue
+                file_name = entry.get("file")
+                if not isinstance(file_name, str) or not file_name:
+                    continue
+                relative = Path(file_name)
+                if relative.is_absolute() or ".." in relative.parts:
+                    raise ValueError(f"Localization file must stay under appPackage: {file_name}")
+                target = (app_package_root / relative).resolve()
+                try:
+                    target.relative_to(app_package_root)
+                except ValueError as exc:
+                    raise ValueError(
+                        f"Localization file must stay under appPackage: {file_name}"
+                    ) from exc
+                localization_files.add(target)
+
+    for localization_path in sorted(localization_files):
+        if not localization_path.is_file():
+            continue
+        localization = json.loads(localization_path.read_text(encoding="utf-8"))
+        localization["name.short"] = declared_name
+        localization["name.full"] = declared_name
+        localization_path.write_text(
+            json.dumps(localization, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
 
 
 def copy_scaffold(
@@ -60,7 +108,8 @@ def copy_scaffold(
             "to preserve copied catalog-relative helpers"
         )
 
-    output_dir = destination_root / slugify(name)
+    declared_name = normalize_declared_name(name)
+    output_dir = destination_root / slugify(declared_name)
     if output_dir.exists():
         raise FileExistsError(f"Scaffold destination already exists: {output_dir}")
     output_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -83,13 +132,17 @@ def copy_scaffold(
     app_manifest_path = output_dir / "appPackage" / "manifest.json"
     if app_manifest_path.is_file():
         app_manifest = json.loads(app_manifest_path.read_text(encoding="utf-8"))
-        declared_name = name[:30].strip() or "Power Automate D365 Expert"
         app_manifest["name"]["short"] = declared_name
         app_manifest["name"]["full"] = declared_name
         app_manifest["id"] = FIXED_GUID
         app_manifest_path.write_text(
             json.dumps(app_manifest, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
+        )
+        update_localization_names(
+            output_dir / "appPackage",
+            app_manifest,
+            declared_name,
         )
 
     agent_manifest_path = (
@@ -98,14 +151,18 @@ def copy_scaffold(
     if agent_manifest_path.is_file():
         agent_manifest = json.loads(agent_manifest_path.read_text(encoding="utf-8"))
         agent_manifest["id"] = FIXED_GUID
-        agent_manifest["name"] = name[:30].strip() or "Power Automate D365 Expert"
+        agent_manifest["name"] = declared_name
         agent_manifest_path.write_text(
             json.dumps(agent_manifest, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
 
+    copied_instruction = output_dir / "instruction.txt"
+    if copied_instruction.is_file():
+        copied_instruction.unlink()
+
     return {
-        "name": name,
+        "name": declared_name,
         "destination": str(output_dir),
         **scaffold_contract(name),
     }

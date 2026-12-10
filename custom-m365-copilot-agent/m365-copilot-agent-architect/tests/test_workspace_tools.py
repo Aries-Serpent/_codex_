@@ -110,6 +110,19 @@ def test_power_agent_declared_name_is_truncated(monkeypatch) -> None:
             assert declarative["name"] == "P" * 30
             assert len(declarative["name"]) <= 30
             assert scaffold_contract(long_name)["code_interpreter"] is True
+            localization = json.loads(
+                (Path(result["destination"]) / "appPackage" / "loc" / "en-US.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            assert localization["name.short"] == "P" * 30
+            assert localization["name.full"] == "P" * 30
+            contract = scaffold_contract(long_name)
+            assert contract["name"] == "P" * 30
+            assert result["name"] == "P" * 30
+            assert "instruction.txt" not in json.dumps(contract)
+            assert "$[file(" not in declarative["instructions"]
+            assert not (Path(result["destination"]) / "instruction.txt").exists()
     finally:
         sys.path.pop(0)
 
