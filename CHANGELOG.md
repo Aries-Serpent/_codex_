@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5917 exact-SHA CodeQL rebind (2026-12-10)
+- Rebound PR #5917 CodeQL evidence to head `b894e86e06a5c0eee8ad06c7768526b186404074`.
+- Confirmed the Python CodeQL job `149048781702` completed successfully.
+- Directly rebound code-scanning open-alert state to the exact head and confirmed zero open alerts.
+- Recorded the prior `26069`/`26070` clear-text logging findings as resolved by allowlisted and redacted PR-reviewer output.
+- Restored `.codex/session_startup_packet.json` session-time and authority churn to the tracked baseline.
+
 ### Fixed - GitHub PR adversarial reviewer (2026-12-10)
 - Added a read-only `github-pr-adversarial-reviewer` profile that wraps `rubber.duck.adversarial.review` and preserves exact-SHA, azimuthal, dissent, and irreducible-uncertainty behavior.
 - Added bounded live PR context collection and a PR 5917 replay fixture covering blocking/moderate/advisory findings, unresolved threads, checks, and copyable continuation output.

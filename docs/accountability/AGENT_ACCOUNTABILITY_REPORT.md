@@ -1,3 +1,25 @@
+## Session: PR #5917 CodeQL alert rebind — 2026-12-10
+
+### Agents Used
+- `pr5917-security-review` — read-only security review and exact-SHA alert assessment.
+- Direct execution — live alert rebind, validation, and evidence summary.
+
+### Work Completed
+- Rebound PR #5917 CodeQL evidence to head `b894e86e06a5c0eee8ad06c7768526b186404074`.
+- Confirmed the exact-SHA Python CodeQL job `149048781702` completed successfully in workflow run `48516765652`.
+- Rebound open code-scanning alerts through the direct REST route and confirmed zero open alerts at `b894e86e`.
+- Documented prior alert numbers `26069` and `26070` as resolved clear-text logging findings; confirmed the prior SHA-1 finding was also resolved.
+- Added `SECURITY-REVIEW.md` and restored `.codex/session_startup_packet.json` session-time/authority churn to the tracked baseline.
+
+### Validation Evidence
+- The `b894e86e` CodeQL Python job and related language jobs completed successfully.
+- Direct code-scanning REST rebind returned HTTP 200 with `open_alert_count=0`.
+- `tests/ci/test_github_pr_adversarial_review.py` passes.
+- Related routing/assurance tests pass; Python compilation and `git diff --check` pass.
+- No merge, deployment, workflow activation, or tenant mutation was performed.
+
+---
+
 ## Session: GitHub PR adversarial reviewer implementation — 2026-12-10
 
 ### Agents Used
