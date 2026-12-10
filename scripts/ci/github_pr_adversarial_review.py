@@ -18,6 +18,7 @@ if str(REPO_ROOT / "src") not in sys.path:
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from aries_serpent_core.security_utils import sanitize_log_message
 from aries_serpent_core.skills.assurance import rubber_duck_adversarial_review
 from scripts.ci._token_resolver import resolve_credential
 
@@ -26,6 +27,139 @@ SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$", re.IGNORECASE)
 MAX_DIFF_BYTES = 2 * 1024 * 1024
 MAX_PAGED_ITEMS = 100
 MAX_PAGES = 100
+SAFE_STATUSES = {"pass", "fail", "unknown", "blocked", "inconclusive"}
+SAFE_CONVERGENCES = {
+    "converged_for_authorized_decision",
+    "continue",
+    "stop_safely",
+    "irreducible_uncertainty",
+}
+EMAIL_PATTERN = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
+PHONE_PATTERN = re.compile(
+    r"(?<!\w)(?:\+?1[-.\s]?)?(?:(?:\(\d{3}\)|\d{3})[-.\s]\d{3}[-.\s]\d{4})(?!\w)"
+)
+IPV4_PATTERN = re.compile(r"(?<!\d)(?:\d{1,3}\.){3}\d{1,3}(?!\d)")
+URL_PATTERN = re.compile(r"(?i)\bhttps?://[^\s<>'\")]+")
+SECRET_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
+    (?P<name>
+        "[^"\r\n]+" |
+        '[^'\r\n]+' |
+        [a-z][a-z0-9_-]*
+    )
+    \s*[:=]\s*
+    (?P<value>"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;|&]+)
+    """)
+SECRET_MARKERS = (
+    "password",
+    "passwd",
+    "secret",
+    "token",
+    "api_key",
+    "apikey",
+    "authorization",
+    "credential",
+    "client_secret",
+)
+
+
+def _sanitize_external_text(value: object) -> str:
+    """Redact sensitive-shaped text before it reaches CLI stdout or review files."""
+
+    normalized = str(value).replace("\r\n", "\n").replace("\r", "\n")
+    text = "\n".join(sanitize_log_message(line) for line in normalized.split("\n"))
+    formal_review_placeholders: dict[str, str] = {}
+
+    def preserve_formal_review(match: re.Match[str]) -> str:
+        placeholder = f"__SAFE_FORMAL_REVIEW_{len(formal_review_placeholders)}__"
+        formal_review_placeholders[placeholder] = match.group(0)
+        return placeholder
+
+    text = re.sub(r"\bformal_review=\d+\b", preserve_formal_review, text)
+    text = EMAIL_PATTERN.sub("[REDACTED_EMAIL]", text)
+    text = PHONE_PATTERN.sub("[REDACTED_PHONE]", text)
+    text = IPV4_PATTERN.sub("[REDACTED_IP]", text)
+
+    def replace_url(match: re.Match[str]) -> str:
+        url = match.group(0)
+        if url.startswith("https://github.com/Aries-Serpent/_codex_/"):
+            return url
+        return "[REDACTED_URL]"
+
+    text = URL_PATTERN.sub(replace_url, text)
+
+    def replace_assignment(match: re.Match[str]) -> str:
+        compact = re.sub(r"[^a-z0-9]", "", match.group("name").lower().strip("\"'"))
+        if any(marker.replace("_", "") in compact for marker in SECRET_MARKERS):
+            return "[REDACTED]"
+        return match.group(0)
+
+    text = SECRET_ASSIGNMENT_PATTERN.sub(replace_assignment, text)
+    for placeholder, original in formal_review_placeholders.items():
+        text = text.replace(placeholder, original)
+    return text
+
+
+def build_safe_cli_output(result: Mapping[str, Any]) -> dict[str, Any]:
+    """Build an allowlisted JSON DTO that excludes raw PR and reconciler payloads."""
+
+    status = str(result.get("status") or "unknown").strip().lower()
+    if status not in SAFE_STATUSES:
+        status = "unknown"
+    convergence = str(result.get("convergence") or "continue").strip().lower()
+    if convergence not in SAFE_CONVERGENCES:
+        convergence = "continue"
+
+    payload = result.get("payload_summary")
+    if not isinstance(payload, dict):
+        payload = {}
+    repository = str(payload.get("repository") or "")
+    if repository.count("/") != 1 or any(not part for part in repository.split("/")):
+        repository = "unknown"
+    pr_number = payload.get("pr_number")
+    if type(pr_number) is not int or pr_number < 1:
+        pr_number = 0
+    base_sha = str(payload.get("base_sha") or "")
+    if not SHA_PATTERN.fullmatch(base_sha):
+        base_sha = "unknown"
+    head_sha = str(payload.get("head_sha") or "")
+    if not SHA_PATTERN.fullmatch(head_sha):
+        head_sha = "unknown"
+
+    return {
+        "status": status,
+        "convergence": convergence,
+        "repository": repository,
+        "pr_number": pr_number,
+        "base_sha": base_sha,
+        "head_sha": head_sha,
+        "publication": {
+            "formal_review_authorized": False,
+            "comment_mutation_authorized": False,
+            "merge_authorized": False,
+            "deployment_authorized": False,
+            "tenant_mutation_authorized": False,
+        },
+    }
+
+
+def build_safe_cli_markdown(result: Mapping[str, Any]) -> str:
+    """Return review Markdown with external text cumulatively redacted."""
+
+    markdown = result.get("review_markdown")
+    return _sanitize_external_text(markdown if isinstance(markdown, str) else "")
+
+
+def build_safe_cli_error(exc: BaseException) -> dict[str, object]:
+    """Return an exception category without logging exception text or tainted paths."""
+
+    category = exc.__class__.__name__
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", category):
+        category = "ReviewExecutionError"
+    return {
+        "ok": False,
+        "error": "review_execution_failed",
+        "category": category,
+    }
 
 
 def _get_json(url: str, token: str) -> Any:
@@ -828,10 +962,10 @@ def _render_finding(finding: Mapping[str, Any]) -> list[str]:
     confidence = str(finding.get("confidence") or "unknown")
     classification = str(finding.get("classification") or "unable-to-classify")
     blocking = "blocking" if finding.get("blocking") is True else "non-blocking"
-    file_name = str(finding.get("file") or "").strip()
+    file_name = _sanitize_external_text(finding.get("file") or "").strip()
     line = finding.get("line")
     location = f"`{file_name}" + (f":{line}" if type(line) is int else "") + "`"
-    statement = str(
+    statement = _sanitize_external_text(
         finding.get("observed")
         or finding.get("statement")
         or finding.get("finding")
@@ -850,7 +984,7 @@ def _render_finding(finding: Mapping[str, Any]) -> list[str]:
     ):
         value = finding.get(key)
         if isinstance(value, str) and value.strip():
-            lines.append(f"  - {label}: {value.strip()}")
+            lines.append(f"  - {label}: {_sanitize_external_text(value.strip())}")
     return lines
 
 
@@ -939,11 +1073,16 @@ def run_adversarial_pr_review(
 ) -> dict[str, Any]:
     payload = build_skill_payload(context, supplied)
     reconciler = rubber_duck_adversarial_review(payload)
-    review_markdown = render_adversarial_pr_review(payload, reconciler)
+    review_markdown = _sanitize_external_text(render_adversarial_pr_review(payload, reconciler))
     return {
         "status": reconciler.get("status", "unknown"),
         "convergence": reconciler.get("convergence", "continue"),
-        "payload": payload,
+        "payload_summary": {
+            "repository": str(payload["repository"]),
+            "pr_number": int(payload["pr_number"]),
+            "base_sha": str(payload["base_sha"]),
+            "head_sha": str(payload["head_sha"]),
+        },
         "reconciler": reconciler,
         "review_markdown": review_markdown,
         "publication": {
@@ -989,25 +1128,34 @@ def main(argv: list[str] | None = None) -> int:
             context = collect_live_pr_context(args.repo, args.pr, sha=args.sha)
             result = run_adversarial_pr_review(context, supplied)
 
+        safe_output = build_safe_cli_output(result)
         if args.output:
             args.output.write_text(
                 (
-                    json.dumps(result, indent=2, sort_keys=True) + "\n"
+                    json.dumps(safe_output, indent=2, sort_keys=True) + "\n"
                     if args.json
-                    else result["review_markdown"]
+                    else build_safe_cli_markdown(result)
                 ),
                 encoding="utf-8",
             )
         if args.json:
-            print(json.dumps(result, indent=2, sort_keys=True))
+            print(json.dumps(safe_output, indent=2, sort_keys=True))
         else:
-            print(result["review_markdown"], end="")
+            print(
+                "Adversarial PR review completed. "
+                "Use --output to write redacted Markdown review details.",
+                end="\n",
+            )
         return 0
     except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as exc:
+        safe_error = build_safe_cli_error(exc)
         if args.json:
-            print(json.dumps({"ok": False, "error": str(exc)}, sort_keys=True))
+            print(json.dumps(safe_error, sort_keys=True))
         else:
-            print(f"ERROR: {exc}", file=sys.stderr)
+            print(
+                f"ERROR: review execution failed ({safe_error['category']})",
+                file=sys.stderr,
+            )
         return 1
 
 

@@ -69,3 +69,8 @@ The output must include:
   workflow activation, branch mutation, tenant mutation, or PR-body mutation.
 - Publication requires separately explicit authorization and exact-SHA review
   of the live platform state.
+- CLI JSON must expose only an allowlisted review summary.
+- Raw PR payloads, reconciler internals, review-comment bodies, and exception
+  text must not reach stdout or review artifact output.
+- Markdown artifacts must apply cumulative credential, PII, URL, and control
+  character redaction before writing or display.

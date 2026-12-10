@@ -10,6 +10,7 @@
 - Hardened live collection after code review with final head/base rebind checks, nested thread-comment pagination, workflow-run pagination, and byte-safe UTF-8 diff truncation.
 - Added a PR 5917 replay fixture and focused reviewer/routing tests.
 - Preserved no-formal-review, no-comment-mutation, no-merge, no-deployment, no-branch-mutation, and no-tenant-mutation behavior.
+- Resolved the changed-branch CodeQL clear-text logging findings for the adversarial reviewer by removing raw payload/reconciler JSON and exception text from CLI output and redacting Markdown artifacts.
 
 ### Validation Evidence
 - The PR 5917 fixture replay passes and produces the reference current-SHA structure and continuation block.

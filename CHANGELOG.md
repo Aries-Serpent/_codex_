@@ -8,6 +8,7 @@
 - Added explicit routing for pull-request adversarial reviews while keeping generic review requests and inactive reconciler registrations from restoring an incorrect specialist.
 - Added final head/base rebind checks, paginated workflow and nested review-thread comments, and byte-safe UTF-8 diff truncation after final code review.
 - Kept formal review submission, comment mutation, merge, deployment, branch mutation, and tenant mutation disabled in the profile and replay contract.
+- Removed raw PR payload, reconciler, and exception text from adversarial-reviewer CLI output; JSON now uses an allowlisted summary and Markdown/file output cumulatively redacts credentials, PII, unknown URLs, and control characters.
 
 ### Fixed - PR #5917 adversarial P1/P2/P3 remediation (2026-12-10)
 - Resolving code commit `5aaf5ab608904901126e470692003e7c76db6345` enforces holdout check name/kind binding and prevents generic review words from overriding specialist routing.

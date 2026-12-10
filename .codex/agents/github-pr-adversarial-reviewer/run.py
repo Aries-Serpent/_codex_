@@ -16,6 +16,9 @@ if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
 from scripts.ci.github_pr_adversarial_review import (
+    build_safe_cli_error,
+    build_safe_cli_markdown,
+    build_safe_cli_output,
     load_fixture,
     run_adversarial_pr_review,
 )
@@ -26,6 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--payload", help="JSON object containing the review request")
     parser.add_argument("--payload-file", help="Read the JSON object from a file")
     parser.add_argument("--fixture", type=Path)
+    parser.add_argument("--output", type=Path, help="Write redacted Markdown review details")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
@@ -52,13 +56,20 @@ def main(argv: list[str] | None = None) -> int:
             payload = parsed
 
         result = run_adversarial_pr_review(payload, supplied=None)
+        safe_output = build_safe_cli_output(result)
+        if args.output:
+            args.output.write_text(build_safe_cli_markdown(result), encoding="utf-8")
         if args.json:
-            print(json.dumps(result, indent=2, sort_keys=True))
+            print(json.dumps(safe_output, indent=2, sort_keys=True))
         else:
-            print(result["review_markdown"], end="")
+            print(
+                "Adversarial PR review completed. "
+                "Use --output to write redacted Markdown review details.",
+                end="\n",
+            )
         return 0
     except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as exc:
-        print(json.dumps({"ok": False, "error": str(exc)}, sort_keys=True))
+        print(json.dumps(build_safe_cli_error(exc), sort_keys=True))
         return 1
 
 

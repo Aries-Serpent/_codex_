@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -11,6 +13,9 @@ import scripts.ci.github_pr_adversarial_review as pr_review
 from scripts.ci.github_pr_adversarial_review import (
     _normalize_threads,
     _truncate_utf8,
+    build_safe_cli_error,
+    build_safe_cli_markdown,
+    build_safe_cli_output,
     load_fixture,
     render_adversarial_pr_review,
     run_adversarial_pr_review,
@@ -416,3 +421,133 @@ def test_utf8_diff_truncation_is_byte_bounded() -> None:
     text = "ascii-" + ("é" * 40)
     truncated = _truncate_utf8(text, 12)
     assert len(truncated.encode("utf-8")) <= 12
+
+
+def test_safe_cli_output_excludes_raw_payload_and_reconciler() -> None:
+    payload = load_fixture(FIXTURE)
+    payload["objective"] = "Review ghp_abcdefghijklmnopqrstuvwxyz"
+    payload["source"] = "jane.doe@example.com 555-123-4567 10.20.30.40"
+    result = run_adversarial_pr_review(payload)
+
+    safe_output = build_safe_cli_output(result)
+    serialized = json.dumps(safe_output, sort_keys=True)
+
+    assert "payload" not in safe_output
+    assert "reconciler" not in safe_output
+    assert "review_markdown" not in safe_output
+    assert "ghp_" not in serialized
+    assert "jane.doe@example.com" not in serialized
+    assert "555-123-4567" not in serialized
+    assert "10.20.30.40" not in serialized
+
+
+def test_safe_cli_markdown_cumulatively_redacts_sensitive_text() -> None:
+    payload = load_fixture(FIXTURE)
+    payload["findings"].append(
+        {
+            "severity": "P1",
+            "confidence": "high",
+            "classification": "introduced",
+            "blocking": True,
+            "file": "src/example.py",
+            "line": 56,
+            "observed": (
+                "token=ghp_abcdefghijklmnopqrstuvwxyz "
+                "jane.doe@example.com 555-123-4567 "
+                "10.20.30.40 https://tenant.example.test/private"
+            ),
+            "remediation": "Remove api_key=abcdefghijklmnop",
+        }
+    )
+    result = run_adversarial_pr_review(payload)
+    markdown = build_safe_cli_markdown(result)
+
+    assert "ghp_" not in markdown
+    assert "jane.doe@example.com" not in markdown
+    assert "555-123-4567" not in markdown
+    assert "10.20.30.40" not in markdown
+    assert "tenant.example.test" not in markdown
+    assert "api_key" not in markdown
+    assert "[REDACTED" in markdown
+
+
+def test_safe_cli_error_excludes_exception_text() -> None:
+    exc = RuntimeError("ghp_abcdefghijklmnopqrstuvwxyz at jane.doe@example.com")
+    safe_error = build_safe_cli_error(exc)
+
+    assert safe_error == {
+        "ok": False,
+        "error": "review_execution_failed",
+        "category": "RuntimeError",
+    }
+    assert "ghp_" not in json.dumps(safe_error)
+    assert "jane.doe@example.com" not in json.dumps(safe_error)
+
+
+def test_runner_json_stdout_contains_only_allowlisted_fields() -> None:
+    runner = PROJECT_ROOT / ".codex" / "agents" / "github-pr-adversarial-reviewer" / "run.py"
+    proc = subprocess.run(
+        [sys.executable, str(runner), "--fixture", str(FIXTURE), "--json"],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert proc.returncode == 0
+    output = json.loads(proc.stdout)
+    assert "payload" not in output
+    assert "reconciler" not in output
+    assert "review_markdown" not in output
+    assert output["publication"]["formal_review_authorized"] is False
+
+
+def test_runner_markdown_output_redacts_sensitive_payload(tmp_path) -> None:
+    runner = PROJECT_ROOT / ".codex" / "agents" / "github-pr-adversarial-reviewer" / "run.py"
+    output = tmp_path / "review.md"
+    payload = {
+        "repository": "Aries-Serpent/_codex_",
+        "pr_number": 5917,
+        "base_sha": "2" * 40,
+        "head_sha": "4" * 40,
+        "objective": "Security review",
+        "findings": [
+            {
+                "severity": "P1",
+                "confidence": "high",
+                "classification": "introduced",
+                "blocking": True,
+                "file": "src/example.py",
+                "line": 56,
+                "observed": (
+                    "ghp_abcdefghijklmnopqrstuvwxyz "
+                    "jane.doe@example.com 555-123-4567 "
+                    "10.20.30.40 https://tenant.example.test/private"
+                ),
+            }
+        ],
+    }
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(runner),
+            "--payload",
+            json.dumps(payload),
+            "--output",
+            str(output),
+        ],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert proc.returncode == 0
+    assert "ghp_" not in proc.stdout
+    assert "jane.doe@example.com" not in proc.stdout
+    markdown = output.read_text(encoding="utf-8")
+    assert "ghp_" not in markdown
+    assert "jane.doe@example.com" not in markdown
+    assert "555-123-4567" not in markdown
+    assert "10.20.30.40" not in markdown
+    assert "tenant.example.test" not in markdown
