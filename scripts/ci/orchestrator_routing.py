@@ -89,7 +89,7 @@ def _contains_exact_agent_id(task_description: str, agent_id: str) -> bool:
     hyphenated = agent_id.lower()
     spaced = hyphenated.replace("-", " ")
     hyphen_pattern = re.compile(rf"(?<![a-z0-9_-]){re.escape(hyphenated)}(?![a-z0-9_-])")
-    spaced_pattern = re.compile(rf"(?<![a-z0-9_]){re.escape(spaced)}(?![a-z0-9_])")
+    spaced_pattern = re.compile(rf"(?<![a-z0-9_-]){re.escape(spaced)}(?![a-z0-9_-])")
     return bool(hyphen_pattern.search(lower) or spaced_pattern.search(lower))
 
 

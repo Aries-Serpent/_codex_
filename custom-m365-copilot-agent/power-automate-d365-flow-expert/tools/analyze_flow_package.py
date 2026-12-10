@@ -23,8 +23,23 @@ GUID_PATTERN = re.compile(
 )
 URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
 CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
-    (?P<name>"?[a-z][a-z0-9_-]*"?|'?[a-z][a-z0-9_-]*'?)\s*[:=]\s*
-    (?:"[^"]*"|'[^']*'|[^\r\n,;]*?(?=\s+[a-z][a-z0-9_-]*\s*[:=]|$))
+    (?<![a-z0-9_-])
+    (?P<name>
+        "[^"\r\n]+" |
+        '[^'\r\n]+' |
+        [a-z][a-z0-9_-]*
+    )
+    \s*(?:[:=])\s*
+    (?P<value>
+        "[^"\r\n]*" |
+        '[^'\r\n]*' |
+        [^\r\n,;|&\)\]\}]*?
+        (?=
+            \s+[a-z][a-z0-9_-]*\s*(?:[:=]) |
+            [,\;|&\)\]\}] |
+            $
+        )
+    )
     """)
 BEARER_VALUE_PATTERN = re.compile(r"(?i)\bbearer\s+(?:[A-Za-z0-9._~+/=-]+|\*{3,})")
 MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
@@ -195,9 +210,70 @@ def _is_secret_key(key: object) -> bool:
         "symmetrickey",
         "sharedaccesssignature",
         "sharedaccesskey",
+        "signature",
         "token",
     )
-    return any(marker in compact for marker in markers)
+    false_positive_names = {
+        "sas",
+        "sig",
+        "sasl",
+        "secretary",
+        "secretariat",
+        "tokenization",
+        "assignment",
+        "assignee",
+        "design",
+    }
+    if compact in false_positive_names:
+        return False
+    if compact.startswith(
+        (
+            "secretary",
+            "secretariat",
+            "tokenization",
+            "assignment",
+            "assignee",
+            "design",
+        )
+    ):
+        return False
+    prefixes = (
+        "password",
+        "passwd",
+        "secret",
+        "apikey",
+        "privatekey",
+        "accesstoken",
+        "refreshtoken",
+        "bearertoken",
+        "oauth",
+        "authorization",
+        "credential",
+        "authtoken",
+        "authheader",
+        "clienttoken",
+        "primarykey",
+        "accountkey",
+        "accesskey",
+        "sharedsecret",
+        "secretkey",
+        "connectionkey",
+        "subscriptionkey",
+        "consumerkey",
+        "signingkey",
+        "encryptionkey",
+        "symmetrickey",
+        "sharedaccesssignature",
+        "sharedaccesskey",
+        "signature",
+        "sastoken",
+        "signtoken",
+    )
+    return (
+        compact in markers
+        or any(compact.endswith(marker) for marker in markers)
+        or compact.startswith(prefixes)
+    )
 
 
 def _redact_string(value: str, identity_map: dict[str, str] | None = None) -> str:
@@ -806,6 +882,9 @@ def generate_mermaid(flow_or_report: Mapping[str, Any]) -> str:
     lines = ["flowchart TD"]
     global_counter = 0
     for flow_index, flow in enumerate(flows, start=1):
+        if len(flows) > 1:
+            flow_name = str(flow.get("flow_name", f"Flow {flow_index}"))
+            lines.append(f'  subgraph flow_{flow_index}["Flow: {_label(flow_name)}"]')
         node_ids: dict[str, str] = {}
         pending_edges: list[tuple[str, str, str]] = []
         start_id = f"start_{flow_index}"
@@ -961,6 +1040,8 @@ def generate_mermaid(flow_or_report: Mapping[str, Any]) -> str:
             predecessor_id = node_ids.get(predecessor_name)
             if predecessor_id:
                 lines.append(f"  {predecessor_id} -->|{statuses}| {action_id}")
+        if len(flows) > 1:
+            lines.append("  end")
 
     return "\n".join(lines) + "\n"
 

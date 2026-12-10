@@ -108,6 +108,15 @@ def test_dedicated_validator_stages_missing_artifacts_before_pytest() -> None:
     assert validator.index("rebuilt_app") < validator.index("python3 -m pytest -q")
 
 
+def test_aggregate_validator_fails_missing_baselines_without_mutating_in_place() -> None:
+    aggregate = (PROJECT_ROOT.parent / "ci" / "validate.sh").read_text(encoding="utf-8")
+    assert "BASELINE_MISSING" in aggregate
+    assert "TemporaryDirectory" in aggregate
+    assert "read_bytes() != Path" in aggregate
+    assert "python3 tools/build_package.py" not in aggregate
+    assert "build_skill_packages.py build" not in aggregate
+
+
 def test_package_has_no_plugin_or_knowledge_runtime() -> None:
     assert not (APP_PACKAGE / "agents" / "plugins").exists()
     assert not (APP_PACKAGE / "agents" / "knowledge").exists()

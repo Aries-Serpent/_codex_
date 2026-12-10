@@ -20,8 +20,23 @@ GUID_PATTERN = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" r"[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
 )
 CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
-    (?P<name>"?[a-z][a-z0-9_-]*"?|'?[a-z][a-z0-9_-]*'?)\s*[:=]\s*
-    (?:"[^"]*"|'[^']*'|[^\r\n,;]*?(?=\s+[a-z][a-z0-9_-]*\s*[:=]|$))
+    (?<![a-z0-9_-])
+    (?P<name>
+        "[^"\r\n]+" |
+        '[^'\r\n]+' |
+        [a-z][a-z0-9_-]*
+    )
+    \s*(?:[:=])\s*
+    (?P<value>
+        "[^"\r\n]*" |
+        '[^'\r\n]*' |
+        [^\r\n,;|&\)\]\}]*?
+        (?=
+            \s+[a-z][a-z0-9_-]*\s*(?:[:=]) |
+            [,\;|&\)\]\}] |
+            $
+        )
+    )
     """)
 BEARER_VALUE_PATTERN = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+")
 MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
@@ -324,9 +339,70 @@ def is_secret_name(name: str) -> bool:
         "symmetrickey",
         "sharedaccesssignature",
         "sharedaccesskey",
+        "signature",
         "token",
     )
-    return any(marker in compact for marker in markers)
+    false_positive_names = {
+        "sas",
+        "sig",
+        "sasl",
+        "secretary",
+        "secretariat",
+        "tokenization",
+        "assignment",
+        "assignee",
+        "design",
+    }
+    if compact in false_positive_names:
+        return False
+    if compact.startswith(
+        (
+            "secretary",
+            "secretariat",
+            "tokenization",
+            "assignment",
+            "assignee",
+            "design",
+        )
+    ):
+        return False
+    prefixes = (
+        "password",
+        "passwd",
+        "secret",
+        "apikey",
+        "privatekey",
+        "accesstoken",
+        "refreshtoken",
+        "bearertoken",
+        "oauth",
+        "authorization",
+        "credential",
+        "authtoken",
+        "authheader",
+        "clienttoken",
+        "primarykey",
+        "accountkey",
+        "accesskey",
+        "sharedsecret",
+        "secretkey",
+        "connectionkey",
+        "subscriptionkey",
+        "consumerkey",
+        "signingkey",
+        "encryptionkey",
+        "symmetrickey",
+        "sharedaccesssignature",
+        "sharedaccesskey",
+        "signature",
+        "sastoken",
+        "signtoken",
+    )
+    return (
+        compact in markers
+        or any(compact.endswith(marker) for marker in markers)
+        or compact.startswith(prefixes)
+    )
 
 
 def redact_scalar(value: Any) -> Any:
@@ -419,6 +495,7 @@ def render_mermaid(
 ) -> str:
     del flow_name
     start = f"{prefix}_start" if prefix else "start"
+    done = f"{prefix}_done" if prefix else "done"
     lines = ["flowchart TD", f'  {start}["Start"]']
     predecessor = start
     node_ids: dict[str, str] = {}
@@ -456,7 +533,7 @@ def render_mermaid(
         predecessor_id = node_ids.get(predecessor_name)
         if predecessor_id:
             lines.append(f"  {predecessor_id} -->|{status_label}| {action_id}")
-    lines.append(f'  {predecessor} --> done["End"]')
+    lines.append(f'  {predecessor} --> {done}["End"]')
     return "\n".join(lines) + "\n"
 
 
@@ -564,13 +641,18 @@ def analyze(path: Path) -> dict[str, Any]:
                 environment_variables.append(variable)
     report = {
         "source_format": source_format,
-        "flow_name": first["flow_name"] if len(flows) == 1 else path.stem,
+        "zip_type": source_format,
+        "archive_type": source_format,
+        "flow_name": first["flow_name"] if len(flows) == 1 else "Multiple flows",
         "flow_count": len(flows),
         "flows": flows,
         "triggers": triggers,
         "actions": actions,
         "connections": connections,
+        "connection_references": [],
         "environment_variables": environment_variables,
+        "environmentVariables": environment_variables,
+        "warnings": [],
         "mermaid": mermaid,
     }
     return _redact(report, identity_map)

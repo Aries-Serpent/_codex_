@@ -477,6 +477,8 @@ def test_orchestrator_maintenance_handoff_can_select_maintainer():
         "update m365-copilot-agent-maintainer routing",
         "edit rubber-duck-reconciler package",
         "change Power Automate package validation",
+        "maintenance rubber-duck-reconciler package",
+        "maintaining m365-copilot-agent-maintainer routing",
     ],
 )
 def test_orchestrator_maintenance_verbs_route_to_maintainer(task):
@@ -522,6 +524,10 @@ def test_orchestrator_exact_agent_id_substring_is_not_matched():
     )
     assert not orchestrator_routing._contains_exact_agent_id(
         "prefix_rubber_duck_reconciler_suffix",
+        "rubber-duck-reconciler",
+    )
+    assert not orchestrator_routing._contains_exact_agent_id(
+        "prefix-rubber duck reconciler-suffix",
         "rubber-duck-reconciler",
     )
 

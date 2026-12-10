@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 import tempfile
+import zipfile
 from pathlib import Path
 
 from tools.analyze_flow_package import (
@@ -199,6 +200,14 @@ def test_redact_secrets_removes_credential_shaped_text() -> None:
 
 
 def test_generic_credential_labels_are_redacted() -> None:
+    assert not _is_secret_key("sas")
+    assert not _is_secret_key("sig")
+    assert not _is_secret_key("sasl")
+    assert not _is_secret_key("assignment")
+    assert not _is_secret_key("assignee")
+    assert not _is_secret_key("design")
+    assert not _is_secret_key("secretary")
+    assert not _is_secret_key("tokenization")
     assert _is_secret_key("token")
     assert _is_secret_key("authorization")
     assert _is_secret_key("credential")
@@ -278,6 +287,9 @@ def test_generic_credential_labels_are_redacted() -> None:
         "Authorization: ******",
         "region=west api_key=synthetic-next-secret",
         'subscriptionKey="synthetic subscription"',
+        '"client secret": "synthetic compound secret"',
+        "client_secret=synthetic-client-compound region=west",
+        "api_key=synthetic-pipe-value|region=west",
     )
     for sample in quoted_samples:
         sample_redacted = json.dumps(redact_secrets({"value": sample}))
@@ -286,6 +298,9 @@ def test_generic_credential_labels_are_redacted() -> None:
         assert "synthetic-bearer" not in sample_redacted
         assert "synthetic-next-secret" not in sample_redacted
         assert "synthetic subscription" not in sample_redacted
+        assert "synthetic compound secret" not in sample_redacted
+        assert "synthetic-client-compound" not in sample_redacted
+        assert "synthetic-pipe-value" not in sample_redacted
 
 
 def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
@@ -305,6 +320,11 @@ def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
 
     assert module.is_secret_name("subscriptionKey")
     assert module.is_secret_name("sharedAccessSignature")
+    assert not module.is_secret_name("sas")
+    assert not module.is_secret_name("sig")
+    assert not module.is_secret_name("assignment")
+    assert not module.is_secret_name("secretary")
+    assert not module.is_secret_name("tokenization")
 
     bearer_label = "Be" + "arer"
     mixed = (
@@ -347,10 +367,16 @@ def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
         "password: hunter two",
         'api_key="synthetic key" tail',
         "Authorization: ******",
+        '"client secret": "synthetic compound secret"',
+        "client_secret=synthetic-client-compound region=west",
+        "api_key=synthetic-pipe-value|region=west",
     ):
         standalone_redacted = str(module.redact(sample))
         assert "hunter two" not in standalone_redacted
         assert "synthetic key" not in standalone_redacted
+        assert "synthetic compound secret" not in standalone_redacted
+        assert "synthetic-client-compound" not in standalone_redacted
+        assert "synthetic-pipe-value" not in standalone_redacted
 
     guid = "12345678-1234-1234-1234-123456789abc"
     redacted_report = module.redact(
@@ -401,6 +427,49 @@ def test_standalone_zip_inspector_report_redacts_action_and_run_after_names() ->
     assert guid not in dumped
     assert "[REDACTED" in dumped
     assert "|Succeeded|" in report["mermaid"]
+
+
+def test_standalone_zip_inspector_aggregate_mermaid_has_unique_flow_ids() -> None:
+    script = (
+        PROJECT_ROOT
+        / "appPackage"
+        / "agents"
+        / "skills"
+        / "zip-solution-inspector"
+        / "scripts"
+        / "analyze_flow_zip.py"
+    )
+    spec = importlib.util.spec_from_file_location("standalone_aggregate_analyzer", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    with tempfile.TemporaryDirectory(dir="/tmp") as temp:
+        root = Path(temp)
+        for name in ("alpha", "beta"):
+            (root / f"{name}.json").write_text(
+                json.dumps(
+                    {
+                        "triggers": {f"{name}_trigger": {"type": "Recurrence"}},
+                        "actions": {f"{name}_action": {"type": "Compose", "runAfter": {}}},
+                    }
+                ),
+                encoding="utf-8",
+            )
+        archive_path = root / "flows.zip"
+        with zipfile.ZipFile(archive_path, "w") as archive:
+            archive.write(root / "alpha.json", "alpha.json")
+            archive.write(root / "beta.json", "beta.json")
+        report = module.analyze(archive_path)
+
+    assert report["flow_name"] == "Multiple flows"
+    assert report["flow_count"] == 2
+    assert 'subgraph flow_1["Flow: alpha"]' in report["mermaid"]
+    assert 'subgraph flow_2["Flow: beta"]' in report["mermaid"]
+    assert "flow_1_start" in report["mermaid"]
+    assert "flow_2_start" in report["mermaid"]
+    assert "flow_1_done" in report["mermaid"]
+    assert "flow_2_done" in report["mermaid"]
 
 
 def test_render_mermaid_redacts_mixed_sensitive_patterns_cumulatively() -> None:
