@@ -38,6 +38,16 @@ EMAIL_PATTERN = re.compile(
     r"(?:\.[A-Za-z0-9-]+)*(?:\.[A-Za-z]{2,})(?![\w.-])",
     re.IGNORECASE,
 )
+EMAIL_IN_FILENAME_PATTERN = re.compile(
+    r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+    re.IGNORECASE,
+)
+LIVE_URL_PATTERN = re.compile(
+    r"(?i)\b(?:https?|wss?)://[^\s<>'\")\]}]+",
+)
+SSN_PATTERN = re.compile(
+    r"(?!000|666|9\d{2})\d{3}-\d{2}-\d{4}",
+)
 PHONE_PATTERN = re.compile(
     r"(?<!\d)(?:\+1[-.\s]?)?(?:\(?[2-9]\d{2}\)?[-.\s]?)\d{3}[-.\s]?\d{4}(?!\d)"
 )
@@ -128,6 +138,28 @@ GUID_ALIASES = (
     "_recordid_value",
     "_regardingobjectid_value",
 )
+EMAIL_ALIASES = (
+    "email",
+    "senderemail",
+    "sender",
+    "fromemail",
+    "recipientemail",
+    "recipient",
+    "recipients",
+)
+EMAIL_SUBJECT_ALIASES = ("subject", "emailsubject", "messagesubject")
+MESSAGE_ID_ALIASES = (
+    "messageid",
+    "internetmessageid",
+    "internetmessage_identifier",
+    "conversationid",
+)
+TRACKING_TOKEN_ALIASES = (
+    "trackingtoken",
+    "tracking_token",
+    "trackingtokenid",
+    "trackingcode",
+)
 RECORD_STATE_ALIASES = ("statecode", "_statecode_value")
 STATUS_STATE_ALIASES = ("statuscode", "_statuscode_value")
 ACTIVITY_STATE_ALIASES = (
@@ -162,6 +194,28 @@ def normalize_key(value: object) -> str:
     return re.sub(r"[^a-z0-9]", "", str(value).lower())
 
 
+FORBIDDEN_CONTROL_FIELDS = {
+    "liveactions",
+    "liveaction",
+    "apiplugins",
+    "mcpservers",
+    "mcpserver",
+    "deployment",
+    "deployments",
+    "deploymentauthorized",
+    "tenantmutation",
+    "mutatetenant",
+    "mutate",
+    "productionproof",
+    "workflowdispatch",
+    "externalendpoint",
+    "externalendpoints",
+    "livedataverse",
+    "livequery",
+    "networkcalls",
+}
+
+
 def is_secret_key(key: object) -> bool:
     compact = normalize_key(key)
     markers = (
@@ -193,7 +247,19 @@ def is_secret_key(key: object) -> bool:
         "sharedaccesskey",
         "signature",
         "token",
+        "trackingtoken",
     )
+    generic_key_names = {
+        "key",
+        "generickey",
+        "clientkey",
+        "masterkey",
+        "databasekey",
+        "storagekey",
+        "servicekey",
+        "sessionkey",
+        "hmac",
+    }
     false_positive = {
         "assignment",
         "assignee",
@@ -208,6 +274,8 @@ def is_secret_key(key: object) -> bool:
     }
     if compact in false_positive or compact.startswith(tuple(false_positive)):
         return False
+    if compact in generic_key_names:
+        return True
     return (
         compact in markers
         or any(compact.endswith(marker) for marker in markers)
@@ -223,9 +291,12 @@ def sanitize_text(value: str) -> str:
     value = AWS_ACCESS_KEY_PATTERN.sub("[REDACTED]", value)
     value = MASKED_SECRET_PATTERN.sub("[REDACTED]", value)
     value = EMAIL_PATTERN.sub("[REDACTED]", value)
+    value = EMAIL_IN_FILENAME_PATTERN.sub("[REDACTED]", value)
     value = PHONE_PATTERN.sub("[REDACTED]", value)
     value = INTERNATIONAL_PHONE_PATTERN.sub("[REDACTED]", value)
     value = IPV4_PATTERN.sub("[REDACTED]", value)
+    value = SSN_PATTERN.sub("[REDACTED_SSN]", value)
+    value = LIVE_URL_PATTERN.sub("[REDACTED_URL]", value)
 
     def replace_assignment(match: re.Match[str]) -> str:
         if is_secret_key(match.group("name").strip("\"'")):
@@ -241,6 +312,19 @@ def sanitize_object(value: object) -> object:
         for key, child in value.items():
             redacted_key = sanitize_text(str(key))
             compact_key = normalize_key(redacted_key)
+            if compact_key in FORBIDDEN_CONTROL_FIELDS:
+                continue
+            if compact_key in {
+                "ledgersha256",
+                "ledgerhash",
+                "sha256",
+                "file_hashes",
+                "filehashes",
+                "signature",
+                "authenticity",
+            }:
+                result[redacted_key] = child
+                continue
             if compact_key == "authorization" and isinstance(child, dict):
                 result[redacted_key] = sanitize_object(child)
             elif is_secret_key(redacted_key):
@@ -290,6 +374,27 @@ def as_text(value: object) -> str:
     if isinstance(value, (int, float, bool)):
         return str(value)
     return ""
+
+
+def build_email_correlation(flattened: dict[str, object]) -> dict[str, Any]:
+    subject = find_value(flattened, EMAIL_SUBJECT_ALIASES)
+    sender = find_value(flattened, ("senderemail", "fromemail", "sender"))
+    recipients = find_value(flattened, ("recipientemail", "recipient", "recipients"))
+    message_id = find_value(flattened, MESSAGE_ID_ALIASES)
+    tracking_token = find_value(flattened, TRACKING_TOKEN_ALIASES)
+
+    correlation: dict[str, Any] = {}
+    if subject:
+        correlation["subject"] = sanitize_text(subject)
+    if sender:
+        correlation["sender"] = sanitize_text(sender)
+    if recipients:
+        correlation["recipients"] = sanitize_text(recipients)
+    if message_id:
+        correlation["message_id_sha256"] = sha256_bytes(message_id.encode("utf-8"))
+    if tracking_token:
+        correlation["tracking_token_sha256"] = sha256_bytes(tracking_token.encode("utf-8"))
+    return correlation
 
 
 def extract_records(payload: object) -> list[dict[str, Any]]:
@@ -384,7 +489,7 @@ def canonical_source_label(label: str) -> str:
         name = Path(label).name.strip()
     except (OSError, ValueError):
         name = ""
-    return name or "UNNAMED_SOURCE"
+    return sanitize_text(name) if name else "UNNAMED_SOURCE"
 
 
 def merge_source_entries(
@@ -465,6 +570,200 @@ def base_register(
         "revision_history": [],
         "remaining_actions": [],
     }
+
+
+def _gate_answer(value: object) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        normalized = value.strip().casefold()
+        if normalized in {
+            "yes",
+            "true",
+            "y",
+            "1",
+            "approved",
+            "pass",
+            "verified",
+            "checked",
+            "covered",
+            "committed",
+            "bounded",
+        }:
+            return True
+        if normalized in {
+            "no",
+            "false",
+            "n",
+            "0",
+            "suppressed",
+            "blocked",
+            "missing",
+            "not checked",
+            "not covered",
+            "not committed",
+        }:
+            return False
+    return None
+
+
+def evaluate_query_gate(gate: object) -> dict[str, Any]:
+    if not isinstance(gate, dict):
+        return {
+            "status": "NOT_EVALUATED",
+            "decisions": [],
+            "material_impact": None,
+        }
+
+    def first_value(names: tuple[str, ...]) -> object:
+        for name in names:
+            if name in gate:
+                return gate[name]
+        return None
+
+    exact_question = first_value(
+        ("exact_unanswered_question", "exact_question", "unanswered_question", "question")
+    )
+    distinguishing = first_value(
+        ("distinguishing_evidence", "discriminating_evidence", "distinguishing")
+    )
+    prior_collection = first_value(
+        ("prior_collection_checked", "prior_collection", "previous_collection")
+    )
+    coverage = first_value(("coverage_verified", "coverage", "coverage_check"))
+    zero_row = first_value(
+        ("zero_row_precommitted", "zero_row_interpretation", "zero_row_commitment")
+    )
+    material = first_value(("material_impact", "material_change", "materially_change"))
+
+    answers = {
+        "exact_unanswered_question": exact_question,
+        "distinguishing_evidence": distinguishing,
+        "prior_collection": prior_collection,
+        "coverage": coverage,
+        "zero_row_precommitment": zero_row,
+        "material_impact": material,
+    }
+    decisions: list[dict[str, Any]] = []
+    for key, value in answers.items():
+        if key in {
+            "exact_unanswered_question",
+            "distinguishing_evidence",
+            "coverage",
+            "zero_row_precommitment",
+        }:
+            boolean = _gate_answer(value)
+            if boolean is None and isinstance(value, str) and value.strip():
+                boolean = True
+        else:
+            boolean = _gate_answer(value)
+        decisions.append(
+            {
+                "question": key,
+                "value": sanitize_text(str(value)) if value is not None else "UNVERIFIED",
+                "answer": boolean,
+            }
+        )
+
+    material_answer = _gate_answer(material)
+    if material_answer is False:
+        status = "SUPPRESSED"
+    elif any(item["answer"] is None or item["answer"] is False for item in decisions[:-1]):
+        status = "INCOMPLETE"
+    elif material_answer is True:
+        status = "APPROVED"
+    else:
+        status = "INCOMPLETE"
+
+    return {
+        "status": status,
+        "decisions": decisions,
+        "material_impact": material_answer,
+    }
+
+
+def evaluate_evidence_exhaustion(evidence_exhaustion: object) -> dict[str, Any]:
+    if not isinstance(evidence_exhaustion, dict):
+        return {
+            "status": "NOT_EVALUATED",
+            "disposition": None,
+            "reopening_conditions": [],
+        }
+
+    explicit_status = str(
+        evidence_exhaustion.get("status") or evidence_exhaustion.get("decision") or ""
+    ).upper()
+    if explicit_status in {"STOP", "STOPPED", "EXHAUSTED", "CONTINUE", "BLOCKED"}:
+        status = "EXHAUSTED" if explicit_status == "STOPPED" else explicit_status
+    else:
+        principal = _gate_answer(
+            evidence_exhaustion.get("principal_evidence_collected")
+            or evidence_exhaustion.get("principal_evidence")
+        )
+        hypotheses = _gate_answer(
+            evidence_exhaustion.get("leading_and_competing_hypotheses_tested")
+            or evidence_exhaustion.get("hypotheses_tested")
+        )
+        stop_conditions = [
+            _gate_answer(evidence_exhaustion.get("remaining_evidence_unavailable")),
+            _gate_answer(evidence_exhaustion.get("remaining_evidence_unbounded")),
+            _gate_answer(evidence_exhaustion.get("remaining_collection_cannot_distinguish")),
+            _gate_answer(evidence_exhaustion.get("remaining_uncertainty_no_material_change")),
+        ]
+        if (
+            principal is True
+            and hypotheses is True
+            and any(answer is True for answer in stop_conditions)
+        ):
+            status = "STOP"
+        elif principal is True and hypotheses is True:
+            status = "CONTINUE"
+        else:
+            status = "INCOMPLETE"
+
+    reopening = evidence_exhaustion.get("reopening_conditions")
+    if isinstance(reopening, list):
+        reopening_conditions = [
+            sanitize_text(str(item).strip()) for item in reopening if str(item).strip()
+        ]
+    elif isinstance(reopening, str) and reopening.strip():
+        reopening_conditions = [sanitize_text(reopening.strip())]
+    else:
+        reopening_conditions = []
+
+    return {
+        "status": status,
+        "disposition": (
+            sanitize_object(evidence_exhaustion.get("disposition"))
+            if evidence_exhaustion.get("disposition") is not None
+            else None
+        ),
+        "reopening_conditions": reopening_conditions,
+    }
+
+
+def merge_terminal_gate(
+    existing_value: object,
+    incoming_value: object,
+    *,
+    gate_name: str,
+) -> dict[str, Any]:
+    existing = existing_value if isinstance(existing_value, dict) else {}
+    incoming = incoming_value if isinstance(incoming_value, dict) else {}
+    merged = merge_json_dict(existing, incoming)
+    existing_status = str(existing.get("status") or "").upper()
+    incoming_status = str(incoming.get("status") or "").upper()
+    if gate_name == "query_gate":
+        terminal = {"APPROVED", "SUPPRESSED", "SUPPRESS", "EXHAUSTED", "STOP"}
+    else:
+        terminal = {"STOP", "EXHAUSTED", "BLOCKED"}
+    if existing_status in terminal and incoming_status not in terminal:
+        merged["status"] = existing_status
+    elif existing_status not in terminal and incoming_status in terminal:
+        merged["status"] = incoming_status
+    return merged
 
 
 def merge_json_dict(existing: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:
@@ -613,6 +912,18 @@ def merge_register(existing: dict[str, Any], incoming: dict[str, Any]) -> dict[s
                     if incoming_text and incoming_text != "UNVERIFIED":
                         merged_source_context[context_key] = sanitize_text(incoming_text)
             merged[key] = dict(sorted(merged_source_context.items()))
+        elif key == "query_gate":
+            merged[key] = merge_terminal_gate(
+                existing_value,
+                incoming_value,
+                gate_name="query_gate",
+            )
+        elif key == "evidence_exhaustion":
+            merged[key] = merge_terminal_gate(
+                existing_value,
+                incoming_value,
+                gate_name="evidence_exhaustion",
+            )
         else:
             merged[key] = merge_json_dict(
                 existing_value if isinstance(existing_value, dict) else {},
@@ -752,8 +1063,9 @@ def parse_source(
         record_state = find_value(flattened, RECORD_STATE_ALIASES)
         status_state = find_value(flattened, STATUS_STATE_ALIASES)
         activity_state = find_value(flattened, ACTIVITY_STATE_ALIASES)
+        email_correlation = build_email_correlation(flattened)
 
-        observation = {
+        observation: dict[str, Any] = {
             "observation_id": observation_id,
             "state": "UNVERIFIED",
             "source": canonical_label,
@@ -774,6 +1086,8 @@ def parse_source(
             "timezone_assessment": normalized_source_context["timezone"],
             "zero_row_interpretation": normalized_source_context["zero_row_interpretation"],
         }
+        if email_correlation:
+            observation["email_correlation"] = email_correlation
         register["observations"] = deduplicate(register["observations"] + [observation])
 
         timeline_entry = {
@@ -874,6 +1188,54 @@ def build_argument_parser() -> argparse.ArgumentParser:
         default="/mnt/data/evidence_register.json",
         help="Evidence register output path",
     )
+    parser.add_argument(
+        "--query-gate",
+        "--query-gate-json",
+        dest="query_gate_json",
+        default="",
+        help="JSON object for the executable six-point pre-query gate",
+    )
+    parser.add_argument("--gate-unanswered-question")
+    parser.add_argument("--gate-distinguishing-evidence")
+    parser.add_argument("--gate-prior-collection", choices=("yes", "no"), default=None)
+    parser.add_argument("--gate-coverage", choices=("yes", "no"), default=None)
+    parser.add_argument("--gate-zero-row", default="")
+    parser.add_argument("--gate-material-impact", choices=("yes", "no"), default=None)
+    parser.add_argument(
+        "--evidence-exhaustion",
+        "--evidence-exhaustion-json",
+        dest="evidence_exhaustion_json",
+        default="",
+        help="JSON object for the executable Evidence Exhaustion gate",
+    )
+    parser.add_argument(
+        "--evidence-exhaustion-status",
+        choices=("continue", "stop", "exhausted", "blocked"),
+        default=None,
+    )
+    parser.add_argument("--principal-evidence-collected", choices=("yes", "no"), default=None)
+    parser.add_argument("--hypotheses-tested", choices=("yes", "no"), default=None)
+    parser.add_argument("--remaining-evidence-unavailable", choices=("yes", "no"), default=None)
+    parser.add_argument("--remaining-evidence-unbounded", choices=("yes", "no"), default=None)
+    parser.add_argument(
+        "--remaining-cannot-distinguish",
+        choices=("yes", "no"),
+        default=None,
+    )
+    parser.add_argument(
+        "--remaining-no-material-change",
+        choices=("yes", "no"),
+        default=None,
+    )
+    parser.add_argument("--final-disposition", default="")
+    parser.add_argument(
+        "--force-overwrite",
+        "--confirm-overwrite",
+        "--allow-overwrite",
+        dest="force_overwrite",
+        action="store_true",
+        help="Explicitly permit overwriting an existing evidence register",
+    )
     parser.add_argument("--json", action="store_true", help="Write the register JSON to stdout")
     return parser
 
@@ -938,6 +1300,57 @@ def main(argv: list[str] | None = None) -> int:
         else:
             register = incoming
 
+        query_gate_payload: dict[str, Any] = {}
+        if args.query_gate_json:
+            try:
+                parsed_gate = json.loads(args.query_gate_json)
+            except json.JSONDecodeError as exc:
+                raise EvidenceParseError(f"Invalid query-gate JSON: {exc}") from exc
+            if not isinstance(parsed_gate, dict):
+                raise EvidenceParseError("Query-gate JSON must contain an object")
+            query_gate_payload.update(parsed_gate)
+        if args.gate_unanswered_question:
+            query_gate_payload["exact_unanswered_question"] = args.gate_unanswered_question
+        if args.gate_distinguishing_evidence:
+            query_gate_payload["distinguishing_evidence"] = args.gate_distinguishing_evidence
+        if args.gate_prior_collection:
+            query_gate_payload["prior_collection_checked"] = args.gate_prior_collection == "yes"
+        if args.gate_coverage:
+            query_gate_payload["coverage_verified"] = args.gate_coverage == "yes"
+        if args.gate_zero_row:
+            query_gate_payload["zero_row_precommitted"] = args.gate_zero_row
+        if args.gate_material_impact:
+            query_gate_payload["material_impact"] = args.gate_material_impact == "yes"
+        if query_gate_payload:
+            register["query_gate"] = evaluate_query_gate(query_gate_payload)
+
+        exhaustion_payload: dict[str, Any] = {}
+        if args.evidence_exhaustion_json:
+            try:
+                parsed_exhaustion = json.loads(args.evidence_exhaustion_json)
+            except json.JSONDecodeError as exc:
+                raise EvidenceParseError(f"Invalid Evidence Exhaustion JSON: {exc}") from exc
+            if not isinstance(parsed_exhaustion, dict):
+                raise EvidenceParseError("Evidence Exhaustion JSON must contain an object")
+            exhaustion_payload.update(parsed_exhaustion)
+        if args.evidence_exhaustion_status:
+            exhaustion_payload["status"] = args.evidence_exhaustion_status.upper()
+        cli_exhaustion_flags = {
+            "principal_evidence_collected": args.principal_evidence_collected,
+            "hypotheses_tested": args.hypotheses_tested,
+            "remaining_evidence_unavailable": args.remaining_evidence_unavailable,
+            "remaining_evidence_unbounded": args.remaining_evidence_unbounded,
+            "remaining_collection_cannot_distinguish": args.remaining_cannot_distinguish,
+            "remaining_uncertainty_no_material_change": args.remaining_no_material_change,
+        }
+        for payload_name, value in cli_exhaustion_flags.items():
+            if value is not None:
+                exhaustion_payload[payload_name] = value == "yes"
+        if args.final_disposition:
+            exhaustion_payload["disposition"] = args.final_disposition
+        if exhaustion_payload:
+            register["evidence_exhaustion"] = evaluate_evidence_exhaustion(exhaustion_payload)
+
         sanitized_register = sanitize_object(register)
         if not isinstance(sanitized_register, dict):
             raise EvidenceParseError("Sanitized evidence register must remain a JSON object")
@@ -954,6 +1367,11 @@ def main(argv: list[str] | None = None) -> int:
 
         output = require_output_path(args.output)
         output.parent.mkdir(parents=True, exist_ok=True)
+        if output.exists() and not args.force_overwrite:
+            raise EvidenceParseError(
+                f"Evidence register already exists: {output}; "
+                "use --force-overwrite only after explicit confirmation"
+            )
         output.write_bytes(rendered + b"\n")
         if args.json:
             sys.stdout.write(rendered.decode("utf-8") + "\n")

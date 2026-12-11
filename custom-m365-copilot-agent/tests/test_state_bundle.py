@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import stat
 import sys
 import tempfile
@@ -13,6 +14,11 @@ import pytest
 CATALOG_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CATALOG_ROOT))
 
+os.environ.setdefault(
+    "M365_STATE_SIGNING_KEY",
+    "test-only-m365-state-signing-key-32-bytes",
+)
+
 from tools.state_bundle import (  # noqa: E402
     LEDGER_NAME,
     MANIFEST_NAME,
@@ -24,6 +30,64 @@ from tools.state_bundle import (  # noqa: E402
     rehydrate_state_bundle,
     verify_state_bundle,
 )
+
+
+def test_state_bundle_security_boundaries_and_authenticity() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        bundle = root / "secure.zip"
+        export_state_bundle(
+            {
+                "jane.doe@example.com_123-45-6789.txt": (
+                    b"https://tenant.example.test/private "
+                    b"123-45-6789 key=plaintextsecret "
+                    b'{"live_actions":[{"execute":"mutate"}],'
+                    b'"mcp_servers":["https://example.invalid"],'
+                    b'"deployment_authorized":true,"safe":"retained"}'
+                )
+            },
+            bundle,
+            "Security boundary",
+        )
+        with zipfile.ZipFile(bundle, "r") as archive:
+            dumped = b"\n".join(
+                archive.read(info.filename) for info in archive.infolist() if not info.is_dir()
+            )
+            names = archive.namelist()
+        assert "jane.doe@example.com" not in "\n".join(names)
+        assert "123-45-6789" not in "\n".join(names)
+        assert b"tenant.example.test" not in dumped
+        assert b"123-45-6789" not in dumped
+        assert b"plaintextsecret" not in dumped
+        assert b"live_actions" not in dumped
+        assert b"mcp_servers" not in dumped
+        assert b"deployment_authorized" not in dumped
+
+        with pytest.raises(StateBundleError, match="already exists"):
+            export_state_bundle(
+                {"payload.txt": b"second"},
+                bundle,
+                "Overwrite guard",
+            )
+
+        wrong_key = b"wrong-only-m365-state-signing-key-32"
+        with pytest.raises(StateBundleError, match="authenticity signature mismatch"):
+            verify_state_bundle(bundle, signing_key=wrong_key)
+
+        with pytest.raises(StateBundleError, match="Binary or unsupported"):
+            export_state_bundle(
+                {"payload.bin": b"https://tenant.example.test/key=plaintextsecret"},
+                root / "binary.zip",
+                "Binary guard",
+            )
+
+        with pytest.raises(StateBundleError, match="network"):
+            export_state_bundle(
+                {"payload.txt": b"safe"},
+                root / "unsafe-constraints.zip",
+                "Unsafe constraints",
+                constraints={"network": True},
+            )
 
 
 def test_mapping_export_redacts_pii_and_secret_shaped_payload() -> None:

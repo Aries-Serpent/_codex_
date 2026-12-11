@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Fixed - D365 evidence and RCA package refinement (2026-12-11)
+- Closed the medium-severity D365 security review findings: live URLs, SSNs, generic credential keys, sensitive filenames, binary payloads, and undeclared live-action/MCP/deployment fields now fail closed or are redacted across evidence, checkpoint, and state bundles.
+- Added executable six-point query-gate and Evidence Exhaustion state evaluation, terminal-state precedence across register merges, email/message/tracking correlation preservation, and conflicting-incident rejection.
+- Added strict checkpoint/state constraints, exact `.state/` allowlists, ledger and HMAC-SHA256 authenticity validation, build-before-success verification, and explicit overwrite confirmation gates.
 - Refined the three D365 investigation skill packages to remove fixed CRM-application-owner and operator-name assumptions while retaining explicit authorized-operator and read-only remediation guards.
 - Hardened evidence-register merge identity, retained completed/failed queries and future document/reopening fields, added source-cutoff/coverage/retention/timezone metadata, and replaced synthetic missing-transaction grouping with explicit `UNBOUND` state.
 - Unified PII, credential, AWS, bearer/JWT, private-key, and compound-assignment redaction behavior across D365 evidence and checkpoint payloads.

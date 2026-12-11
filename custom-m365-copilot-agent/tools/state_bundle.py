@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
 import json
+import os
 import re
 import shutil
 import stat
@@ -46,11 +48,41 @@ SOURCE_ONLY_SUFFIXES = {
     ".bak",
     ".swp",
 }
+TEXT_SUFFIXES = {
+    ".md",
+    ".txt",
+    ".utf8",
+    ".json",
+    ".jsonl",
+    ".csv",
+    ".tsv",
+    ".xml",
+    ".yaml",
+    ".yml",
+    ".ini",
+    ".config",
+    ".html",
+    ".htm",
+}
 
 EMAIL_PATTERN = re.compile(
     r"(?<![\w.+%-])[\w.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9-]+"
     r"(?:\.[A-Za-z0-9-]+)*(?:\.[A-Za-z]{2,})(?![\w.-])",
     re.IGNORECASE,
+)
+EMAIL_IN_FILENAME_PATTERN = re.compile(
+    r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+    re.IGNORECASE,
+)
+EMAIL_IN_FILENAME_PATTERN = re.compile(
+    r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+    re.IGNORECASE,
+)
+LIVE_URL_PATTERN = re.compile(
+    r"(?i)\b(?:https?|wss?)://[^\s<>'\")\]}]+",
+)
+SSN_PATTERN = re.compile(
+    r"(?!000|666|9\d{2})\d{3}-\d{2}-\d{4}",
 )
 US_PHONE_PATTERN = re.compile(
     r"(?<!\d)(?:\+1[-.\s]?)?(?:\(?[2-9]\d{2}\)?[-.\s]?)\d{3}[-.\s]?\d{4}(?!\d)"
@@ -92,6 +124,13 @@ CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
         )
     )
     """)
+CONTROL_JSON_PATTERN = re.compile(r"""(?ix)
+    ,"?\s*(?:live_actions|live_action|mcp_servers|mcp_server|deployment_authorized|deployment|api_plugins|tenant_mutation|execute|mutate|network_calls|package_install|bootstrap_execution)\s*"?\s*:
+    \s*(?:\[[^\]]*\]|\{[^{}]*\}|true|false|"(?:\\.|[^"])*"|[^,}\]]*)
+    |
+    "?(?:live_actions|live_action|mcp_servers|mcp_server|deployment_authorized|deployment|api_plugins|tenant_mutation|execute|mutate|network_calls|package_install|bootstrap_execution)"?\s*:
+    \s*(?:\[[^\]]*\]|\{[^{}]*\}|true|false|"(?:\\.|[^"])*"|[^,}\]]*)
+    """)
 
 
 class StateBundleError(ValueError):
@@ -100,6 +139,28 @@ class StateBundleError(ValueError):
 
 def _compact_key(key: object) -> str:
     return re.sub(r"[^a-z0-9]", "", str(key).lower())
+
+
+FORBIDDEN_CONTROL_FIELDS = {
+    "liveactions",
+    "liveaction",
+    "apiplugins",
+    "mcpservers",
+    "mcpserver",
+    "deployment",
+    "deployments",
+    "deploymentauthorized",
+    "tenantmutation",
+    "mutatetenant",
+    "mutate",
+    "productionproof",
+    "workflowdispatch",
+    "externalendpoint",
+    "externalendpoints",
+    "livedataverse",
+    "livequery",
+    "networkcalls",
+}
 
 
 def _is_secret_key(key: object) -> bool:
@@ -134,6 +195,8 @@ def _is_secret_key(key: object) -> bool:
         "sharedaccesskey",
         "signature",
         "token",
+        "trackingtoken",
+        "trackingtoken",
     )
     false_positive_names = {
         "sas",
@@ -145,6 +208,17 @@ def _is_secret_key(key: object) -> bool:
         "assignment",
         "assignee",
         "design",
+    }
+    generic_key_names = {
+        "key",
+        "generickey",
+        "clientkey",
+        "masterkey",
+        "databasekey",
+        "storagekey",
+        "servicekey",
+        "sessionkey",
+        "hmac",
     }
     if compact in false_positive_names:
         return False
@@ -159,6 +233,8 @@ def _is_secret_key(key: object) -> bool:
         )
     ):
         return False
+    if compact in generic_key_names:
+        return True
     prefixes = (
         "password",
         "passwd",
@@ -213,9 +289,14 @@ def _redact_sensitive_text(value: str) -> str:
 
     value = CREDENTIAL_ASSIGNMENT_PATTERN.sub(replace_assignment, value)
     value = EMAIL_PATTERN.sub("[REDACTED]", value)
+    value = EMAIL_IN_FILENAME_PATTERN.sub("[REDACTED]", value)
+    value = EMAIL_IN_FILENAME_PATTERN.sub("[REDACTED]", value)
     value = US_PHONE_PATTERN.sub("[REDACTED]", value)
     value = INTERNATIONAL_PHONE_PATTERN.sub("[REDACTED]", value)
     value = IPV4_PATTERN.sub("[REDACTED]", value)
+    value = SSN_PATTERN.sub("[REDACTED_SSN]", value)
+    value = LIVE_URL_PATTERN.sub("[REDACTED_URL]", value)
+    value = CONTROL_JSON_PATTERN.sub("", value)
     return value
 
 
@@ -225,6 +306,19 @@ def _sanitize_sensitive_object(value: object) -> object:
         for key, child in value.items():
             key_text = _redact_sensitive_text(str(key))
             compact_key = _compact_key(key_text)
+            if compact_key in FORBIDDEN_CONTROL_FIELDS:
+                continue
+            if compact_key in {
+                "ledgersha256",
+                "ledgerhash",
+                "sha256",
+                "file_hashes",
+                "filehashes",
+                "signature",
+                "authenticity",
+            }:
+                result[key_text] = child
+                continue
             if compact_key == "authorization" and isinstance(child, dict):
                 result[key_text] = _sanitize_sensitive_object(child)
             elif _is_secret_key(key_text):
@@ -277,6 +371,26 @@ def _sanitize_payload_text(text: str) -> str:
         else:
             return "\n".join(sanitized_lines) + ("\n" if text.endswith("\n") else "")
 
+        decoder = json.JSONDecoder()
+        for start_character in ("{", "["):
+            start = text.find(start_character)
+            if start < 0:
+                continue
+            try:
+                parsed, end = decoder.raw_decode(text[start:])
+            except json.JSONDecodeError:
+                continue
+            sanitized = _sanitize_sensitive_object(parsed)
+            if isinstance(sanitized, (dict, list)):
+                replacement = json.dumps(
+                    sanitized,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                )
+                text = text[:start] + replacement + text[start + end :]
+                break
+
     return _redact_sensitive_text(text)
 
 
@@ -284,6 +398,9 @@ def sanitize_payload_bytes(name: str, data: bytes) -> bytes:
     """Deterministically redact PII and secret-shaped text in textual payload bytes."""
     if not isinstance(data, bytes):
         raise StateBundleError(f"State payload must be bytes: {name}")
+    suffix = PurePosixPath(name).suffix.lower()
+    if suffix not in TEXT_SUFFIXES:
+        raise StateBundleError(f"Binary or unsupported state-bundle payload is prohibited: {name}")
     if data.startswith(b"\xff\xfe") or data.startswith(b"\xfe\xff"):
         try:
             text = data.decode("utf-16")
@@ -307,6 +424,8 @@ def _contains_sensitive_text(text: str) -> bool:
         or US_PHONE_PATTERN.search(text)
         or INTERNATIONAL_PHONE_PATTERN.search(text)
         or IPV4_PATTERN.search(text)
+        or SSN_PATTERN.search(text)
+        or LIVE_URL_PATTERN.search(text)
         or BEARER_VALUE_PATTERN.search(text)
         or JWT_PATTERN.search(text)
         or AWS_ACCESS_KEY_PATTERN.search(text)
@@ -339,6 +458,46 @@ def sha256_file(path: str | Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _resolve_signing_key(
+    signing_key: str | bytes | None,
+    signing_key_env: str,
+) -> bytes:
+    raw = signing_key
+    if raw is None:
+        raw = os.environ.get(signing_key_env)
+    if isinstance(raw, str):
+        key = raw.encode("utf-8")
+    elif isinstance(raw, bytes):
+        key = raw
+    else:
+        key = b""
+    if len(key) < 32:
+        raise StateBundleError(f"Signing key must be at least 32 bytes; set {signing_key_env}")
+    return key
+
+
+def _authenticity_signature(
+    manifest: Mapping[str, object],
+    ledger_sha256: str,
+    signing_key: bytes,
+) -> str:
+    scope = {
+        "schema_version": manifest.get("schema_version"),
+        "iteration": manifest.get("iteration"),
+        "objective": manifest.get("objective"),
+        "file_roles": manifest.get("file_roles"),
+        "file_hashes": manifest.get("file_hashes"),
+        "ledger_sha256": ledger_sha256,
+    }
+    canonical = json.dumps(
+        scope,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode("utf-8")
+    return hmac.new(signing_key, canonical, hashlib.sha256).hexdigest()
 
 
 def _safe_relative_name(name: str) -> PurePosixPath:
@@ -662,12 +821,14 @@ def _write_deterministic_zip(
     sanitized_staged: dict[str, bytes] = {}
     for raw_name, data in staged.items():
         name = _sanitize_payload_name(str(raw_name))
-        data = sanitize_payload_bytes(name, data)
         try:
-            text = data.decode("utf-8")
+            if data.startswith(b"\xff\xfe") or data.startswith(b"\xfe\xff"):
+                text = data.decode("utf-16")
+            else:
+                text = data.decode("utf-8")
         except UnicodeDecodeError:
             text = ""
-        if text and _contains_sensitive_text(text):
+        if text and name != MANIFEST_NAME and _contains_sensitive_text(text):
             raise StateBundleError(
                 f"Sensitive PII or secret-shaped text remains in state payload: {name}"
             )
@@ -710,6 +871,9 @@ def export_state_bundle(
     constraints: Mapping[str, object] | None = None,
     ledger_entries: Iterable[Mapping[str, object]] | None = None,
     timestamp: str | None = FIXED_TIMESTAMP,
+    allow_overwrite: bool = False,
+    signing_key: str | bytes | None = None,
+    signing_key_env: str = "M365_STATE_SIGNING_KEY",
 ) -> dict[str, object]:
     """Export a deterministic, integrity-checked `.zip` state bundle."""
 
@@ -717,6 +881,12 @@ def export_state_bundle(
     if not output_path.is_absolute():
         output_path = Path.cwd() / output_path
     output_path = output_path.resolve()
+    if output_path.exists() and not allow_overwrite:
+        raise StateBundleError(
+            f"State bundle already exists: {output_path}; "
+            "use allow_overwrite=True only after explicit confirmation"
+        )
+    resolved_signing_key = _resolve_signing_key(signing_key, signing_key_env)
     objective_text = _redact_sensitive_text(str(objective).strip())
     completed_steps_safe = [
         _redact_sensitive_text(str(step).strip())
@@ -815,6 +985,16 @@ def export_state_bundle(
         ledger_sha256=sha256_bytes(ledger_data),
         created_at=timestamp or FIXED_TIMESTAMP,
     )
+    ledger_digest = str(manifest["ledger_sha256"])
+    manifest["authenticity"] = {
+        "scheme": "hmac-sha256",
+        "scope": "m365-state-bundle-v1",
+        "signature": _authenticity_signature(
+            manifest,
+            ledger_digest,
+            resolved_signing_key,
+        ),
+    }
     manifest_data = (
         json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     ).encode("utf-8")
@@ -823,6 +1003,19 @@ def export_state_bundle(
     staged[MANIFEST_NAME] = manifest_data
     staged[LEDGER_NAME] = ledger_data
     result = _write_deterministic_zip(output_path, staged)
+    try:
+        exported_entries = read_safe_state_zip(output_path)
+        _verify_state_entries(
+            exported_entries,
+            output_path,
+            signing_key=resolved_signing_key,
+        )
+    except StateBundleError:
+        try:
+            output_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
     result["manifest"] = manifest
     result["source"] = (
         str(Path(source).resolve()) if not isinstance(source, Mapping) else "<mapping>"
@@ -881,6 +1074,10 @@ def read_safe_state_zip(path: str | Path) -> dict[str, bytes]:
             ):
                 raise StateBundleError(
                     f"Source-control, cache, or source-only entry is prohibited: {normalized}"
+                )
+            if posix.suffix.lower() not in TEXT_SUFFIXES:
+                raise StateBundleError(
+                    f"Binary or unsupported state-bundle payload is prohibited: {normalized}"
                 )
             if normalized.startswith(f"{STATE_DIR}/") and normalized not in {
                 MANIFEST_NAME,
@@ -955,11 +1152,34 @@ def _validate_manifest(manifest: object) -> dict[str, Any]:
         raise StateBundleError("State manifest file_roles must be an object")
     if not isinstance(manifest["constraints"], dict):
         raise StateBundleError("State manifest constraints must be an object")
-    checkpoint = manifest["constraints"].get("checkpoint_seconds")
+    constraints = manifest["constraints"]
+    required_constraints = {
+        "checkpoint_seconds",
+        "network",
+        "package_install",
+        "execute_untrusted_archives",
+        "bootstrap_execution",
+    }
+    missing_constraints = sorted(required_constraints - set(constraints))
+    extra_constraints = sorted(set(constraints) - required_constraints)
+    if missing_constraints:
+        raise StateBundleError(
+            "State manifest missing required constraints: " + ", ".join(missing_constraints)
+        )
+    if extra_constraints:
+        raise StateBundleError(
+            "State manifest has undeclared constraints: " + ", ".join(extra_constraints)
+        )
+    checkpoint = constraints.get("checkpoint_seconds")
     if isinstance(checkpoint, bool) or not isinstance(checkpoint, int):
         raise StateBundleError("State manifest checkpoint_seconds must be an integer")
     if checkpoint < 0 or checkpoint > 220:
         raise StateBundleError("State manifest checkpoint_seconds must be between 0 and 220")
+    for key in ("network", "package_install", "execute_untrusted_archives"):
+        if constraints.get(key) is not False:
+            raise StateBundleError(f"State manifest constraint must be false: {key}")
+    if constraints.get("bootstrap_execution") != "none":
+        raise StateBundleError("State manifest bootstrap_execution must be exactly 'none'")
     hashes = manifest["file_hashes"]
     if not isinstance(hashes, dict):
         raise StateBundleError("State manifest file_hashes must be an object")
@@ -983,12 +1203,28 @@ def _validate_manifest(manifest: object) -> dict[str, Any]:
         ledger_digest = manifest["ledger_sha256"]
         if not isinstance(ledger_digest, str) or len(ledger_digest) != 64:
             raise StateBundleError("State manifest ledger_sha256 must be a SHA-256 digest")
+    authenticity = manifest.get("authenticity")
+    if not isinstance(authenticity, dict):
+        raise StateBundleError("State manifest is missing authenticity metadata")
+    if authenticity.get("scheme") != "hmac-sha256":
+        raise StateBundleError("State manifest authenticity scheme must be hmac-sha256")
+    if authenticity.get("scope") != "m365-state-bundle-v1":
+        raise StateBundleError("State manifest authenticity scope mismatch")
+    signature = authenticity.get("signature")
+    if not isinstance(signature, str) or len(signature) != 64:
+        raise StateBundleError("State manifest authenticity signature is invalid")
+    try:
+        int(signature, 16)
+    except ValueError as exc:
+        raise StateBundleError("State manifest authenticity signature is invalid") from exc
     return manifest_typed
 
 
 def _verify_state_entries(
     entries: dict[str, bytes],
     bundle: str | Path,
+    signing_key: bytes | None = None,
+    signing_key_env: str = "M365_STATE_SIGNING_KEY",
 ) -> dict[str, object]:
     """Verify already-read state-bundle entries once."""
 
@@ -1046,7 +1282,21 @@ def _verify_state_entries(
                 raise StateBundleError(f"Invalid ledger JSONL line {line_number}: {exc}") from exc
             if not isinstance(ledger_entry, dict):
                 raise StateBundleError(f"Ledger JSONL line {line_number} must be a JSON object")
+            if not str(ledger_entry.get("event") or "").strip():
+                raise StateBundleError(f"Ledger JSONL line {line_number} is missing event")
+            if not str(ledger_entry.get("timestamp") or "").strip():
+                raise StateBundleError(f"Ledger JSONL line {line_number} is missing timestamp")
             ledger_entries.append(ledger_entry)
+
+    resolved_signing_key = _resolve_signing_key(signing_key, signing_key_env)
+    expected_signature = _authenticity_signature(
+        manifest,
+        str(ledger_digest).strip().lower(),
+        resolved_signing_key,
+    )
+    actual_signature = str(manifest["authenticity"]["signature"]).strip().lower()
+    if not hmac.compare_digest(actual_signature, expected_signature):
+        raise StateBundleError("State manifest authenticity signature mismatch")
 
     return {
         "ok": True,
@@ -1059,11 +1309,19 @@ def _verify_state_entries(
 
 def verify_state_bundle(
     bundle: str | Path,
+    signing_key: str | bytes | None = None,
+    signing_key_env: str = "M365_STATE_SIGNING_KEY",
 ) -> dict[str, object]:
     """Verify a state bundle without extracting or executing any payload."""
 
     entries = read_safe_state_zip(bundle)
-    return _verify_state_entries(entries, bundle)
+    resolved_signing_key = _resolve_signing_key(signing_key, signing_key_env)
+    return _verify_state_entries(
+        entries,
+        bundle,
+        signing_key=resolved_signing_key,
+        signing_key_env=signing_key_env,
+    )
 
 
 is_valid_state_bundle = verify_state_bundle
@@ -1072,11 +1330,19 @@ is_valid_state_bundle = verify_state_bundle
 def rehydrate_state_bundle(
     bundle: str | Path,
     destination: str | Path,
+    signing_key: str | bytes | None = None,
+    signing_key_env: str = "M365_STATE_SIGNING_KEY",
 ) -> dict[str, object]:
     """Verify and safely extract a state bundle without executing payloads."""
 
     entries = read_safe_state_zip(bundle)
-    verification = _verify_state_entries(entries, bundle)
+    resolved_signing_key = _resolve_signing_key(signing_key, signing_key_env)
+    verification = _verify_state_entries(
+        entries,
+        bundle,
+        signing_key=resolved_signing_key,
+        signing_key_env=signing_key_env,
+    )
     destination_path = Path(destination).expanduser()
     if not destination_path.is_absolute():
         destination_path = Path.cwd() / destination_path
@@ -1176,15 +1442,36 @@ def build_argument_parser() -> argparse.ArgumentParser:
         metavar="RELATIVE_PATH=ROLE",
     )
     export.add_argument("--timestamp", default=FIXED_TIMESTAMP)
+    export.add_argument(
+        "--force-overwrite",
+        "--confirm-overwrite",
+        "--allow-overwrite",
+        dest="allow_overwrite",
+        action="store_true",
+        help="Explicitly permit overwriting an existing state bundle",
+    )
+    export.add_argument(
+        "--signing-key-env",
+        default="M365_STATE_SIGNING_KEY",
+        help="Environment variable containing the HMAC signing key",
+    )
     export.add_argument("--json", action="store_true")
 
     rehydrate = subparsers.add_parser("rehydrate", help="Verify and rehydrate a bundle")
     rehydrate.add_argument("bundle")
     rehydrate.add_argument("destination")
+    rehydrate.add_argument(
+        "--signing-key-env",
+        default="M365_STATE_SIGNING_KEY",
+    )
     rehydrate.add_argument("--json", action="store_true")
 
     verify = subparsers.add_parser("verify", help="Verify a bundle without extraction")
     verify.add_argument("bundle")
+    verify.add_argument(
+        "--signing-key-env",
+        default="M365_STATE_SIGNING_KEY",
+    )
     verify.add_argument("--json", action="store_true")
 
     ledger = subparsers.add_parser("ledger-append", help="Append to a JSONL ledger")
@@ -1213,14 +1500,23 @@ def main(argv: list[str] | None = None) -> int:
                 pending_queue=args.pending,
                 file_roles=args.file_role,
                 timestamp=args.timestamp,
+                allow_overwrite=args.allow_overwrite,
+                signing_key_env=args.signing_key_env,
             )
         elif args.command == "rehydrate":
             _require_catalog_path(args.bundle, field="State bundle")
             _require_catalog_path(args.destination, field="Rehydration destination")
-            result = rehydrate_state_bundle(args.bundle, args.destination)
+            result = rehydrate_state_bundle(
+                args.bundle,
+                args.destination,
+                signing_key_env=args.signing_key_env,
+            )
         elif args.command == "verify":
             _require_catalog_path(args.bundle, field="State bundle")
-            result = verify_state_bundle(args.bundle)
+            result = verify_state_bundle(
+                args.bundle,
+                signing_key_env=args.signing_key_env,
+            )
         elif args.command == "ledger-append":
             _require_catalog_path(args.ledger, field="Ledger path")
             result = _append_cli(args)

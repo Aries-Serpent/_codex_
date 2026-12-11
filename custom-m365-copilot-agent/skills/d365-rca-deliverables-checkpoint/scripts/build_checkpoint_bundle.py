@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
 import json
 import re
 import stat
@@ -48,6 +49,7 @@ TEXT_SUFFIXES = {
     ".txt",
     ".utf8",
     ".json",
+    ".jsonl",
     ".csv",
     ".tsv",
     ".xml",
@@ -63,6 +65,16 @@ EMAIL_PATTERN = re.compile(
     r"(?<![\w.+%-])[\w.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9-]+"
     r"(?:\.[A-Za-z0-9-]+)*(?:\.[A-Za-z]{2,})(?![\w.-])",
     re.IGNORECASE,
+)
+EMAIL_IN_FILENAME_PATTERN = re.compile(
+    r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+    re.IGNORECASE,
+)
+LIVE_URL_PATTERN = re.compile(
+    r"(?i)\b(?:https?|wss?)://[^\s<>'\")\]}]+",
+)
+SSN_PATTERN = re.compile(
+    r"(?!000|666|9\d{2})\d{3}-\d{2}-\d{4}",
 )
 PHONE_PATTERN = re.compile(
     r"(?<!\d)(?:\+1[-.\s]?)?(?:\(?[2-9]\d{2}\)?[-.\s]?)\d{3}[-.\s]?\d{4}(?!\d)"
@@ -113,6 +125,50 @@ def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def resolve_signing_key(
+    signing_key: str | bytes | None,
+    signing_key_file: str | Path | None,
+) -> bytes:
+    raw = signing_key
+    if raw is None and signing_key_file is not None:
+        key_path = Path(signing_key_file).expanduser()
+        if not key_path.is_file():
+            raise CheckpointError(f"Signing-key file not found: {key_path}")
+        raw = key_path.read_bytes()
+    if isinstance(raw, str):
+        key = raw.encode("utf-8")
+    elif isinstance(raw, bytes):
+        key = raw
+    else:
+        key = b""
+    if len(key) < 32:
+        raise CheckpointError("Signing key must be at least 32 bytes; provide --signing-key-file")
+    return key
+
+
+def authenticity_signature(
+    manifest: dict[str, Any],
+    ledger_sha256: str,
+    signing_key: bytes,
+) -> str:
+    scope = {
+        "schema_version": manifest.get("schema_version"),
+        "incident_id": manifest.get("incident_id"),
+        "iteration": manifest.get("iteration"),
+        "objective": manifest.get("objective"),
+        "file_roles": manifest.get("file_roles"),
+        "file_hashes": manifest.get("file_hashes"),
+        "ledger_sha256": ledger_sha256,
+    }
+    canonical = json.dumps(
+        scope,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode("utf-8")
+    return hmac.new(signing_key, canonical, hashlib.sha256).hexdigest()
+
+
 def safe_relative_name(name: str) -> PurePosixPath:
     if not name or "\x00" in name or "\\" in name:
         raise CheckpointError(f"Unsafe checkpoint entry name: {name!r}")
@@ -128,6 +184,28 @@ def safe_relative_name(name: str) -> PurePosixPath:
 
 def normalize_key(value: object) -> str:
     return re.sub(r"[^a-z0-9]", "", str(value).lower())
+
+
+FORBIDDEN_CONTROL_FIELDS = {
+    "liveactions",
+    "liveaction",
+    "apiplugins",
+    "mcpservers",
+    "mcpserver",
+    "deployment",
+    "deployments",
+    "deploymentauthorized",
+    "tenantmutation",
+    "mutatetenant",
+    "mutate",
+    "productionproof",
+    "workflowdispatch",
+    "externalendpoint",
+    "externalendpoints",
+    "livedataverse",
+    "livequery",
+    "networkcalls",
+}
 
 
 def is_secret_key(key: object) -> bool:
@@ -161,7 +239,19 @@ def is_secret_key(key: object) -> bool:
         "sharedaccesskey",
         "signature",
         "token",
+        "trackingtoken",
     )
+    generic_key_names = {
+        "key",
+        "generickey",
+        "clientkey",
+        "masterkey",
+        "databasekey",
+        "storagekey",
+        "servicekey",
+        "sessionkey",
+        "hmac",
+    }
     false_positive = {
         "assignment",
         "assignee",
@@ -176,6 +266,8 @@ def is_secret_key(key: object) -> bool:
     }
     if compact in false_positive or compact.startswith(tuple(false_positive)):
         return False
+    if compact in generic_key_names:
+        return True
     return (
         compact in markers
         or any(compact.endswith(marker) for marker in markers)
@@ -191,9 +283,12 @@ def sanitize_text(value: str) -> str:
     value = AWS_ACCESS_KEY_PATTERN.sub("[REDACTED]", value)
     value = MASKED_SECRET_PATTERN.sub("[REDACTED]", value)
     value = EMAIL_PATTERN.sub("[REDACTED]", value)
+    value = EMAIL_IN_FILENAME_PATTERN.sub("[REDACTED]", value)
     value = PHONE_PATTERN.sub("[REDACTED]", value)
     value = INTERNATIONAL_PHONE_PATTERN.sub("[REDACTED]", value)
     value = IPV4_PATTERN.sub("[REDACTED]", value)
+    value = SSN_PATTERN.sub("[REDACTED_SSN]", value)
+    value = LIVE_URL_PATTERN.sub("[REDACTED_URL]", value)
 
     def replace_assignment(match: re.Match[str]) -> str:
         if is_secret_key(match.group("name").strip("\"'")):
@@ -208,6 +303,19 @@ def sanitize_object(value: object) -> object:
         result: dict[str, object] = {}
         for key, child in value.items():
             redacted_key = sanitize_text(str(key))
+            if normalize_key(redacted_key) in FORBIDDEN_CONTROL_FIELDS:
+                continue
+            if normalize_key(redacted_key) in {
+                "ledgersha256",
+                "ledgerhash",
+                "sha256",
+                "file_hashes",
+                "filehashes",
+                "signature",
+                "authenticity",
+            }:
+                result[redacted_key] = child
+                continue
             if is_secret_key(redacted_key):
                 result[redacted_key] = "[REDACTED]"
             else:
@@ -220,10 +328,16 @@ def sanitize_object(value: object) -> object:
     return value
 
 
+def sanitize_filename(name: str) -> str:
+    sanitized = sanitize_text(name)
+    sanitized = re.sub(r"[^A-Za-z0-9._/ -]", "_", sanitized)
+    return sanitized.strip("/") or "UNNAMED_PAYLOAD"
+
+
 def sanitize_payload(name: str, data: bytes) -> bytes:
     suffix = PurePosixPath(name).suffix.lower()
     if suffix not in TEXT_SUFFIXES:
-        return data
+        raise CheckpointError(f"Binary or unsupported checkpoint payload is prohibited: {name}")
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -415,7 +529,7 @@ def collect_payload(source: Path, output: Path) -> dict[str, bytes]:
                     f"Cannot resolve checkpoint payload path: " f"{relative.as_posix()}"
                 ) from fallback_exc
 
-        name = safe_relative_name(relative.as_posix()).as_posix()
+        name = sanitize_filename(safe_relative_name(relative.as_posix()).as_posix())
         data = path.read_bytes()
         if len(data) > MAX_INDIVIDUAL_BYTES:
             raise CheckpointError(f"Checkpoint payload exceeds 25 MB: {name}")
@@ -490,11 +604,21 @@ def build_archive(
     incident_id: str,
     version: int,
     objective: str,
+    *,
+    allow_overwrite: bool = False,
+    signing_key: str | bytes | None = None,
+    signing_key_file: str | Path | None = None,
 ) -> dict[str, Any]:
     if isinstance(version, bool) or version < 1:
         raise CheckpointError("Checkpoint version must be a positive integer")
     source = require_bounded_path(source, field="Checkpoint source")
     output = require_bounded_path(output, field="Checkpoint output")
+    if output.exists() and not allow_overwrite:
+        raise CheckpointError(
+            f"Checkpoint output already exists: {output}; "
+            "use --force-overwrite only after explicit confirmation"
+        )
+    resolved_signing_key = resolve_signing_key(signing_key, signing_key_file)
     if not source.is_dir():
         raise CheckpointError("Checkpoint source must be a directory")
     try:
@@ -604,6 +728,15 @@ def build_archive(
     )
     if not isinstance(state_manifest, dict):
         raise CheckpointError("Sanitized checkpoint state manifest must remain an object")
+    state_manifest["authenticity"] = {
+        "scheme": "hmac-sha256",
+        "scope": "d365-checkpoint-v1",
+        "signature": authenticity_signature(
+            state_manifest,
+            ledger_hash,
+            resolved_signing_key,
+        ),
+    }
     state_bytes = (
         json.dumps(
             state_manifest,
@@ -636,6 +769,24 @@ def build_archive(
 
     if output.stat().st_size > MAX_ARCHIVE_BYTES:
         raise CheckpointError("Checkpoint archive exceeds 128 MB")
+    try:
+        verification = verify_archive(
+            output,
+            signing_key=resolved_signing_key,
+            signing_key_file=signing_key_file,
+        )
+    except (CheckpointError, OSError, json.JSONDecodeError, zipfile.BadZipFile) as exc:
+        try:
+            output.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise exc
+    if not verification.get("ok"):
+        try:
+            output.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise CheckpointError("Checkpoint build verification failed")
     return {
         "ok": True,
         "output": str(output.resolve()),
@@ -676,6 +827,11 @@ def read_safe_archive(bundle: Path) -> dict[str, bytes]:
                 )
             posix = safe_relative_name(name)
             normalized = posix.as_posix()
+            if normalized.startswith(".state/") and normalized not in {
+                ".state/session_startup_packet.json",
+                ".state/ledger.jsonl",
+            }:
+                raise CheckpointError(f"Undeclared checkpoint state entry is prohibited: {name}")
             if normalized in names:
                 raise CheckpointError(f"Duplicate checkpoint archive entry: {normalized}")
             names.add(normalized)
@@ -696,6 +852,10 @@ def read_safe_archive(bundle: Path) -> dict[str, bytes]:
                 raise CheckpointError(
                     f"Temporary or source-only archive entry is prohibited: {name}"
                 )
+            if posix.suffix.lower() not in TEXT_SUFFIXES:
+                raise CheckpointError(
+                    f"Binary or unsupported checkpoint archive entry is prohibited: {name}"
+                )
             if info.file_size > MAX_INDIVIDUAL_BYTES:
                 raise CheckpointError(f"Checkpoint archive entry exceeds 25 MB: {name}")
             total += info.file_size
@@ -712,7 +872,11 @@ def read_safe_archive(bundle: Path) -> dict[str, bytes]:
     return entries
 
 
-def verify_archive(bundle: Path) -> dict[str, Any]:
+def verify_archive(
+    bundle: Path,
+    signing_key: str | bytes | None = None,
+    signing_key_file: str | Path | None = None,
+) -> dict[str, Any]:
     entries = read_safe_archive(bundle)
     manifest_data = entries.get(".state/session_startup_packet.json")
     ledger_data = entries.get(".state/ledger.jsonl")
@@ -737,11 +901,46 @@ def verify_archive(bundle: Path) -> dict[str, Any]:
         "file_hashes",
         "ledger_sha256",
         "constraints",
+        "authenticity",
     ):
         if required not in manifest:
             raise CheckpointError(
                 f"Checkpoint state manifest is missing required field: {required}"
             )
+    constraints = manifest["constraints"]
+    if not isinstance(constraints, dict):
+        raise CheckpointError("Checkpoint manifest constraints must be an object")
+    required_constraints = {
+        "checkpoint_seconds",
+        "network",
+        "package_install",
+        "execute_untrusted_archives",
+        "bootstrap_execution",
+    }
+    missing_constraints = sorted(required_constraints - set(constraints))
+    extra_constraints = sorted(set(constraints) - required_constraints)
+    if missing_constraints:
+        raise CheckpointError(
+            "Checkpoint manifest missing required constraints: " + ", ".join(missing_constraints)
+        )
+    if extra_constraints:
+        raise CheckpointError(
+            "Checkpoint manifest has undeclared constraints: " + ", ".join(extra_constraints)
+        )
+    checkpoint_seconds = constraints["checkpoint_seconds"]
+    if (
+        isinstance(checkpoint_seconds, bool)
+        or not isinstance(checkpoint_seconds, int)
+        or not 0 <= checkpoint_seconds <= 220
+    ):
+        raise CheckpointError(
+            "Checkpoint manifest checkpoint_seconds must be an integer between 0 and 220"
+        )
+    for key in ("network", "package_install", "execute_untrusted_archives"):
+        if constraints[key] is not False:
+            raise CheckpointError(f"Checkpoint manifest constraint must be false: {key}")
+    if constraints["bootstrap_execution"] != "none":
+        raise CheckpointError("Checkpoint manifest bootstrap_execution must be exactly 'none'")
     hashes = manifest["file_hashes"]
     roles = manifest["file_roles"]
     if not isinstance(hashes, dict) or not isinstance(roles, dict):
@@ -775,6 +974,52 @@ def verify_archive(bundle: Path) -> dict[str, Any]:
     ledger_hash = manifest["ledger_sha256"]
     if not isinstance(ledger_hash, str) or sha256_bytes(ledger_data) != ledger_hash:
         raise CheckpointError("Checkpoint ledger SHA-256 mismatch")
+    try:
+        ledger_text = ledger_data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise CheckpointError("Checkpoint ledger must be UTF-8") from exc
+    ledger_entries: list[dict[str, Any]] = []
+    for line_number, line in enumerate(ledger_text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise CheckpointError(
+                f"Invalid checkpoint ledger JSONL line {line_number}: {exc}"
+            ) from exc
+        if not isinstance(entry, dict):
+            raise CheckpointError(f"Checkpoint ledger line {line_number} must be a JSON object")
+        if not str(entry.get("event") or "").strip():
+            raise CheckpointError(f"Checkpoint ledger line {line_number} is missing event")
+        if not str(entry.get("timestamp") or "").strip():
+            raise CheckpointError(f"Checkpoint ledger line {line_number} is missing timestamp")
+        ledger_entries.append(entry)
+    if not ledger_entries:
+        raise CheckpointError("Checkpoint ledger must contain at least one entry")
+
+    authenticity = manifest["authenticity"]
+    if not isinstance(authenticity, dict):
+        raise CheckpointError("Checkpoint authenticity metadata must be an object")
+    if authenticity.get("scheme") != "hmac-sha256":
+        raise CheckpointError("Checkpoint authenticity scheme must be hmac-sha256")
+    if authenticity.get("scope") != "d365-checkpoint-v1":
+        raise CheckpointError("Checkpoint authenticity scope mismatch")
+    signature = authenticity.get("signature")
+    if not isinstance(signature, str) or len(signature) != 64:
+        raise CheckpointError("Checkpoint authenticity signature is invalid")
+    try:
+        int(signature, 16)
+    except ValueError as exc:
+        raise CheckpointError("Checkpoint authenticity signature is invalid") from exc
+    resolved_signing_key = resolve_signing_key(signing_key, signing_key_file)
+    expected_signature = authenticity_signature(
+        manifest,
+        str(ledger_hash).strip().lower(),
+        resolved_signing_key,
+    )
+    if not hmac.compare_digest(signature.lower(), expected_signature):
+        raise CheckpointError("Checkpoint authenticity signature mismatch")
 
     standalone = entries.get("sha256-manifest.json")
     if standalone is None:
@@ -853,10 +1098,26 @@ def build_argument_parser() -> argparse.ArgumentParser:
     build.add_argument("--incident-id", default="")
     build.add_argument("--version", type=int, default=1)
     build.add_argument("--objective", default="")
+    build.add_argument(
+        "--force-overwrite",
+        "--confirm-overwrite",
+        "--allow-overwrite",
+        dest="allow_overwrite",
+        action="store_true",
+        help="Explicitly permit overwriting an existing checkpoint",
+    )
+    build.add_argument(
+        "--signing-key-file",
+        help="Path to an explicit HMAC signing key file (at least 32 bytes)",
+    )
     build.add_argument("--json", action="store_true")
 
     verify = subparsers.add_parser("verify", help="Verify a checkpoint archive")
     verify.add_argument("--bundle", required=True)
+    verify.add_argument(
+        "--signing-key-file",
+        help="Path to an explicit HMAC signing key file (at least 32 bytes)",
+    )
     verify.add_argument("--json", action="store_true")
     return parser
 
@@ -875,9 +1136,14 @@ def main(argv: list[str] | None = None) -> int:
                 args.incident_id,
                 args.version,
                 args.objective,
+                allow_overwrite=args.allow_overwrite,
+                signing_key_file=args.signing_key_file,
             )
         else:
-            result = verify_archive(Path(args.bundle))
+            result = verify_archive(
+                Path(args.bundle),
+                signing_key_file=args.signing_key_file,
+            )
         if args.json:
             sys.stdout.write(json.dumps(result, indent=2, sort_keys=True) + "\n")
         else:

@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import importlib.util
 import json
+import os
 import re
 import shutil
 import stat
@@ -18,6 +19,10 @@ import yaml
 
 CATALOG_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CATALOG_ROOT))
+os.environ.setdefault(
+    "D365_CHECKPOINT_SIGNING_KEY",
+    "test-only-d365-checkpoint-signing-key-32-bytes",
+)
 
 
 @pytest.fixture(autouse=True)
@@ -468,6 +473,100 @@ def test_d365_evidence_parser_rejects_incident_mismatch_and_preserves_future_fie
         assert resolved_payload["incident_id"] == "INC-B"
 
 
+def test_d365_security_redaction_gate_and_control_fields() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-evidence-query-gate"
+        / "scripts"
+        / "parse_dataverse_evidence.py"
+    )
+    spec = importlib.util.spec_from_file_location("d365_security_gate", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    redacted = module.sanitize_text(
+        "https://tenant.example.test/private "
+        "SSN 123-45-6789 key=plaintextsecret "
+        "tracking_token=trk-plaintext"
+    )
+    assert "tenant.example.test" not in redacted
+    assert "123-45-6789" not in redacted
+    assert "plaintextsecret" not in redacted
+    assert "trk-plaintext" not in redacted
+
+    cleaned = module.sanitize_object(
+        {
+            "live_actions": [{"execute": "write"}],
+            "mcp_servers": ["https://example.invalid"],
+            "deployment_authorized": True,
+            "safe": "retained",
+        }
+    )
+    dumped = json.dumps(cleaned)
+    assert "live_actions" not in dumped
+    assert "mcp_servers" not in dumped
+    assert "deployment_authorized" not in dumped
+    assert '"safe": "retained"' in dumped
+
+    filename = module.canonical_source_label("jane.doe@example.com_123-45-6789_tracking-trk.json")
+    assert "jane.doe@example.com" not in filename
+    assert "123-45-6789" not in filename
+
+    correlation = module.build_email_correlation(
+        {
+            "senderemail": "jane.doe@example.com",
+            "email_subject": "Incident 123",
+            "messageid": "MESSAGE-123",
+            "trackingtoken": "TRACK-456",
+        }
+    )
+    dumped_correlation = json.dumps(correlation)
+    assert "jane.doe@example.com" not in dumped_correlation
+    assert "TRACK-456" not in dumped_correlation
+    assert "tracking_token_sha256" in correlation
+
+    approved = module.evaluate_query_gate(
+        {
+            "exact_unanswered_question": "Which process changed the record",
+            "distinguishing_evidence": "Audit operation membership",
+            "prior_collection_checked": True,
+            "coverage_verified": True,
+            "zero_row_precommitted": "absence means retention or scope mismatch",
+            "material_impact": True,
+        }
+    )
+    assert approved["status"] == "APPROVED"
+
+    suppressed = module.evaluate_query_gate(
+        {
+            "exact_unanswered_question": "Already known",
+            "distinguishing_evidence": "No discriminating evidence",
+            "prior_collection_checked": True,
+            "coverage_verified": True,
+            "zero_row_precommitted": "No result interpretation",
+            "material_impact": False,
+        }
+    )
+    assert suppressed["status"] == "SUPPRESSED"
+
+    exhausted = module.evaluate_evidence_exhaustion(
+        {
+            "status": "EXHAUSTED",
+            "disposition": "Evidence exhausted",
+            "reopening_conditions": ["A retained audit export becomes available"],
+        }
+    )
+    assert exhausted["status"] == "EXHAUSTED"
+    preserved = module.merge_terminal_gate(
+        {"status": "EXHAUSTED", "disposition": "old disposition"},
+        {"status": "NOT_EVALUATED", "disposition": None},
+        gate_name="evidence_exhaustion",
+    )
+    assert preserved["status"] == "EXHAUSTED"
+
+
 def test_d365_evidence_parser_redacts_pii_and_rejects_outside_output() -> None:
     script = (
         CATALOG_ROOT
@@ -555,6 +654,8 @@ def test_d365_checkpoint_bundle_round_trip_and_revision_guard() -> None:
     )
     with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
+        signing_key = root / "signing.key"
+        signing_key.write_bytes(b"test-only-d365-checkpoint-signing-key-32-bytes")
         source = root / "source"
         source.mkdir()
         register = {
@@ -597,6 +698,8 @@ def test_d365_checkpoint_bundle_round_trip_and_revision_guard() -> None:
                 "INC-200",
                 "--version",
                 "1",
+                "--signing-key-file",
+                str(signing_key),
                 "--json",
             ],
             check=False,
@@ -616,6 +719,8 @@ def test_d365_checkpoint_bundle_round_trip_and_revision_guard() -> None:
                 "verify",
                 "--bundle",
                 str(bundle),
+                "--signing-key-file",
+                str(signing_key),
                 "--json",
             ],
             check=False,
@@ -659,6 +764,8 @@ def test_d365_checkpoint_bundle_round_trip_and_revision_guard() -> None:
                 "INC-200",
                 "--version",
                 "2",
+                "--signing-key-file",
+                str(signing_key),
                 "--json",
             ],
             check=False,
@@ -681,6 +788,8 @@ def test_d365_checkpoint_requires_complete_deliverables_and_safe_output() -> Non
     )
     with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
+        signing_key = root / "signing.key"
+        signing_key.write_bytes(b"test-only-d365-checkpoint-signing-key-32-bytes")
         source = root / "source"
         source.mkdir()
         (source / "evidence_register.json").write_text(
@@ -713,6 +822,8 @@ def test_d365_checkpoint_requires_complete_deliverables_and_safe_output() -> Non
                 "INC-500",
                 "--version",
                 "1",
+                "--signing-key-file",
+                str(signing_key),
                 "--json",
             ],
             check=False,
@@ -747,6 +858,8 @@ def test_d365_checkpoint_requires_complete_deliverables_and_safe_output() -> Non
                     "INC-500",
                     "--version",
                     "1",
+                    "--signing-key-file",
+                    str(signing_key),
                     "--json",
                 ],
                 check=False,
@@ -769,6 +882,8 @@ def test_d365_checkpoint_sanitizes_pii_and_secret_shaped_state() -> None:
     )
     with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
+        signing_key = root / "signing.key"
+        signing_key.write_bytes(b"test-only-d365-checkpoint-signing-key-32-bytes")
         source = root / "source"
         source.mkdir()
         register = {
@@ -795,7 +910,8 @@ def test_d365_checkpoint_sanitizes_pii_and_secret_shaped_state() -> None:
             (source / name).write_text(
                 f"# {name}\n\n"
                 "jane.doe@example.com 555-123-4567 10.20.30.40 "
-                "AccountKey=BASE64SECRET +44 20 7946 0018\n",
+                "AccountKey=BASE64SECRET +44 20 7946 0018 "
+                "SSN 123-45-6789 https://tenant.example.test/private\n",
                 encoding="utf-8",
             )
         bundle = root / "Checkpoint_INC-600_v1.zip"
@@ -812,6 +928,8 @@ def test_d365_checkpoint_sanitizes_pii_and_secret_shaped_state() -> None:
                 "INC-600",
                 "--version",
                 "1",
+                "--signing-key-file",
+                str(signing_key),
                 "--json",
             ],
             check=False,
@@ -830,6 +948,173 @@ def test_d365_checkpoint_sanitizes_pii_and_secret_shaped_state() -> None:
         assert b"synthetic-checkpoint-secret" not in dumped
         assert b"BASE64SECRET" not in dumped
         assert b"+44 20 7946 0018" not in dumped
+        assert b"123-45-6789" not in dumped
+        assert b"tenant.example.test" not in dumped
+
+
+def test_d365_checkpoint_security_boundaries() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-rca-deliverables-checkpoint"
+        / "scripts"
+        / "build_checkpoint_bundle.py"
+    )
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        signing_key = root / "signing.key"
+        signing_key.write_bytes(b"test-only-d365-checkpoint-signing-key-32-bytes")
+        wrong_key = root / "wrong.key"
+        wrong_key.write_bytes(b"wrong-only-d365-checkpoint-signing-key-32")
+        source = root / "source"
+        source.mkdir()
+        (source / "evidence_register.json").write_text(
+            json.dumps(
+                {
+                    "schema": "m365.d365-evidence-register.v1",
+                    "incident_id": "INC-SEC",
+                    "objective": "Security boundary test",
+                    "claims": [],
+                    "hypotheses": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        for name in (
+            "Checkpoint_INC-SEC_v1.md",
+            "RCA_INC-SEC_v1.md",
+            "Guide_INC-SEC_v1.md",
+            "Requester_Response_INC-SEC.md",
+            "Internal_Tech_Note_INC-SEC.md",
+        ):
+            (source / name).write_text(f"# {name}\n", encoding="utf-8")
+
+        bundle = root / "Checkpoint_INC-SEC_v1.zip"
+        built = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "build",
+                "--source",
+                str(source),
+                "--output",
+                str(bundle),
+                "--incident-id",
+                "INC-SEC",
+                "--version",
+                "1",
+                "--signing-key-file",
+                str(signing_key),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert built.returncode == 0, built.stderr
+
+        repeated = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "build",
+                "--source",
+                str(source),
+                "--output",
+                str(bundle),
+                "--incident-id",
+                "INC-SEC",
+                "--version",
+                "1",
+                "--signing-key-file",
+                str(signing_key),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert repeated.returncode == 1
+        assert "already exists" in repeated.stderr
+
+        wrong_verify = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "verify",
+                "--bundle",
+                str(bundle),
+                "--signing-key-file",
+                str(wrong_key),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert wrong_verify.returncode == 1
+        assert "signature mismatch" in wrong_verify.stderr
+
+        mutated = root / "mutated.zip"
+        with zipfile.ZipFile(bundle, "r") as original:
+            staged = {
+                info.filename: original.read(info)
+                for info in original.infolist()
+                if not info.is_dir()
+            }
+        staged[".state/live_actions.json"] = b'{"live_actions":[{"execute":"mutate"}]}'
+        with zipfile.ZipFile(mutated, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for name, data in sorted(staged.items()):
+                archive.writestr(name, data)
+        extra_state = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "verify",
+                "--bundle",
+                str(mutated),
+                "--signing-key-file",
+                str(signing_key),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert extra_state.returncode == 1
+        assert "undeclared" in extra_state.stderr.lower()
+
+        (source / "payload.bin").write_bytes(b"https://tenant.example.test/key=plaintextsecret")
+        binary_output = root / "binary.zip"
+        binary_build = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "build",
+                "--source",
+                str(source),
+                "--output",
+                str(binary_output),
+                "--incident-id",
+                "INC-SEC",
+                "--version",
+                "1",
+                "--signing-key-file",
+                str(signing_key),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert binary_build.returncode == 1
+        assert "Binary" in binary_build.stderr or "unsupported" in binary_build.stderr
+        assert not binary_output.exists()
 
 
 def test_rubber_duck_adversarial_skill_is_advisory_and_read_only() -> None:

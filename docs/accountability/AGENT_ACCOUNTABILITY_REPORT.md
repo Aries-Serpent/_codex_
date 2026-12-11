@@ -5,11 +5,14 @@
 - `d365-commit-review` — read-only recent-commit review requested; final retained findings remain pending in this session.
 
 ### Work Completed
-- Rebound the active PR branch to head `616f359bd9e0c4d4e43b1a1ade13182a21a0d8f3` and restored session-only startup packet churn.
+- Rebound the active PR branch and recorded implementation at pre-commit head `910e43d645ff0546098ec85bd94954324dd068ed`; restored session-only startup packet churn.
 - Removed fixed CRM/application-owner and fixed operator-name assumptions from the D365 host blueprint, three skill packages, references, parser output, README, and tests.
 - Added evidence-register incident/schema validation, future-field preservation, source-context metadata, explicit unbound transaction state, and bounded output paths.
+- Closed the reviewed live URL, SSN, generic-key, sensitive-filename, binary-payload, live-control, terminal-gate, checkpoint-state, and overwrite findings across parser, checkpoint, and state-bundle implementations.
+- Added signed HMAC-SHA256 state/checkpoint provenance, strict constraint and ledger validation, exact `.state/` allowlists, and build-before-success archive verification.
+- Added executable query-gate and Evidence Exhaustion state transitions with terminal-state preservation across evidence-register merges.
 - Rebuilt the D365 evidence, adversarial, and deliverables skill ZIP baselines.
-- Added focused D365 parser, checkpoint, redaction, merge, complete-deliverable, and fixed-identity regressions.
+- Added focused D365 parser, checkpoint, redaction, gate, merge, complete-deliverable, HMAC, binary, overwrite, and fixed-identity regressions.
 
 ### Validation Evidence
 - D365 parser/checkpoint/package tests passed locally.
