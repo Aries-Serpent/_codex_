@@ -56,6 +56,39 @@ def test_mapping_export_redacts_pii_and_secret_shaped_payload() -> None:
         assert b"[REDACTED]" in dumped
 
 
+def test_authorization_object_and_utf16_payload_remain_safe_and_structured() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        utf16_payload = (
+            "Contact alice@example.com and use +44 20 7946 0018 " "AccountKey=BASE64SECRET"
+        ).encode("utf-16")
+        bundle = root / "authorization.zip"
+        export_state_bundle(
+            {
+                "authorization.json": json.dumps(
+                    {
+                        "authorization": {
+                            "mode": "read-only",
+                            "operator_context": "analyst",
+                        }
+                    }
+                ).encode("utf-8"),
+                "utf16.txt": utf16_payload,
+            },
+            bundle,
+            "Authorization context",
+        )
+        with zipfile.ZipFile(bundle, "r") as archive:
+            authorization = json.loads(archive.read("authorization.json").decode("utf-8"))
+            utf16 = archive.read("utf16.txt")
+        assert authorization["authorization"]["mode"] == "read-only"
+        assert authorization["authorization"]["operator_context"] == "analyst"
+        utf16_text = utf16.decode("utf-16")
+        assert "alice@example.com" not in utf16_text
+        assert "+44 20 7946 0018" not in utf16_text
+        assert "BASE64SECRET" not in utf16_text
+
+
 def test_mapping_and_ledger_redact_complete_pem_blocks() -> None:
     pem = "-----BEGIN PRIVATE KEY-----\n" "synthetic-private-key-body\n" "-----END PRIVATE KEY-----"
     with tempfile.TemporaryDirectory() as temp:
@@ -239,11 +272,12 @@ def test_ledger_append_and_existing_source_ledger() -> None:
         appended = append_ledger_entry(
             ledger,
             "checkpoint",
-            {"step": "verified"},
+            {"step": "verified", "email": "alice@example.com"},
             iteration=2,
             timestamp="1980-01-01T00:00:00Z",
         )
         assert appended["event"] == "checkpoint"
+        assert appended["details"]["email"] == "[REDACTED]"
         entries = read_ledger(ledger)
         assert [entry["event"] for entry in entries] == ["existing", "checkpoint"]
 
@@ -252,7 +286,7 @@ def test_ledger_append_and_existing_source_ledger() -> None:
         export_state_bundle(source, output, "Ledger round trip")
 
         assert ledger.read_bytes() == original + (
-            b'{"details":{"step":"verified"},"event":"checkpoint",'
+            b'{"details":{"email":"[REDACTED]","step":"verified"},"event":"checkpoint",'
             b'"iteration":2,"timestamp":"1980-01-01T00:00:00Z"}\n'
         )
         verification = verify_state_bundle(output)

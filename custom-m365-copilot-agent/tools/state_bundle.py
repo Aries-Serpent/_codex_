@@ -56,6 +56,7 @@ US_PHONE_PATTERN = re.compile(
     r"(?<!\d)(?:\+1[-.\s]?)?(?:\(?[2-9]\d{2}\)?[-.\s]?)\d{3}[-.\s]?\d{4}(?!\d)"
 )
 PHONE_PATTERN = US_PHONE_PATTERN
+INTERNATIONAL_PHONE_PATTERN = re.compile(r"(?<!\d)\+[1-9]\d{1,2}(?:[ .-]?\(?\d{1,4}\)?){2,4}(?!\d)")
 IPV4_PATTERN = re.compile(
     r"(?<!\d)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}" r"(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d)"
 )
@@ -213,6 +214,7 @@ def _redact_sensitive_text(value: str) -> str:
     value = CREDENTIAL_ASSIGNMENT_PATTERN.sub(replace_assignment, value)
     value = EMAIL_PATTERN.sub("[REDACTED]", value)
     value = US_PHONE_PATTERN.sub("[REDACTED]", value)
+    value = INTERNATIONAL_PHONE_PATTERN.sub("[REDACTED]", value)
     value = IPV4_PATTERN.sub("[REDACTED]", value)
     return value
 
@@ -222,7 +224,10 @@ def _sanitize_sensitive_object(value: object) -> object:
         result: dict[str, object] = {}
         for key, child in value.items():
             key_text = _redact_sensitive_text(str(key))
-            if _is_secret_key(key_text):
+            compact_key = _compact_key(key_text)
+            if compact_key == "authorization" and isinstance(child, dict):
+                result[key_text] = _sanitize_sensitive_object(child)
+            elif _is_secret_key(key_text):
                 result[key_text] = "[REDACTED]"
             else:
                 result[key_text] = _sanitize_sensitive_object(child)
@@ -279,6 +284,12 @@ def sanitize_payload_bytes(name: str, data: bytes) -> bytes:
     """Deterministically redact PII and secret-shaped text in textual payload bytes."""
     if not isinstance(data, bytes):
         raise StateBundleError(f"State payload must be bytes: {name}")
+    if data.startswith(b"\xff\xfe") or data.startswith(b"\xfe\xff"):
+        try:
+            text = data.decode("utf-16")
+        except UnicodeDecodeError as exc:
+            raise StateBundleError(f"State payload text encoding is invalid: {name}") from exc
+        return _sanitize_payload_text(text).encode("utf-16")
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
@@ -294,6 +305,7 @@ def _contains_sensitive_text(text: str) -> bool:
     if (
         EMAIL_PATTERN.search(text)
         or US_PHONE_PATTERN.search(text)
+        or INTERNATIONAL_PHONE_PATTERN.search(text)
         or IPV4_PATTERN.search(text)
         or BEARER_VALUE_PATTERN.search(text)
         or JWT_PATTERN.search(text)
@@ -304,7 +316,11 @@ def _contains_sensitive_text(text: str) -> bool:
     ):
         return True
     for match in CREDENTIAL_ASSIGNMENT_PATTERN.finditer(text):
-        if _is_secret_key(match.group("name").strip("\"'")):
+        name = match.group("name").strip("\"'")
+        value = match.group("value").strip()
+        if _compact_key(name) == "authorization" and value.startswith("{"):
+            continue
+        if _is_secret_key(name):
             return True
     return False
 
@@ -520,7 +536,7 @@ def append_ledger_entry(
             # Fsync is a best-effort durability signal; ledger append already
             # completed and must remain non-fatal across restricted hosts.
             pass
-    return entry
+    return sanitized_entry
 
 
 append_execution_ledger = append_ledger_entry

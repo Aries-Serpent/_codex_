@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed - D365 evidence and RCA package refinement (2026-12-11)
+- Refined the three D365 investigation skill packages to remove fixed CRM-application-owner and operator-name assumptions while retaining explicit authorized-operator and read-only remediation guards.
+- Hardened evidence-register merge identity, retained completed/failed queries and future document/reopening fields, added source-cutoff/coverage/retention/timezone metadata, and replaced synthetic missing-transaction grouping with explicit `UNBOUND` state.
+- Unified PII, credential, AWS, bearer/JWT, private-key, and compound-assignment redaction behavior across D365 evidence and checkpoint payloads.
+- Reworked checkpoint assembly to require the complete RCA, guide, requester, internal-note, evidence-register, and checkpoint deliverable set; added explicit catalog/MNT output boundaries and structured supersession/revision checking.
+- Rebuilt the three D365 skill ZIP baselines and added focused parser, merge, redaction, boundary, revision, and state-bundle parity regressions.
+- No merge, deployment, tenant mutation, live Dataverse query, or hosted enablement is claimed.
+
 ### Fixed - PR #5917 exact-SHA CodeQL rebind (2026-12-10)
 - Rebound PR #5917 CodeQL evidence to head `b894e86e06a5c0eee8ad06c7768526b186404074`.
 - Confirmed the Python CodeQL job `149048781702` completed successfully.

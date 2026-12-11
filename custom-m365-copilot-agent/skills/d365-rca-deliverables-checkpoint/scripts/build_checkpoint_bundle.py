@@ -13,6 +13,9 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
+CATALOG_ROOT = Path(__file__).resolve().parents[3]
+MNT_DATA_ROOT = Path("/mnt/data")
+
 FIXED_TIMESTAMP = "1980-01-01T00:00:00Z"
 MAX_FILES = 350
 MAX_INDIVIDUAL_BYTES = 25 * 1024 * 1024
@@ -64,6 +67,7 @@ EMAIL_PATTERN = re.compile(
 PHONE_PATTERN = re.compile(
     r"(?<!\d)(?:\+1[-.\s]?)?(?:\(?[2-9]\d{2}\)?[-.\s]?)\d{3}[-.\s]?\d{4}(?!\d)"
 )
+INTERNATIONAL_PHONE_PATTERN = re.compile(r"(?<!\d)\+[1-9]\d{1,2}(?:[ .-]?\(?\d{1,4}\)?){2,4}(?!\d)")
 IPV4_PATTERN = re.compile(
     r"(?<!\d)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}" r"(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d)"
 )
@@ -78,6 +82,8 @@ JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0
 GITHUB_TOKEN_PATTERN = re.compile(
     r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{36,})\b"
 )
+AWS_ACCESS_KEY_PATTERN = re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")
+MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
 CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
     (?<![a-z0-9_-])
     (?P<name>
@@ -135,12 +141,24 @@ def is_secret_key(key: object) -> bool:
         "accesstoken",
         "refreshtoken",
         "bearertoken",
+        "oauth",
+        "authorization",
         "credential",
         "authtoken",
         "authheader",
         "clientsecret",
+        "clienttoken",
+        "accountkey",
         "connectionkey",
         "sharedsecret",
+        "secretkey",
+        "subscriptionkey",
+        "consumerkey",
+        "signingkey",
+        "encryptionkey",
+        "symmetrickey",
+        "sharedaccesssignature",
+        "sharedaccesskey",
         "signature",
         "token",
     )
@@ -150,10 +168,19 @@ def is_secret_key(key: object) -> bool:
         "design",
         "designation",
         "tokenization",
+        "secretary",
+        "secretariat",
+        "sas",
+        "sig",
+        "sasl",
     }
     if compact in false_positive or compact.startswith(tuple(false_positive)):
         return False
-    return compact in markers or any(compact.endswith(marker) for marker in markers)
+    return (
+        compact in markers
+        or any(compact.endswith(marker) for marker in markers)
+        or compact.startswith(markers)
+    )
 
 
 def sanitize_text(value: str) -> str:
@@ -161,8 +188,11 @@ def sanitize_text(value: str) -> str:
     value = BEARER_PATTERN.sub("[REDACTED]", value)
     value = JWT_PATTERN.sub("[REDACTED]", value)
     value = GITHUB_TOKEN_PATTERN.sub("[REDACTED]", value)
+    value = AWS_ACCESS_KEY_PATTERN.sub("[REDACTED]", value)
+    value = MASKED_SECRET_PATTERN.sub("[REDACTED]", value)
     value = EMAIL_PATTERN.sub("[REDACTED]", value)
     value = PHONE_PATTERN.sub("[REDACTED]", value)
+    value = INTERNATIONAL_PHONE_PATTERN.sub("[REDACTED]", value)
     value = IPV4_PATTERN.sub("[REDACTED]", value)
 
     def replace_assignment(match: re.Match[str]) -> str:
@@ -227,8 +257,8 @@ def load_evidence_register(source: Path) -> dict[str, Any]:
     return register
 
 
-def inactive_claim_texts(register: dict[str, Any]) -> list[str]:
-    texts: list[str] = []
+def inactive_claim_records(register: dict[str, Any]) -> list[dict[str, str]]:
+    records: list[dict[str, str]] = []
     for collection_name in (
         "claims",
         "observations",
@@ -246,44 +276,114 @@ def inactive_claim_texts(register: dict[str, Any]) -> list[str]:
             ).upper()
             if state not in {"SUPERSEDED", "CONTRADICTED"}:
                 continue
+            claim_id = str(
+                item.get("claim_id") or item.get("id") or item.get("finding_id") or ""
+            ).strip()
             claim = (
                 item.get("text")
                 or item.get("claim")
                 or item.get("finding")
                 or item.get("hypothesis")
             )
-            if isinstance(claim, str) and claim.strip():
-                texts.append(claim.strip())
-    return sorted(set(texts))
+            claim_text = str(claim).strip() if claim is not None else ""
+            if claim_id or claim_text:
+                records.append(
+                    {
+                        "claim_id": claim_id,
+                        "claim": claim_text,
+                        "state": state,
+                    }
+                )
+    return sorted(records, key=lambda record: (record["claim_id"], record["claim"]))
 
 
 def validate_revision_consistency(
     register: dict[str, Any],
     markdown_payloads: Iterable[tuple[str, bytes]],
 ) -> None:
-    inactive = inactive_claim_texts(register)
+    inactive = inactive_claim_records(register)
     if not inactive:
         return
+
+    def normalize_claim(value: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", value.casefold())
+
     for name, data in markdown_payloads:
         try:
             text = data.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise CheckpointError(f"Deliverable Markdown must be UTF-8: {name}") from exc
+        active_sections: list[str] = []
+        current_section: list[str] = []
+        section_is_active = True
         for line in text.splitlines():
-            upper = line.upper()
-            for claim in inactive:
-                if claim in line:
-                    if "SUPERSEDED" not in upper and "CONTRADICTED" not in upper:
-                        raise CheckpointError(
-                            "Revision consistency failed: "
-                            f"{name} lists inactive claim as active: {claim}"
-                        )
+            heading = re.match(r"(?m)^#{1,3}\s+(.+?)\s*$", line)
+            if heading:
+                if current_section:
+                    if section_is_active:
+                        active_sections.append("\n".join(current_section))
+                    current_section = []
+                heading_text = heading.group(1).upper()
+                section_is_active = not any(
+                    marker in heading_text
+                    for marker in (
+                        "SUPERSEDED",
+                        "CONTRADICTED",
+                        "REVISION",
+                        "CHANGE HISTORY",
+                    )
+                )
+            current_section.append(line)
+        if current_section and section_is_active:
+            active_sections.append("\n".join(current_section))
+
+        active_text = "\n".join(active_sections)
+        normalized_active = normalize_claim(active_text)
+        for record in inactive:
+            claim_id = record["claim_id"].strip()
+            claim_text = record["claim"].strip()
+            if claim_id:
+                found = claim_id.casefold() in active_text.casefold()
+            else:
+                found = bool(claim_text) and normalize_claim(claim_text) in normalized_active
+            if not found:
+                continue
+            state_marker = record["state"]
+            if (
+                state_marker not in active_text.upper()
+                and "SUPERSEDED" not in active_text.upper()
+                and "CONTRADICTED" not in active_text.upper()
+            ):
+                raise CheckpointError(
+                    "Revision consistency failed: "
+                    f"{name} lists inactive claim as active: "
+                    f"{claim_id or claim_text}"
+                )
+
+
+def require_bounded_path(raw: str | Path, *, field: str) -> Path:
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        path = Path.cwd() / path
+    resolved = path.resolve()
+    allowed_roots = (CATALOG_ROOT.resolve(), MNT_DATA_ROOT.resolve())
+    for allowed in allowed_roots:
+        try:
+            resolved.relative_to(allowed)
+            return resolved
+        except ValueError:
+            continue
+    raise CheckpointError(f"{field} must resolve beneath the M365 catalog or /mnt/data: {resolved}")
 
 
 def collect_payload(source: Path, output: Path) -> dict[str, bytes]:
     payload: dict[str, bytes] = {}
     total = 0
     checkpoint_count = 0
+    rca_count = 0
+    guide_count = 0
+    requester_count = 0
+    internal_count = 0
 
     for path in sorted(source.rglob("*")):
         if not path.is_file():
@@ -304,7 +404,16 @@ def collect_payload(source: Path, output: Path) -> dict[str, bytes]:
             if path.resolve() == output.resolve():
                 continue
         except OSError:
-            pass
+            # Resolution can fail for an unavailable or broken path.
+            # Fall back to absolute normalized paths and reject if resolution
+            # failure cannot be handled safely.
+            try:
+                if path.absolute() == output.absolute():
+                    continue
+            except OSError as fallback_exc:
+                raise CheckpointError(
+                    f"Cannot resolve checkpoint payload path: " f"{relative.as_posix()}"
+                ) from fallback_exc
 
         name = safe_relative_name(relative.as_posix()).as_posix()
         data = path.read_bytes()
@@ -321,6 +430,14 @@ def collect_payload(source: Path, output: Path) -> dict[str, bytes]:
             raise CheckpointError("Checkpoint payload exceeds 128 MB")
         if relative.name.startswith("Checkpoint_") and relative.suffix.lower() == ".md":
             checkpoint_count += 1
+        if re.fullmatch(r"RCA_.+_v\d+\.md", relative.name):
+            rca_count += 1
+        if re.fullmatch(r"Guide_.+_v\d+\.md", relative.name):
+            guide_count += 1
+        if re.fullmatch(r"Requester_Response_.+\.md", relative.name):
+            requester_count += 1
+        if re.fullmatch(r"Internal_Tech_Note_.+\.md", relative.name):
+            internal_count += 1
 
     if len(payload) > MAX_FILES:
         raise CheckpointError("Checkpoint payload exceeds 350 files")
@@ -329,6 +446,21 @@ def collect_payload(source: Path, output: Path) -> dict[str, bytes]:
     if checkpoint_count != 1:
         raise CheckpointError(
             "Checkpoint source must contain exactly one Checkpoint_<IncidentID>_vN.md"
+        )
+    missing_deliverables = [
+        name
+        for name, count in (
+            ("Technical RCA", rca_count),
+            ("Continuation or Closeout Guide", guide_count),
+            ("Requester Response", requester_count),
+            ("Internal Technical Note", internal_count),
+        )
+        if count != 1
+    ]
+    if missing_deliverables:
+        raise CheckpointError(
+            "Checkpoint source is missing exactly-one deliverables: "
+            + ", ".join(missing_deliverables)
         )
     return payload
 
@@ -361,10 +493,24 @@ def build_archive(
 ) -> dict[str, Any]:
     if isinstance(version, bool) or version < 1:
         raise CheckpointError("Checkpoint version must be a positive integer")
+    source = require_bounded_path(source, field="Checkpoint source")
+    output = require_bounded_path(output, field="Checkpoint output")
+    if not source.is_dir():
+        raise CheckpointError("Checkpoint source must be a directory")
+    try:
+        output.relative_to(source)
+    except ValueError:
+        output_boundary_separate = True
+    else:
+        output_boundary_separate = False
+    if not output_boundary_separate:
+        raise CheckpointError("Checkpoint output must not resolve inside the source directory")
     register = load_evidence_register(source)
-    resolved_incident = incident_id or str(register.get("incident_id") or "UNASSIGNED")
-    resolved_objective = objective or str(
-        register.get("objective") or "Dynamics 365 evidence investigation"
+    resolved_incident = sanitize_text(
+        incident_id or str(register.get("incident_id") or "UNASSIGNED")
+    )
+    resolved_objective = sanitize_text(
+        objective or str(register.get("objective") or "Dynamics 365 evidence investigation")
     )
     payload = collect_payload(source, output)
 
@@ -406,16 +552,22 @@ def build_archive(
         pending = register.get("pending_queue", [])
     if not isinstance(pending, list):
         pending = []
+    completed = [sanitize_text(str(step)) for step in completed]
+    pending = [sanitize_text(str(step)) for step in pending]
 
-    ledger_entry = {
-        "event": "d365_checkpoint_export",
-        "timestamp": FIXED_TIMESTAMP,
-        "iteration": version,
-        "details": {
-            "incident_id": resolved_incident,
-            "objective": resolved_objective,
-        },
-    }
+    ledger_entry = sanitize_object(
+        {
+            "event": "d365_checkpoint_export",
+            "timestamp": FIXED_TIMESTAMP,
+            "iteration": version,
+            "details": {
+                "incident_id": resolved_incident,
+                "objective": resolved_objective,
+            },
+        }
+    )
+    if not isinstance(ledger_entry, dict):
+        raise CheckpointError("Sanitized checkpoint ledger entry must remain an object")
     ledger_bytes = (
         json.dumps(
             ledger_entry,
@@ -427,26 +579,31 @@ def build_archive(
     )
     ledger_hash = sha256_bytes(ledger_bytes)
 
-    state_manifest = {
-        "schema_version": 1,
-        "created_at": FIXED_TIMESTAMP,
-        "iteration": version,
-        "objective": resolved_objective,
-        "completed_steps": [str(step) for step in completed],
-        "pending_queue": [str(step) for step in pending],
-        "file_roles": file_roles,
-        "file_hashes": file_hashes,
-        "sha256": file_hashes,
-        "constraints": {
-            "checkpoint_seconds": 220,
-            "network": False,
-            "package_install": False,
-            "execute_untrusted_archives": False,
-            "bootstrap_execution": "none",
-        },
-        "ledger": ".state/ledger.jsonl",
-        "ledger_sha256": ledger_hash,
-    }
+    state_manifest = sanitize_object(
+        {
+            "schema_version": 1,
+            "created_at": FIXED_TIMESTAMP,
+            "incident_id": resolved_incident,
+            "iteration": version,
+            "objective": resolved_objective,
+            "completed_steps": completed,
+            "pending_queue": pending,
+            "file_roles": file_roles,
+            "file_hashes": file_hashes,
+            "sha256": file_hashes,
+            "constraints": {
+                "checkpoint_seconds": 220,
+                "network": False,
+                "package_install": False,
+                "execute_untrusted_archives": False,
+                "bootstrap_execution": "none",
+            },
+            "ledger": ".state/ledger.jsonl",
+            "ledger_sha256": ledger_hash,
+        }
+    )
+    if not isinstance(state_manifest, dict):
+        raise CheckpointError("Sanitized checkpoint state manifest must remain an object")
     state_bytes = (
         json.dumps(
             state_manifest,
@@ -572,6 +729,7 @@ def verify_archive(bundle: Path) -> dict[str, Any]:
         raise CheckpointError("Checkpoint state manifest must be a JSON object")
     for required in (
         "iteration",
+        "incident_id",
         "objective",
         "completed_steps",
         "pending_queue",
@@ -594,6 +752,19 @@ def verify_archive(bundle: Path) -> dict[str, Any]:
         raise CheckpointError("Checkpoint manifest payload names do not match archive entries")
     if set(payload_names) != set(roles):
         raise CheckpointError("Checkpoint manifest file roles do not match archive entries")
+    required_roles = {
+        "technical_rca",
+        "continuation_or_closeout_guide",
+        "requester_response",
+        "internal_technical_note",
+        "checkpoint",
+        "evidence_register",
+    }
+    missing_roles = sorted(required_roles - set(roles.values()))
+    if missing_roles:
+        raise CheckpointError(
+            "Checkpoint archive is missing deliverable roles: " + ", ".join(missing_roles)
+        )
     for name in payload_names:
         digest = str(hashes[name]).strip().lower()
         if len(digest) != 64:
@@ -630,6 +801,32 @@ def verify_archive(bundle: Path) -> dict[str, Any]:
         raise CheckpointError(f"Invalid checkpoint evidence register: {exc}") from exc
     if not isinstance(register, dict):
         raise CheckpointError("Checkpoint evidence register must be a JSON object")
+
+    evidence_incident = str(register.get("incident_id") or "UNASSIGNED").strip()
+    manifest_incident = str(manifest.get("incident_id") or "UNASSIGNED").strip()
+    if evidence_incident in {"", "UNASSIGNED"}:
+        raise CheckpointError("Checkpoint evidence register has no resolved incident_id")
+    if manifest_incident != evidence_incident:
+        raise CheckpointError("Checkpoint incident_id does not match evidence register")
+    if str(sha_manifest.get("incident_id") or "UNASSIGNED").strip() != evidence_incident:
+        raise CheckpointError("Standalone SHA-256 manifest incident_id mismatch")
+    if manifest.get("iteration") != sha_manifest.get("version"):
+        raise CheckpointError("Checkpoint manifest/version mismatch")
+
+    checkpoint_names = [
+        name for name in payload_names if re.fullmatch(r"Checkpoint_.+_v\d+\.md", name)
+    ]
+    if len(checkpoint_names) != 1:
+        raise CheckpointError("Checkpoint archive must contain exactly one checkpoint document")
+    checkpoint_match = re.fullmatch(r"Checkpoint_(.+)_v(\d+)\.md", checkpoint_names[0])
+    if checkpoint_match is None:
+        raise CheckpointError("Checkpoint document name is invalid")
+    checkpoint_incident = checkpoint_match.group(1)
+    checkpoint_version = int(checkpoint_match.group(2))
+    if checkpoint_incident != evidence_incident:
+        raise CheckpointError("Checkpoint filename incident_id mismatch")
+    if checkpoint_version != manifest.get("iteration"):
+        raise CheckpointError("Checkpoint filename version mismatch")
     markdown_payloads = [
         (name, data)
         for name, data in entries.items()

@@ -235,7 +235,7 @@ workflow attached to one Agent Builder host:
   generation; no live actions, API plugins, MCP servers, credentials,
   endpoints, or external runtime setup.
 * **Human-in-the-loop:** generate bounded prefilled SQL 4 CDS or FetchXML
-  instruments, let the CRM System Administrator execute authorized collection,
+  instruments, let the authorized operator execute authorized collection,
   and require CSV or JSON upload back into the session.
 
 The complete field reconstruction is in

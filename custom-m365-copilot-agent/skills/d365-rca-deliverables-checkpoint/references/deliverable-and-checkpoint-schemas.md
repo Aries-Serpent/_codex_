@@ -68,8 +68,8 @@ Use plain language. Address every reported concern. Separate:
 - what reopening evidence would change;
 - what action, if any, is authorized next.
 
-Do not promise an unverified fix. Do not imply that escalation to the Dynamics
-application owner is required.
+Do not promise an unverified fix. Do not infer or require a fixed escalation
+relationship.
 
 ## Deliverable C2: Internal Technical Note
 

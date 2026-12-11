@@ -83,8 +83,8 @@ plausible explanation into a verified root cause. Its review is read-only.
 
 ## Guardrails
 
-- Do not recommend escalating or handing off the investigation to the
-  Dynamics application owner.
+- Do not infer or recommend handoff solely from an application role or user
+  identity.
 - Do not execute a live query, flow, Dataverse write, Web API request, or
   remediation action.
 - Do not treat the question of what happened as satisfied by the strongest

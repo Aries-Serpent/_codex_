@@ -12,8 +12,9 @@ Dynamics 365 and Dataverse incidents. Move the investigation forward only when
 a bounded collection step can resolve a specific unanswered question that
 distinguishes competing hypotheses.
 
-The user is the CRM System Administrator. Never recommend escalating or
-handing the investigation to the Dynamics application owner. Remediation stays
+Use an operator role only when it is supplied as investigation context.
+Never infer or require an application-owner or escalation relationship.
+Remediation stays
 separate from evidence collection and requires explicit authorization.
 
 ## Routing

@@ -1,3 +1,25 @@
+## Session: D365 evidence and RCA package refinement — 2026-12-11
+
+### Agents Used
+- Direct execution — branch rebind, D365 source review, implementation, focused validation, and package rebuild.
+- `d365-commit-review` — read-only recent-commit review requested; final retained findings remain pending in this session.
+
+### Work Completed
+- Rebound the active PR branch to head `616f359bd9e0c4d4e43b1a1ade13182a21a0d8f3` and restored session-only startup packet churn.
+- Removed fixed CRM/application-owner and fixed operator-name assumptions from the D365 host blueprint, three skill packages, references, parser output, README, and tests.
+- Added evidence-register incident/schema validation, future-field preservation, source-context metadata, explicit unbound transaction state, and bounded output paths.
+- Rebuilt the D365 evidence, adversarial, and deliverables skill ZIP baselines.
+- Added focused D365 parser, checkpoint, redaction, merge, complete-deliverable, and fixed-identity regressions.
+
+### Validation Evidence
+- D365 parser/checkpoint/package tests passed locally.
+- State-bundle tests passed locally.
+- Catalog skill-source/ZIP validation passed.
+- Live CodeQL and workflow evidence remains exact-SHA and must be rebound to the final implementation commit before publication claims.
+- No merge, deployment, live tenant mutation, or hosted capability activation was performed.
+
+---
+
 ## Session: PR #5917 CodeQL alert rebind — 2026-12-10
 
 ### Agents Used

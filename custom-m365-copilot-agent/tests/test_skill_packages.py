@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import importlib.util
 import json
 import re
 import shutil
@@ -136,6 +137,34 @@ def test_d365_evidence_skills_are_modular_offline_and_bounded() -> None:
                 assert sum(entry.rsplit("/", 1)[-1] == "SKILL.md" for entry in names) == 1
 
 
+def test_d365_content_has_no_fixed_operator_identity_requirements() -> None:
+    paths = [
+        CATALOG_ROOT / "README.md",
+        CATALOG_ROOT / "docs" / "d365-evidence-host-blueprint.md",
+        *[
+            path
+            for name in (
+                "d365-evidence-query-gate",
+                "d365-adversarial-stop-gate",
+                "d365-rca-deliverables-checkpoint",
+            )
+            for path in (CATALOG_ROOT / "skills" / name).rglob("*")
+            if path.is_file()
+            and path.suffix.lower() in {".md", ".py", ".txt", ".json", ".yaml", ".yml"}
+        ],
+    ]
+    forbidden = (
+        "CRM " + "System Administrator",
+        "Dynamics " + "application owner",
+        "The " + "User",
+        "owner_" + "escalation",
+    )
+    for path in paths:
+        text = path.read_text(encoding="utf-8")
+        for value in forbidden:
+            assert value not in text, f"{path}: fixed operator requirement {value}"
+
+
 def test_d365_evidence_parser_groups_transactions_and_preserves_states() -> None:
     script = (
         CATALOG_ROOT
@@ -195,10 +224,12 @@ def test_d365_evidence_parser_groups_transactions_and_preserves_states() -> None
         assert result.returncode == 0, result.stderr
         payload = json.loads(result.stdout)
         assert payload["incident_id"] == "INC-100"
-        assert payload["authorization"]["actor"] == "CRM System Administrator"
-        assert payload["authorization"]["owner_escalation"] == "FORBIDDEN"
+        assert payload["authorization"]["mode"] == "read-only"
+        assert payload["authorization"]["operator_context"] == "UNSPECIFIED"
+        assert payload["authorization"]["handoff"] == "NOT_REQUIRED"
         assert len(payload["observations"]) == 2
         assert all(row["state"] == "UNVERIFIED" for row in payload["observations"])
+        assert all(row["transaction_binding"] == "BOUND" for row in payload["observations"])
         assert set(payload["evidence_states"]) == {
             "VERIFIED",
             "CORROBORATED",
@@ -213,6 +244,305 @@ def test_d365_evidence_parser_groups_transactions_and_preserves_states() -> None
         assert group["atomicity_assessment"] == "UNVERIFIED"
         assert len(group["observations"]) == 2
         assert len(payload["sources"][0]["sha256"]) == 64
+
+
+def test_d365_evidence_parser_marks_unbound_transactions_and_source_context() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-evidence-query-gate"
+        / "scripts"
+        / "parse_dataverse_evidence.py"
+    )
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        evidence = root / "dataverse-no-transaction.json"
+        evidence.write_text(
+            json.dumps(
+                [
+                    {
+                        "createdon": "2026-12-10T10:00:00Z",
+                        "entityname": "incident",
+                        "objectid": "22222222-2222-2222-2222-222222222222",
+                        "operation": "Update",
+                    },
+                    {
+                        "createdon": "2026-12-10T10:10:00Z",
+                        "entityname": "incident",
+                        "objectid": "33333333-3333-3333-3333-333333333333",
+                        "operation": "Update",
+                    },
+                ]
+            ),
+            encoding="utf-8",
+        )
+        register_path = root / "evidence_register.json"
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "--incident-id",
+                "INC-300",
+                "--objective",
+                "Test unbound transaction",
+                "--source-cutoff",
+                "2026-12-10T12:00:00Z",
+                "--coverage",
+                "audit-retention-available",
+                "--retention",
+                "365-days",
+                "--timezone",
+                "UTC",
+                "--zero-row-interpretation",
+                "scope-retention-or-filter",
+                "--input",
+                str(evidence),
+                "--output",
+                str(register_path),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(result.stdout)
+        observation = payload["observations"][0]
+        assert observation["transaction_binding"] == "UNBOUND"
+        assert observation["transaction_id"] == "UNBOUND"
+        unbound_groups = [
+            group
+            for group in payload["transaction_groups"].values()
+            if group["transaction_binding"] == "UNBOUND"
+        ]
+        assert len(unbound_groups) == 2
+        assert all(group["transaction_group_id"].startswith("UNBOUND:") for group in unbound_groups)
+        assert payload["source_context"]["source_cutoff"] == "2026-12-10T12:00:00Z"
+        assert payload["source_context"]["coverage"] == "audit-retention-available"
+
+
+def test_d365_evidence_parser_preserves_multiline_csv_fields() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-evidence-query-gate"
+        / "scripts"
+        / "parse_dataverse_evidence.py"
+    )
+    spec = importlib.util.spec_from_file_location("d365_evidence_parser", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    csv_data = b'"incidentid","description"\n' b'"INC-350","line one\nline two"\n'
+    records = module.read_csv_bytes(csv_data, "multiline.csv")
+    assert records[0]["description"] == "line one\nline two"
+
+
+def test_d365_evidence_parser_rejects_incident_mismatch_and_preserves_future_fields() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-evidence-query-gate"
+        / "scripts"
+        / "parse_dataverse_evidence.py"
+    )
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        evidence = root / "mismatch.json"
+        evidence.write_text(
+            json.dumps([{"incidentid": "INC-B", "operation": "Update"}]),
+            encoding="utf-8",
+        )
+        existing = root / "existing.json"
+        existing.write_text(
+            json.dumps(
+                {
+                    "schema": "m365.d365-evidence-register.v1",
+                    "incident_id": "INC-A",
+                    "objective": "Existing objective",
+                    "completed_queries": ["completed-one"],
+                    "failed_queries": ["failed-one"],
+                    "document_versions": {"RCA": "v1"},
+                    "reopening_conditions": ["new evidence"],
+                    "future_top_level_field": {"keep": True},
+                }
+            ),
+            encoding="utf-8",
+        )
+        mismatch_output = root / "mismatch-register.json"
+        mismatch = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "--existing-register",
+                str(existing),
+                "--input",
+                str(evidence),
+                "--output",
+                str(mismatch_output),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert mismatch.returncode == 1
+        assert "incident_id does not match" in mismatch.stderr
+        assert not mismatch_output.exists()
+
+        existing.write_text(
+            json.dumps(
+                {
+                    "schema": "m365.d365-evidence-register.v1",
+                    "incident_id": "INC-B",
+                    "objective": "Existing objective",
+                    "completed_queries": ["completed-one"],
+                    "failed_queries": ["failed-one"],
+                    "document_versions": {"RCA": "v1"},
+                    "reopening_conditions": ["new evidence"],
+                    "future_top_level_field": {"keep": True},
+                }
+            ),
+            encoding="utf-8",
+        )
+        merged_output = root / "merged-register.json"
+        merged = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "--existing-register",
+                str(existing),
+                "--input",
+                str(evidence),
+                "--output",
+                str(merged_output),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert merged.returncode == 0, merged.stderr
+        payload = json.loads(merged.stdout)
+        assert payload["completed_queries"] == ["completed-one"]
+        assert payload["failed_queries"] == ["failed-one"]
+        assert payload["document_versions"] == {"RCA": "v1"}
+        assert payload["reopening_conditions"] == ["new evidence"]
+        assert payload["future_top_level_field"] == {"keep": True}
+
+        unassigned_existing = root / "unassigned.json"
+        unassigned_existing.write_text(
+            json.dumps(
+                {
+                    "schema": "m365.d365-evidence-register.v1",
+                    "incident_id": "UNASSIGNED",
+                    "objective": "Resolve sentinel",
+                }
+            ),
+            encoding="utf-8",
+        )
+        unassigned_output = root / "unassigned-resolved.json"
+        resolved = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "--existing-register",
+                str(unassigned_existing),
+                "--input",
+                str(evidence),
+                "--output",
+                str(unassigned_output),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert resolved.returncode == 0, resolved.stderr
+        resolved_payload = json.loads(resolved.stdout)
+        assert resolved_payload["incident_id"] == "INC-B"
+
+
+def test_d365_evidence_parser_redacts_pii_and_rejects_outside_output() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-evidence-query-gate"
+        / "scripts"
+        / "parse_dataverse_evidence.py"
+    )
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        evidence = root / "pii.json"
+        evidence.write_text(
+            json.dumps(
+                [
+                    {
+                        "incidentid": "INC-400",
+                        "email": "jane.doe@example.com",
+                        "phone": "555-123-4567",
+                        "ip": "10.20.30.40",
+                        "api_key": "synthetic-api-key",
+                        "aws_access_key": "AKIAIOSFODNN7EXAMPLE",
+                        "accountkey": "BASE64SECRET",
+                        "international_phone": "+44 20 7946 0018",
+                        "operation": "Update",
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        output = root / "sanitized-register.json"
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "--input",
+                str(evidence),
+                "--output",
+                str(output),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        rendered = json.dumps(json.loads(result.stdout))
+        assert "jane.doe@example.com" not in rendered
+        assert "555-123-4567" not in rendered
+        assert "10.20.30.40" not in rendered
+        assert "synthetic-api-key" not in rendered
+        assert "AKIAIOSFODNN7EXAMPLE" not in rendered
+        assert "BASE64SECRET" not in rendered
+        assert "+44 20 7946 0018" not in rendered
+
+    with tempfile.TemporaryDirectory(dir="/tmp") as outside:
+        evidence = Path(outside) / "evidence.json"
+        evidence.write_text(json.dumps([{"incidentid": "INC-401"}]), encoding="utf-8")
+        rejected = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "--input",
+                str(evidence),
+                "--output",
+                str(Path(outside) / "register.json"),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert rejected.returncode == 1
+        assert "output must resolve" in rejected.stderr
 
 
 def test_d365_checkpoint_bundle_round_trip_and_revision_guard() -> None:
@@ -300,12 +630,13 @@ def test_d365_checkpoint_bundle_round_trip_and_revision_guard() -> None:
         assert ".state/session_startup_packet.json" not in verification["files"]
 
         (source / "Checkpoint_INC-200_v1.md").write_text(
-            "# Checkpoint\n\nConfirmed conclusion: Old root cause.\n",
+            "# Checkpoint\n\nConfirmed conclusion: CLAIM-1 Old root cause.\n",
             encoding="utf-8",
         )
         revised_register = dict(register)
         revised_register["claims"] = [
             {
+                "claim_id": "CLAIM-1",
                 "text": "Old root cause",
                 "state": "SUPERSEDED",
             }
@@ -338,6 +669,167 @@ def test_d365_checkpoint_bundle_round_trip_and_revision_guard() -> None:
         assert rejected_result.returncode == 1
         assert "Revision consistency failed" in rejected_result.stderr
         assert not rejected_bundle.exists()
+
+
+def test_d365_checkpoint_requires_complete_deliverables_and_safe_output() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-rca-deliverables-checkpoint"
+        / "scripts"
+        / "build_checkpoint_bundle.py"
+    )
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        (source / "evidence_register.json").write_text(
+            json.dumps(
+                {
+                    "incident_id": "INC-500",
+                    "objective": "Complete set test",
+                    "claims": [],
+                    "hypotheses": [],
+                    "remaining_actions": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        (source / "Checkpoint_INC-500_v1.md").write_text(
+            "# Checkpoint\n",
+            encoding="utf-8",
+        )
+        incomplete = root / "incomplete.zip"
+        incomplete_result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "build",
+                "--source",
+                str(source),
+                "--output",
+                str(incomplete),
+                "--incident-id",
+                "INC-500",
+                "--version",
+                "1",
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert incomplete_result.returncode == 1
+        assert "missing exactly-one deliverables" in incomplete_result.stderr
+        assert not incomplete.exists()
+
+        for name in (
+            "RCA_INC-500_v1.md",
+            "Guide_INC-500_v1.md",
+            "Requester_Response_INC-500.md",
+            "Internal_Tech_Note_INC-500.md",
+        ):
+            (source / name).write_text(f"# {name}\n", encoding="utf-8")
+
+        with tempfile.TemporaryDirectory(dir="/tmp") as outside_dir:
+            outside = Path(outside_dir) / "outside.zip"
+            outside_result = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "build",
+                    "--source",
+                    str(source),
+                    "--output",
+                    str(outside),
+                    "--incident-id",
+                    "INC-500",
+                    "--version",
+                    "1",
+                    "--json",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            assert outside_result.returncode == 1
+            assert "Checkpoint output must resolve" in outside_result.stderr
+            assert not outside.exists()
+
+
+def test_d365_checkpoint_sanitizes_pii_and_secret_shaped_state() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-rca-deliverables-checkpoint"
+        / "scripts"
+        / "build_checkpoint_bundle.py"
+    )
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        register = {
+            "incident_id": "INC-600",
+            "objective": (
+                "Contact jane.doe@example.com " "AccountKey=BASE64SECRET " "+44 20 7946 0018"
+            ),
+            "claims": [],
+            "hypotheses": [],
+            "completed_queries": ["phone 555-123-4567"],
+            "remaining_actions": ["api_key=synthetic-checkpoint-secret"],
+        }
+        (source / "evidence_register.json").write_text(
+            json.dumps(register),
+            encoding="utf-8",
+        )
+        for name in (
+            "Checkpoint_INC-600_v1.md",
+            "RCA_INC-600_v1.md",
+            "Guide_INC-600_v1.md",
+            "Requester_Response_INC-600.md",
+            "Internal_Tech_Note_INC-600.md",
+        ):
+            (source / name).write_text(
+                f"# {name}\n\n"
+                "jane.doe@example.com 555-123-4567 10.20.30.40 "
+                "AccountKey=BASE64SECRET +44 20 7946 0018\n",
+                encoding="utf-8",
+            )
+        bundle = root / "Checkpoint_INC-600_v1.zip"
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "build",
+                "--source",
+                str(source),
+                "--output",
+                str(bundle),
+                "--incident-id",
+                "INC-600",
+                "--version",
+                "1",
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        with zipfile.ZipFile(bundle, "r") as archive:
+            dumped = b"\n".join(
+                archive.read(info.filename) for info in archive.infolist() if not info.is_dir()
+            )
+        assert b"jane.doe@example.com" not in dumped
+        assert b"555-123-4567" not in dumped
+        assert b"10.20.30.40" not in dumped
+        assert b"synthetic-checkpoint-secret" not in dumped
+        assert b"BASE64SECRET" not in dumped
+        assert b"+44 20 7946 0018" not in dumped
 
 
 def test_rubber_duck_adversarial_skill_is_advisory_and_read_only() -> None:

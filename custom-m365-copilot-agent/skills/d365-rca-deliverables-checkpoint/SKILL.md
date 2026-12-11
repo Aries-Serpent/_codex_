@@ -136,7 +136,7 @@ On resume:
 - No production-remediation promise.
 - No unverified fix, confirmed root cause, or closeout before adversarial
   validation.
-- No escalation or handoff recommendation to the Dynamics application owner.
+- No inferred or fixed escalation or handoff recommendation.
 - No checkpoint archive if superseded or contradicted claims remain active.
 - No network calls or package installation.
 

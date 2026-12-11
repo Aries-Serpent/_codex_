@@ -1,5 +1,16 @@
 # Security Review — PR #5917
 
+## Live rebind before D365 remediation — 2026-12-10
+
+- Repository: `Aries-Serpent/_codex_`
+- Pull request: `#5917`
+- Base SHA: `2b4d87fa4e6e24f164b2c36abe1e3638835a5473`
+- Live D365 commit head: `616f359bd9e0c4d4e43b1a1ade13182a21a0d8f3`
+- Live CodeQL `CodeQL` check: **success**
+- Live Python, JavaScript, Go, Rust, and Actions analysis jobs shown for this head completed successfully.
+- This rebind predates the D365 remediation commit and does not constitute final-SHA validation of subsequent source or package changes.
+- No merge, deployment, live-tenant mutation, or hosted capability activation was performed.
+
 ## Exact-SHA Summary
 
 - Repository: `Aries-Serpent/_codex_`

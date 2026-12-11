@@ -22,6 +22,15 @@ observation, and finding. The parser writes
 - `revision_history`
 - `remaining_actions`
 
+The optional `source_context` object records source cutoff, coverage,
+retention, timezone, and zero-row interpretation. Each value begins
+`UNVERIFIED` until supplied evidence or an explicit operator-provided
+observation establishes it.
+
+Transaction observations distinguish `BOUND` and `UNBOUND` transaction
+identity. Missing transaction IDs use `transaction_id: UNBOUND` and must not
+be silently normalized to a synthetic transaction number.
+
 The register is authoritative for the active investigation. Chat scrollback,
 guidance documents, and prior summary wording do not override the register.
 
@@ -107,7 +116,7 @@ Answer all six questions before generating a collection step.
 - Separate `createdon` predicates from audit or `transactionid` reasoning.
 - Include UTC start and end bounds only when verified.
 - Predeclare positive, zero-row, blocked, and retention-expired interpretations.
-- Leave execution to the CRM System Administrator.
+- Leave execution to an explicitly authorized operator.
 
 Example shape:
 
