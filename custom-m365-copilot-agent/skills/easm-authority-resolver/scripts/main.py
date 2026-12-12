@@ -84,6 +84,45 @@ def candidate_scope(item: dict[str, Any]) -> set[str]:
     return objective_values
 
 
+def candidate_scope_matches(item: dict[str, Any], query_scope: str | None) -> bool:
+    if not query_scope:
+        return True
+
+    def normalize(raw: object) -> set[str]:
+        if isinstance(raw, str) and raw.strip():
+            return {raw.strip().lower()}
+        if isinstance(raw, list):
+            return {
+                str(value).strip().lower()
+                for value in raw
+                if isinstance(value, (str, int, float)) and str(value).strip()
+            }
+        return set()
+
+    objective_values = normalize(item.get("objective_scope"))
+    scope_alias_values = normalize(item.get("scope"))
+    if objective_values and scope_alias_values and objective_values != scope_alias_values:
+        return False
+    if objective_values:
+        objective_values.update(scope_alias_values)
+    elif scope_alias_values:
+        objective_values.update(scope_alias_values)
+
+    environment_values = normalize(item.get("environment"))
+    requested = query_scope.strip().lower()
+    if objective_values and requested not in {"*", "all"}:
+        if "*" not in objective_values and "all" not in objective_values:
+            if requested not in objective_values:
+                return False
+    if environment_values and requested not in {"*", "all"}:
+        if "*" not in environment_values and "all" not in environment_values:
+            if requested not in environment_values:
+                return False
+    if not objective_values and not environment_values:
+        return False
+    return True
+
+
 def is_superseded(item: dict[str, Any]) -> bool:
     if parse_boolean(item.get("superseded"), False):
         return True
@@ -268,16 +307,15 @@ def main(argv: list[str]) -> int:
             continue
 
         scopes = candidate_scope(item)
-        if query_scope:
-            if scopes and "*" not in scopes and "all" not in scopes and query_scope not in scopes:
-                rejected.append(
-                    {
-                        "source_id": source_id(item),
-                        "reason": "scope_not_applicable",
-                        "candidate_scope": sorted(scopes),
-                    }
-                )
-                continue
+        if query_scope and not candidate_scope_matches(item, query_scope):
+            rejected.append(
+                {
+                    "source_id": source_id(item),
+                    "reason": "scope_not_applicable",
+                    "candidate_scope": sorted(scopes),
+                }
+            )
+            continue
 
         effective = parse_effective_time(
             item.get("effective_time") or item.get("effectiveTime") or item.get("effective_at")

@@ -4184,6 +4184,7 @@ def test_capacity_and_flow_review_fixes() -> None:
     capacity_result = json.loads(capacity.stdout)
     assert capacity_result["status"] in {"unknown", "insufficient-evidence"}
     capacity_row = capacity_result["capability_matrix"][0]
+    assert capacity_row["id"] == "CAP-001"
     assert capacity_row["capability"] == "Code Interpreter"
     assert capacity_row["scope"] == "declarative-agent"
     assert capacity_row["outcome"] == "INSUFFICIENT_EVIDENCE"

@@ -969,6 +969,7 @@ def _safe_output_result(result: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(row, dict):
             continue
         safe_row = {
+            "id": _safe_output_text(row.get("id"), 80),
             "capability": _safe_output_text(
                 row.get("capability") or row.get("name"),
                 80,
@@ -1172,17 +1173,18 @@ def main(argv: Iterable[str] | None = None) -> int:
     print("## Capability matrix")
     print()
     print(
-        "| Capability | Scope | Outcome | Entitlement | Tenant policy | Assignment "
+        "| ID | Capability | Scope | Outcome | Entitlement | Tenant policy | Assignment "
         "| Availability | Billing | Knowledge permissions | Lifecycle "
         "| Evidence source | Evidence date | Evidence type | Attribution | Freshness "
         "| Evidence refs | Source URLs | Contradictions | Next verification |"
     )
-    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for row in safe_result.get("capability_matrix", []):
         print(
             "| "
             + " | ".join(
                 [
+                    str(row.get("id", "unknown")),
                     str(row.get("capability", "unknown")),
                     str(row.get("scope", "unknown")),
                     str(row.get("outcome", "INSUFFICIENT_EVIDENCE")),
