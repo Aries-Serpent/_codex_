@@ -38,7 +38,38 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("payload must be a JSON object")
 
     result = rubber_duck_adversarial_review(payload)
-    print(json.dumps(result, indent=2, sort_keys=True))
+    safe_statuses = {"pass", "fail", "blocked", "unknown"}
+    safe_convergences = {
+        "converged_for_authorized_decision",
+        "stop_safely",
+        "continue",
+        "continue_bounded",
+    }
+    safe_result = {
+        "status": (result.get("status") if result.get("status") in safe_statuses else "unknown"),
+        "convergence": (
+            result.get("convergence")
+            if result.get("convergence") in safe_convergences
+            else "continue"
+        ),
+        "approval_authority": False,
+        "execution_authorized": False,
+        "patch_authored": False,
+        "mutation_authorized": False,
+        "publication_authorized": False,
+        "authenticated_review": False,
+        "production_proof": False,
+        "finding_count": (
+            len(result.get("findings")) if isinstance(result.get("findings"), list) else 0
+        ),
+        "lane_output_count": (
+            len(result.get("lane_outputs")) if isinstance(result.get("lane_outputs"), list) else 0
+        ),
+        "blocker_count": (
+            len(result.get("blockers")) if isinstance(result.get("blockers"), list) else 0
+        ),
+    }
+    print(json.dumps(safe_result, indent=2, sort_keys=True))
     return 0
 
 

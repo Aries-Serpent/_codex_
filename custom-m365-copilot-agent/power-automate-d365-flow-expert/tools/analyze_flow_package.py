@@ -56,6 +56,10 @@ CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
 BEARER_VALUE_PATTERN = re.compile(r"(?i)\bbearer\s+(?:[A-Za-z0-9._~+/=-]+|\*{3,})")
 MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
 JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")
+AWS_ACCESS_KEY_PATTERN = re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")
+GITHUB_TOKEN_PATTERN = re.compile(
+    r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b"
+)
 PRIVATE_KEY_PATTERN = re.compile(
     r"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----"
     r".*?"
@@ -297,6 +301,8 @@ def _redact_string(value: str, identity_map: dict[str, str] | None = None) -> st
     value = BEARER_VALUE_PATTERN.sub("[REDACTED]", value)
     value = MASKED_SECRET_PATTERN.sub("[REDACTED]", value)
     value = JWT_PATTERN.sub("[REDACTED]", value)
+    value = AWS_ACCESS_KEY_PATTERN.sub("[REDACTED]", value)
+    value = GITHUB_TOKEN_PATTERN.sub("[REDACTED]", value)
     value = _redact_pii_string(value)
 
     def replace_assignment(match: re.Match[str]) -> str:

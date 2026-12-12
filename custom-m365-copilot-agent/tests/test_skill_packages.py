@@ -541,8 +541,8 @@ def test_d365_security_redaction_gate_and_control_fields() -> None:
 
     approved = module.evaluate_query_gate(
         {
-            "exact_unanswered_question": "Which process changed the record",
-            "distinguishing_evidence": "Audit operation membership",
+            "exact_unanswered_question": True,
+            "distinguishing_evidence": True,
             "prior_collection_checked": True,
             "coverage_verified": True,
             "zero_row_precommitted": True,
@@ -578,6 +578,14 @@ def test_d365_security_redaction_gate_and_control_fields() -> None:
             gate_name="query_gate",
         )["status"]
         == "SUPPRESSED"
+    )
+    assert (
+        module.merge_terminal_gate(
+            {"status": "APPROVED"},
+            {"status": "STOP"},
+            gate_name="query_gate",
+        )["status"]
+        == "STOP"
     )
 
     suppressed = module.evaluate_query_gate(
@@ -1835,6 +1843,38 @@ def test_m365_catalog_documentation_matches_inventory() -> None:
     ).read_text(encoding="utf-8")
     assert "2026-12-09" in source_register
     assert "2026-12-08" not in source_register
+
+
+def test_capacity_safe_output_redacts_ipv4_ssn_and_phone() -> None:
+    script = (
+        CATALOG_ROOT / "skills" / "m365-copilot-capacity-auditor" / "scripts" / "capacity_matrix.py"
+    )
+    spec = importlib.util.spec_from_file_location("capacity_redaction_test", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for value in (
+        "10.20.30.40",
+        "123-45-6789",
+        "+44 20 7946 0018",
+    ):
+        assert "[REDACTED]" in module._safe_output_text(value)
+
+
+def test_capacity_safe_output_redacts_ipv4_ssn_and_phone() -> None:
+    script = (
+        CATALOG_ROOT / "skills" / "m365-copilot-capacity-auditor" / "scripts" / "capacity_matrix.py"
+    )
+    spec = importlib.util.spec_from_file_location("capacity_redaction_test", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for value in (
+        "10.20.30.40",
+        "123-45-6789",
+        "+44 20 7946 0018",
+    ):
+        assert "[REDACTED]" in module._safe_output_text(value)
 
 
 def test_m365_catalog_inventory_has_one_capacity_zip_and_no_fixed_live_boundaries() -> None:
@@ -3403,6 +3443,49 @@ def test_easm_authority_resolver_requires_scope_and_effective_time() -> None:
         )
 
 
+def test_easm_authority_resolver_rejects_mixed_scope_dimensions() -> None:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        source = root / "candidates.json"
+        source.write_text(
+            json.dumps(
+                {
+                    "objective_scope": "asset-a",
+                    "scope": "asset-a",
+                    "environment": "prod",
+                    "candidates": [
+                        {
+                            "source_id": "mixed-scope",
+                            "authority_role": "controlling_state",
+                            "effective_time": "2026-12-01T00:00:00Z",
+                            "objective_scope": "asset-a",
+                            "scope": "asset-a",
+                            "environment": "prod",
+                            "applicable": True,
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        script = CATALOG_ROOT / "skills" / "easm-authority-resolver" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(source)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "UNRESOLVED"
+        assert payload["controlling_source"] is None
+        assert any(
+            item["reason"] in {"missing_objective_scope", "scope_not_applicable"}
+            for item in payload["rejected_candidates"]
+        )
+
+
 def test_easm_authority_resolver_rejects_unknown_authority_role() -> None:
     with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
@@ -3682,8 +3765,10 @@ def test_d365_checkpoint_rejects_structured_xml_html_and_redacts_attributes() ->
     spec.loader.exec_module(module)
     xml_probe = '<password value="supersecret"/>'
     html_probe = '<input name="password" value="supersecret">'
+    compound_html_probe = '<input name="account_password" value="compound-secret">'
     assert "supersecret" not in module.sanitize_text(xml_probe)
     assert "supersecret" not in module.sanitize_text(html_probe)
+    assert "compound-secret" not in module.sanitize_text(compound_html_probe)
 
     with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
         root = Path(temp)
@@ -4136,6 +4221,48 @@ def test_capacity_and_flow_review_fixes() -> None:
     assert "action_1 -->|False| action_4" in mermaid
 
 
+def test_manifest_author_frontmatter_parses_block_scalars() -> None:
+    script = (
+        CATALOG_ROOT
+        / "m365-copilot-agent-architect"
+        / "appPackage"
+        / "agents"
+        / "skills"
+        / "manifest-author"
+        / "scripts"
+        / "check_frontmatter.py"
+    )
+    spec = importlib.util.spec_from_file_location("manifest_frontmatter_test", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        skill = root / "block-scalar.md"
+        skill.write_text(
+            "---\n"
+            "name: block-scalar\n"
+            "description: >-\n"
+            "  Validates folded YAML descriptions.\n"
+            "  The check must count the full scalar.\n"
+            "---\n",
+            encoding="utf-8",
+        )
+        name, description = module.parse_frontmatter(skill)
+        assert name == "block-scalar"
+        assert "Validates folded YAML descriptions." in description
+        assert "The check must count the full scalar." in description
+
+        oversized = root / "oversized.md"
+        oversized.write_text(
+            "---\n" "name: oversized\n" "description: |\n" f"  {'x' * 1025}\n" "---\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="description exceeds 1024"):
+            module.parse_frontmatter(oversized)
+
+
 def test_easm_harness_rejects_required_headings_in_html_comments() -> None:
     script = CATALOG_ROOT / "skills" / "easm-evaluation-harness" / "scripts" / "main.py"
     with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
@@ -4170,6 +4297,36 @@ def test_easm_harness_rejects_required_headings_in_html_comments() -> None:
         assert "required heading count invalid" in payload["errors"]
 
 
+def test_rubber_duck_runner_prints_allowlisted_summary_only() -> None:
+    runner = CATALOG_ROOT.parent / ".codex" / "agents" / "rubber-duck-reconciler" / "run.py"
+    payload = json.dumps(
+        {
+            "objective": "api_key=synthetic-objective-secret",
+            "evidence": [
+                {
+                    "source": "fixture",
+                    "source_quote": "api_key=synthetic-evidence-secret",
+                }
+            ],
+        }
+    )
+    result = subprocess.run(
+        [sys.executable, str(runner), "--payload", payload],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    safe_output = json.loads(result.stdout)
+    assert "synthetic-objective-secret" not in result.stdout
+    assert "synthetic-evidence-secret" not in result.stdout
+    assert "api_key" not in result.stdout
+    assert "finding_count" in safe_output
+    assert "lane_output_count" in safe_output
+    assert "blocker_count" in safe_output
+
+
 def test_skill_validation_rejects_direct_filesystem_escape_apis() -> None:
     for script_text in (
         'value = open("/etc/passwd").read()\n',
@@ -4179,6 +4336,12 @@ def test_skill_validation_rejects_direct_filesystem_escape_apis() -> None:
         'from pathlib import Path\nPath("/tmp/probe").write_bytes(b"probe")\n',
         'from pathlib import Path as P\nP("/tmp/probe").read_text()\n',
         'p = open\np("/tmp/probe", "w").write("probe")\n',
+        'from pathlib import Path\np = Path("/tmp/probe")\np.read_text()\n',
+        'from pathlib import PosixPath\nq = PosixPath("/tmp/probe")\nq.read_bytes()\n',
+        'from pathlib import Path\nPath("/tmp").joinpath("probe").read_text()\n',
+        'from pathlib import Path\np = "x"\nPath(p).read_text()\n',
+        'from pathlib import Path\n(Path("/proc") / "self" / "environ").read_text()\n',
+        'import codecs\ncodecs.open("/proc/self/environ", "r").read()\n',
     ):
         with pytest.raises(SkillValidationError):
             validate_python_script_safety("filesystem-probe.py", script_text)

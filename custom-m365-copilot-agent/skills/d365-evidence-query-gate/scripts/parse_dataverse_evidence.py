@@ -629,38 +629,7 @@ def _gate_answer(value: object) -> bool | None:
 
 
 def _gate_text_answer(value: object) -> bool | None:
-    if not isinstance(value, str) or not value.strip():
-        return None
-    normalized = value.strip().casefold()
-    if normalized in {
-        "yes",
-        "no",
-        "true",
-        "false",
-        "y",
-        "n",
-        "1",
-        "0",
-        "approved",
-        "pass",
-        "verified",
-        "checked",
-        "covered",
-        "committed",
-        "bounded",
-        "suppressed",
-        "blocked",
-        "missing",
-        "not checked",
-        "not covered",
-        "not committed",
-        "unverified",
-        "unknown",
-        "none",
-        "n/a",
-    }:
-        return None
-    return True
+    return _gate_answer(value)
 
 
 def evaluate_query_gate(gate: object) -> dict[str, Any]:
@@ -805,32 +774,29 @@ def merge_terminal_gate(
     merged = merge_json_dict(existing, incoming)
     existing_status = str(existing.get("status") or "").upper()
     incoming_status = str(incoming.get("status") or "").upper()
-    fail_closed = {
-        "INCOMPLETE",
-        "SUPPRESSED",
-        "SUPPRESS",
-        "BLOCKED",
-        "CONFLICT",
-        "CONTRADICTED",
-        "FAILED",
-        "FAIL",
-        "STOP",
-        "STOPPED",
-        "EXHAUSTED",
+    precedence = {
+        "APPROVED": 0,
+        "NOT_EVALUATED": 0,
+        "CONTINUE": 1,
+        "EXHAUSTED": 2,
+        "INCOMPLETE": 3,
+        "SUPPRESSED": 4,
+        "SUPPRESS": 4,
+        "CONFLICT": 4,
+        "CONTRADICTED": 4,
+        "BLOCKED": 5,
+        "FAILED": 5,
+        "FAIL": 5,
+        "STOP": 6,
+        "STOPPED": 6,
     }
-    if gate_name == "query_gate":
-        terminal = {"APPROVED", "SUPPRESSED", "SUPPRESS", "EXHAUSTED", "STOP"}
-    else:
-        terminal = {"STOP", "EXHAUSTED", "BLOCKED"}
-    if existing_status in fail_closed:
+    if existing_status and incoming_status:
+        existing_rank = precedence.get(existing_status, 1)
+        incoming_rank = precedence.get(incoming_status, 1)
+        merged["status"] = existing_status if existing_rank >= incoming_rank else incoming_status
+    elif existing_status:
         merged["status"] = existing_status
-        return merged
-    if incoming_status in fail_closed:
-        merged["status"] = incoming_status
-        return merged
-    if existing_status in terminal and incoming_status not in terminal:
-        merged["status"] = existing_status
-    elif existing_status not in terminal and incoming_status in terminal:
+    elif incoming_status:
         merged["status"] = incoming_status
     return merged
 

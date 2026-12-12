@@ -117,6 +117,7 @@ def test_mapping_export_redacts_pii_and_secret_shaped_payload() -> None:
         assert b"192.168.1.20" not in dumped
         assert b"hunter2" not in dumped
         assert b"supersecret" not in dumped
+        assert b"compound-secret" not in dumped
         assert b"[REDACTED]" in dumped
 
 
@@ -568,7 +569,9 @@ def test_state_structured_xml_html_and_role_metadata_are_rejected_or_redacted() 
         plain_source = root / "plain"
         plain_source.mkdir()
         (plain_source / "payload.txt").write_text(
-            '<password value="supersecret"/>\n<input name="password" value="supersecret">',
+            '<password value="supersecret"/>\n'
+            '<input name="password" value="supersecret">\n'
+            '<input name="account_password" value="compound-secret">',
             encoding="utf-8",
         )
         plain_bundle = root / "plain.zip"

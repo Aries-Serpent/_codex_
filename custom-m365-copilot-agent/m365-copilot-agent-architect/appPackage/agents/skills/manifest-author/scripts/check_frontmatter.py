@@ -36,8 +36,12 @@ def parse_frontmatter(path: Path) -> tuple[str, str]:
 
     fields: dict[str, str] = {}
     seen_keys: set[str] = set()
-    for line in match.group(1).splitlines():
+    raw_lines = match.group(1).splitlines()
+    index = 0
+    while index < len(raw_lines):
+        line = raw_lines[index]
         if ":" not in line:
+            index += 1
             continue
         key, value = line.split(":", 1)
         key = key.strip()
@@ -45,7 +49,36 @@ def parse_frontmatter(path: Path) -> tuple[str, str]:
         if key in seen_keys:
             raise ValueError(f"{path}: SKILL.md front matter contains duplicate key: {key}")
         seen_keys.add(key)
+        block_match = re.fullmatch(r"([>|])([+-]?)", value)
+        if block_match:
+            index += 1
+            block_lines: list[str] = []
+            while index < len(raw_lines):
+                block_line = raw_lines[index]
+                if block_line.strip() and not block_line.startswith((" ", "\t")):
+                    break
+                block_lines.append(block_line)
+                index += 1
+            indents = [
+                len(candidate) - len(candidate.lstrip())
+                for candidate in block_lines
+                if candidate.strip()
+            ]
+            min_indent = min(indents) if indents else 0
+            normalized_lines = [
+                candidate[min_indent:] if len(candidate) >= min_indent else candidate.strip()
+                for candidate in block_lines
+            ]
+            if block_match.group(1) == ">":
+                value = " ".join(
+                    candidate.strip() for candidate in normalized_lines if candidate.strip()
+                ).strip()
+            else:
+                value = "\n".join(normalized_lines).strip()
+            fields[key.lower()] = value
+            continue
         if not key or not value:
+            index += 1
             continue
         if value.startswith('"'):
             raw_value = value
@@ -58,6 +91,7 @@ def parse_frontmatter(path: Path) -> tuple[str, str]:
         elif len(value) >= 2 and value.startswith("'") and value.endswith("'"):
             value = value[1:-1]
         fields[key.lower()] = value
+        index += 1
 
     name = fields.get("name", "").strip()
     description = fields.get("description", "").strip()

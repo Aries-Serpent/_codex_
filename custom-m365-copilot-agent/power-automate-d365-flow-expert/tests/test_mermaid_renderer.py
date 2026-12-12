@@ -346,6 +346,31 @@ def test_generic_credential_labels_are_redacted() -> None:
         assert "synthetic-pipe-value" not in sample_redacted
 
 
+def test_mermaid_redacts_aws_and_github_access_tokens() -> None:
+    script = (
+        PROJECT_ROOT
+        / "appPackage"
+        / "agents"
+        / "skills"
+        / "zip-solution-inspector"
+        / "scripts"
+        / "analyze_flow_zip.py"
+    )
+    spec = importlib.util.spec_from_file_location("standalone_access_token_probe", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    for probe in (
+        "AKIAIOSFODNN7EXAMPLE",
+        "ghp_" + ("A" * 36),
+        "github_pat_" + ("A" * 36),
+    ):
+        redacted = module._redact_string(probe, {})
+        assert probe not in redacted
+        assert "REDACTED" in redacted
+
+
 def test_standalone_zip_inspector_redacts_mixed_strings() -> None:
     script = (
         PROJECT_ROOT

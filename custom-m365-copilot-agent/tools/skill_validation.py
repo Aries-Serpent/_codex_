@@ -167,6 +167,19 @@ def validate_python_script_safety(name: str, text: str) -> None:
     import_aliases: dict[str, str] = {}
     from_aliases: dict[str, str] = {}
     assignment_aliases: dict[str, str] = {}
+    unsafe_assignment_aliases: set[str] = set()
+    parameter_names: set[str] = set()
+
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            parameter_names.update(
+                arg.arg
+                for arg in (
+                    *node.args.posonlyargs,
+                    *node.args.args,
+                    *node.args.kwonlyargs,
+                )
+            )
 
     def resolved_name(node: ast.AST) -> str:
         raw = dotted_name(node)
@@ -209,17 +222,59 @@ def validate_python_script_safety(name: str, text: str) -> None:
             for alias in node.names:
                 bound = alias.asname or alias.name
                 from_aliases[bound] = f"{module}.{alias.name}" if module else alias.name
-        elif isinstance(node, ast.Assign):
-            rhs = dotted_name(node.value)
-            if rhs:
-                for target in node.targets:
-                    if isinstance(target, ast.Name):
-                        assignment_aliases[target.id] = rhs
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if not isinstance(target, ast.Name):
+                    continue
+                if isinstance(node.value, ast.Call):
+                    resolved = resolved_call_name(node.value.func)
+                    if resolved:
+                        assignment_aliases[target.id] = resolved
+                        if (
+                            resolved
+                            in {
+                                "pathlib.Path",
+                                "pathlib.PosixPath",
+                                "pathlib.WindowsPath",
+                                "open",
+                                "builtins.open",
+                                "io.open",
+                            }
+                            and node.value.args
+                        ):
+                            if any(
+                                isinstance(arg, ast.Constant)
+                                and isinstance(arg.value, (str, bytes))
+                                for arg in node.value.args
+                            ):
+                                unsafe_assignment_aliases.add(target.id)
+                            elif any(
+                                isinstance(arg, ast.Name) and arg.id not in parameter_names
+                                for arg in node.value.args
+                            ):
+                                unsafe_assignment_aliases.add(target.id)
+                            elif any(isinstance(arg, ast.BinOp) for arg in node.value.args):
+                                unsafe_assignment_aliases.add(target.id)
+                elif isinstance(node.value, (ast.Name, ast.Attribute)):
+                    resolved = resolved_name(node.value)
+                    if resolved:
+                        assignment_aliases[target.id] = resolved
+                        if dotted_name(node.value) in {"open", "builtins.open", "io.open"}:
+                            unsafe_assignment_aliases.add(target.id)
+                elif isinstance(node.value, ast.Constant) and node.value.value is None:
+                    assignment_aliases[target.id] = "open"
         elif isinstance(node, ast.AnnAssign):
             if isinstance(node.target, ast.Name) and node.value is not None:
-                rhs = dotted_name(node.value)
-                if rhs:
-                    assignment_aliases[node.target.id] = rhs
+                if isinstance(node.value, ast.Call):
+                    resolved = resolved_call_name(node.value.func)
+                    if resolved:
+                        assignment_aliases[node.target.id] = resolved
+                elif isinstance(node.value, (ast.Name, ast.Attribute)):
+                    resolved = resolved_name(node.value)
+                    if resolved:
+                        assignment_aliases[node.target.id] = resolved
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -272,48 +327,111 @@ def validate_python_script_safety(name: str, text: str) -> None:
                 raise SkillValidationError(
                     f"Python skill script uses prohibited dynamic execution " f"{call_name}: {name}"
                 )
-            if call_name in {"open", "builtins.open", "io.open"}:
+            if (
+                call_name in {"open", "builtins.open", "io.open"}
+                or call_name.startswith("open.")
+                or call_name.startswith("builtins.open.")
+                or call_name.startswith("io.open.")
+                or call_name in {"codecs.open", "codecs.open."}
+                or call_name.startswith("codecs.open.")
+            ):
                 raise SkillValidationError(
                     f"Python skill script uses prohibited unrestricted filesystem API "
                     f"{call_name}: {name}"
                 )
-            if call_name in {
-                "pathlib.Path.read_bytes",
-                "pathlib.Path.read_text",
-                "pathlib.Path.write_bytes",
-                "pathlib.Path.write_text",
-                "pathlib.Path.open",
-                "pathlib.Path.unlink",
-                "pathlib.Path.rmdir",
-                "pathlib.Path.rename",
-                "pathlib.Path.replace",
-                "pathlib.PosixPath.read_bytes",
-                "pathlib.PosixPath.read_text",
-                "pathlib.PosixPath.write_bytes",
-                "pathlib.PosixPath.write_text",
-                "pathlib.WindowsPath.read_bytes",
-                "pathlib.WindowsPath.read_text",
-                "pathlib.WindowsPath.write_bytes",
-                "pathlib.WindowsPath.write_text",
-            }:
-                literal_constructor = (
-                    node.func.value
-                    if isinstance(node.func, ast.Attribute)
-                    and isinstance(node.func.value, ast.Call)
-                    else None
-                )
-                has_literal_absolute_argument = False
-                if literal_constructor is not None:
-                    for arg in literal_constructor.args:
-                        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-                            has_literal_absolute_argument = True
+            if isinstance(node.func, ast.Attribute) and isinstance(
+                node.func.value,
+                ast.BinOp,
+            ):
+                suspicious_binop = False
+                for candidate in ast.walk(node.func.value):
+                    if isinstance(candidate, ast.Constant) and isinstance(
+                        candidate.value,
+                        (str, bytes),
+                    ):
+                        suspicious_binop = True
+                        break
+                    if isinstance(candidate, ast.Call):
+                        constructor_name = resolved_call_name(candidate.func)
+                        if constructor_name.startswith(
+                            ("pathlib.Path", "pathlib.PosixPath", "pathlib.WindowsPath")
+                        ):
+                            suspicious_binop = True
                             break
-                if not has_literal_absolute_argument:
+                if suspicious_binop:
+                    raise SkillValidationError(
+                        f"Python skill script uses prohibited dynamic filesystem API "
+                        f"{call_name}: {name}"
+                    )
+            filesystem_methods = {
+                "read_bytes",
+                "read_text",
+                "write_bytes",
+                "write_text",
+                "open",
+                "unlink",
+                "rmdir",
+                "rename",
+                "replace",
+                "mkdir",
+                "touch",
+                "chmod",
+                "stat",
+                "iterdir",
+                "glob",
+                "rglob",
+            }
+            if (
+                call_name.startswith(("pathlib.Path", "pathlib.PosixPath", "pathlib.WindowsPath"))
+                and call_name.rsplit(".", 1)[-1] in filesystem_methods
+            ):
+                base_name = ""
+                if isinstance(node.func, ast.Attribute):
+                    base_name = dotted_name(node.func.value)
+                    if base_name in unsafe_assignment_aliases:
+                        raise SkillValidationError(
+                            f"Python skill script uses prohibited direct filesystem API "
+                            f"{call_name}: {name}"
+                        )
+                for candidate in ast.walk(node.func.value):
+                    if not isinstance(candidate, ast.Call):
+                        continue
+                    for arg in candidate.args:
+                        if (
+                            isinstance(arg, ast.Name)
+                            and arg.id not in parameter_names
+                            and arg.id not in assignment_aliases
+                        ):
+                            raise SkillValidationError(
+                                f"Python skill script uses prohibited dynamic "
+                                f"filesystem API {call_name}: {name}"
+                            )
+                literal_target = False
+                for candidate in ast.walk(node.func.value):
+                    if isinstance(candidate, ast.Call):
+                        constructor_name = resolved_call_name(candidate.func)
+                        if constructor_name not in {
+                            "pathlib.Path",
+                            "pathlib.PosixPath",
+                            "pathlib.WindowsPath",
+                        }:
+                            continue
+                        for arg in candidate.args:
+                            if isinstance(arg, ast.Constant) and isinstance(
+                                arg.value,
+                                (str, bytes),
+                            ):
+                                literal_target = True
+                                break
+                    if literal_target:
+                        break
+                if literal_target:
+                    raise SkillValidationError(
+                        f"Python skill script uses prohibited direct filesystem API "
+                        f"{call_name}: {name}"
+                    )
+                if ".with_suffix." in call_name:
                     continue
-                raise SkillValidationError(
-                    f"Python skill script uses prohibited direct filesystem API "
-                    f"{call_name}: {name}"
-                )
             if call_name in {
                 "shutil.rmtree",
                 "shutil.unpack_archive",
