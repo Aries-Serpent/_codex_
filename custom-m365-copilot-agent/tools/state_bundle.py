@@ -94,6 +94,16 @@ IPV4_PATTERN = re.compile(
 )
 BEARER_VALUE_PATTERN = re.compile(r"(?i)\bbearer\s+(?:[A-Za-z0-9._~+/=-]+|\*{3,})")
 MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
+SHA256_PATTERN = re.compile(r"\b[0-9a-fA-F]{64}\b")
+XML_CREDENTIAL_PATTERN = re.compile(
+    r"<(?P<tag>"
+    r"(?:password|passwd|secret|api[_-]?key|private[_-]?key|"
+    r"access[_-]?token|refresh[_-]?token|bearer[_-]?token|"
+    r"authorization|credential|client[_-]?secret|signing[_-]?key|"
+    r"shared[_-]?access[_-]?signature)"
+    r")\b[^>]*>.*?</(?P=tag)>",
+    re.IGNORECASE | re.DOTALL,
+)
 JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")
 AWS_ACCESS_KEY_PATTERN = re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")
 GITHUB_TOKEN_PATTERN = re.compile(
@@ -222,17 +232,6 @@ def _is_secret_key(key: object) -> bool:
     }
     if compact in false_positive_names:
         return False
-    if compact.startswith(
-        (
-            "secretary",
-            "secretariat",
-            "tokenization",
-            "assignment",
-            "assignee",
-            "design",
-        )
-    ):
-        return False
     if compact in generic_key_names:
         return True
     prefixes = (
@@ -275,6 +274,7 @@ def _is_secret_key(key: object) -> bool:
 
 
 def _redact_sensitive_text(value: str) -> str:
+    value = XML_CREDENTIAL_PATTERN.sub("[REDACTED]", value)
     value = PRIVATE_KEY_PATTERN.sub("[REDACTED]", value)
     value = BEARER_VALUE_PATTERN.sub("[REDACTED]", value)
     value = JWT_PATTERN.sub("[REDACTED]", value)
@@ -314,10 +314,40 @@ def _sanitize_sensitive_object(value: object) -> object:
                 "sha256",
                 "file_hashes",
                 "filehashes",
-                "signature",
-                "authenticity",
             }:
-                result[key_text] = child
+                if compact_key in {"file_hashes", "filehashes", "sha256"} and isinstance(
+                    child, dict
+                ):
+                    result[key_text] = {
+                        str(hash_name): (
+                            str(hash_value).lower()
+                            if isinstance(hash_value, str)
+                            and SHA256_PATTERN.fullmatch(str(hash_value).strip())
+                            else "[REDACTED]"
+                        )
+                        for hash_name, hash_value in child.items()
+                    }
+                elif isinstance(child, str) and SHA256_PATTERN.fullmatch(child.strip()):
+                    result[key_text] = child.strip().lower()
+                elif isinstance(child, list):
+                    result[key_text] = [
+                        (
+                            item.strip().lower()
+                            if isinstance(item, str) and SHA256_PATTERN.fullmatch(item.strip())
+                            else "[REDACTED]"
+                        )
+                        for item in child
+                    ]
+                else:
+                    result[key_text] = "[REDACTED]"
+                continue
+            if compact_key in {"signature", "authenticity"}:
+                if isinstance(child, str) and SHA256_PATTERN.fullmatch(child.strip()):
+                    result[key_text] = child.strip().lower()
+                elif isinstance(child, dict):
+                    result[key_text] = _sanitize_sensitive_object(child)
+                else:
+                    result[key_text] = "[REDACTED]"
                 continue
             if compact_key == "authorization" and isinstance(child, dict):
                 result[key_text] = _sanitize_sensitive_object(child)
@@ -409,8 +439,8 @@ def sanitize_payload_bytes(name: str, data: bytes) -> bytes:
         return _sanitize_payload_text(text).encode("utf-16")
     try:
         text = data.decode("utf-8")
-    except UnicodeDecodeError:
-        return data
+    except UnicodeDecodeError as exc:
+        raise StateBundleError(f"State payload text encoding is invalid UTF-8: {name}") from exc
     return _sanitize_payload_text(text).encode("utf-8")
 
 
@@ -420,7 +450,8 @@ def _sanitize_payload_name(name: str) -> str:
 
 def _contains_sensitive_text(text: str) -> bool:
     if (
-        EMAIL_PATTERN.search(text)
+        XML_CREDENTIAL_PATTERN.search(text)
+        or EMAIL_PATTERN.search(text)
         or US_PHONE_PATTERN.search(text)
         or INTERNATIONAL_PHONE_PATTERN.search(text)
         or IPV4_PATTERN.search(text)
@@ -487,6 +518,10 @@ def _authenticity_signature(
         "schema_version": manifest.get("schema_version"),
         "iteration": manifest.get("iteration"),
         "objective": manifest.get("objective"),
+        "completed_steps": manifest.get("completed_steps", []),
+        "pending_queue": manifest.get("pending_queue", []),
+        "constraints": manifest.get("constraints", {}),
+        "ledger": manifest.get("ledger", LEDGER_NAME),
         "file_roles": manifest.get("file_roles"),
         "file_hashes": manifest.get("file_hashes"),
         "ledger_sha256": ledger_sha256,
@@ -826,8 +861,8 @@ def _write_deterministic_zip(
                 text = data.decode("utf-16")
             else:
                 text = data.decode("utf-8")
-        except UnicodeDecodeError:
-            text = ""
+        except UnicodeDecodeError as exc:
+            raise StateBundleError(f"State payload text encoding is invalid UTF-8: {name}") from exc
         if text and name != MANIFEST_NAME and _contains_sensitive_text(text):
             raise StateBundleError(
                 f"Sensitive PII or secret-shaped text remains in state payload: {name}"

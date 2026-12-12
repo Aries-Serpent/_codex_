@@ -6,9 +6,8 @@ from pathlib import Path
 
 import jsonschema
 import pytest
-import yaml
-
 import scripts.ci.orchestrator_routing as orchestrator_routing
+import yaml
 from aries_serpent_core.skills import assurance
 from aries_serpent_core.skills.envelope import ExecutionEnvelope
 from aries_serpent_core.skills.models import SkillManifest
@@ -375,6 +374,17 @@ def test_unified_review_rejects_unbound_source_quotes():
     payload = unified_review_payload()
     payload["lane_outputs"][0]["findings"][0]["source_quote"] = "invented:outside-source"
     payload["lane_outputs"][0]["findings"][0]["normalized"] = "Invented observation"
+    result = assurance.rubber_duck_adversarial_review(payload)
+    assert result["status"] == "blocked"
+    assert any(
+        blocker.get("pending_requirement") == "institutional-review-plan"
+        for blocker in result["blockers"]
+    )
+
+
+def test_unified_review_rejects_unbound_lane_source():
+    payload = unified_review_payload()
+    payload["lane_outputs"][0]["source"] = "invented:unrelated-source"
     result = assurance.rubber_duck_adversarial_review(payload)
     assert result["status"] == "blocked"
     assert any(

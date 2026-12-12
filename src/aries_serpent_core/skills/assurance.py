@@ -690,6 +690,22 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
             source_text = payload.get("source", "")
             if not _nonempty_text(source_text):
                 source_text = objective
+            bound_evidence_texts: list[str] = [source_text]
+            evidence_items = payload.get("evidence")
+            if isinstance(evidence_items, list):
+                for evidence_item in evidence_items:
+                    if not isinstance(evidence_item, dict):
+                        continue
+                    for evidence_key in (
+                        "source",
+                        "source_quote",
+                        "quote",
+                        "normalized",
+                        "text",
+                    ):
+                        evidence_text = evidence_item.get(evidence_key)
+                        if _nonempty_text(evidence_text):
+                            bound_evidence_texts.append(str(evidence_text))
             lane_map = {lane["id"]: lane for lane in lanes}
             for index, item in enumerate(supplied_outputs, 1):
                 if not isinstance(item, dict):
@@ -698,7 +714,15 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
                 if lane_id not in lane_map:
                     continue
                 lane = lane_map[lane_id]
-                output_source = item.get("source") or source_text or objective
+                lane_source = item.get("source")
+                if _nonempty_text(lane_source):
+                    lane_source_text = str(lane_source)
+                    if lane_source_text not in bound_evidence_texts:
+                        source_binding_error = (
+                            "lane output source is absent from the candidate/evidence binding"
+                        )
+                        continue
+                output_source = source_text or objective
                 normalized_findings: list[dict[str, Any]] = []
                 findings = item.get("findings")
                 if not isinstance(findings, list):
@@ -740,7 +764,8 @@ def rubber_duck_adversarial_review(payload: dict[str, Any]) -> dict[str, Any]:
                         continue
                     if not _nonempty_text(normalized["source_quote"]):
                         continue
-                    if normalized["source_quote"] not in output_source:
+                    quote_text = str(normalized["source_quote"])
+                    if not any(quote_text in bound_text for bound_text in bound_evidence_texts):
                         source_binding_error = (
                             "lane finding source_quote is absent from the supplied bound source"
                         )

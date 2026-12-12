@@ -96,28 +96,44 @@ def is_scope_applicable(
     record: dict[str, Any],
     requested_scope: str,
 ) -> bool:
-    record_scope = (
-        record.get("objective_scope") or record.get("scope") or record.get("environment") or ""
-    )
-    if isinstance(record_scope, list):
-        normalized = {str(value).strip().lower() for value in record_scope if str(value).strip()}
-        if not normalized:
-            return False
-        if requested_scope in {"", "unspecified"}:
-            return "*" in normalized or "all" in normalized
-        if requested_scope in {"all", "*"}:
-            return True
-        return "*" in normalized or "all" in normalized or requested_scope in normalized
-    if isinstance(record_scope, str):
-        normalized = record_scope.strip().lower()
-        if not normalized:
-            return False
-        if requested_scope in {"", "unspecified"}:
-            return normalized in {"*", "all"}
-        if requested_scope in {"all", "*"}:
-            return True
-        return normalized in {"*", "all"} or requested_scope == normalized
-    return False
+    dimensions: list[set[str]] = []
+
+    objective_scope_values: set[str] = set()
+    raw_objective_scope = record.get("objective_scope")
+    raw_scope = record.get("scope")
+    if raw_objective_scope is not None:
+        objective_scope_values.update(_normalize_scope_values(raw_objective_scope))
+    if raw_scope is not None:
+        scope_alias_values = _normalize_scope_values(raw_scope)
+        if objective_scope_values and scope_alias_values:
+            if objective_scope_values != scope_alias_values:
+                return False
+        objective_scope_values.update(scope_alias_values)
+    if objective_scope_values:
+        dimensions.append(objective_scope_values)
+
+    environment_values = _normalize_scope_values(record.get("environment"))
+    if environment_values:
+        dimensions.append(environment_values)
+
+    if not dimensions:
+        return False
+    for dimension in dimensions:
+        if "*" not in dimension and "all" not in dimension:
+            if requested_scope in {"", "unspecified", "all", "*"}:
+                if "*" not in dimension and "all" not in dimension:
+                    return False
+            elif requested_scope not in dimension:
+                return False
+    return True
+
+
+def _normalize_scope_values(value: object) -> set[str]:
+    if isinstance(value, list):
+        return {str(item).strip().lower() for item in value if str(item).strip()}
+    if isinstance(value, str) and value.strip():
+        return {value.strip().lower()}
+    return set()
 
 
 def main(argv: list[str]) -> int:
@@ -139,7 +155,7 @@ def main(argv: list[str]) -> int:
         raise ValueError("EASM context input must be a JSON object")
 
     objective_raw = data.get("objective") or data.get("controlling_objective")
-    scope_raw = data.get("scope") or data.get("objective_scope") or data.get("environment")
+    scope_raw = data.get("objective_scope") or data.get("scope") or data.get("environment")
     effective_raw = data.get("effective_time") or data.get("as_of")
     objective = (
         str(objective_raw).strip()
@@ -169,8 +185,21 @@ def main(argv: list[str]) -> int:
     unresolved_conflict_records: list[dict[str, Any]] = []
     coverage_gaps: list[str] = []
     requested_scope = scope.strip().lower()
+    malformed_effective_time = (
+        isinstance(effective_raw, str)
+        and bool(effective_raw.strip())
+        and requested_effective is None
+    )
+    if malformed_effective_time:
+        coverage_gaps.append("Effective time is malformed and cannot scope evidence.")
 
     for identifier, record in sorted(by_id.items(), key=lambda item: item[0]):
+        if malformed_effective_time:
+            coverage_gaps.append(
+                f"{identifier}: excluded because the supplied effective time is malformed"
+            )
+            excluded_scope.append(record)
+            continue
         if is_superseded(record):
             excluded_superseded.append(record)
             continue

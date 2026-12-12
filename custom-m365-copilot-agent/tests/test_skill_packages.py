@@ -47,6 +47,10 @@ from tools.build_skill_packages import (  # noqa: E402
     validate_skill_zip,
     write_deterministic_skill_zip,
 )
+from tools.skill_validation import (  # noqa: E402
+    SkillValidationError,
+    validate_python_script_safety,
+)
 
 
 def write_skill_source(
@@ -489,18 +493,23 @@ def test_d365_security_redaction_gate_and_control_fields() -> None:
     redacted = module.sanitize_text(
         "https://tenant.example.test/private "
         "SSN 123-45-6789 key=plaintextsecret "
-        "tracking_token=trk-plaintext"
+        "tracking_token=trk-plaintext "
+        "<password>synthetic-password</password>"
     )
     assert "tenant.example.test" not in redacted
     assert "123-45-6789" not in redacted
     assert "plaintextsecret" not in redacted
     assert "trk-plaintext" not in redacted
+    assert "synthetic-password" not in redacted
 
     cleaned = module.sanitize_object(
         {
             "live_actions": [{"execute": "write"}],
             "mcp_servers": ["https://example.invalid"],
             "deployment_authorized": True,
+            "signing_key": "synthetic-signing-key",
+            "signature": "synthetic-signature",
+            "sha256": "synthetic-hash",
             "safe": "retained",
         }
     )
@@ -508,6 +517,9 @@ def test_d365_security_redaction_gate_and_control_fields() -> None:
     assert "live_actions" not in dumped
     assert "mcp_servers" not in dumped
     assert "deployment_authorized" not in dumped
+    assert "synthetic-signing-key" not in dumped
+    assert "synthetic-signature" not in dumped
+    assert "synthetic-hash" not in dumped
     assert '"safe": "retained"' in dumped
 
     filename = module.canonical_source_label("jane.doe@example.com_123-45-6789_tracking-trk.json")
@@ -537,7 +549,7 @@ def test_d365_security_redaction_gate_and_control_fields() -> None:
             "material_impact": True,
         }
     )
-    assert approved["status"] == "APPROVED"
+    assert approved["status"] == "INCOMPLETE"
 
     suppressed = module.evaluate_query_gate(
         {
@@ -641,7 +653,7 @@ def test_d365_evidence_parser_redacts_pii_and_rejects_outside_output() -> None:
             timeout=30,
         )
         assert rejected.returncode == 1
-        assert "output must resolve" in rejected.stderr
+        assert "Evidence input" in rejected.stderr or "output must resolve" in rejected.stderr
 
 
 def test_d365_checkpoint_bundle_round_trip_and_revision_guard() -> None:
@@ -3517,3 +3529,544 @@ def test_easm_validator_rejects_live_declarations() -> None:
         payload = json.loads(result.stdout)
         assert payload["status"] == "FAIL"
         assert any("live_declaration_prohibited" in error for error in payload["errors"])
+
+
+def test_d365_checkpoint_no_key_and_complete_state_reuse() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-rca-deliverables-checkpoint"
+        / "scripts"
+        / "build_checkpoint_bundle.py"
+    )
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        (source / "evidence_register.json").write_text(
+            json.dumps(
+                {
+                    "incident_id": "INC-NOKEY",
+                    "objective": "No-secret checkpoint",
+                    "claims": [],
+                    "hypotheses": [],
+                    "remaining_actions": ["Verify evidence"],
+                }
+            ),
+            encoding="utf-8",
+        )
+        for name in (
+            "Checkpoint_INC-NOKEY_v1.md",
+            "RCA_INC-NOKEY_v1.md",
+            "Guide_INC-NOKEY_v1.md",
+            "Requester_Response_INC-NOKEY.md",
+            "Internal_Tech_Note_INC-NOKEY.md",
+        ):
+            (source / name).write_text("# Synthetic checkpoint\n", encoding="utf-8")
+
+        state_dir = source / ".state"
+        state_dir.mkdir()
+        (state_dir / "session_startup_packet.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "created_at": "1980-01-01T00:00:00Z",
+                    "incident_id": "INC-NOKEY",
+                    "iteration": 1,
+                    "objective": "Prior objective",
+                    "completed_steps": ["Prior step"],
+                    "pending_queue": ["Prior pending"],
+                    "constraints": {
+                        "checkpoint_seconds": 220,
+                        "network": False,
+                        "package_install": False,
+                        "execute_untrusted_archives": False,
+                        "bootstrap_execution": "none",
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        (state_dir / "ledger.jsonl").write_text(
+            json.dumps(
+                {
+                    "event": "prior_event",
+                    "timestamp": "1980-01-01T00:00:00Z",
+                    "iteration": 1,
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+        bundle = root / "Checkpoint_INC-NOKEY_v1.zip"
+        env = os.environ.copy()
+        env.pop("D365_CHECKPOINT_SIGNING_KEY", None)
+        build_result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "build",
+                "--source",
+                str(source),
+                "--output",
+                str(bundle),
+                "--incident-id",
+                "INC-NOKEY",
+                "--version",
+                "1",
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=30,
+        )
+        assert build_result.returncode == 0, build_result.stderr
+        with zipfile.ZipFile(bundle, "r") as archive:
+            manifest = json.loads(
+                archive.read(".state/session_startup_packet.json").decode("utf-8")
+            )
+            ledger = archive.read(".state/ledger.jsonl").decode("utf-8")
+        assert manifest["authenticity"]["scheme"] == "sha256-integrity"
+        assert manifest["authenticity"]["scope"] == "m365-state-bundle-v1"
+        assert manifest["completed_steps"] == ["Prior step"]
+        assert "prior_event" in ledger
+        assert "d365_checkpoint_export" in ledger
+
+
+def test_d365_evidence_review_fixes_for_paths_aliases_and_gate() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-evidence-query-gate"
+        / "scripts"
+        / "parse_dataverse_evidence.py"
+    )
+    with tempfile.TemporaryDirectory(dir="/tmp") as outside_temp:
+        outside = Path(outside_temp) / "evidence.json"
+        outside.write_text(
+            json.dumps(
+                [{"incidentid": "INC-X", "objectid": "11111111-1111-1111-1111-111111111111"}]
+            ),
+            encoding="utf-8",
+        )
+        rejected = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "--incident-id",
+                "INC-X",
+                "--objective",
+                "bounded evidence",
+                "--input",
+                str(outside),
+                "--output",
+                str(CATALOG_ROOT / "outside-output.json"),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert rejected.returncode == 1
+        assert "authorized upload boundary" in rejected.stderr
+
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        evidence = root / "evidence.json"
+        evidence.write_text(
+            json.dumps(
+                [
+                    {
+                        "incidentid": "INC-X",
+                        "objectid": "11111111-1111-1111-1111-111111111111",
+                        "signing_key": "synthetic",
+                        "signature": "api_key=synthetic",
+                        "sha256": "api_key=synthetic",
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        output = root / "register.json"
+        gate = json.dumps(
+            {
+                "coverage_verified": "UNVERIFIED",
+                "zero_row_precommitted": "UNVERIFIED",
+                "material_impact": "yes",
+            }
+        )
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "--incident-id",
+                "INC-X",
+                "--objective",
+                "bounded evidence",
+                "--input",
+                str(evidence),
+                "--output",
+                str(output),
+                "--query-gate-json",
+                gate,
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        register = json.loads(output.read_text(encoding="utf-8"))
+        assert register["observations"][0]["record_guid"] == "11111111-1111-1111-1111-111111111111"
+        assert register["query_gate"]["status"] == "INCOMPLETE"
+        assert all(
+            decision["answer"] is not True
+            for decision in register["query_gate"]["decisions"]
+            if decision["question"] in {"coverage", "zero_row_precommitment"}
+        )
+        dumped = json.dumps(register)
+        assert "synthetic" not in dumped
+        assert "api_key" not in dumped
+
+
+def test_easm_review_fixes_for_cutoff_confidence_and_scope() -> None:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        compiler_input = root / "compiler.json"
+        compiler_output = root / "context.json"
+        compiler_input.write_text(
+            json.dumps(
+                {
+                    "objective": "Test objective",
+                    "scope": "test",
+                    "effective_time": "not-a-date",
+                    "sections": [
+                        {
+                            "source_id": "future",
+                            "status": "active",
+                            "scope": "test",
+                            "effective_time": "2027-01-01T00:00:00Z",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        compiler_script = CATALOG_ROOT / "skills" / "easm-context-compiler" / "scripts" / "main.py"
+        compiler = subprocess.run(
+            [sys.executable, str(compiler_script), str(compiler_input), str(compiler_output)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert compiler.returncode == 0, compiler.stderr
+        compiler_payload = json.loads(compiler_output.read_text(encoding="utf-8"))
+        assert compiler_payload["coverage_status"] == "INCOMPLETE"
+        assert compiler_payload["included_ids"] == []
+
+        validator_input = root / "validator.json"
+        validator_input.write_text(
+            json.dumps(
+                {
+                    "document_type": "easm",
+                    "format_version": 1,
+                    "canonical_id": "EASM-NONNUMERIC",
+                    "status": "active",
+                    "execution_profile": {},
+                    "copilot_startup_protocol": {},
+                    "response_contract": {},
+                    "source_authority_policy": {},
+                    "sections": [{"source_id": "one", "status": "active"}],
+                    "validation_summary": {
+                        "known_verified": "high",
+                        "inferred_observed": "medium",
+                        "assumed_unverified": "low",
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        validator_script = CATALOG_ROOT / "skills" / "easm-validator" / "scripts" / "main.py"
+        validator = subprocess.run(
+            [sys.executable, str(validator_script), str(validator_input)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert validator.returncode == 1
+        validator_payload = json.loads(validator.stdout)
+        assert validator_payload["status"] == "FAIL"
+        assert "confidence_block_incomplete" in validator_payload["errors"]
+        assert any(
+            "confidence_percentage_must_be_numeric" in error
+            for error in validator_payload["errors"]
+        )
+
+
+def test_capacity_and_flow_review_fixes() -> None:
+    capacity_script = (
+        CATALOG_ROOT / "skills" / "m365-copilot-capacity-auditor" / "scripts" / "capacity_matrix.py"
+    )
+    capacity_payload = json.dumps(
+        {
+            "objective": "Audit Code Interpreter",
+            "tenant_scope": "fixture-tenant",
+            "user_scope": "specific-users",
+            "capabilities": [
+                {
+                    "capability": "Code Interpreter",
+                    "scope": "declarative-agent",
+                    "entitlement": "per_user_license",
+                    "tenant_policy": "enabled",
+                    "assignment": "all_users",
+                    "availability": "generally_available",
+                    "billing": "included",
+                    "knowledge_permissions": "sharepoint_onedrive",
+                    "lifecycle": "deployed_assigned",
+                    "confidence": 0.0,
+                }
+            ],
+        }
+    )
+    capacity = subprocess.run(
+        [sys.executable, str(capacity_script), "--json"],
+        input=capacity_payload,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert capacity.returncode == 0, capacity.stderr
+    capacity_result = json.loads(capacity.stdout)
+    assert capacity_result["status"] in {"unknown", "insufficient-evidence"}
+    capacity_row = capacity_result["capability_matrix"][0]
+    assert capacity_row["capability"] == "Code Interpreter"
+    assert capacity_row["scope"] == "declarative-agent"
+    assert capacity_row["outcome"] == "INSUFFICIENT_EVIDENCE"
+
+    flow_script = (
+        CATALOG_ROOT
+        / "skills"
+        / "power-automate-d365-flow-expert"
+        / "scripts"
+        / "analyze_flow_zip.py"
+    )
+    spec = importlib.util.spec_from_file_location("review_flow_zip", flow_script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.is_secret_name("design_token")
+    assert module.is_secret_name("assignment_secret")
+    assert module.is_secret_name("tokenization_key")
+    actions = module.parse_actions(
+        {
+            "If": {
+                "type": "If",
+                "actions": {"TrueStep": {"type": "Compose", "runAfter": {}}},
+                "else": {"actions": {"FalseStep": {"type": "Compose", "runAfter": {}}}},
+            }
+        }
+    )
+    mermaid = module.render_mermaid("review", [], actions)
+    assert "TrueStep --> FalseStep" not in mermaid
+    assert "action_1 -->|True| action_2" in mermaid
+    assert "action_1 -->|False| action_3" in mermaid
+
+
+def test_skill_validation_rejects_direct_filesystem_escape_apis() -> None:
+    for script_text in (
+        'value = open("/etc/passwd").read()\n',
+        'from pathlib import Path\nvalue = Path("/etc/passwd").read_bytes()\n',
+    ):
+        with pytest.raises(SkillValidationError):
+            validate_python_script_safety("filesystem-probe.py", script_text)
+
+
+def test_d365_checkpoint_adversarial_review_regressions() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-rca-deliverables-checkpoint"
+        / "scripts"
+        / "build_checkpoint_bundle.py"
+    )
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        (source / "evidence_register.json").write_text(
+            json.dumps(
+                {
+                    "incident_id": "INC-ADVERSARIAL",
+                    "objective": "Adversarial checkpoint",
+                    "claims": [
+                        {"claim_id": "C-1", "text": "C-1 Old root cause", "state": "SUPERSEDED"},
+                        {"claim_id": "C-2", "text": "C-2 Other claim", "state": "CONTRADICTED"},
+                    ],
+                    "hypotheses": [],
+                    "completed_queries": ["Completed synthetic query"],
+                    "remaining_actions": ["Remaining synthetic action"],
+                    "signing_key": "synthetic-signing-key",
+                    "signature": "synthetic-signature",
+                    "sha256": "synthetic-hash",
+                }
+            ),
+            encoding="utf-8",
+        )
+        (source / "Checkpoint_INC-ADVERSARIAL_v1.md").write_text(
+            "# Checkpoint\n\nConfirmed C-1 Old root cause.\nC-2 is CONTRADICTED.\n"
+            "<password>synthetic-password</password>\n",
+            encoding="utf-8",
+        )
+        for name in (
+            "RCA_INC-ADVERSARIAL_v1.md",
+            "Guide_INC-ADVERSARIAL_v1.md",
+            "Requester_Response_INC-ADVERSARIAL.md",
+            "Internal_Tech_Note_INC-ADVERSARIAL.md",
+        ):
+            (source / name).write_text("# Synthetic deliverable\n", encoding="utf-8")
+
+        # The active C-1 text must fail even though an unrelated C-2 marker exists.
+        rejected_revision = root / "rejected-revision.zip"
+        build_revision = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "build",
+                "--source",
+                str(source),
+                "--output",
+                str(rejected_revision),
+                "--incident-id",
+                "INC-ADVERSARIAL",
+                "--version",
+                "1",
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert build_revision.returncode == 1
+        assert "Revision consistency failed" in build_revision.stderr
+
+        # Rebuild with C-1 unchanged? Replace active claim state to avoid revision failure.
+        register = json.loads((source / "evidence_register.json").read_text(encoding="utf-8"))
+        register["claims"] = [
+            {"claim_id": "C-1", "text": "C-1 Old root cause", "state": "ACTIVE"},
+            {"claim_id": "C-2", "text": "C-2 Other claim", "state": "CONTRADICTED"},
+        ]
+        (source / "evidence_register.json").write_text(
+            json.dumps(register),
+            encoding="utf-8",
+        )
+        (source / "Checkpoint_INC-ADVERSARIAL_v1.md").write_text(
+            "# Checkpoint\n\nActive C-1 remains confirmed.\n"
+            "<password>synthetic-password</password>\n",
+            encoding="utf-8",
+        )
+
+        with tempfile.TemporaryDirectory(dir="/tmp") as outside_temp:
+            outside_key = Path(outside_temp) / "outside.key"
+            outside_key.write_text("y" * 32, encoding="utf-8")
+            rejected_key = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    "build",
+                    "--source",
+                    str(source),
+                    "--output",
+                    str(root / "outside-key.zip"),
+                    "--incident-id",
+                    "INC-ADVERSARIAL",
+                    "--version",
+                    "1",
+                    "--signing-key-file",
+                    str(outside_key),
+                    "--json",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            assert rejected_key.returncode == 1
+            assert "Signing-key file" in rejected_key.stderr
+
+        key = root / "signing.key"
+        key.write_text("x" * 32, encoding="utf-8")
+        bundle = root / "Checkpoint_INC-ADVERSARIAL_v1.zip"
+        build_hmac = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "build",
+                "--source",
+                str(source),
+                "--output",
+                str(bundle),
+                "--incident-id",
+                "INC-ADVERSARIAL",
+                "--version",
+                "1",
+                "--signing-key-file",
+                str(key),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert build_hmac.returncode == 0, build_hmac.stderr
+
+        staged: dict[str, bytes] = {}
+        with zipfile.ZipFile(bundle, "r") as archive:
+            staged = {
+                info.filename: archive.read(info.filename)
+                for info in archive.infolist()
+                if not info.is_dir()
+            }
+            dumped = b"\n".join(staged.values())
+        assert b"synthetic-password" not in dumped
+        assert b"<password>" not in dumped
+        assert b"synthetic-signing-key" not in dumped
+        assert b"synthetic-signature" not in dumped
+        assert b"synthetic-hash" not in dumped
+
+        manifest = json.loads(staged[".state/session_startup_packet.json"].decode("utf-8"))
+        manifest["pending_queue"] = ["tampered-pending"]
+        staged[".state/session_startup_packet.json"] = json.dumps(
+            manifest,
+            sort_keys=True,
+        ).encode("utf-8")
+        tampered = root / "tampered.zip"
+        with zipfile.ZipFile(tampered, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for name, data in sorted(staged.items()):
+                archive.writestr(name, data)
+        verify = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "verify",
+                "--bundle",
+                str(tampered),
+                "--signing-key-file",
+                str(key),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert verify.returncode == 1
+        assert "authenticity signature mismatch" in verify.stderr

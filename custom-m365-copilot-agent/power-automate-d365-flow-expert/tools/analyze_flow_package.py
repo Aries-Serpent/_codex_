@@ -230,6 +230,7 @@ def _is_secret_key(key: object) -> bool:
         "sharedaccesskey",
         "signature",
         "token",
+        "key",
     )
     false_positive_names = {
         "sas",
@@ -243,17 +244,6 @@ def _is_secret_key(key: object) -> bool:
         "design",
     }
     if compact in false_positive_names:
-        return False
-    if compact.startswith(
-        (
-            "secretary",
-            "secretariat",
-            "tokenization",
-            "assignment",
-            "assignee",
-            "design",
-        )
-    ):
         return False
     prefixes = (
         "password",

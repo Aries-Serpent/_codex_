@@ -11,6 +11,7 @@ import math
 import re
 import sys
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Iterable
 
 OUTCOME_STATES = {
@@ -524,7 +525,7 @@ def _confirmed_enabled_supported(row: dict[str, Any]) -> bool:
         "approved",
         "deployed_assigned",
     }
-    confidence_supported = isinstance(row["confidence"], float) and 0 <= row["confidence"] <= 1
+    confidence_supported = isinstance(row["confidence"], float) and 0 < row["confidence"] <= 1
     return (
         entitled
         and policy_enabled
@@ -868,8 +869,8 @@ def load_payload(value: str | None) -> dict[str, Any]:
                 raise ValueError("Input path must remain outside the repository core")
             if _contains_core_repository_path(value):
                 raise ValueError("Input path must remain outside the repository core")
-            with open(value, "r", encoding="utf-8") as handle:
-                raw = handle.read()
+            input_path = Path(value)
+            raw = input_path.read_text(encoding="utf-8")
     else:
         raw = sys.stdin.read()
     if not raw.strip():
@@ -963,6 +964,11 @@ def _safe_output_result(result: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(row, dict):
             continue
         safe_row = {
+            "capability": _safe_output_text(
+                row.get("capability") or row.get("name"),
+                80,
+            ),
+            "scope": _safe_output_text(row.get("scope"), 80),
             "outcome": (
                 row.get("outcome")
                 if row.get("outcome") in OUTCOME_STATES

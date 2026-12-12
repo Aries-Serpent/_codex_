@@ -259,7 +259,12 @@ def parse_actions(
         identity_map = {}
     actions: list[dict[str, Any]] = []
 
-    def visit(action_map: object, branch: str | None = None, depth: int = 0) -> None:
+    def visit(
+        action_map: object,
+        branch: str | None = None,
+        depth: int = 0,
+        branch_parent: str | None = None,
+    ) -> None:
         if not isinstance(action_map, dict):
             return
         for name, item in action_map.items():
@@ -274,18 +279,29 @@ def parse_actions(
                     "runAfter": _redact(item.get("runAfter", {}), identity_map),
                     "branch": branch,
                     "depth": depth,
+                    "branch_parent": branch_parent,
                 }
             )
 
             compact_type = action_type.lower()
             if compact_type == "if":
-                visit(item.get("actions"), "True", depth + 1)
+                visit(
+                    item.get("actions"),
+                    "True",
+                    depth + 1,
+                    action_name,
+                )
                 else_value = item.get("else")
                 if isinstance(else_value, dict):
                     if "actions" in else_value:
-                        visit(else_value.get("actions"), "False", depth + 1)
+                        visit(
+                            else_value.get("actions"),
+                            "False",
+                            depth + 1,
+                            action_name,
+                        )
                     else:
-                        visit(else_value, "False", depth + 1)
+                        visit(else_value, "False", depth + 1, action_name)
             elif compact_type == "switch":
                 cases = item.get("cases")
                 if isinstance(cases, dict):
@@ -295,17 +311,23 @@ def parse_actions(
                                 case_value.get("actions"),
                                 f"Case {case_name}",
                                 depth + 1,
+                                action_name,
                             )
                 default_value = item.get("default")
                 if isinstance(default_value, dict):
                     if "actions" in default_value:
-                        visit(default_value.get("actions"), "Default", depth + 1)
+                        visit(
+                            default_value.get("actions"),
+                            "Default",
+                            depth + 1,
+                            action_name,
+                        )
                     else:
-                        visit(default_value, "Default", depth + 1)
+                        visit(default_value, "Default", depth + 1, action_name)
             elif compact_type in {"foreach", "until", "scope"}:
-                visit(item.get("actions"), branch, depth + 1)
+                visit(item.get("actions"), branch, depth + 1, branch_parent)
             elif isinstance(item.get("actions"), dict):
-                visit(item.get("actions"), branch, depth + 1)
+                visit(item.get("actions"), branch, depth + 1, branch_parent)
 
     visit(value)
     return actions
@@ -384,6 +406,7 @@ def is_secret_name(name: str) -> bool:
         "sharedaccesskey",
         "signature",
         "token",
+        "key",
     )
     false_positive_names = {
         "sas",
@@ -397,17 +420,6 @@ def is_secret_name(name: str) -> bool:
         "design",
     }
     if compact in false_positive_names:
-        return False
-    if compact.startswith(
-        (
-            "secretary",
-            "secretariat",
-            "tokenization",
-            "assignment",
-            "assignee",
-            "design",
-        )
-    ):
         return False
     prefixes = (
         "password",
@@ -553,6 +565,7 @@ def render_mermaid(
         lines.append(f'  {node}["Trigger: {label}"]')
         lines.append(f"  {predecessor} --> {node}")
         predecessor = node
+    previous_action: dict[str, Any] | None = None
     for index, action in enumerate(actions, start=1):
         node = f"{prefix}_action_{index}" if prefix else f"action_{index}"
         node_ids[str(action["name"])] = node
@@ -573,8 +586,27 @@ def render_mermaid(
                 )
                 pending_edges.append((str(predecessor_name), node, status_label or "runAfter"))
         else:
-            lines.append(f"  {predecessor} --> {node}")
+            branch_parent = action.get("branch_parent")
+            parent_id = node_ids.get(str(branch_parent)) if isinstance(branch_parent, str) else None
+            if branch is not None and parent_id:
+                lines.append(f"  {parent_id} -->|{branch}| {node}")
+            elif (
+                previous_action is not None
+                and previous_action.get("branch") is not None
+                and branch is None
+            ):
+                previous_parent = previous_action.get("branch_parent")
+                previous_parent_id = (
+                    node_ids.get(str(previous_parent)) if isinstance(previous_parent, str) else None
+                )
+                if previous_parent_id:
+                    lines.append(f"  {previous_parent_id} --> {node}")
+                else:
+                    lines.append(f"  {predecessor} --> {node}")
+            else:
+                lines.append(f"  {predecessor} --> {node}")
         predecessor = node
+        previous_action = action
     for predecessor_name, action_id, status_label in pending_edges:
         predecessor_id = node_ids.get(predecessor_name)
         if predecessor_id:

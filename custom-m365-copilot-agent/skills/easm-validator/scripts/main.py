@@ -205,6 +205,7 @@ def main(argv: list[str]) -> int:
     stable_ids: dict[str, list[str]] = {}
     confidence_values: list[int] = []
     confidence_format_errors: list[str] = []
+    confidence_keys_seen: set[str] = set()
     live_declarations: list[str] = []
 
     def visit(item: object, key_hint: str = "") -> None:
@@ -231,6 +232,7 @@ def main(argv: list[str]) -> int:
                     "inferredobserved",
                     "assumedunverified",
                 }:
+                    confidence_keys_seen.add(compact)
                     if isinstance(value, (int, float)) and not isinstance(value, bool):
                         if isinstance(value, float) and not value.is_integer():
                             confidence_format_errors.append(
@@ -251,6 +253,14 @@ def main(argv: list[str]) -> int:
                                 )
                             else:
                                 confidence_values.append(int(numeric))
+                        else:
+                            confidence_format_errors.append(
+                                f"confidence_percentage_must_be_numeric:{key}"
+                            )
+                    else:
+                        confidence_format_errors.append(
+                            f"confidence_percentage_must_be_numeric:{key}"
+                        )
                 if compact in LIVE_DECLARATION_KEYS:
                     if value not in (None, "", [], {}):
                         live_declarations.append(str(key))
@@ -275,12 +285,14 @@ def main(argv: list[str]) -> int:
             if status_value not in ALLOWED_STATUSES:
                 warnings.append(f"unknown_status:{marker}:{status_value}")
 
-    if confidence_values:
+    if confidence_keys_seen or confidence_values or confidence_format_errors:
         if len(confidence_values) != 3:
             errors.append("confidence_block_incomplete")
-        elif any(value < 0 or value > 100 for value in confidence_values):
+        if len(confidence_values) == 3 and any(
+            value < 0 or value > 100 for value in confidence_values
+        ):
             errors.append("confidence_percentages_out_of_range")
-        elif sum(confidence_values) != 100:
+        if len(confidence_values) == 3 and sum(confidence_values) != 100:
             errors.append("confidence_percentages_do_not_total_100")
     if confidence_format_errors:
         errors.extend(sorted(set(confidence_format_errors)))

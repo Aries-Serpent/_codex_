@@ -96,6 +96,16 @@ GITHUB_TOKEN_PATTERN = re.compile(
 )
 AWS_ACCESS_KEY_PATTERN = re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")
 MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
+SHA256_PATTERN = re.compile(r"\b[0-9a-fA-F]{64}\b")
+XML_CREDENTIAL_PATTERN = re.compile(
+    r"<(?P<tag>"
+    r"(?:password|passwd|secret|api[_-]?key|private[_-]?key|"
+    r"access[_-]?token|refresh[_-]?token|bearer[_-]?token|"
+    r"authorization|credential|client[_-]?secret|signing[_-]?key|"
+    r"shared[_-]?access[_-]?signature)"
+    r")\b[^>]*>.*?</(?P=tag)>",
+    re.IGNORECASE | re.DOTALL,
+)
 CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
     (?<![a-z0-9_-])
     (?P<name>
@@ -128,13 +138,15 @@ def sha256_bytes(data: bytes) -> str:
 def resolve_signing_key(
     signing_key: str | bytes | None,
     signing_key_file: str | Path | None,
-) -> bytes:
+) -> bytes | None:
     raw = signing_key
     if raw is None and signing_key_file is not None:
-        key_path = Path(signing_key_file).expanduser()
+        key_path = require_bounded_path(signing_key_file, field="Signing-key file")
         if not key_path.is_file():
             raise CheckpointError(f"Signing-key file not found: {key_path}")
         raw = key_path.read_bytes()
+    if raw is None:
+        return None
     if isinstance(raw, str):
         key = raw.encode("utf-8")
     elif isinstance(raw, bytes):
@@ -149,13 +161,17 @@ def resolve_signing_key(
 def authenticity_signature(
     manifest: dict[str, Any],
     ledger_sha256: str,
-    signing_key: bytes,
+    signing_key: bytes | None,
 ) -> str:
     scope = {
         "schema_version": manifest.get("schema_version"),
         "incident_id": manifest.get("incident_id"),
         "iteration": manifest.get("iteration"),
         "objective": manifest.get("objective"),
+        "completed_steps": manifest.get("completed_steps", []),
+        "pending_queue": manifest.get("pending_queue", []),
+        "constraints": manifest.get("constraints", {}),
+        "ledger": manifest.get("ledger", ".state/ledger.jsonl"),
         "file_roles": manifest.get("file_roles"),
         "file_hashes": manifest.get("file_hashes"),
         "ledger_sha256": ledger_sha256,
@@ -166,6 +182,8 @@ def authenticity_signature(
         separators=(",", ":"),
         ensure_ascii=False,
     ).encode("utf-8")
+    if signing_key is None:
+        return sha256_bytes(canonical)
     return hmac.new(signing_key, canonical, hashlib.sha256).hexdigest()
 
 
@@ -264,7 +282,7 @@ def is_secret_key(key: object) -> bool:
         "sig",
         "sasl",
     }
-    if compact in false_positive or compact.startswith(tuple(false_positive)):
+    if compact in false_positive:
         return False
     if compact in generic_key_names:
         return True
@@ -276,6 +294,7 @@ def is_secret_key(key: object) -> bool:
 
 
 def sanitize_text(value: str) -> str:
+    value = XML_CREDENTIAL_PATTERN.sub("[REDACTED]", value)
     value = PRIVATE_KEY_PATTERN.sub("[REDACTED]", value)
     value = BEARER_PATTERN.sub("[REDACTED]", value)
     value = JWT_PATTERN.sub("[REDACTED]", value)
@@ -305,16 +324,47 @@ def sanitize_object(value: object) -> object:
             redacted_key = sanitize_text(str(key))
             if normalize_key(redacted_key) in FORBIDDEN_CONTROL_FIELDS:
                 continue
-            if normalize_key(redacted_key) in {
+            compact_key = normalize_key(redacted_key)
+            if compact_key in {
                 "ledgersha256",
                 "ledgerhash",
                 "sha256",
                 "file_hashes",
                 "filehashes",
-                "signature",
-                "authenticity",
             }:
-                result[redacted_key] = child
+                if compact_key in {"file_hashes", "filehashes", "sha256"} and isinstance(
+                    child, dict
+                ):
+                    result[redacted_key] = {
+                        str(hash_name): (
+                            str(hash_value).lower()
+                            if isinstance(hash_value, str)
+                            and SHA256_PATTERN.fullmatch(str(hash_value).strip())
+                            else "[REDACTED]"
+                        )
+                        for hash_name, hash_value in child.items()
+                    }
+                elif isinstance(child, str) and SHA256_PATTERN.fullmatch(child.strip()):
+                    result[redacted_key] = child.strip().lower()
+                elif isinstance(child, list):
+                    result[redacted_key] = [
+                        (
+                            item.strip().lower()
+                            if isinstance(item, str) and SHA256_PATTERN.fullmatch(item.strip())
+                            else "[REDACTED]"
+                        )
+                        for item in child
+                    ]
+                else:
+                    result[redacted_key] = "[REDACTED]"
+                continue
+            if compact_key in {"signature", "authenticity"}:
+                if isinstance(child, str) and SHA256_PATTERN.fullmatch(child.strip()):
+                    result[redacted_key] = child.strip().lower()
+                elif isinstance(child, dict):
+                    result[redacted_key] = sanitize_object(child)
+                else:
+                    result[redacted_key] = "[REDACTED]"
                 continue
             if is_secret_key(redacted_key):
                 result[redacted_key] = "[REDACTED]"
@@ -462,17 +512,11 @@ def validate_revision_consistency(
                 found = bool(claim_text) and normalize_claim(claim_text) in normalized_active
             if not found:
                 continue
-            state_marker = record["state"]
-            if (
-                state_marker not in active_text.upper()
-                and "SUPERSEDED" not in active_text.upper()
-                and "CONTRADICTED" not in active_text.upper()
-            ):
-                raise CheckpointError(
-                    "Revision consistency failed: "
-                    f"{name} lists inactive claim as active: "
-                    f"{claim_id or claim_text}"
-                )
+            raise CheckpointError(
+                "Revision consistency failed: "
+                f"{name} lists inactive claim as active: "
+                f"{claim_id or claim_text}"
+            )
 
 
 def require_bounded_path(raw: str | Path, *, field: str) -> Path:
@@ -598,6 +642,42 @@ def file_role(name: str) -> str:
     return "artifact"
 
 
+def load_existing_state(source: Path) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    packet_path = source / ".state" / "session_startup_packet.json"
+    ledger_path = source / ".state" / "ledger.jsonl"
+    if not packet_path.exists() and not ledger_path.exists():
+        return None, []
+    if not packet_path.is_file() or not ledger_path.is_file():
+        raise CheckpointError(
+            "Checkpoint source state reuse requires both "
+            ".state/session_startup_packet.json and .state/ledger.jsonl"
+        )
+    try:
+        packet = json.loads(packet_path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise CheckpointError(f"Invalid existing state packet: {exc}") from exc
+    if not isinstance(packet, dict):
+        raise CheckpointError("Existing state packet must be a JSON object")
+    try:
+        ledger_text = ledger_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise CheckpointError(f"Existing state ledger must be UTF-8: {exc}") from exc
+    ledger_entries: list[dict[str, Any]] = []
+    for line_number, line in enumerate(ledger_text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise CheckpointError(
+                f"Invalid existing state ledger JSONL line {line_number}: {exc}"
+            ) from exc
+        if not isinstance(entry, dict):
+            raise CheckpointError(f"Existing state ledger line {line_number} must be a JSON object")
+        ledger_entries.append(entry)
+    return packet, ledger_entries
+
+
 def build_archive(
     source: Path,
     output: Path,
@@ -679,6 +759,18 @@ def build_archive(
     completed = [sanitize_text(str(step)) for step in completed]
     pending = [sanitize_text(str(step)) for step in pending]
 
+    existing_packet, ledger_entries = load_existing_state(source)
+
+    if existing_packet:
+        existing_completed = existing_packet.get("completed_steps")
+        if isinstance(existing_completed, list):
+            completed = list(
+                dict.fromkeys([*(str(step) for step in existing_completed), *completed])
+            )
+        existing_pending = existing_packet.get("pending_queue")
+        if isinstance(existing_pending, list):
+            pending = list(dict.fromkeys([*(str(step) for step in existing_pending), *pending]))
+
     ledger_entry = sanitize_object(
         {
             "event": "d365_checkpoint_export",
@@ -692,21 +784,27 @@ def build_archive(
     )
     if not isinstance(ledger_entry, dict):
         raise CheckpointError("Sanitized checkpoint ledger entry must remain an object")
-    ledger_bytes = (
-        json.dumps(
-            ledger_entry,
-            sort_keys=True,
-            separators=(",", ":"),
-            ensure_ascii=False,
-        ).encode("utf-8")
+    ledger_entries.append(ledger_entry)
+    ledger_bytes = b"".join(
+        json.dumps(entry, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         + b"\n"
+        for entry in ledger_entries
     )
     ledger_hash = sha256_bytes(ledger_bytes)
 
-    state_manifest = sanitize_object(
+    state_manifest_data: dict[str, Any] = dict(existing_packet or {})
+    state_manifest_data.update(
         {
-            "schema_version": 1,
-            "created_at": FIXED_TIMESTAMP,
+            "schema_version": (
+                int(existing_packet.get("schema_version", 1))
+                if existing_packet and isinstance(existing_packet.get("schema_version"), int)
+                else 1
+            ),
+            "created_at": (
+                str(existing_packet.get("created_at")).strip()
+                if existing_packet and existing_packet.get("created_at")
+                else FIXED_TIMESTAMP
+            ),
             "incident_id": resolved_incident,
             "iteration": version,
             "objective": resolved_objective,
@@ -715,22 +813,34 @@ def build_archive(
             "file_roles": file_roles,
             "file_hashes": file_hashes,
             "sha256": file_hashes,
-            "constraints": {
-                "checkpoint_seconds": 220,
-                "network": False,
-                "package_install": False,
-                "execute_untrusted_archives": False,
-                "bootstrap_execution": "none",
-            },
             "ledger": ".state/ledger.jsonl",
             "ledger_sha256": ledger_hash,
         }
     )
+    existing_constraints = (
+        existing_packet.get("constraints")
+        if existing_packet and isinstance(existing_packet.get("constraints"), dict)
+        else None
+    )
+    state_manifest_data["constraints"] = (
+        existing_constraints
+        if existing_constraints is not None
+        else {
+            "checkpoint_seconds": 220,
+            "network": False,
+            "package_install": False,
+            "execute_untrusted_archives": False,
+            "bootstrap_execution": "none",
+        }
+    )
+
+    state_manifest = sanitize_object(state_manifest_data)
     if not isinstance(state_manifest, dict):
         raise CheckpointError("Sanitized checkpoint state manifest must remain an object")
+    authenticity_scheme = "hmac-sha256" if resolved_signing_key is not None else "sha256-integrity"
     state_manifest["authenticity"] = {
-        "scheme": "hmac-sha256",
-        "scope": "d365-checkpoint-v1",
+        "scheme": authenticity_scheme,
+        "scope": "m365-state-bundle-v1",
         "signature": authenticity_signature(
             state_manifest,
             ledger_hash,
@@ -1001,9 +1111,12 @@ def verify_archive(
     authenticity = manifest["authenticity"]
     if not isinstance(authenticity, dict):
         raise CheckpointError("Checkpoint authenticity metadata must be an object")
-    if authenticity.get("scheme") != "hmac-sha256":
-        raise CheckpointError("Checkpoint authenticity scheme must be hmac-sha256")
-    if authenticity.get("scope") != "d365-checkpoint-v1":
+    scheme = authenticity.get("scheme")
+    if scheme not in {"hmac-sha256", "sha256-integrity"}:
+        raise CheckpointError(
+            "Checkpoint authenticity scheme must be hmac-sha256 or sha256-integrity"
+        )
+    if authenticity.get("scope") != "m365-state-bundle-v1":
         raise CheckpointError("Checkpoint authenticity scope mismatch")
     signature = authenticity.get("signature")
     if not isinstance(signature, str) or len(signature) != 64:
@@ -1013,10 +1126,15 @@ def verify_archive(
     except ValueError as exc:
         raise CheckpointError("Checkpoint authenticity signature is invalid") from exc
     resolved_signing_key = resolve_signing_key(signing_key, signing_key_file)
+    if scheme == "hmac-sha256" and resolved_signing_key is None:
+        raise CheckpointError(
+            "HMAC-signed checkpoint requires an approved signing key "
+            "from D365_CHECKPOINT_SIGNING_KEY or an allowed signing-key file"
+        )
     expected_signature = authenticity_signature(
         manifest,
         str(ledger_hash).strip().lower(),
-        resolved_signing_key,
+        resolved_signing_key if scheme == "hmac-sha256" else None,
     )
     if not hmac.compare_digest(signature.lower(), expected_signature):
         raise CheckpointError("Checkpoint authenticity signature mismatch")

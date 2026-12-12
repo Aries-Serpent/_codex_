@@ -68,6 +68,16 @@ GITHUB_TOKEN_PATTERN = re.compile(
 )
 AWS_ACCESS_KEY_PATTERN = re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")
 MASKED_SECRET_PATTERN = re.compile(r"\*{3,}")
+SHA256_PATTERN = re.compile(r"\b[0-9a-fA-F]{64}\b")
+XML_CREDENTIAL_PATTERN = re.compile(
+    r"<(?P<tag>"
+    r"(?:password|passwd|secret|api[_-]?key|private[_-]?key|"
+    r"access[_-]?token|refresh[_-]?token|bearer[_-]?token|"
+    r"authorization|credential|client[_-]?secret|signing[_-]?key|"
+    r"shared[_-]?access[_-]?signature)"
+    r")\b[^>]*>.*?</(?P=tag)>",
+    re.IGNORECASE | re.DOTALL,
+)
 CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
     (?<![a-z0-9_-])
     (?P<name>
@@ -126,17 +136,17 @@ ENTITY_ALIASES = (
     "table",
 )
 GUID_ALIASES = (
+    "_objectid_value",
+    "_recordid_value",
+    "_regardingobjectid_value",
     "recordguid",
     "recordid",
     "objectid",
     "regardingobjectid",
-    "incidentid",
-    "caseid",
     "entityid",
     "id",
-    "_objectid_value",
-    "_recordid_value",
-    "_regardingobjectid_value",
+    "incidentid",
+    "caseid",
 )
 EMAIL_ALIASES = (
     "email",
@@ -272,7 +282,7 @@ def is_secret_key(key: object) -> bool:
         "sig",
         "sasl",
     }
-    if compact in false_positive or compact.startswith(tuple(false_positive)):
+    if compact in false_positive:
         return False
     if compact in generic_key_names:
         return True
@@ -284,6 +294,7 @@ def is_secret_key(key: object) -> bool:
 
 
 def sanitize_text(value: str) -> str:
+    value = XML_CREDENTIAL_PATTERN.sub("[REDACTED]", value)
     value = PRIVATE_KEY_PATTERN.sub("[REDACTED]", value)
     value = BEARER_PATTERN.sub("[REDACTED]", value)
     value = JWT_PATTERN.sub("[REDACTED]", value)
@@ -320,10 +331,40 @@ def sanitize_object(value: object) -> object:
                 "sha256",
                 "file_hashes",
                 "filehashes",
-                "signature",
-                "authenticity",
             }:
-                result[redacted_key] = child
+                if compact_key in {"file_hashes", "filehashes", "sha256"} and isinstance(
+                    child, dict
+                ):
+                    result[redacted_key] = {
+                        str(hash_name): (
+                            str(hash_value).lower()
+                            if isinstance(hash_value, str)
+                            and SHA256_PATTERN.fullmatch(str(hash_value).strip())
+                            else "[REDACTED]"
+                        )
+                        for hash_name, hash_value in child.items()
+                    }
+                elif isinstance(child, str) and SHA256_PATTERN.fullmatch(child.strip()):
+                    result[redacted_key] = child.strip().lower()
+                elif isinstance(child, list):
+                    result[redacted_key] = [
+                        (
+                            item.strip().lower()
+                            if isinstance(item, str) and SHA256_PATTERN.fullmatch(item.strip())
+                            else "[REDACTED]"
+                        )
+                        for item in child
+                    ]
+                else:
+                    result[redacted_key] = "[REDACTED]"
+                continue
+            if compact_key in {"signature", "authenticity"}:
+                if isinstance(child, str) and SHA256_PATTERN.fullmatch(child.strip()):
+                    result[redacted_key] = child.strip().lower()
+                elif isinstance(child, dict):
+                    result[redacted_key] = sanitize_object(child)
+                else:
+                    result[redacted_key] = "[REDACTED]"
                 continue
             if compact_key == "authorization" and isinstance(child, dict):
                 result[redacted_key] = sanitize_object(child)
@@ -357,12 +398,13 @@ def flatten_record(record: dict[str, Any]) -> dict[str, object]:
 
 
 def find_value(record: dict[str, object], aliases: Iterable[str]) -> str:
-    alias_set = {normalize_key(alias) for alias in aliases}
-    for key, value in record.items():
-        if key in alias_set:
-            text = as_text(value)
-            if text:
-                return text
+    for alias in aliases:
+        alias_key = normalize_key(alias)
+        for key, value in record.items():
+            if normalize_key(key) == alias_key:
+                text = as_text(value)
+                if text:
+                    return text
     return ""
 
 
@@ -655,8 +697,6 @@ def evaluate_query_gate(gate: object) -> dict[str, Any]:
             "zero_row_precommitment",
         }:
             boolean = _gate_answer(value)
-            if boolean is None and isinstance(value, str) and value.strip():
-                boolean = True
         else:
             boolean = _gate_answer(value)
         decisions.append(
@@ -1160,6 +1200,21 @@ def require_output_path(raw_output: str) -> Path:
     )
 
 
+def require_input_path(raw_input: str) -> Path:
+    path = Path(raw_input).expanduser()
+    if not path.is_absolute():
+        path = Path.cwd() / path
+    resolved = path.resolve()
+    allowed_roots = (CATALOG_ROOT.resolve(), MNT_DATA_ROOT.resolve())
+    for allowed in allowed_roots:
+        try:
+            resolved.relative_to(allowed)
+            return resolved
+        except ValueError:
+            continue
+    raise EvidenceParseError("Evidence input must resolve beneath the M365 catalog or /mnt/data")
+
+
 def build_argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1263,7 +1318,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         existing: dict[str, Any] | None = None
         if args.existing_register:
-            existing_path = Path(args.existing_register)
+            try:
+                existing_path = require_input_path(args.existing_register)
+            except EvidenceParseError as exc:
+                raise EvidenceParseError(
+                    f"Existing evidence register is outside the authorized upload boundary: {exc}"
+                ) from exc
             if not existing_path.is_file():
                 raise EvidenceParseError(f"Existing evidence register not found: {existing_path}")
             raw_existing = read_json_bytes(existing_path.read_bytes(), str(existing_path))
@@ -1289,7 +1349,12 @@ def main(argv: list[str] | None = None) -> int:
                     raise EvidenceParseError("Standard-input evidence exceeds 25 MB")
                 parse_source("<stdin>", data, incoming, source_context=source_context)
                 continue
-            path = Path(raw_input)
+            try:
+                path = require_input_path(raw_input)
+            except EvidenceParseError as exc:
+                raise EvidenceParseError(
+                    f"Evidence input is outside the authorized upload boundary: {exc}"
+                ) from exc
             if not path.is_file():
                 raise EvidenceParseError(f"Evidence source not found: {path}")
             data = path.read_bytes()

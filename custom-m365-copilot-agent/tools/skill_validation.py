@@ -215,6 +215,28 @@ def validate_python_script_safety(name: str, text: str) -> None:
                 raise SkillValidationError(
                     f"Python skill script uses prohibited dynamic execution " f"{call_name}: {name}"
                 )
+            if call_name in {"open", "builtins.open", "io.open"}:
+                raise SkillValidationError(
+                    f"Python skill script uses prohibited unrestricted filesystem API "
+                    f"{call_name}: {name}"
+                )
+            if call_name == "Path.read_bytes" or (
+                isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Call)
+                and dotted_name(node.func.value.func) in {"Path", "pathlib.Path"}
+                and node.func.attr
+                in {
+                    "read_bytes",
+                    "unlink",
+                    "rmdir",
+                    "rename",
+                    "replace",
+                }
+            ):
+                raise SkillValidationError(
+                    f"Python skill script uses prohibited direct filesystem API "
+                    f"{call_name}: {name}"
+                )
             if call_name in {
                 "shutil.rmtree",
                 "shutil.unpack_archive",

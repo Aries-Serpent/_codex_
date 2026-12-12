@@ -56,18 +56,32 @@ def source_id(item: dict[str, Any]) -> str:
 
 
 def candidate_scope(item: dict[str, Any]) -> set[str]:
-    values: set[str] = set()
-    for key in ("objective_scope", "scope", "environment"):
-        raw = item.get(key)
+    def normalize(raw: object) -> set[str]:
         if isinstance(raw, str) and raw.strip():
-            values.add(raw.strip().lower())
-        elif isinstance(raw, list):
-            values.update(
+            return {raw.strip().lower()}
+        if isinstance(raw, list):
+            return {
                 str(value).strip().lower()
                 for value in raw
                 if isinstance(value, (str, int, float)) and str(value).strip()
-            )
-    return values
+            }
+        return set()
+
+    objective_values = normalize(item.get("objective_scope"))
+    scope_alias_values = normalize(item.get("scope"))
+    if objective_values and scope_alias_values and objective_values != scope_alias_values:
+        return set()
+    if objective_values:
+        objective_values.update(scope_alias_values)
+    elif scope_alias_values:
+        objective_values.update(scope_alias_values)
+
+    environment_values = normalize(item.get("environment"))
+    if objective_values and environment_values:
+        objective_values.intersection_update(environment_values)
+    elif environment_values:
+        objective_values.update(environment_values)
+    return objective_values
 
 
 def is_superseded(item: dict[str, Any]) -> bool:
@@ -148,19 +162,33 @@ def main(argv: list[str]) -> int:
     payload = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
     query_scope: str | None = None
     query_effective_time: float | None = None
+    malformed_query_effective_time = False
+    conflicting_query_scope = False
     if isinstance(payload, list):
         candidates = payload
     elif isinstance(payload, dict):
         raw_candidates = payload.get("candidates")
         candidates = raw_candidates if isinstance(raw_candidates, list) else []
+        objective_scope = payload.get("objective_scope")
+        scope_alias = payload.get("scope")
+        if (
+            isinstance(objective_scope, str)
+            and objective_scope.strip()
+            and isinstance(scope_alias, str)
+            and scope_alias.strip()
+            and objective_scope.strip().lower() != scope_alias.strip().lower()
+        ):
+            conflicting_query_scope = True
         for key in ("objective_scope", "scope", "environment"):
             raw_scope = payload.get(key)
             if isinstance(raw_scope, str) and raw_scope.strip():
                 query_scope = raw_scope.strip().lower()
                 break
-        query_effective_time = parse_effective_time(
-            payload.get("effective_time") or payload.get("as_of")
-        )
+        raw_effective = payload.get("effective_time") or payload.get("as_of")
+        if isinstance(raw_effective, str) and raw_effective.strip():
+            query_effective_time = parse_effective_time(raw_effective)
+            if query_effective_time is None:
+                malformed_query_effective_time = True
     else:
         candidates = []
 
@@ -169,6 +197,22 @@ def main(argv: list[str]) -> int:
     active: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
     for item in normalized:
+        if malformed_query_effective_time:
+            rejected.append(
+                {
+                    "source_id": source_id(item),
+                    "reason": "malformed_query_effective_time",
+                }
+            )
+            continue
+        if conflicting_query_scope:
+            rejected.append(
+                {
+                    "source_id": source_id(item),
+                    "reason": "conflicting_query_scope",
+                }
+            )
+            continue
         if is_superseded(item):
             rejected.append(
                 {
@@ -316,7 +360,11 @@ def main(argv: list[str]) -> int:
         resolved = False
 
     unresolved_reason = None
-    if not active:
+    if malformed_query_effective_time:
+        unresolved_reason = "MALFORMED QUERY EFFECTIVE TIME"
+    elif conflicting_query_scope:
+        unresolved_reason = "CONFLICTING QUERY SCOPE"
+    elif not active:
         unresolved_reason = "NO_ACTIVE_CANDIDATE"
     elif not resolved:
         unresolved_reason = "UNRESOLVED CONTROLLING CONFLICT"
@@ -330,6 +378,8 @@ def main(argv: list[str]) -> int:
         "top_source_ids": top_ids,
         "scopes_considered": scopes,
         "rejected_candidates": rejected,
+        "malformed_query_effective_time": malformed_query_effective_time,
+        "conflicting_query_scope": conflicting_query_scope,
         "superseded_candidates": [
             {
                 "source_id": source_id(item),

@@ -529,3 +529,63 @@ def test_source_only_mapping_and_extra_state_entry_are_rejected() -> None:
 
         with pytest.raises(StateBundleError, match="Unexpected state-control"):
             verify_state_bundle(tampered)
+
+
+def test_state_payload_rejects_xml_credentials_and_invalid_utf8() -> None:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        (source / "xml.xml").write_text(
+            "<password>synthetic-password</password>",
+            encoding="utf-8",
+        )
+        bundle = root / "state.zip"
+        export_state_bundle(source, bundle, "XML redaction")
+        with zipfile.ZipFile(bundle, "r") as archive:
+            dumped = b"\n".join(
+                archive.read(info.filename) for info in archive.infolist() if not info.is_dir()
+            )
+        assert b"synthetic-password" not in dumped
+        assert b"<password>" not in dumped
+
+        invalid = root / "invalid"
+        invalid.mkdir()
+        (invalid / "payload.txt").write_bytes(b"bad-\xff-data")
+        with pytest.raises(StateBundleError, match="UTF-8"):
+            export_state_bundle(invalid, root / "invalid.zip", "Reject invalid UTF-8")
+
+
+def test_state_hmac_covers_resume_control_fields() -> None:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        (source / "payload.txt").write_text("safe payload", encoding="utf-8")
+        bundle = root / "state.zip"
+        export_state_bundle(
+            source,
+            bundle,
+            "Resume control",
+            completed_steps=["completed"],
+            pending_queue=["pending"],
+        )
+
+        staged: dict[str, bytes] = {}
+        with zipfile.ZipFile(bundle, "r") as archive:
+            staged = {
+                info.filename: archive.read(info.filename)
+                for info in archive.infolist()
+                if not info.is_dir()
+            }
+        manifest = json.loads(staged[MANIFEST_NAME].decode("utf-8"))
+        manifest["pending_queue"] = ["tampered"]
+        staged[MANIFEST_NAME] = json.dumps(manifest, sort_keys=True).encode("utf-8")
+
+        tampered = root / "tampered.zip"
+        with zipfile.ZipFile(tampered, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for name, data in sorted(staged.items()):
+                archive.writestr(name, data)
+
+        with pytest.raises(StateBundleError, match="authenticity signature mismatch"):
+            verify_state_bundle(tampered)
