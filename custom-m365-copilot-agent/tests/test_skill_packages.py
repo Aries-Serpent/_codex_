@@ -3770,6 +3770,77 @@ def test_easm_review_fixes_for_cutoff_confidence_and_scope() -> None:
         assert compiler_payload["coverage_status"] == "INCOMPLETE"
         assert compiler_payload["included_ids"] == []
 
+        numeric_compiler_input = root / "numeric-compiler.json"
+        numeric_compiler_output = root / "numeric-context.json"
+        numeric_compiler_input.write_text(
+            json.dumps(
+                {
+                    "objective": "Test objective",
+                    "scope": "test",
+                    "effective_time": 20261212,
+                    "sections": [
+                        {
+                            "source_id": "future",
+                            "status": "active",
+                            "scope": "test",
+                            "effective_time": "2027-01-01T00:00:00Z",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        numeric_compiler = subprocess.run(
+            [
+                sys.executable,
+                str(compiler_script),
+                str(numeric_compiler_input),
+                str(numeric_compiler_output),
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert numeric_compiler.returncode == 0, numeric_compiler.stderr
+        numeric_compiler_payload = json.loads(numeric_compiler_output.read_text(encoding="utf-8"))
+        assert numeric_compiler_payload["coverage_status"] == "INCOMPLETE"
+        assert numeric_compiler_payload["included_ids"] == []
+
+        authority_script = (
+            CATALOG_ROOT / "skills" / "easm-authority-resolver" / "scripts" / "main.py"
+        )
+        numeric_authority_input = root / "numeric-authority.json"
+        numeric_authority_input.write_text(
+            json.dumps(
+                {
+                    "effective_time": 20261212,
+                    "objective_scope": "test",
+                    "candidates": [
+                        {
+                            "source_id": "numeric-cutoff",
+                            "authority_role": "controlling_state",
+                            "scope": "test",
+                            "effective_time": "2026-12-01T00:00:00Z",
+                            "applicable": True,
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        numeric_authority = subprocess.run(
+            [sys.executable, str(authority_script), str(numeric_authority_input)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert numeric_authority.returncode == 0, numeric_authority.stderr
+        numeric_authority_payload = json.loads(numeric_authority.stdout)
+        assert numeric_authority_payload["status"] == "UNRESOLVED"
+        assert numeric_authority_payload["malformed_query_effective_time"] is True
+
         validator_input = root / "validator.json"
         validator_input.write_text(
             json.dumps(
@@ -3868,7 +3939,10 @@ def test_capacity_and_flow_review_fixes() -> None:
         {
             "If": {
                 "type": "If",
-                "actions": {"TrueStep": {"type": "Compose", "runAfter": {}}},
+                "actions": {
+                    "TrueStep": {"type": "Compose", "runAfter": {}},
+                    "TrueStepTwo": {"type": "Compose", "runAfter": {}},
+                },
                 "else": {"actions": {"FalseStep": {"type": "Compose", "runAfter": {}}}},
             }
         }
@@ -3876,13 +3950,17 @@ def test_capacity_and_flow_review_fixes() -> None:
     mermaid = module.render_mermaid("review", [], actions)
     assert "TrueStep --> FalseStep" not in mermaid
     assert "action_1 -->|True| action_2" in mermaid
-    assert "action_1 -->|False| action_3" in mermaid
+    assert "action_2 --> action_3" in mermaid
+    assert "action_1 -->|False| action_4" in mermaid
 
 
 def test_skill_validation_rejects_direct_filesystem_escape_apis() -> None:
     for script_text in (
         'value = open("/etc/passwd").read()\n',
         'from pathlib import Path\nvalue = Path("/etc/passwd").read_bytes()\n',
+        'from pathlib import Path\nPath("/tmp/probe").read_text()\n',
+        'from pathlib import Path\nPath("/tmp/probe").write_text("probe")\n',
+        'from pathlib import Path\nPath("/tmp/probe").write_bytes(b"probe")\n',
     ):
         with pytest.raises(SkillValidationError):
             validate_python_script_safety("filesystem-probe.py", script_text)
@@ -4044,6 +4122,7 @@ def test_d365_checkpoint_adversarial_review_regressions() -> None:
 
         manifest = json.loads(staged[".state/session_startup_packet.json"].decode("utf-8"))
         manifest["pending_queue"] = ["tampered-pending"]
+        manifest["created_at"] = "2026-12-12T00:00:00Z"
         staged[".state/session_startup_packet.json"] = json.dumps(
             manifest,
             sort_keys=True,

@@ -127,7 +127,8 @@ def main(argv: list[str]) -> int:
         )
         return 2
 
-    data = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+    source_path = Path(argv[1])
+    data = json.loads(source_path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         print(
             json.dumps(
@@ -303,7 +304,8 @@ def main(argv: list[str]) -> int:
 
     if len(argv) == 3:
         try:
-            schema = json.loads(Path(argv[2]).read_text(encoding="utf-8"))
+            schema_path = Path(argv[2])
+            schema = json.loads(schema_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             errors.append(f"invalid_schema:{exc}")
         else:

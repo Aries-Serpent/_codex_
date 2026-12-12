@@ -63,7 +63,8 @@ def main(argv: list[str]) -> int:
         )
         return 2
 
-    text = strip_fenced_regions(Path(argv[1]).read_text(encoding="utf-8"))
+    source_path = Path(argv[1])
+    text = strip_fenced_regions(source_path.read_text(encoding="utf-8"))
     heads = [
         "Direct Answer",
         "Evidence",

@@ -264,14 +264,19 @@ def parse_actions(
         branch: str | None = None,
         depth: int = 0,
         branch_parent: str | None = None,
+        branch_predecessor: str | None = None,
     ) -> None:
         if not isinstance(action_map, dict):
             return
+        previous_action_name: str | None = None
         for name, item in action_map.items():
             if not isinstance(item, dict):
                 continue
             action_name = _redact_string(str(name), identity_map)
             action_type = _redact_string(str(item.get("type", "Action")), identity_map)
+            action_branch_predecessor = (
+                previous_action_name if previous_action_name is not None else branch_predecessor
+            )
             actions.append(
                 {
                     "name": action_name,
@@ -280,8 +285,10 @@ def parse_actions(
                     "branch": branch,
                     "depth": depth,
                     "branch_parent": branch_parent,
+                    "branch_predecessor": action_branch_predecessor,
                 }
             )
+            previous_action_name = action_name
 
             compact_type = action_type.lower()
             if compact_type == "if":
@@ -289,6 +296,7 @@ def parse_actions(
                     item.get("actions"),
                     "True",
                     depth + 1,
+                    action_name,
                     action_name,
                 )
                 else_value = item.get("else")
@@ -299,9 +307,16 @@ def parse_actions(
                             "False",
                             depth + 1,
                             action_name,
+                            action_name,
                         )
                     else:
-                        visit(else_value, "False", depth + 1, action_name)
+                        visit(
+                            else_value,
+                            "False",
+                            depth + 1,
+                            action_name,
+                            action_name,
+                        )
             elif compact_type == "switch":
                 cases = item.get("cases")
                 if isinstance(cases, dict):
@@ -312,6 +327,7 @@ def parse_actions(
                                 f"Case {case_name}",
                                 depth + 1,
                                 action_name,
+                                action_name,
                             )
                 default_value = item.get("default")
                 if isinstance(default_value, dict):
@@ -321,13 +337,32 @@ def parse_actions(
                             "Default",
                             depth + 1,
                             action_name,
+                            action_name,
                         )
                     else:
-                        visit(default_value, "Default", depth + 1, action_name)
+                        visit(
+                            default_value,
+                            "Default",
+                            depth + 1,
+                            action_name,
+                            action_name,
+                        )
             elif compact_type in {"foreach", "until", "scope"}:
-                visit(item.get("actions"), branch, depth + 1, branch_parent)
+                visit(
+                    item.get("actions"),
+                    branch,
+                    depth + 1,
+                    branch_parent,
+                    action_name,
+                )
             elif isinstance(item.get("actions"), dict):
-                visit(item.get("actions"), branch, depth + 1, branch_parent)
+                visit(
+                    item.get("actions"),
+                    branch,
+                    depth + 1,
+                    branch_parent,
+                    action_name,
+                )
 
     visit(value)
     return actions
@@ -589,7 +624,18 @@ def render_mermaid(
             branch_parent = action.get("branch_parent")
             parent_id = node_ids.get(str(branch_parent)) if isinstance(branch_parent, str) else None
             if branch is not None and parent_id:
-                lines.append(f"  {parent_id} -->|{branch}| {node}")
+                branch_predecessor = action.get("branch_predecessor")
+                predecessor_id = (
+                    node_ids.get(str(branch_predecessor))
+                    if isinstance(branch_predecessor, str)
+                    else None
+                )
+                if predecessor_id and predecessor_id != parent_id:
+                    lines.append(f"  {predecessor_id} --> {node}")
+                elif predecessor_id:
+                    lines.append(f"  {parent_id} -->|{branch}| {node}")
+                else:
+                    lines.append(f"  {parent_id} -->|{branch}| {node}")
             elif (
                 previous_action is not None
                 and previous_action.get("branch") is not None
@@ -756,7 +802,8 @@ def main() -> int:
     if args.output == "-":
         print(text, end="")
     else:
-        Path(args.output).write_text(text, encoding="utf-8")
+        output_path = Path(args.output)
+        output_path.write_text(text, encoding="utf-8")
     return 0
 
 

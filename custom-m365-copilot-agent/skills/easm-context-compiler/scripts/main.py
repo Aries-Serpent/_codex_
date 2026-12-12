@@ -185,11 +185,14 @@ def main(argv: list[str]) -> int:
     unresolved_conflict_records: list[dict[str, Any]] = []
     coverage_gaps: list[str] = []
     requested_scope = scope.strip().lower()
-    malformed_effective_time = (
-        isinstance(effective_raw, str)
-        and bool(effective_raw.strip())
-        and requested_effective is None
-    )
+    if effective_raw is not None and not isinstance(effective_raw, str):
+        malformed_effective_time = True
+    else:
+        malformed_effective_time = (
+            isinstance(effective_raw, str)
+            and bool(effective_raw.strip())
+            and requested_effective is None
+        )
     if malformed_effective_time:
         coverage_gaps.append("Effective time is malformed and cannot scope evidence.")
 

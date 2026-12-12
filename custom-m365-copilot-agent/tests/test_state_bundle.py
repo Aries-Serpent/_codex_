@@ -580,6 +580,8 @@ def test_state_hmac_covers_resume_control_fields() -> None:
             }
         manifest = json.loads(staged[MANIFEST_NAME].decode("utf-8"))
         manifest["pending_queue"] = ["tampered"]
+        manifest["created_at"] = "2026-12-12T00:00:00Z"
+        manifest["incident_id"] = "tampered-incident"
         staged[MANIFEST_NAME] = json.dumps(manifest, sort_keys=True).encode("utf-8")
 
         tampered = root / "tampered.zip"

@@ -159,7 +159,8 @@ def main(argv: list[str]) -> int:
         )
         return 2
 
-    payload = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+    source_path = Path(argv[1])
+    payload = json.loads(source_path.read_text(encoding="utf-8"))
     query_scope: str | None = None
     query_effective_time: float | None = None
     malformed_query_effective_time = False
@@ -185,7 +186,9 @@ def main(argv: list[str]) -> int:
                 query_scope = raw_scope.strip().lower()
                 break
         raw_effective = payload.get("effective_time") or payload.get("as_of")
-        if isinstance(raw_effective, str) and raw_effective.strip():
+        if raw_effective is not None and not isinstance(raw_effective, str):
+            malformed_query_effective_time = True
+        elif isinstance(raw_effective, str) and raw_effective.strip():
             query_effective_time = parse_effective_time(raw_effective)
             if query_effective_time is None:
                 malformed_query_effective_time = True

@@ -227,6 +227,10 @@ def validate_python_script_safety(name: str, text: str) -> None:
                 and node.func.attr
                 in {
                     "read_bytes",
+                    "read_text",
+                    "write_bytes",
+                    "write_text",
+                    "open",
                     "unlink",
                     "rmdir",
                     "rename",

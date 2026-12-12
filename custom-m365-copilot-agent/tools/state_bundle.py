@@ -514,18 +514,8 @@ def _authenticity_signature(
     ledger_sha256: str,
     signing_key: bytes,
 ) -> str:
-    scope = {
-        "schema_version": manifest.get("schema_version"),
-        "iteration": manifest.get("iteration"),
-        "objective": manifest.get("objective"),
-        "completed_steps": manifest.get("completed_steps", []),
-        "pending_queue": manifest.get("pending_queue", []),
-        "constraints": manifest.get("constraints", {}),
-        "ledger": manifest.get("ledger", LEDGER_NAME),
-        "file_roles": manifest.get("file_roles"),
-        "file_hashes": manifest.get("file_hashes"),
-        "ledger_sha256": ledger_sha256,
-    }
+    scope = {str(key): value for key, value in manifest.items() if str(key) != "authenticity"}
+    scope["ledger_sha256"] = ledger_sha256
     canonical = json.dumps(
         scope,
         sort_keys=True,
