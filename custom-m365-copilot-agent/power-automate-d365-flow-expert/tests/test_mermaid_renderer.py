@@ -58,6 +58,46 @@ def test_mermaid_labels_run_after_statuses() -> None:
     assert "Succeeded, Skipped" in mermaid
 
 
+def test_if_branch_sibling_actions_are_sequenced() -> None:
+    definition = {
+        "triggers": {"Manual": {"type": "Request", "inputs": {}}},
+        "actions": {
+            "Decision": {
+                "type": "If",
+                "runAfter": {},
+                "actions": {
+                    "TrueOne": {"type": "Compose", "runAfter": {}},
+                    "TrueTwo": {"type": "Compose", "runAfter": {}},
+                },
+                "else": {
+                    "actions": {
+                        "FalseOne": {"type": "Compose", "runAfter": {}},
+                    }
+                },
+            }
+        },
+    }
+    flow = parse_flow_definition(definition, fallback_name="Branch Sequencing")
+    assert flow is not None
+    mermaid = generate_mermaid(flow)
+    assert "subgraph if_" in mermaid
+    assert "True" in mermaid
+    assert "False" in mermaid
+
+    lines = mermaid.splitlines()
+    true_one_id = next(
+        (line.strip().split("[", 1)[0].strip() for line in lines if "TrueOne" in line),
+        None,
+    )
+    true_two_id = next(
+        (line.strip().split("[", 1)[0].strip() for line in lines if "TrueTwo" in line),
+        None,
+    )
+    assert true_one_id is not None
+    assert true_two_id is not None
+    assert f"{true_one_id} --> {true_two_id}" in mermaid
+
+
 def test_switch_container_renderer() -> None:
     definition = {
         "triggers": {

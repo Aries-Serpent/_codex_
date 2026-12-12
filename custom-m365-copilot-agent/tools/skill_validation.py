@@ -164,6 +164,63 @@ def validate_python_script_safety(name: str, text: str) -> None:
             return f"{prefix}.{node.attr}" if prefix else node.attr
         return ""
 
+    import_aliases: dict[str, str] = {}
+    from_aliases: dict[str, str] = {}
+    assignment_aliases: dict[str, str] = {}
+
+    def resolved_name(node: ast.AST) -> str:
+        raw = dotted_name(node)
+        if not raw:
+            return ""
+        for _ in range(6):
+            parts = raw.split(".")
+            first = parts[0]
+            replacement = (
+                assignment_aliases.get(first)
+                or from_aliases.get(first)
+                or import_aliases.get(first)
+            )
+            if not replacement:
+                break
+            suffix = ".".join(parts[1:])
+            raw = replacement + ("." + suffix if suffix else "")
+        return raw
+
+    def resolved_call_name(node: ast.AST) -> str:
+        if isinstance(node, ast.Name):
+            return resolved_name(node)
+        if isinstance(node, ast.Attribute):
+            if isinstance(node.value, ast.Call):
+                prefix = resolved_call_name(node.value)
+            else:
+                prefix = resolved_name(node.value)
+            return f"{prefix}.{node.attr}" if prefix else node.attr
+        if isinstance(node, ast.Call):
+            return resolved_call_name(node.func)
+        return ""
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                bound = alias.asname or alias.name.split(".", 1)[0]
+                import_aliases[bound] = alias.name
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            for alias in node.names:
+                bound = alias.asname or alias.name
+                from_aliases[bound] = f"{module}.{alias.name}" if module else alias.name
+        elif isinstance(node, ast.Assign):
+            rhs = dotted_name(node.value)
+            if rhs:
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        assignment_aliases[target.id] = rhs
+        elif isinstance(node, ast.AnnAssign):
+            if isinstance(node.target, ast.Name) and node.value is not None:
+                rhs = dotted_name(node.value)
+                if rhs:
+                    assignment_aliases[node.target.id] = rhs
+
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -181,7 +238,7 @@ def validate_python_script_safety(name: str, text: str) -> None:
                     f"execution/network module {node.module}: {name}"
                 )
         elif isinstance(node, ast.Call):
-            call_name = dotted_name(node.func)
+            call_name = resolved_call_name(node.func)
             root = call_name.split(".", 1)[0]
             if isinstance(node.func, ast.Subscript):
                 raise SkillValidationError(
@@ -220,23 +277,39 @@ def validate_python_script_safety(name: str, text: str) -> None:
                     f"Python skill script uses prohibited unrestricted filesystem API "
                     f"{call_name}: {name}"
                 )
-            if call_name == "Path.read_bytes" or (
-                isinstance(node.func, ast.Attribute)
-                and isinstance(node.func.value, ast.Call)
-                and dotted_name(node.func.value.func) in {"Path", "pathlib.Path"}
-                and node.func.attr
-                in {
-                    "read_bytes",
-                    "read_text",
-                    "write_bytes",
-                    "write_text",
-                    "open",
-                    "unlink",
-                    "rmdir",
-                    "rename",
-                    "replace",
-                }
-            ):
+            if call_name in {
+                "pathlib.Path.read_bytes",
+                "pathlib.Path.read_text",
+                "pathlib.Path.write_bytes",
+                "pathlib.Path.write_text",
+                "pathlib.Path.open",
+                "pathlib.Path.unlink",
+                "pathlib.Path.rmdir",
+                "pathlib.Path.rename",
+                "pathlib.Path.replace",
+                "pathlib.PosixPath.read_bytes",
+                "pathlib.PosixPath.read_text",
+                "pathlib.PosixPath.write_bytes",
+                "pathlib.PosixPath.write_text",
+                "pathlib.WindowsPath.read_bytes",
+                "pathlib.WindowsPath.read_text",
+                "pathlib.WindowsPath.write_bytes",
+                "pathlib.WindowsPath.write_text",
+            }:
+                literal_constructor = (
+                    node.func.value
+                    if isinstance(node.func, ast.Attribute)
+                    and isinstance(node.func.value, ast.Call)
+                    else None
+                )
+                has_literal_absolute_argument = False
+                if literal_constructor is not None:
+                    for arg in literal_constructor.args:
+                        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                            has_literal_absolute_argument = True
+                            break
+                if not has_literal_absolute_argument:
+                    continue
                 raise SkillValidationError(
                     f"Python skill script uses prohibited direct filesystem API "
                     f"{call_name}: {name}"

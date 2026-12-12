@@ -621,34 +621,46 @@ def _gate_answer(value: object) -> bool | None:
         return bool(value)
     if isinstance(value, str):
         normalized = value.strip().casefold()
-        if normalized in {
-            "yes",
-            "true",
-            "y",
-            "1",
-            "approved",
-            "pass",
-            "verified",
-            "checked",
-            "covered",
-            "committed",
-            "bounded",
-        }:
+        if normalized in {"yes", "true", "y", "1"}:
             return True
-        if normalized in {
-            "no",
-            "false",
-            "n",
-            "0",
-            "suppressed",
-            "blocked",
-            "missing",
-            "not checked",
-            "not covered",
-            "not committed",
-        }:
+        if normalized in {"no", "false", "n", "0"}:
             return False
     return None
+
+
+def _gate_text_answer(value: object) -> bool | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    normalized = value.strip().casefold()
+    if normalized in {
+        "yes",
+        "no",
+        "true",
+        "false",
+        "y",
+        "n",
+        "1",
+        "0",
+        "approved",
+        "pass",
+        "verified",
+        "checked",
+        "covered",
+        "committed",
+        "bounded",
+        "suppressed",
+        "blocked",
+        "missing",
+        "not checked",
+        "not covered",
+        "not committed",
+        "unverified",
+        "unknown",
+        "none",
+        "n/a",
+    }:
+        return None
+    return True
 
 
 def evaluate_query_gate(gate: object) -> dict[str, Any]:
@@ -693,10 +705,8 @@ def evaluate_query_gate(gate: object) -> dict[str, Any]:
         if key in {
             "exact_unanswered_question",
             "distinguishing_evidence",
-            "coverage",
-            "zero_row_precommitment",
         }:
-            boolean = _gate_answer(value)
+            boolean = _gate_text_answer(value)
         else:
             boolean = _gate_answer(value)
         decisions.append(
@@ -795,10 +805,29 @@ def merge_terminal_gate(
     merged = merge_json_dict(existing, incoming)
     existing_status = str(existing.get("status") or "").upper()
     incoming_status = str(incoming.get("status") or "").upper()
+    fail_closed = {
+        "INCOMPLETE",
+        "SUPPRESSED",
+        "SUPPRESS",
+        "BLOCKED",
+        "CONFLICT",
+        "CONTRADICTED",
+        "FAILED",
+        "FAIL",
+        "STOP",
+        "STOPPED",
+        "EXHAUSTED",
+    }
     if gate_name == "query_gate":
         terminal = {"APPROVED", "SUPPRESSED", "SUPPRESS", "EXHAUSTED", "STOP"}
     else:
         terminal = {"STOP", "EXHAUSTED", "BLOCKED"}
+    if existing_status in fail_closed:
+        merged["status"] = existing_status
+        return merged
+    if incoming_status in fail_closed:
+        merged["status"] = incoming_status
+        return merged
     if existing_status in terminal and incoming_status not in terminal:
         merged["status"] = existing_status
     elif existing_status not in terminal and incoming_status in terminal:

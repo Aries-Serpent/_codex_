@@ -541,19 +541,56 @@ def test_state_payload_rejects_xml_credentials_and_invalid_utf8() -> None:
             encoding="utf-8",
         )
         bundle = root / "state.zip"
-        export_state_bundle(source, bundle, "XML redaction")
-        with zipfile.ZipFile(bundle, "r") as archive:
-            dumped = b"\n".join(
-                archive.read(info.filename) for info in archive.infolist() if not info.is_dir()
-            )
-        assert b"synthetic-password" not in dumped
-        assert b"<password>" not in dumped
+        with pytest.raises(StateBundleError, match="XML/HTML"):
+            export_state_bundle(source, bundle, "Reject XML payload")
 
         invalid = root / "invalid"
         invalid.mkdir()
         (invalid / "payload.txt").write_bytes(b"bad-\xff-data")
         with pytest.raises(StateBundleError, match="UTF-8"):
             export_state_bundle(invalid, root / "invalid.zip", "Reject invalid UTF-8")
+
+
+def test_state_structured_xml_html_and_role_metadata_are_rejected_or_redacted() -> None:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+
+        for filename, payload in (
+            ("credential.xml", '<password value="supersecret"/>'),
+            ("credential.html", '<input name="password" value="supersecret">'),
+        ):
+            source = root / ("source_" + filename.replace(".", "_"))
+            source.mkdir()
+            (source / filename).write_text(payload, encoding="utf-8")
+            with pytest.raises(StateBundleError, match="XML/HTML"):
+                export_state_bundle(source, root / f"{filename}.zip", "Reject structured markup")
+
+        plain_source = root / "plain"
+        plain_source.mkdir()
+        (plain_source / "payload.txt").write_text(
+            '<password value="supersecret"/>\n<input name="password" value="supersecret">',
+            encoding="utf-8",
+        )
+        plain_bundle = root / "plain.zip"
+        export_state_bundle(plain_source, plain_bundle, "Redact structured markup")
+        with zipfile.ZipFile(plain_bundle, "r") as archive:
+            dumped = b"\n".join(
+                archive.read(info.filename) for info in archive.infolist() if not info.is_dir()
+            )
+        assert b"supersecret" not in dumped
+        assert b"<password" not in dumped
+        assert b"<input" not in dumped
+
+        role_source = root / "role"
+        role_source.mkdir()
+        (role_source / "payload.txt").write_text("payload", encoding="utf-8")
+        with pytest.raises(StateBundleError, match="PII or secret-shaped"):
+            export_state_bundle(
+                role_source,
+                root / "role-secret.zip",
+                "Reject secret role",
+                file_roles={"payload.txt": "api_key=synthetic-secret"},
+            )
 
 
 def test_state_hmac_covers_resume_control_fields() -> None:

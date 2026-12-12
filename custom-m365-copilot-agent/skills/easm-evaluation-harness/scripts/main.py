@@ -51,6 +51,15 @@ def strip_fenced_regions(text: str) -> str:
     return "\n".join(visible)
 
 
+def strip_html_comments(text: str) -> str:
+    """Remove paired and unterminated HTML comments before structural validation."""
+    text = re.sub(r"(?is)<!--.*?-->", "", text)
+    comment_start = text.find("<!--")
+    if comment_start >= 0:
+        text = text[:comment_start]
+    return text
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print(
@@ -65,6 +74,7 @@ def main(argv: list[str]) -> int:
 
     source_path = Path(argv[1])
     text = strip_fenced_regions(source_path.read_text(encoding="utf-8"))
+    text = strip_html_comments(text)
     heads = [
         "Direct Answer",
         "Evidence",

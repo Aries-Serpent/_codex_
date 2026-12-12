@@ -106,6 +106,22 @@ XML_CREDENTIAL_PATTERN = re.compile(
     r")\b[^>]*>.*?</(?P=tag)>",
     re.IGNORECASE | re.DOTALL,
 )
+XML_CREDENTIAL_ATTRIBUTE_PATTERN = re.compile(
+    r"<(?:password|passwd|secret|api[_-]?key|private[_-]?key|"
+    r"access[_-]?token|refresh[_-]?token|bearer[_-]?token|"
+    r"authorization|credential|client[_-]?secret|signing[_-]?key|"
+    r"shared[_-]?access[_-]?signature)\b[^<>]*>",
+    re.IGNORECASE,
+)
+HTML_CREDENTIAL_ATTRIBUTE_PATTERN = re.compile(
+    r"<[^<>]*\b(?:name|id|type|autocomplete)\s*=\s*[\"']?"
+    r"(?:password|passwd|secret|api[_-]?key|private[_-]?key|"
+    r"access[_-]?token|refresh[_-]?token|bearer[_-]?token|"
+    r"authorization|credential|client[_-]?secret|signing[_-]?key|"
+    r"shared[_-]?access[_-]?signature)[^<>]*>",
+    re.IGNORECASE,
+)
+STRUCTURED_TAG_PATTERN = re.compile(r"<[^<>]+>", re.DOTALL)
 CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(r"""(?ix)
     (?<![a-z0-9_-])
     (?P<name>
@@ -284,6 +300,32 @@ def is_secret_key(key: object) -> bool:
 
 def sanitize_text(value: str) -> str:
     value = XML_CREDENTIAL_PATTERN.sub("[REDACTED]", value)
+    value = XML_CREDENTIAL_ATTRIBUTE_PATTERN.sub("[REDACTED]", value)
+    value = HTML_CREDENTIAL_ATTRIBUTE_PATTERN.sub("[REDACTED]", value)
+
+    def replace_structured_tag(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        name_match = re.match(r"<\s*/?\s*([A-Za-z][A-Za-z0-9:_-]*)", tag)
+        tag_name = name_match.group(1) if name_match else ""
+        if is_secret_key(tag_name):
+            return "[REDACTED]"
+        for attribute_match in re.finditer(
+            r"(?:name|id|type|autocomplete|class)\s*=\s*[\"']([^\"']+)[\"']",
+            tag,
+            re.IGNORECASE,
+        ):
+            if is_secret_key(attribute_match.group(1)):
+                return "[REDACTED]"
+        for attribute_match in re.finditer(
+            r"([A-Za-z][A-Za-z0-9_-]*)\s*=\s*[\"'][^\"']*[\"']",
+            tag,
+            re.IGNORECASE,
+        ):
+            if is_secret_key(attribute_match.group(1)):
+                return "[REDACTED]"
+        return tag
+
+    value = STRUCTURED_TAG_PATTERN.sub(replace_structured_tag, value)
     value = PRIVATE_KEY_PATTERN.sub("[REDACTED]", value)
     value = BEARER_PATTERN.sub("[REDACTED]", value)
     value = JWT_PATTERN.sub("[REDACTED]", value)
@@ -375,6 +417,8 @@ def sanitize_filename(name: str) -> str:
 
 def sanitize_payload(name: str, data: bytes) -> bytes:
     suffix = PurePosixPath(name).suffix.lower()
+    if suffix in {".xml", ".html", ".htm"}:
+        raise CheckpointError(f"Structured XML/HTML checkpoint payload is prohibited: {name}")
     if suffix not in TEXT_SUFFIXES:
         raise CheckpointError(f"Binary or unsupported checkpoint payload is prohibited: {name}")
     try:
@@ -663,7 +707,12 @@ def load_existing_state(source: Path) -> tuple[dict[str, Any] | None, list[dict[
             ) from exc
         if not isinstance(entry, dict):
             raise CheckpointError(f"Existing state ledger line {line_number} must be a JSON object")
-        ledger_entries.append(entry)
+        sanitized_entry = sanitize_object(entry)
+        if not isinstance(sanitized_entry, dict):
+            raise CheckpointError(
+                f"Existing state ledger line {line_number} must remain a JSON object"
+            )
+        ledger_entries.append(sanitized_entry)
     return packet, ledger_entries
 
 
@@ -1118,7 +1167,7 @@ def verify_archive(
     if scheme == "hmac-sha256" and resolved_signing_key is None:
         raise CheckpointError(
             "HMAC-signed checkpoint requires an approved signing key "
-            "from D365_CHECKPOINT_SIGNING_KEY or an allowed signing-key file"
+            "from an allowed signing-key file"
         )
     expected_signature = authenticity_signature(
         manifest,

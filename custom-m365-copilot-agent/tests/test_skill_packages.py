@@ -545,11 +545,40 @@ def test_d365_security_redaction_gate_and_control_fields() -> None:
             "distinguishing_evidence": "Audit operation membership",
             "prior_collection_checked": True,
             "coverage_verified": True,
-            "zero_row_precommitted": "absence means retention or scope mismatch",
+            "zero_row_precommitted": True,
             "material_impact": True,
         }
     )
-    assert approved["status"] == "INCOMPLETE"
+    assert approved["status"] == "APPROVED"
+
+    narrative_gate = module.evaluate_query_gate(
+        {
+            "exact_unanswered_question": "pass",
+            "distinguishing_evidence": "verified",
+            "prior_collection_checked": True,
+            "coverage_verified": True,
+            "zero_row_precommitted": True,
+            "material_impact": "approved",
+        }
+    )
+    assert narrative_gate["status"] == "INCOMPLETE"
+
+    assert (
+        module.merge_terminal_gate(
+            {"status": "APPROVED"},
+            {"status": "INCOMPLETE"},
+            gate_name="query_gate",
+        )["status"]
+        == "INCOMPLETE"
+    )
+    assert (
+        module.merge_terminal_gate(
+            {"status": "SUPPRESSED"},
+            {"status": "APPROVED"},
+            gate_name="query_gate",
+        )["status"]
+        == "SUPPRESSED"
+    )
 
     suppressed = module.evaluate_query_gate(
         {
@@ -3593,6 +3622,7 @@ def test_d365_checkpoint_no_key_and_complete_state_reuse() -> None:
                     "event": "prior_event",
                     "timestamp": "1980-01-01T00:00:00Z",
                     "iteration": 1,
+                    "details": "api_key=synthetic-ledger-secret",
                 }
             )
             + "\n",
@@ -3634,6 +3664,158 @@ def test_d365_checkpoint_no_key_and_complete_state_reuse() -> None:
         assert manifest["completed_steps"] == ["Prior step"]
         assert "prior_event" in ledger
         assert "d365_checkpoint_export" in ledger
+        assert "synthetic-ledger-secret" not in ledger
+        assert "api_key" not in ledger
+
+
+def test_d365_checkpoint_rejects_structured_xml_html_and_redacts_attributes() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-rca-deliverables-checkpoint"
+        / "scripts"
+        / "build_checkpoint_bundle.py"
+    )
+    spec = importlib.util.spec_from_file_location("d365_checkpoint_xml_probe", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    xml_probe = '<password value="supersecret"/>'
+    html_probe = '<input name="password" value="supersecret">'
+    assert "supersecret" not in module.sanitize_text(xml_probe)
+    assert "supersecret" not in module.sanitize_text(html_probe)
+
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        (source / "evidence_register.json").write_text(
+            json.dumps(
+                {
+                    "incident_id": "INC-XML",
+                    "objective": "Reject structured markup",
+                    "claims": [],
+                    "hypotheses": [],
+                    "remaining_actions": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        for name in (
+            "Checkpoint_INC-XML_v1.md",
+            "RCA_INC-XML_v1.md",
+            "Guide_INC-XML_v1.md",
+            "Requester_Response_INC-XML.md",
+            "Internal_Tech_Note_INC-XML.md",
+        ):
+            (source / name).write_text("# Synthetic checkpoint\n", encoding="utf-8")
+        (source / "credential.xml").write_text(xml_probe, encoding="utf-8")
+        bundle = root / "credential.zip"
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "build",
+                "--source",
+                str(source),
+                "--output",
+                str(bundle),
+                "--incident-id",
+                "INC-XML",
+                "--version",
+                "1",
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 1
+        assert "Structured XML/HTML checkpoint payload is prohibited" in result.stderr
+        assert not bundle.exists()
+
+
+def test_d365_checkpoint_does_not_implicitly_trust_environment_signing_key() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-rca-deliverables-checkpoint"
+        / "scripts"
+        / "build_checkpoint_bundle.py"
+    )
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        source = root / "source"
+        source.mkdir()
+        (source / "evidence_register.json").write_text(
+            json.dumps(
+                {
+                    "incident_id": "INC-ENVKEY",
+                    "objective": "Environment signing key",
+                    "claims": [],
+                    "hypotheses": [],
+                    "remaining_actions": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        for name in (
+            "Checkpoint_INC-ENVKEY_v1.md",
+            "RCA_INC-ENVKEY_v1.md",
+            "Guide_INC-ENVKEY_v1.md",
+            "Requester_Response_INC-ENVKEY.md",
+            "Internal_Tech_Note_INC-ENVKEY.md",
+        ):
+            (source / name).write_text("# Synthetic checkpoint\n", encoding="utf-8")
+
+        bundle = root / "Checkpoint_INC-ENVKEY_v1.zip"
+        env = os.environ.copy()
+        env["D365_CHECKPOINT_SIGNING_KEY"] = "test-only-environment-signing-key-32bytes"
+        build_result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "build",
+                "--source",
+                str(source),
+                "--output",
+                str(bundle),
+                "--incident-id",
+                "INC-ENVKEY",
+                "--version",
+                "1",
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=30,
+        )
+        assert build_result.returncode == 0, build_result.stderr
+        with zipfile.ZipFile(bundle, "r") as archive:
+            manifest = json.loads(
+                archive.read(".state/session_startup_packet.json").decode("utf-8")
+            )
+        assert manifest["authenticity"]["scheme"] == "sha256-integrity"
+
+        verify_result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "verify",
+                "--bundle",
+                str(bundle),
+                "--json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=30,
+        )
+        assert verify_result.returncode == 0, verify_result.stderr
 
 
 def test_d365_evidence_review_fixes_for_paths_aliases_and_gate() -> None:
@@ -3954,6 +4136,40 @@ def test_capacity_and_flow_review_fixes() -> None:
     assert "action_1 -->|False| action_4" in mermaid
 
 
+def test_easm_harness_rejects_required_headings_in_html_comments() -> None:
+    script = CATALOG_ROOT / "skills" / "easm-evaluation-harness" / "scripts" / "main.py"
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        response = root / "response.txt"
+        response.write_text(
+            "<!--\n"
+            "## Direct Answer\n"
+            "## Evidence\n"
+            "## Verified Facts\n"
+            "## Inferences\n"
+            "## Assumptions\n"
+            "## Gaps\n"
+            "## Next Actions\n"
+            "## Confidence & Source Assessment\n"
+            "- Known / Verified: 60%\n"
+            "- Inferred / Observed: 30%\n"
+            "- Assumed / Unverified: 10%\n"
+            "-->\n",
+            encoding="utf-8",
+        )
+        result = subprocess.run(
+            [sys.executable, str(script), str(response)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 1
+        payload = json.loads(result.stdout)
+        assert payload["status"] == "FAIL"
+        assert "required heading count invalid" in payload["errors"]
+
+
 def test_skill_validation_rejects_direct_filesystem_escape_apis() -> None:
     for script_text in (
         'value = open("/etc/passwd").read()\n',
@@ -3961,6 +4177,8 @@ def test_skill_validation_rejects_direct_filesystem_escape_apis() -> None:
         'from pathlib import Path\nPath("/tmp/probe").read_text()\n',
         'from pathlib import Path\nPath("/tmp/probe").write_text("probe")\n',
         'from pathlib import Path\nPath("/tmp/probe").write_bytes(b"probe")\n',
+        'from pathlib import Path as P\nP("/tmp/probe").read_text()\n',
+        'p = open\np("/tmp/probe", "w").write("probe")\n',
     ):
         with pytest.raises(SkillValidationError):
             validate_python_script_safety("filesystem-probe.py", script_text)

@@ -1067,8 +1067,9 @@ def generate_mermaid(flow_or_report: Mapping[str, Any]) -> str:
             items: Iterable[dict[str, object]],
             parent_id: str,
         ) -> None:
+            current_parent = parent_id
             for action in items:
-                render_action(action, parent_id)
+                current_parent = render_action(action, current_parent)
 
         actions = flow.get("actions")
         action_items = actions if isinstance(actions, list) else []

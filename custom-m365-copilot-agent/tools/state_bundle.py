@@ -104,6 +104,22 @@ XML_CREDENTIAL_PATTERN = re.compile(
     r")\b[^>]*>.*?</(?P=tag)>",
     re.IGNORECASE | re.DOTALL,
 )
+XML_CREDENTIAL_ATTRIBUTE_PATTERN = re.compile(
+    r"<(?:password|passwd|secret|api[_-]?key|private[_-]?key|"
+    r"access[_-]?token|refresh[_-]?token|bearer[_-]?token|"
+    r"authorization|credential|client[_-]?secret|signing[_-]?key|"
+    r"shared[_-]?access[_-]?signature)\b[^<>]*>",
+    re.IGNORECASE,
+)
+HTML_CREDENTIAL_ATTRIBUTE_PATTERN = re.compile(
+    r"<[^<>]*\b(?:name|id|type|autocomplete)\s*=\s*[\"']?"
+    r"(?:password|passwd|secret|api[_-]?key|private[_-]?key|"
+    r"access[_-]?token|refresh[_-]?token|bearer[_-]?token|"
+    r"authorization|credential|client[_-]?secret|signing[_-]?key|"
+    r"shared[_-]?access[_-]?signature)[^<>]*>",
+    re.IGNORECASE,
+)
+STRUCTURED_TAG_PATTERN = re.compile(r"<[^<>]+>", re.DOTALL)
 JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")
 AWS_ACCESS_KEY_PATTERN = re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")
 GITHUB_TOKEN_PATTERN = re.compile(
@@ -275,6 +291,34 @@ def _is_secret_key(key: object) -> bool:
 
 def _redact_sensitive_text(value: str) -> str:
     value = XML_CREDENTIAL_PATTERN.sub("[REDACTED]", value)
+    value = XML_CREDENTIAL_ATTRIBUTE_PATTERN.sub("[REDACTED]", value)
+    value = HTML_CREDENTIAL_ATTRIBUTE_PATTERN.sub("[REDACTED]", value)
+
+    def replace_structured_tag(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        name_match = re.match(r"<\s*/?\s*([A-Za-z][A-Za-z0-9:_-]*)", tag)
+        tag_name = name_match.group(1) if name_match else ""
+        if _is_secret_key(tag_name):
+            return "[REDACTED]"
+        for attribute_match in re.finditer(
+            r"(?:name|id|type|autocomplete|class)\s*=\s*[\"']([^\"']+)[\"']",
+            tag,
+            re.IGNORECASE,
+        ):
+            attribute_value = attribute_match.group(1)
+            if _is_secret_key(attribute_value):
+                return "[REDACTED]"
+        for attribute_match in re.finditer(
+            r"([A-Za-z][A-Za-z0-9_-]*)\s*=\s*[\"'][^\"']*[\"']",
+            tag,
+            re.IGNORECASE,
+        ):
+            attribute_name = attribute_match.group(1)
+            if _is_secret_key(attribute_name):
+                return "[REDACTED]"
+        return tag
+
+    value = STRUCTURED_TAG_PATTERN.sub(replace_structured_tag, value)
     value = PRIVATE_KEY_PATTERN.sub("[REDACTED]", value)
     value = BEARER_VALUE_PATTERN.sub("[REDACTED]", value)
     value = JWT_PATTERN.sub("[REDACTED]", value)
@@ -429,6 +473,8 @@ def sanitize_payload_bytes(name: str, data: bytes) -> bytes:
     if not isinstance(data, bytes):
         raise StateBundleError(f"State payload must be bytes: {name}")
     suffix = PurePosixPath(name).suffix.lower()
+    if suffix in {".xml", ".html", ".htm"}:
+        raise StateBundleError(f"Structured XML/HTML state payload is prohibited: {name}")
     if suffix not in TEXT_SUFFIXES:
         raise StateBundleError(f"Binary or unsupported state-bundle payload is prohibited: {name}")
     if data.startswith(b"\xff\xfe") or data.startswith(b"\xfe\xff"):
@@ -451,6 +497,8 @@ def _sanitize_payload_name(name: str) -> str:
 def _contains_sensitive_text(text: str) -> bool:
     if (
         XML_CREDENTIAL_PATTERN.search(text)
+        or XML_CREDENTIAL_ATTRIBUTE_PATTERN.search(text)
+        or HTML_CREDENTIAL_ATTRIBUTE_PATTERN.search(text)
         or EMAIL_PATTERN.search(text)
         or US_PHONE_PATTERN.search(text)
         or INTERNATIONAL_PHONE_PATTERN.search(text)
@@ -559,6 +607,19 @@ def _normalize_role_mapping(
 ) -> dict[str, str]:
     if file_roles is None:
         return {}
+
+    def normalize_role(raw_role: object) -> str:
+        role = str(raw_role or "artifact").strip() or "artifact"
+        if len(role) > 64:
+            raise StateBundleError("State file role exceeds 64 characters")
+        if "\n" in role or "\r" in role or "\x00" in role:
+            raise StateBundleError("State file role contains prohibited control characters")
+        if _contains_sensitive_text(role):
+            raise StateBundleError("State file role contains PII or secret-shaped text")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_. /-]*", role):
+            raise StateBundleError("State file role contains prohibited characters")
+        return role
+
     if isinstance(file_roles, Mapping):
         normalized: dict[str, str] = {}
         for raw_name, raw_role in file_roles.items():
@@ -567,7 +628,7 @@ def _normalize_role_mapping(
                 role = raw_role.get("role")
             else:
                 role = raw_role
-            normalized[name] = str(role or "artifact").strip() or "artifact"
+            normalized[name] = normalize_role(role)
         return dict(sorted(normalized.items()))
     normalized_list: dict[str, str] = {}
     for item in file_roles:
@@ -577,7 +638,7 @@ def _normalize_role_mapping(
         else:
             raw_name, role = text, "artifact"
         name = _safe_relative_name(raw_name.strip()).as_posix()
-        normalized_list[name] = role.strip() or "artifact"
+        normalized_list[name] = normalize_role(role)
     return dict(sorted(normalized_list.items()))
 
 
