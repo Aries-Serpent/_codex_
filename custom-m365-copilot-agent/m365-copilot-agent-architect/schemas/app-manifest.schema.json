@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/app-manifest.schema.json",
+  "title": "M365 App Manifest",
+  "type": "object",
+  "required": ["manifestVersion", "version", "id", "name", "description", "icons", "copilotAgents"],
+  "properties": {
+    "manifestVersion": {"type": "string"},
+    "version": {"type": "string"},
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "name": {
+      "type": "object",
+      "required": ["short", "full"],
+      "properties": {
+        "short": {"type": "string", "maxLength": 30},
+        "full": {"type": "string", "maxLength": 100}
+      }
+    },
+    "description": {
+      "type": "object",
+      "required": ["short", "full"],
+      "properties": {
+        "short": {"type": "string", "maxLength": 80},
+        "full": {"type": "string", "maxLength": 4000}
+      }
+    },
+    "icons": {
+      "type": "object",
+      "required": ["color", "outline"],
+      "properties": {
+        "color": {"type": "string"},
+        "outline": {"type": "string"}
+      }
+    },
+    "copilotAgents": {
+      "type": "object",
+      "required": ["declarativeAgents"],
+      "properties": {
+        "declarativeAgents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "file"],
+            "properties": {
+              "id": {"type": "string"},
+              "file": {"type": "string"}
+            }
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": true
+}

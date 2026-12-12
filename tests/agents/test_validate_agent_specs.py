@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-
 from scripts import validate_agent_specs as validator
 
 
@@ -155,7 +154,9 @@ def test_parse_failure_is_reported_in_repository_results(
     assert broken["errors"] == ["missing YAML frontmatter"]
 
 
-def test_registry_ignores_readme_false_positives(tmp_path: Path, schemas: tuple[dict, dict]) -> None:
+def test_registry_ignores_readme_false_positives(
+    tmp_path: Path, schemas: tuple[dict, dict]
+) -> None:
     registry_schema, frontmatter_schema = schemas
     agents_dir = tmp_path / ".github" / "agents"
     legacy_readme = agents_dir / "legacy" / "README.md"
@@ -183,7 +184,9 @@ def test_registry_ignores_readme_false_positives(tmp_path: Path, schemas: tuple[
     assert not all(result["valid"] for result in results), results
 
 
-def test_registry_summary_and_coverage_are_enforced(tmp_path: Path, schemas: tuple[dict, dict]) -> None:
+def test_registry_summary_and_coverage_are_enforced(
+    tmp_path: Path, schemas: tuple[dict, dict]
+) -> None:
     registry_schema, frontmatter_schema = schemas
     agents_dir = tmp_path / ".github" / "agents"
     agents_dir.mkdir(parents=True, exist_ok=True)
@@ -226,11 +229,72 @@ def test_registry_summary_and_coverage_are_enforced(tmp_path: Path, schemas: tup
     assert "registry is missing agent spec: .github/agents/beta-agent.md" in messages
 
 
+def test_registry_markdown_summary_matches_yaml_entries(
+    tmp_path: Path,
+    schemas: tuple[dict, dict],
+) -> None:
+    registry_schema, frontmatter_schema = schemas
+    agents_dir = tmp_path / ".github" / "agents"
+    agents_dir.mkdir(parents=True)
+    active_profile = agents_dir / "active-agent.md"
+    archived_profile = agents_dir / "archived-agent.md"
+    _write_profile(active_profile, name="Active Agent", extra={"id": "active-agent"})
+    _write_profile(archived_profile, name="Archived Agent", extra={"id": "archived-agent"})
+
+    entries = [
+        _registry_entry("active-agent", "Active Agent", "active-agent.md"),
+        _registry_entry("archived-agent", "Archived Agent", "archived-agent.md", status="archived"),
+    ]
+    registry_path = agents_dir / "AGENT_REGISTRY.yaml"
+    registry_path.write_text(
+        yaml.safe_dump(
+            {
+                "total_agents": 2,
+                "active_agents": 1,
+                "archived_agents": 1,
+                "agents": entries,
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+    markdown_path = agents_dir / "AGENT_REGISTRY.md"
+    markdown_path.write_text(
+        "**Total Agents**: 1 active (2 total; 1 archived)\n",
+        encoding="utf-8",
+    )
+
+    results = validator.validate_repository(
+        repo_root=tmp_path,
+        agents_dir=agents_dir,
+        registry_schema=registry_schema,
+        frontmatter_schema=frontmatter_schema,
+    )
+    messages = "\n".join(error for result in results for error in result["errors"])
+    assert "AGENT_REGISTRY.md count mismatch" not in messages
+
+    markdown_path.write_text(
+        "**Total Agents**: 99 active (99 total; 0 archived)\n",
+        encoding="utf-8",
+    )
+    results = validator.validate_repository(
+        repo_root=tmp_path,
+        agents_dir=agents_dir,
+        registry_schema=registry_schema,
+        frontmatter_schema=frontmatter_schema,
+    )
+    messages = "\n".join(error for result in results for error in result["errors"])
+    assert "AGENT_REGISTRY.md count mismatch" in messages
+
+
 def test_path_reference_guard_rejects_absolute_and_windows_paths(tmp_path: Path) -> None:
     agents_dir = tmp_path / ".github" / "agents"
     agents_dir.mkdir(parents=True, exist_ok=True)
 
-    assert validator._resolve_file_reference("/etc/passwd", repo_root=tmp_path, agents_dir=agents_dir) is None
+    assert (
+        validator._resolve_file_reference("/etc/passwd", repo_root=tmp_path, agents_dir=agents_dir)
+        is None
+    )
     assert (
         validator._resolve_file_reference(
             "C:\\Windows\\System32\\drivers\\etc\\hosts",
@@ -259,13 +323,16 @@ def test_discovers_directory_level_agent_yaml_specs(tmp_path: Path) -> None:
     profile_dir = agents_dir / "reviewer"
     profile_dir.mkdir(parents=True)
     (profile_dir / "agent.yaml").write_text(
-        yaml.safe_dump({
-            "id": "reviewer",
-            "name": "Reviewer",
-            "description": "Valid reviewer agent",
-            "status": "active",
-            "maturity": "production",
-        }, sort_keys=False),
+        yaml.safe_dump(
+            {
+                "id": "reviewer",
+                "name": "Reviewer",
+                "description": "Valid reviewer agent",
+                "status": "active",
+                "maturity": "production",
+            },
+            sort_keys=False,
+        ),
         encoding="utf-8",
     )
     (agents_dir / "README.md").write_text("# Readme\n", encoding="utf-8")

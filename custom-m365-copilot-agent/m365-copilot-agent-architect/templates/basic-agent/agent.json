@@ -1,0 +1,17 @@
+{
+  "id": "f2b0b3c4-9d4a-4e22-9fbd-2cf5c1a84df1",
+  "version": "v1.9",
+  "name": "Basic M365 Agent",
+  "description": "A minimal declarative agent with explicit instructions.",
+  "instructions": "instruction.txt",
+  "conversation_starters": [
+    {
+      "title": "Start",
+      "text": "What can you help me with?"
+    }
+  ],
+  "behavior_overrides": {
+    "default_response_mode": "Auto"
+  },
+  "agent_skills": []
+}

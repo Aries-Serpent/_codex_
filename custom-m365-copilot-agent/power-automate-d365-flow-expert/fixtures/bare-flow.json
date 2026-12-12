@@ -1,0 +1,195 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "ServiceDeskEnvironment": {
+      "type": "String",
+      "defaultValue": "REPLACE_WITH_D365_ENVIRONMENT"
+    }
+  },
+  "triggers": {
+    "When_a_Dataverse_row_is_added_or_modified": {
+      "type": "OpenApiConnectionWebhook",
+      "inputs": {
+        "host": {
+          "connection": {
+            "name": "shared_commondataverse"
+          }
+        },
+        "parameters": {
+          "table": "incidents"
+        }
+      },
+      "metadata": {
+        "operationMetadataId": "Dataverse incident trigger"
+      }
+    }
+  },
+  "actions": {
+    "Initialize_Case_Context": {
+      "type": "InitializeVariable",
+      "inputs": {
+        "variables": [
+          {
+            "name": "caseState",
+            "type": "string",
+            "value": "New"
+          }
+        ]
+      },
+      "runAfter": {}
+    },
+    "Prepare_Response": {
+      "type": "Scope",
+      "runAfter": {
+        "Initialize_Case_Context": [
+          "Succeeded"
+        ]
+      },
+      "actions": {
+        "Get_Case": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "shared_commondataverse"
+              }
+            },
+            "parameters": {
+              "$filter": "incidentid eq REPLACE_WITH_CASE_ID"
+            }
+          },
+          "runAfter": {}
+        },
+        "Post_Status": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "shared_teams"
+              }
+            },
+            "parameters": {
+              "message": "Case status update"
+            }
+          },
+          "runAfter": {
+            "Get_Case": [
+              "Succeeded"
+            ]
+          }
+        }
+      }
+    },
+    "Check_Priority": {
+      "type": "If",
+      "runAfter": {
+        "Prepare_Response": [
+          "Succeeded"
+        ]
+      },
+      "expression": {
+        "and": [
+          {
+            "equals": [
+              "@triggerOutputs()?['body/prioritycode']",
+              "1"
+            ]
+          }
+        ]
+      },
+      "actions": {
+        "Escalate_Case": {
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "shared_teams"
+              }
+            },
+            "parameters": {
+              "channel": "REPLACE_WITH_CHANNEL"
+            }
+          },
+          "runAfter": {}
+        }
+      },
+      "else": {
+        "Create_Task": {
+          "type": "Scope",
+          "runAfter": {},
+          "actions": {
+            "Update_Dataverse": {
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "shared_commondataverse"
+                  }
+                },
+                "parameters": {
+                  "operation": "update"
+                }
+              },
+              "runAfter": {}
+            }
+          }
+        }
+      }
+    },
+    "Loop_Notifications": {
+      "type": "Foreach",
+      "runAfter": {
+        "Check_Priority": [
+          "Succeeded",
+          "Skipped"
+        ]
+      },
+      "foreach": "@outputs('ComposeRecipients')",
+      "actions": {
+        "Send_HTTP": {
+          "type": "Http",
+          "inputs": {
+            "method": "POST",
+            "uri": "https://api.example.invalid/cases",
+            "body": {
+              "case": "REPLACE_WITH_CASE_ID"
+            }
+          },
+          "runAfter": {}
+        }
+      }
+    },
+    "Finish": {
+      "type": "Scope",
+      "runAfter": {
+        "Loop_Notifications": [
+          "Succeeded",
+          "TimedOut"
+        ]
+      },
+      "actions": {
+        "Compose_Summary": {
+          "type": "Compose",
+          "inputs": "@body('Get_Case')",
+          "runAfter": {}
+        }
+      }
+    }
+  },
+  "outputs": {},
+  "connectionReferences": {
+    "shared_commondataverse": {
+      "connectionName": "shared-dataverse-placeholder",
+      "id": "/providers/Microsoft.PowerApps/apis/shared_commondataverse",
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataverse",
+      "displayName": "Synthetic Dataverse Connection"
+    },
+    "shared_teams": {
+      "connectionName": "shared-teams-placeholder",
+      "id": "/providers/Microsoft.PowerApps/apis/shared_teams",
+      "apiId": "/providers/Microsoft.PowerApps/apis/shared_teams",
+      "displayName": "Synthetic Teams Connection"
+    }
+  }
+}

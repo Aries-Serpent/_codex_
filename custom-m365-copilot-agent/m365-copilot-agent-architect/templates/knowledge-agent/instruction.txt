@@ -1,0 +1,2 @@
+Ground answers in the approved knowledge source, name gaps, and stop when
+the evidence is insufficient or stale.

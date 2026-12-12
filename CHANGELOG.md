@@ -2,6 +2,69 @@
 
 ## [Unreleased]
 
+### Fixed - D365 evidence and RCA package refinement (2026-12-11)
+- Closed the medium-severity D365 security review findings: live URLs, SSNs, generic credential keys, sensitive filenames, binary payloads, and undeclared live-action/MCP/deployment fields now fail closed or are redacted across evidence, checkpoint, and state bundles.
+- Added executable six-point query-gate and Evidence Exhaustion state evaluation, terminal-state precedence across register merges, email/message/tracking correlation preservation, and conflicting-incident rejection.
+- Added strict checkpoint/state constraints, exact `.state/` allowlists, ledger and HMAC-SHA256 authenticity validation, build-before-success verification, and explicit overwrite confirmation gates.
+- Refined the three D365 investigation skill packages to remove fixed CRM-application-owner and operator-name assumptions while retaining explicit authorized-operator and read-only remediation guards.
+- Hardened evidence-register merge identity, retained completed/failed queries and future document/reopening fields, added source-cutoff/coverage/retention/timezone metadata, and replaced synthetic missing-transaction grouping with explicit `UNBOUND` state.
+- Unified PII, credential, AWS, bearer/JWT, private-key, and compound-assignment redaction behavior across D365 evidence and checkpoint payloads.
+- Reworked checkpoint assembly to require the complete RCA, guide, requester, internal-note, evidence-register, and checkpoint deliverable set; added explicit catalog/MNT output boundaries and structured supersession/revision checking.
+- Rebuilt the three D365 skill ZIP baselines and added focused parser, merge, redaction, boundary, revision, and state-bundle parity regressions.
+- No merge, deployment, tenant mutation, live Dataverse query, or hosted enablement is claimed.
+
+### Fixed - PR #5917 exact-SHA CodeQL rebind (2026-12-10)
+- Rebound PR #5917 CodeQL evidence to head `b894e86e06a5c0eee8ad06c7768526b186404074`.
+- Confirmed the Python CodeQL job `149048781702` completed successfully.
+- Directly rebound code-scanning open-alert state to the exact head and confirmed zero open alerts.
+- Recorded the prior `26069`/`26070` clear-text logging findings as resolved by allowlisted and redacted PR-reviewer output.
+- Restored `.codex/session_startup_packet.json` session-time and authority churn to the tracked baseline.
+
+### Fixed - GitHub PR adversarial reviewer (2026-12-10)
+- Added a read-only `github-pr-adversarial-reviewer` profile that wraps `rubber.duck.adversarial.review` and preserves exact-SHA, azimuthal, dissent, and irreducible-uncertainty behavior.
+- Added bounded live PR context collection and a PR 5917 replay fixture covering blocking/moderate/advisory findings, unresolved threads, checks, and copyable continuation output.
+- Added explicit routing for pull-request adversarial reviews while keeping generic review requests and inactive reconciler registrations from restoring an incorrect specialist.
+- Added final head/base rebind checks, paginated workflow and nested review-thread comments, and byte-safe UTF-8 diff truncation after final code review.
+- Kept formal review submission, comment mutation, merge, deployment, branch mutation, and tenant mutation disabled in the profile and replay contract.
+- Removed raw PR payload, reconciler, and exception text from adversarial-reviewer CLI output; JSON now uses an allowlisted summary and Markdown/file output cumulatively redacts credentials, PII, unknown URLs, and control characters.
+
+### Fixed - PR #5917 adversarial P1/P2/P3 remediation (2026-12-10)
+- Resolving code commit `5aaf5ab608904901126e470692003e7c76db6345` enforces holdout check name/kind binding and prevents generic review words from overriding specialist routing.
+- Added cumulative PII and PEM redaction for flow reports and state-bundle exports, including ledger and standalone analyzer parity.
+- Restricted skill ZIP paths and names to the M365 catalog, rejected duplicate frontmatter keys, synchronized scaffold localization/declared names, restricted EASM fence opening syntax, and added registry count drift validation.
+- Rebuilt the affected Architect, Power Automate, EASM, and standalone ZIP artifacts and added focused holdout, routing, PII, PEM, boundary, and package regressions.
+- Secret scanning, focused Power/Architect/catalog/routing suites, Black/isort, scoped Ruff excluding known line-length findings, compilation, standalone parity, and `git diff --check` passed locally.
+- The local CodeQL review was skipped because the repository database is too large; live CI/CodeQL evidence remains to be rebounded to the final current SHA.
+
+### Fixed - PR #5917 CI rescue and PDA evidence (2026-12-09)
+- Replaced SHA-1 with SHA-256 for deterministic Power Automate flow IDs and added regression coverage.
+- Fixed the broken agent registry references and brought the registry below the custom-agent file-size limit.
+- Added an evidence-based PDA entry; local validation passed, while current hosted runs remain `action_required` with zero jobs and local CodeQL analysis was skipped because of database size.
+
+### Fixed - PR #5917 M365 review findings and output hardening (2026-12-09)
+- Reordered Architect package validation so rebuilt app and standalone skill artifacts exist before reproducibility comparison.
+- Aligned declarative-agent and scaffold names with the 30-character v1.9 limit and rebuilt the affected skill ZIP artifacts.
+- Fixed orchestrator top-k normalization and Cardinality so indexed agent sources do not return duplicate or malformed IDs.
+- Hardened Capacity Auditor JSON and Markdown sinks through allowlisted, redacted output and removed raw source URL emission.
+- Preserved fenced-region and confidence-section handling for EASM evaluation and added safe-output assertions.
+- Full M365 catalog validation, focused routing/scaffold tests, Ruff, and `git diff --check` pass locally.
+
+### Fixed - PR #5917 final review remediation (2026-12-09)
+- Aligned the standalone manifest frontmatter checker with catalog skill-name validation and explicit malformed-JSON fallback behavior.
+- Replaced the Power Automate declarative-agent 100-character name limit with the 30-character package contract.
+- Restricted scaffold destinations to the direct M365 catalog root and rebuilt the Architect app/skill artifacts.
+- Redacted imported Mermaid JSON reports before rendering and rejected `.mmd` outputs outside the M365 catalog.
+- Replaced inline-text EASM heading extraction with exact Markdown heading lines and removed unused local values.
+- Added focused regressions for invalid skill names, nested destinations, report redaction, catalog-only output, and inline heading mentions.
+
+### Fixed - PR #5917 final CI and contract remediation (2026-12-09)
+- Made M365 CI temporary directories invocation-unique and staged missing skill/app artifacts without overwriting existing drift baselines.
+- Added isolated-build setuptools requirements, unique default Architect GUIDs, inline template instructions, and JSON CLI error output.
+- Added Mermaid credential redaction, GUID dependency identity preservation, and catalog-only output enforcement.
+- Made rubber-duck contradictions and missing holdout evidence fail closed with explicit clearance conditions.
+- Fixed the evidence CSV field count, manifest field map, generated overview, architecture boundary, and ZIP limits documentation.
+- Restored `.codex/session_startup_packet.json` to the tracked repository baseline and removed dead orchestrator routing state.
+
 ### Fixed - PR #5911 direct-main merge contract (2026-12-06)
 - Updated the exact-SHA merge gate to recognize authorized Copilot and Dependabot feature branches targeting `main` after removal of `0D_base_`.
 - Added focused merge-gate coverage and preserved legacy sub-PR and promotion branch contracts.

@@ -13,6 +13,7 @@ treated as the live registry.
 | Surface | Location | Status |
 |---|---|---|
 | Executable helper agents | `.codex/agents/security-input-validator/run.py`, `.codex/agents/rfc-compliance-checker/run.py`, `.codex/agents/test-coverage-guardian/run.py` | Present; executable scripts. Registration in a *custom-agent registry* is not verifiable from this checkout. |
+| GitHub PR adversarial reviewer | `.codex/agents/github-pr-adversarial-reviewer/` | Present; read-only exact-SHA PR review profile that wraps `rubber.duck.adversarial.review`. |
 | Subsystem registry | `.codex/AGENT_REGISTRY.yaml` | Contains 4 subsystem records (quantum-compliance, cognitive-brain, rag-system, ml-pipeline) — a subsystem registry, **not** a custom-agent registry. |
 | Recursive improvement evaluator | `.codex/agents/recursive-improvement-evaluator/SPEC.md` | **New** — read-only evaluator of the E2E loop. |
 

@@ -1,0 +1,553 @@
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import yaml
+
+import scripts.ci.github_pr_adversarial_review as pr_review
+from scripts.ci.github_pr_adversarial_review import (
+    _normalize_threads,
+    _truncate_utf8,
+    build_safe_cli_error,
+    build_safe_cli_markdown,
+    build_safe_cli_output,
+    load_fixture,
+    render_adversarial_pr_review,
+    run_adversarial_pr_review,
+    validate_identity,
+)
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+FIXTURE = (
+    PROJECT_ROOT
+    / ".codex"
+    / "agents"
+    / "github-pr-adversarial-reviewer"
+    / "fixtures"
+    / "pr5917_reference.json"
+)
+
+
+def test_pr5917_fixture_replay_matches_reference_structure() -> None:
+    payload = load_fixture(FIXTURE)
+    result = run_adversarial_pr_review(payload)
+    markdown = result["review_markdown"]
+
+    assert "## Adversarial current-SHA review — COMMENTED" in markdown
+    assert "Repository: `Aries-Serpent/_codex_`" in markdown
+    assert "`2b4d87fa4e6e24f164b2c36abe1e3638835a5473`" in markdown
+    assert "`4d5a1996912aea407cf448aca88084c39cb7e95e`" in markdown
+    assert "P1 (high; introduced; blocking)" in markdown
+    assert "P2 (high; introduced; non-blocking)" in markdown
+    assert "### Copyable review continuation block" in markdown
+    assert "formal_review=6274462102" in markdown
+    assert "open_threads=11" in markdown
+    assert "no_merge=true" in markdown
+    assert "no_deployment=true" in markdown
+    assert "no_tenant_mutation=true" in markdown
+    assert "No mergeability" in markdown
+    assert result["publication"] == {
+        "formal_review_authorized": False,
+        "comment_mutation_authorized": False,
+        "merge_authorized": False,
+        "deployment_authorized": False,
+        "tenant_mutation_authorized": False,
+    }
+
+
+def test_fixture_is_valid_json_and_carryover_is_bounded() -> None:
+    payload = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    assert payload["carryover_sessions"] == [
+        "f7069f2a-81ee-4872-ace4-6565830b264a",
+        "d7b04cb5-b0d2-4a9f-ae3d-9d3e4fd1774a",
+    ]
+    assert payload["review_threads"]["unresolved"] == 11
+    validate_identity(
+        payload["repository"],
+        payload["pr_number"],
+        payload["base_sha"],
+        payload["head_sha"],
+    )
+
+
+@pytest.mark.parametrize(
+    ("base_sha", "head_sha"),
+    [
+        ("short", "4" * 40),
+        ("2" * 40, "g" * 40),
+    ],
+)
+def test_identity_requires_exact_hex_shas(base_sha: str, head_sha: str) -> None:
+    with pytest.raises(ValueError):
+        validate_identity("Aries-Serpent/_codex_", 5917, base_sha, head_sha)
+
+
+def test_thread_inventory_deduplicates_comments() -> None:
+    nodes = [
+        {
+            "isResolved": False,
+            "isOutdated": False,
+            "comments": {
+                "nodes": [
+                    {
+                        "databaseId": 4868009470,
+                        "url": "https://github.com/example/discussion_r4868009470",
+                        "body": "PII redaction finding",
+                        "path": "tools/analyze.py",
+                        "line": 203,
+                        "author": {"login": "reviewer"},
+                    },
+                    {
+                        "databaseId": 4868009470,
+                        "url": "https://github.com/example/discussion_r4868009470",
+                        "body": "PII redaction finding",
+                        "path": "tools/analyze.py",
+                        "line": 203,
+                        "author": {"login": "reviewer"},
+                    },
+                ]
+            },
+        }
+    ]
+    inventory = _normalize_threads(nodes)
+    assert inventory["total"] == 1
+    assert inventory["unresolved"] == 1
+    assert inventory["resolved"] == 0
+    assert len(inventory["unresolved_comments"]) == 1
+
+
+def test_nested_thread_comment_pagination(monkeypatch) -> None:
+    def fake_post(_url: str, _token: str, payload: dict) -> dict:
+        cursor = payload["variables"]["cursor"]
+        if cursor is None:
+            return {
+                "data": {
+                    "node": {
+                        "comments": {
+                            "pageInfo": {"hasNextPage": True, "endCursor": "comment-cursor-2"},
+                            "nodes": [
+                                {
+                                    "databaseId": 1,
+                                    "url": "https://github.com/example/comment/1",
+                                    "body": "first",
+                                    "path": "a.py",
+                                    "line": 10,
+                                    "author": {"login": "reviewer"},
+                                }
+                            ],
+                        }
+                    }
+                }
+            }
+        assert cursor == "comment-cursor-2"
+        return {
+            "data": {
+                "node": {
+                    "comments": {
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                        "nodes": [
+                            {
+                                "databaseId": 2,
+                                "url": "https://github.com/example/comment/2",
+                                "body": "second",
+                                "path": "a.py",
+                                "line": 20,
+                                "author": {"login": "reviewer"},
+                            }
+                        ],
+                    }
+                }
+            }
+        }
+
+    monkeypatch.setattr(pr_review, "_post_json", fake_post)
+    comments = pr_review._collect_thread_comments("read-token", "thread-id")
+    assert [comment["databaseId"] for comment in comments] == [1, 2]
+
+
+def test_nested_thread_comment_error_persists_across_thread_pages(monkeypatch) -> None:
+    def fake_post(_url: str, _token: str, payload: dict) -> dict:
+        cursor = payload["variables"]["cursor"]
+        if cursor is None:
+            return {
+                "data": {
+                    "repository": {
+                        "pullRequest": {
+                            "reviewThreads": {
+                                "pageInfo": {"hasNextPage": True, "endCursor": "thread-cursor-2"},
+                                "nodes": [
+                                    {
+                                        "id": "thread-1",
+                                        "isResolved": False,
+                                        "isOutdated": False,
+                                        "comments": {"nodes": []},
+                                    }
+                                ],
+                            }
+                        }
+                    }
+                }
+            }
+        assert cursor == "thread-cursor-2"
+        return {
+            "data": {
+                "repository": {
+                    "pullRequest": {
+                        "reviewThreads": {
+                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                            "nodes": [
+                                {
+                                    "id": "thread-2",
+                                    "isResolved": False,
+                                    "isOutdated": False,
+                                    "comments": {"nodes": []},
+                                }
+                            ],
+                        }
+                    }
+                }
+            }
+        }
+
+    def fake_collect_thread(_token: str, thread_id: str) -> list[dict]:
+        if thread_id == "thread-1":
+            raise RuntimeError("nested comment page unavailable")
+        return []
+
+    monkeypatch.setattr(pr_review, "_post_json", fake_post)
+    monkeypatch.setattr(pr_review, "_collect_thread_comments", fake_collect_thread)
+    inventory = pr_review.collect_review_threads(
+        "read-token",
+        "Aries-Serpent/_codex_",
+        5917,
+    )
+    assert inventory["available"] is False
+    assert inventory["reason"] == "nested comment page unavailable"
+
+
+@pytest.mark.parametrize(
+    ("final_head", "final_base", "expected"),
+    [
+        ("a" * 40, "2b4d87fa4e6e24f164b2c36abe1e3638835a5473", "head SHA"),
+        ("4d5a1996912aea407cf448aca88084c39cb7e95e", "a" * 40, "base SHA"),
+    ],
+)
+def test_live_context_rebind_rejects_mid_collection_change(
+    monkeypatch,
+    final_head: str,
+    final_base: str,
+    expected: str,
+) -> None:
+    initial_head = "4d5a1996912aea407cf448aca88084c39cb7e95e"
+    initial_base = "2b4d87fa4e6e24f164b2c36abe1e3638835a5473"
+    pull_calls = 0
+
+    monkeypatch.setattr(
+        pr_review,
+        "resolve_credential",
+        lambda *args, **kwargs: SimpleNamespace(token="read-token"),
+    )
+    monkeypatch.setattr(pr_review, "_paginate", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        pr_review,
+        "collect_review_threads",
+        lambda *args, **kwargs: {
+            "total": 0,
+            "resolved": 0,
+            "unresolved": 0,
+            "outdated": 0,
+            "available": True,
+            "reason": None,
+            "unresolved_comments": [],
+        },
+    )
+    monkeypatch.setattr(
+        pr_review,
+        "collect_security_inventory",
+        lambda *args, **kwargs: {"available": True},
+    )
+
+    def fake_get(url: str, _token: str) -> dict:
+        nonlocal pull_calls
+        if "/pulls/5917" in url:
+            pull_calls += 1
+            if pull_calls == 1:
+                head = initial_head
+                base = initial_base
+            else:
+                head = final_head
+                base = final_base
+            return {
+                "title": "Reference PR",
+                "body": "Reference body",
+                "head": {"sha": head},
+                "base": {"sha": base},
+            }
+        if "/check-runs" in url:
+            return {"check_runs": []}
+        if "/actions/runs" in url:
+            return {"workflow_runs": []}
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    monkeypatch.setattr(pr_review, "_get_json", fake_get)
+    with pytest.raises(RuntimeError, match=expected):
+        pr_review.collect_live_pr_context(
+            "Aries-Serpent/_codex_",
+            5917,
+            sha=initial_head,
+        )
+
+
+def test_live_context_workflow_query_is_filtered_by_head_sha(monkeypatch) -> None:
+    initial_head = "4d5a1996912aea407cf448aca88084c39cb7e95e"
+    initial_base = "2b4d87fa4e6e24f164b2c36abe1e3638835a5473"
+    pull_calls = 0
+    action_urls: list[str] = []
+
+    monkeypatch.setattr(
+        pr_review,
+        "resolve_credential",
+        lambda *args, **kwargs: SimpleNamespace(token="read-token"),
+    )
+    monkeypatch.setattr(pr_review, "_paginate", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        pr_review,
+        "collect_review_threads",
+        lambda *args, **kwargs: {
+            "total": 0,
+            "resolved": 0,
+            "unresolved": 0,
+            "outdated": 0,
+            "available": True,
+            "reason": None,
+            "unresolved_comments": [],
+        },
+    )
+    monkeypatch.setattr(
+        pr_review,
+        "collect_security_inventory",
+        lambda *args, **kwargs: {"available": True},
+    )
+
+    def fake_get(url: str, _token: str) -> dict:
+        nonlocal pull_calls
+        if "/pulls/5917" in url:
+            pull_calls += 1
+            return {
+                "title": "Reference PR",
+                "body": "Reference body",
+                "head": {"sha": initial_head},
+                "base": {"sha": initial_base},
+            }
+        if "/check-runs" in url:
+            return {"check_runs": []}
+        if "/actions/runs" in url:
+            action_urls.append(url)
+            return {"workflow_runs": []}
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    monkeypatch.setattr(pr_review, "_get_json", fake_get)
+    context = pr_review.collect_live_pr_context(
+        "Aries-Serpent/_codex_",
+        5917,
+        sha=initial_head,
+    )
+    assert context["head_sha"] == initial_head
+    assert action_urls
+    assert f"head_sha={initial_head}" in action_urls[0]
+
+
+def test_profile_is_read_only_and_wraps_existing_skill() -> None:
+    profile = yaml.safe_load(
+        (
+            PROJECT_ROOT / ".codex" / "agents" / "github-pr-adversarial-reviewer" / "agent.yaml"
+        ).read_text(encoding="utf-8")
+    )
+    assert profile["authority"] == "none"
+    assert profile["execution"]["read_only"] is True
+    assert profile["execution"]["may_publish_review"] is False
+    assert profile["execution"]["may_mutate_pr"] is False
+    assert profile["execution"]["may_merge"] is False
+    assert profile["execution"]["may_deploy"] is False
+    assert profile["execution"]["may_mutate_tenant"] is False
+    assert profile["skills"][0]["id"] == "rubber.duck.adversarial.review"
+    assert profile["skills"][0]["entrypoint"] == "rubber_duck_adversarial_review"
+
+
+def test_reconciler_does_not_authorize_publication_or_execution() -> None:
+    payload = load_fixture(FIXTURE)
+    result = run_adversarial_pr_review(payload)
+    reconciler = result["reconciler"]
+    assert reconciler["approval_authority"] is False
+    assert reconciler["execution_authorized"] is False
+    assert reconciler["patch_authored"] is False
+    assert reconciler["mutation_authorized"] is False
+    assert reconciler["publication_authorized"] is False
+    assert reconciler["authenticated_review"] is False
+    assert reconciler["production_proof"] is False
+
+
+def test_deduplicated_findings_preserve_severity_order() -> None:
+    payload = load_fixture(FIXTURE)
+    payload["findings"].append(
+        {
+            "severity": "P1",
+            "confidence": "high",
+            "file": "src/aries_serpent_core/skills/assurance.py",
+            "line": 775,
+            "observed": "A holdout check can be mislabeled and still pass.",
+        }
+    )
+    markdown = render_adversarial_pr_review(payload)
+    assert markdown.count("A holdout check can be mislabeled and still pass.") == 1
+    assert markdown.index("P1") < markdown.index("P2")
+
+
+def test_diff_truncation_is_explicit_in_review_inventory() -> None:
+    payload = load_fixture(FIXTURE)
+    payload["diff_truncated"] = True
+    payload["patchless_files"] = [{"previous": "old.py", "current": "new.py"}]
+    markdown = render_adversarial_pr_review(payload)
+    assert "| Bounded diff | Truncated |" in markdown
+    assert "| Patchless files | 1 |" in markdown
+
+
+def test_utf8_diff_truncation_is_byte_bounded() -> None:
+    text = "ascii-" + ("é" * 40)
+    truncated = _truncate_utf8(text, 12)
+    assert len(truncated.encode("utf-8")) <= 12
+
+
+def test_safe_cli_output_excludes_raw_payload_and_reconciler() -> None:
+    payload = load_fixture(FIXTURE)
+    payload["objective"] = "Review ghp_abcdefghijklmnopqrstuvwxyz"
+    payload["source"] = "jane.doe@example.com 555-123-4567 10.20.30.40"
+    result = run_adversarial_pr_review(payload)
+
+    safe_output = build_safe_cli_output(result)
+    serialized = json.dumps(safe_output, sort_keys=True)
+
+    assert "payload" not in safe_output
+    assert "reconciler" not in safe_output
+    assert "review_markdown" not in safe_output
+    assert "ghp_" not in serialized
+    assert "jane.doe@example.com" not in serialized
+    assert "555-123-4567" not in serialized
+    assert "10.20.30.40" not in serialized
+
+
+def test_safe_cli_markdown_cumulatively_redacts_sensitive_text() -> None:
+    payload = load_fixture(FIXTURE)
+    payload["findings"].append(
+        {
+            "severity": "P1",
+            "confidence": "high",
+            "classification": "introduced",
+            "blocking": True,
+            "file": "src/example.py",
+            "line": 56,
+            "observed": (
+                "token=ghp_abcdefghijklmnopqrstuvwxyz "
+                "jane.doe@example.com 555-123-4567 "
+                "10.20.30.40 https://tenant.example.test/private"
+            ),
+            "remediation": "Remove api_key=abcdefghijklmnop",
+        }
+    )
+    result = run_adversarial_pr_review(payload)
+    markdown = build_safe_cli_markdown(result)
+
+    assert "ghp_" not in markdown
+    assert "jane.doe@example.com" not in markdown
+    assert "555-123-4567" not in markdown
+    assert "10.20.30.40" not in markdown
+    assert "tenant.example.test" not in markdown
+    assert "api_key" not in markdown
+    assert "[REDACTED" in markdown
+
+
+def test_safe_cli_error_excludes_exception_text() -> None:
+    exc = RuntimeError("ghp_abcdefghijklmnopqrstuvwxyz at jane.doe@example.com")
+    safe_error = build_safe_cli_error(exc)
+
+    assert safe_error == {
+        "ok": False,
+        "error": "review_execution_failed",
+        "category": "RuntimeError",
+    }
+    assert "ghp_" not in json.dumps(safe_error)
+    assert "jane.doe@example.com" not in json.dumps(safe_error)
+
+
+def test_runner_json_stdout_contains_only_allowlisted_fields() -> None:
+    runner = PROJECT_ROOT / ".codex" / "agents" / "github-pr-adversarial-reviewer" / "run.py"
+    proc = subprocess.run(
+        [sys.executable, str(runner), "--fixture", str(FIXTURE), "--json"],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert proc.returncode == 0
+    output = json.loads(proc.stdout)
+    assert "payload" not in output
+    assert "reconciler" not in output
+    assert "review_markdown" not in output
+    assert output["publication"]["formal_review_authorized"] is False
+
+
+def test_runner_markdown_output_redacts_sensitive_payload(tmp_path) -> None:
+    runner = PROJECT_ROOT / ".codex" / "agents" / "github-pr-adversarial-reviewer" / "run.py"
+    output = tmp_path / "review.md"
+    payload = {
+        "repository": "Aries-Serpent/_codex_",
+        "pr_number": 5917,
+        "base_sha": "2" * 40,
+        "head_sha": "4" * 40,
+        "objective": "Security review",
+        "findings": [
+            {
+                "severity": "P1",
+                "confidence": "high",
+                "classification": "introduced",
+                "blocking": True,
+                "file": "src/example.py",
+                "line": 56,
+                "observed": (
+                    "ghp_abcdefghijklmnopqrstuvwxyz "
+                    "jane.doe@example.com 555-123-4567 "
+                    "10.20.30.40 https://tenant.example.test/private"
+                ),
+            }
+        ],
+    }
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(runner),
+            "--payload",
+            json.dumps(payload),
+            "--output",
+            str(output),
+        ],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert proc.returncode == 0
+    assert "ghp_" not in proc.stdout
+    assert "jane.doe@example.com" not in proc.stdout
+    markdown = output.read_text(encoding="utf-8")
+    assert "ghp_" not in markdown
+    assert "jane.doe@example.com" not in markdown
+    assert "555-123-4567" not in markdown
+    assert "10.20.30.40" not in markdown
+    assert "tenant.example.test" not in markdown

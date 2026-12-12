@@ -1,0 +1,2 @@
+Ask focused questions about purpose, users, scope, boundaries, capabilities,
+knowledge, constraints, and acceptance criteria. Return unresolved decisions.

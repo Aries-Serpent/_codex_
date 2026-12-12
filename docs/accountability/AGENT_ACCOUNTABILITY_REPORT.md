@@ -1,3 +1,170 @@
+## Session: D365 evidence and RCA package refinement — 2026-12-11
+
+### Agents Used
+- Direct execution — branch rebind, D365 source review, implementation, focused validation, and package rebuild.
+- `d365-commit-review` — read-only recent-commit review requested; final retained findings remain pending in this session.
+
+### Work Completed
+- Rebound the active PR branch and recorded implementation at pre-commit head `910e43d645ff0546098ec85bd94954324dd068ed`; restored session-only startup packet churn.
+- Removed fixed CRM/application-owner and fixed operator-name assumptions from the D365 host blueprint, three skill packages, references, parser output, README, and tests.
+- Added evidence-register incident/schema validation, future-field preservation, source-context metadata, explicit unbound transaction state, and bounded output paths.
+- Closed the reviewed live URL, SSN, generic-key, sensitive-filename, binary-payload, live-control, terminal-gate, checkpoint-state, and overwrite findings across parser, checkpoint, and state-bundle implementations.
+- Added signed HMAC-SHA256 state/checkpoint provenance, strict constraint and ledger validation, exact `.state/` allowlists, and build-before-success archive verification.
+- Added executable query-gate and Evidence Exhaustion state transitions with terminal-state preservation across evidence-register merges.
+- Rebuilt the D365 evidence, adversarial, and deliverables skill ZIP baselines.
+- Added focused D365 parser, checkpoint, redaction, gate, merge, complete-deliverable, HMAC, binary, overwrite, and fixed-identity regressions.
+
+### Validation Evidence
+- D365 parser/checkpoint/package tests passed locally.
+- State-bundle tests passed locally.
+- Catalog skill-source/ZIP validation passed.
+- Live CodeQL and workflow evidence remains exact-SHA and must be rebound to the final implementation commit before publication claims.
+- No merge, deployment, live tenant mutation, or hosted capability activation was performed.
+
+---
+
+## Session: PR #5917 CodeQL alert rebind — 2026-12-10
+
+### Agents Used
+- `pr5917-security-review` — read-only security review and exact-SHA alert assessment.
+- Direct execution — live alert rebind, validation, and evidence summary.
+
+### Work Completed
+- Rebound PR #5917 CodeQL evidence to head `b894e86e06a5c0eee8ad06c7768526b186404074`.
+- Confirmed the exact-SHA Python CodeQL job `149048781702` completed successfully in workflow run `48516765652`.
+- Rebound open code-scanning alerts through the direct REST route and confirmed zero open alerts at `b894e86e`.
+- Documented prior alert numbers `26069` and `26070` as resolved clear-text logging findings; confirmed the prior SHA-1 finding was also resolved.
+- Added `SECURITY-REVIEW.md` and restored `.codex/session_startup_packet.json` session-time/authority churn to the tracked baseline.
+
+### Validation Evidence
+- The `b894e86e` CodeQL Python job and related language jobs completed successfully.
+- Direct code-scanning REST rebind returned HTTP 200 with `open_alert_count=0`.
+- `tests/ci/test_github_pr_adversarial_review.py` passes.
+- Related routing/assurance tests pass; Python compilation and `git diff --check` pass.
+- No merge, deployment, workflow activation, or tenant mutation was performed.
+
+---
+
+## Session: GitHub PR adversarial reviewer implementation — 2026-12-10
+
+### Agents Used
+- `PR review integration scout` — read-only exploration of existing reconciler, skill, routing, and PR review patterns.
+- Direct execution — implementation and focused validation.
+
+### Work Completed
+- Added `.codex/agents/github-pr-adversarial-reviewer/` as a read-only profile and runner wrapping `rubber.duck.adversarial.review`.
+- Added `scripts/ci/github_pr_adversarial_review.py` for exact-SHA PR context collection, bounded diff handling, thread deduplication, reference-style Markdown, and copyable continuation output.
+- Hardened live collection after code review with final head/base rebind checks, nested thread-comment pagination, workflow-run pagination, and byte-safe UTF-8 diff truncation.
+- Added a PR 5917 replay fixture and focused reviewer/routing tests.
+- Preserved no-formal-review, no-comment-mutation, no-merge, no-deployment, no-branch-mutation, and no-tenant-mutation behavior.
+- Resolved the changed-branch CodeQL clear-text logging findings for the adversarial reviewer by removing raw payload/reconciler JSON and exception text from CLI output and redacting Markdown artifacts.
+
+### Validation Evidence
+- The PR 5917 fixture replay passes and produces the reference current-SHA structure and continuation block.
+- Focused reviewer fixture tests and routing/reconciler tests pass locally.
+- Nested review-thread comment pagination, persistent nested-comment failure state, final PR head/base rebind, and head-SHA-filtered workflow collection have focused regressions.
+- Changed Python modules compile and `git diff --check` passes.
+- Live PR publication, hosted CI, and tenant behavior remain outside this implementation session.
+
+---
+
+## Session: PR #5917 adversarial current-SHA remediation — 2026-12-10
+
+### Agents Used
+- `pr5917-p1-p2-lane` — general-purpose implementation lane for holdout, routing, PII, and state-bundle fixes.
+- `pr5917-package-boundary-lane` — general-purpose implementation lane for scaffold, frontmatter, ZIP boundary, EASM, and registry fixes.
+- `pr5917-final-code-review` — code-review lane for final high-confidence findings.
+
+### Work Completed
+- Committed resolving code at `5aaf5ab608904901126e470692003e7c76db6345` and restored startup packet runtime churn in commit `728732f5`.
+- Addressed the 11 unresolved P1/P2/P3 review findings across holdout evidence, reconciler routing, PII/PEM/state redaction, catalog boundaries, frontmatter, scaffolding, EASM fences, and registry counts.
+- Rebuilt affected Architect, Power Automate, EASM, and standalone catalog ZIP artifacts.
+- Preserved no-merge, no-deployment, no-tenant-mutation, and no-live-hosted-service scope.
+
+### Validation Evidence
+- Assurance/routing suites and invariant suites pass.
+- Power Automate, state-bundle, catalog skill-package, Architect scaffold, and registry validation suites pass.
+- Standalone app/catalog analyzer parity passes.
+- Black and isort checks pass; scoped Ruff passes when known pre-existing E501 line-length findings are excluded.
+- Python compilation, secret scanning, and `git diff --check` pass.
+- CodeQL was requested after the substantive commit but analysis skipped because the repository database is too large.
+- Live PR review and workflow evidence must be rebound after the final documentation commit.
+
+---
+
+## Session: PR #5917 CI rescue, security review, and PDA entry — 2026-12-09
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Fixed the two failing Validation Pipeline hooks in commit `3fd3bfa3`: corrected the registry links and removed stale generated profile boilerplate that exceeded the agent-file limit.
+- Addressed review comment `discussion_r4854152316` by changing deterministic Power Automate flow IDs from SHA-1 to SHA-256 and adding a regression test.
+- Added the current-day PDA record `PDA-PR5917-CI-RESCUE-20261209` to `.codex/aftermath/pda_iterations.jsonl`.
+
+### Validation Evidence
+- `custom-m365-copilot-agent/ci/validate.sh` passed; the focused Mermaid renderer suite passed (9 tests).
+- Cross-reference and agent-file-size checks, targeted mypy, scoped Ruff, compileall, `git diff --check`, and secret scanning passed.
+- The broad Ruff/Black checks report pre-existing analyzer formatting issues; the same Black check fails on the unmodified parent version, and the changed Python lines pass scoped Ruff.
+- The local CodeQL checker skipped analysis because the repository database is too large. The alert API returned 403.
+- Current-SHA Validation Pipeline and CodeQL GA runs are `action_required` with zero jobs; hosted CI/security completion is not claimed.
+
+---
+
+## Session: PR #5917 M365 review-thread remediation — 2026-12-09
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Addressed the unresolved M365 package, schema, scaffold, routing, EASM, Capacity Auditor, and orchestration review findings on PR #5917.
+- Rebuilt deterministic skill ZIP artifacts and added focused assertions for name limits, knowledge placeholders, safe capacity output, and routing cardinality.
+- Preserved standalone M365 package behavior and did not add live actions, MCP endpoints, or hosted-service dependencies.
+
+### Validation Evidence
+- `bash ci/validate.sh` passes across catalog package, Architect, and Power Automate validation suites.
+- Focused Architect, Power Automate, routing, and skill-package tests pass; Ruff and Python compilation pass.
+- Reproducible skill ZIP validation and `git diff --check` pass.
+- Secret scanning passed before publication; final CodeQL review follows publication on the exact final head.
+
+---
+
+## Session: PR #5917 final review remediation — 2026-12-09
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Resolved the nine remaining live PR #5917 review findings across manifest frontmatter validation, Power Automate schema/scaffold/renderer boundaries, and EASM heading extraction.
+- Added focused regressions for skill-name patterns, direct-catalog destinations, imported-report redaction, output boundaries, exact heading lines, and unused locals.
+- Rebuilt affected Architect and EASM skill/app artifacts and preserved the standalone M365 package scope.
+
+### Validation Evidence
+- Full `custom-m365-copilot-agent/ci/validate.sh` pass, including catalog, Architect, and Power Automate suites.
+- Focused Architect, Power Automate/Mermaid, and M365 skill-package tests pass.
+- Black/Ruff, compilation, secret scanning, and `git diff --check` pass for changed files.
+- Resolving commit SHA and live review-thread replies are recorded on PR #5917 before session closeout.
+
+---
+
+## Session: PR #5917 final CI and contract remediation — 2026-12-09
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Resolved the final batch of PR #5917 review findings across clean-checkout CI staging, PEP 517 build requirements, generator identity/instructions, Mermaid redaction, rubber-duck stop conditions, fixtures, docs, and routing.
+- Restored `.codex/session_startup_packet.json` to the tracked baseline and rebuilt the Architect app/standalone skill artifacts after the field-map change.
+- Added focused regressions for temp isolation, GUID identity, credential redaction, holdout enforcement, CSV shape, inline instructions, and direct-catalog boundaries.
+
+### Validation Evidence
+- Full `custom-m365-copilot-agent/ci/validate.sh` passes.
+- Architect, Power Automate/Mermaid, M365 skill-package, and rubber-duck assurance focused suites pass.
+- Black, shell syntax, compilation, secret scanning, and `git diff --check` pass for changed files.
+- Exact resolving SHA and live review-thread replies are recorded on PR #5917 before closeout.
+
+---
+
 ## Session: Codespace restart and MCP continuity — 2026-12-06
 
 ### Agents Used

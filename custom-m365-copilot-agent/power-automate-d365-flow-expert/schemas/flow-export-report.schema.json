@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/flow-export-report.schema.json",
+  "title": "Power Automate Flow Export Report",
+  "type": "object",
+  "required": [
+    "source_format",
+    "flow_name",
+    "triggers",
+    "actions",
+    "connections",
+    "environment_variables",
+    "warnings",
+    "mermaid"
+  ],
+  "properties": {
+    "source_format": {
+      "enum": [
+        "solution_export",
+        "legacy_package",
+        "loose_definition",
+        "bare_definition"
+      ]
+    },
+    "flow_name": {
+      "type": "string"
+    },
+    "flow_count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "flows": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "triggers": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "connections": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "connection_references": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "environment_variables": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "mermaid": {
+      "type": "string",
+      "pattern": "^flowchart TD"
+    }
+  },
+  "additionalProperties": true
+}

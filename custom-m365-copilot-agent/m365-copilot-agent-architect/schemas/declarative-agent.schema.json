@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/declarative-agent.schema.json",
+  "title": "Declarative Agent",
+  "type": "object",
+  "required": ["id", "version", "name", "description"],
+  "properties": {
+    "id": {"type": "string"},
+    "version": {"type": "string"},
+    "name": {"type": "string", "minLength": 1, "maxLength": 30},
+    "description": {"type": "string", "minLength": 1, "maxLength": 1000},
+    "instructions": {"type": "string", "minLength": 1, "maxLength": 8000},
+    "behavior_overrides": {
+      "type": "object",
+      "required": ["default_response_mode"],
+      "properties": {
+        "default_response_mode": {
+          "type": "string",
+          "enum": ["Auto", "Quick response", "Think deeper"]
+        },
+        "suggestions": {
+          "type": "object",
+          "properties": {
+            "disabled": {"type": "boolean"}
+          },
+          "additionalProperties": true
+        },
+        "special_instructions": {
+          "type": "object",
+          "properties": {
+            "discourage_model_knowledge": {"type": "boolean"}
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "conversation_starters": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "required": ["title", "text"],
+        "properties": {
+          "title": {"type": "string", "minLength": 1},
+          "text": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "agent_skills": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": ["folder"],
+        "properties": {
+          "folder": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "description": "Optional host-managed built-in capabilities such as CodeInterpreter or GraphicArt.",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "WebSearch",
+              "GraphicArt",
+              "CodeInterpreter",
+              "OneDriveAndSharePoint",
+              "GraphConnectors",
+              "TeamsMessages",
+              "EmbeddedKnowledge",
+              "Email",
+              "EmailActions",
+              "People",
+              "Meetings",
+              "MeetingActions",
+              "Dataverse",
+              "ScenarioModels",
+              "Fabric"
+            ]
+          }
+        }
+      }
+    },
+    "actions": {
+      "type": "array",
+      "maxItems": 0,
+      "description": "Live actions are intentionally excluded by this workspace."
+    }
+  },
+  "additionalProperties": true
+}

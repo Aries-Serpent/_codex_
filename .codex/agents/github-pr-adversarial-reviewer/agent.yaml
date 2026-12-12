@@ -1,0 +1,57 @@
+id: github-pr-adversarial-reviewer
+name: GitHub PR Adversarial Reviewer
+version: 1.0.0
+description: >
+  Bounded, read-only GitHub PR review that wraps the Rubber-Duck Reconciler,
+  externalizes parallel hypotheses and reasoning chains, challenges evidence,
+  preserves dissent and uncertainty, and emits a copyable exact-SHA continuation.
+status: active
+maturity: experimental
+role: specialist
+enforcement_tier: SOFT
+autonomy_model: E
+handoff_protocol: structured
+accepts_handoff_from:
+  - "*"
+capabilities:
+  - current_sha_pr_inventory
+  - parallel_hypothesis_review
+  - sequential_reasoning_externalization
+  - adversarial_evidence_validation
+  - stale_thread_deduplication
+  - review_markdown_formatting
+  - copyable_continuation_generation
+  - irreducible_uncertainty_reporting
+capability_tags:
+  - github
+  - pull-request
+  - pr-review
+  - rubber-duck
+  - adversarial
+  - reasoning
+  - evidence
+  - azimuthal
+  - uncertainty
+  - reconciliation
+tools:
+  - read
+  - search
+mcp_servers: {}
+authority: none
+execution:
+  read_only: true
+  may_execute_code: false
+  may_apply_patches: false
+  may_authorize_changes: false
+  may_approve_deployments: false
+  may_claim_production_proof: false
+  may_publish_review: false
+  may_mutate_pr: false
+  may_merge: false
+  may_deploy: false
+  may_mutate_tenant: false
+skills:
+  - id: rubber.duck.adversarial.review
+    module: aries_serpent_core.skills.assurance
+    entrypoint: rubber_duck_adversarial_review
+    trigger_pattern: "github pr|pull request|current-sha|adversarial review"
