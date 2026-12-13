@@ -416,12 +416,30 @@ def test_cognitive_preflight_documentation_checks_use_current_evidence() -> None
         "Verify Accountability Report updated in last commit",
         "Verify CHANGELOG.md updated in last commit",
     }
-    assert "_accountability_report_is_current" in commands[
-        "Verify Accountability Report updated in last commit"
-    ]
-    assert "_changelog_is_current" in commands[
-        "Verify CHANGELOG.md updated in last commit"
-    ]
+    assert (
+        "_accountability_report_is_current"
+        in commands["Verify Accountability Report updated in last commit"]
+    )
+    assert "_changelog_is_current" in commands["Verify CHANGELOG.md updated in last commit"]
+    env_by_step = {
+        step["name"]: step.get("env", {})
+        for step in steps
+        if step.get("name")
+        in {
+            "Verify Accountability Report updated in last commit",
+            "Verify CHANGELOG.md updated in last commit",
+        }
+    }
+    assert "PR_NUMBER" in env_by_step["Verify Accountability Report updated in last commit"]
+    assert "PR_HEAD_SHA" in env_by_step["Verify CHANGELOG.md updated in last commit"]
+    assert (
+        "_accountability_report_is_current(pr_number, head_sha)"
+        in commands["Verify Accountability Report updated in last commit"]
+    )
+    assert (
+        "_changelog_is_current(pr_number, head_sha)"
+        in commands["Verify CHANGELOG.md updated in last commit"]
+    )
     assert "git diff-tree" not in "\n".join(commands.values())
     assert "2026-11-25" not in "\n".join(commands.values())
 

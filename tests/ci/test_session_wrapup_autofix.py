@@ -25,15 +25,49 @@ def test_accountability_report_is_current_when_recent_entry_is_at_top(tmp_path, 
     assert swa._accountability_report_is_current()
 
 
-def test_accountability_report_requires_recent_date_on_session_heading(
-    tmp_path, monkeypatch
-):
+def test_accountability_report_requires_recent_date_on_session_heading(tmp_path, monkeypatch):
     report = tmp_path / "AGENT_ACCOUNTABILITY_REPORT.md"
     today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
     report.write_text(f"## Session: 2020-01-01 — old session\nToday is {today}.\n")
     monkeypatch.setattr(swa, "ACCOUNTABILITY_REPORT", report)
 
     assert not swa._accountability_report_is_current()
+
+
+def test_accountability_report_must_match_pr_and_head(tmp_path, monkeypatch):
+    report = tmp_path / "AGENT_ACCOUNTABILITY_REPORT.md"
+    today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
+    report.write_text(
+        f"## Session: PR #5919 repair — {today}\n"
+        "- Work: PR #5919\n"
+        "- SHA: `787d21efb479d2d85615b33016561005f903a3dc`\n"
+    )
+    monkeypatch.setattr(swa, "ACCOUNTABILITY_REPORT", report)
+
+    assert swa._accountability_report_is_current("5919", "787d21efb479d2d85615b33016561005f903a3dc")
+    assert not swa._accountability_report_is_current(
+        "5918", "787d21efb479d2d85615b33016561005f903a3dc"
+    )
+    assert not swa._accountability_report_is_current(
+        "5919", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    )
+
+
+def test_changelog_is_current_only_in_unreleased_and_for_pr_head(tmp_path, monkeypatch):
+    changelog = tmp_path / "CHANGELOG.md"
+    today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
+    changelog.write_text(
+        "# Changelog\n\n"
+        "## [Unreleased]\n"
+        f"- Auto-fix for PR #5919 (SHA `787d21ef`) at {today}\n\n"
+        "## [1.0.0] - 2026-12-12\n"
+        "- Auto-fix for PR #5918 (SHA `aaaaaaaa`) at 2026-12-12\n"
+    )
+    monkeypatch.setattr(swa, "CHANGELOG", changelog)
+
+    assert swa._changelog_is_current("5919", "787d21efb479d2d85615b33016561005f903a3dc")
+    assert not swa._changelog_is_current("5918", "787d21efb479d2d85615b33016561005f903a3dc")
+    assert not swa._changelog_is_current("5919", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
 
 def test_direct_execution_is_valid_without_registry_or_delegates(monkeypatch):
@@ -52,9 +86,7 @@ def test_direct_execution_is_valid_without_registry_or_delegates(monkeypatch):
         f"{swa._DIRECT_EXECUTION_DECLARATION}\n- `real-agent`",
     ],
 )
-def test_templates_unknown_agents_and_conflicting_claims_are_not_evidence(
-    monkeypatch, declaration
-):
+def test_templates_unknown_agents_and_conflicting_claims_are_not_evidence(monkeypatch, declaration):
     monkeypatch.setattr(swa, "_load_registered_agent_ids", lambda: frozenset({"real-agent"}))
     assert not swa.check_pr_body_agents_used(f"## 🤖 Agents Used\n{declaration}\n")[0]
 
@@ -132,7 +164,9 @@ def test_explicit_direct_fix_replaces_invalid_section_and_preserves_other_conten
     assert not swa.fix_req14_agents_used(direct_execution=True)
 
 
-@pytest.mark.parametrize("arguments", [[], ["--check"], ["--check", "--no-pr", "--direct-execution"]])
+@pytest.mark.parametrize(
+    "arguments", [[], ["--check"], ["--check", "--no-pr", "--direct-execution"]]
+)
 def test_local_no_pr_mode_does_not_require_or_mutate_pr_bookkeeping(
     tmp_path, monkeypatch, arguments
 ):
@@ -142,9 +176,12 @@ def test_local_no_pr_mode_does_not_require_or_mutate_pr_bookkeeping(
         pytest.fail("Local/no-PR mode must not invoke PR bookkeeping or remote operations")
 
     for name in (
-        "_accountability_report_is_current", "_changelog_is_current",
-        "check_req14_agents_used", "fix_req14_agents_used",
-        "fix_manifest_baseline", "fix_pr_body_checkboxes",
+        "_accountability_report_is_current",
+        "_changelog_is_current",
+        "check_req14_agents_used",
+        "fix_req14_agents_used",
+        "fix_manifest_baseline",
+        "fix_pr_body_checkboxes",
     ):
         monkeypatch.setattr(swa, name, unexpected)
     monkeypatch.setattr(swa.subprocess, "run", unexpected)

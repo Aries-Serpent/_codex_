@@ -1,13 +1,16 @@
 """Deterministic skill discovery and offline evidence-to-validation fixtures."""
 
 import json
+import subprocess
+import sys
 from copy import deepcopy
 from pathlib import Path
 
 import jsonschema
 import pytest
-import scripts.ci.orchestrator_routing as orchestrator_routing
 import yaml
+
+import scripts.ci.orchestrator_routing as orchestrator_routing
 from aries_serpent_core.skills import assurance
 from aries_serpent_core.skills.envelope import ExecutionEnvelope
 from aries_serpent_core.skills.models import SkillManifest
@@ -402,6 +405,31 @@ def test_unified_review_repeated_cycle_is_irreducible_uncertainty():
     assert result["status"] == "inconclusive"
     assert result["irreducible_uncertainty"]
     assert result["convergence"] == "irreducible_uncertainty"
+
+
+def test_local_reconciler_runner_preserves_irreducible_terminal_values():
+    payload = unified_review_payload()
+    payload["repeated_cycle"] = True
+    payload["new_discriminating_result"] = False
+    payload["cycle_count"] = 2
+    runner = (
+        Path(__file__).resolve().parents[2]
+        / ".codex"
+        / "agents"
+        / "rubber-duck-reconciler"
+        / "run.py"
+    )
+    result = subprocess.run(
+        [sys.executable, str(runner), "--payload", json.dumps(payload)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    safe_output = json.loads(result.stdout)
+    assert safe_output["status"] == "inconclusive"
+    assert safe_output["convergence"] == "irreducible_uncertainty"
 
 
 def test_unified_review_cycle_budget_exhaustion_blocks():

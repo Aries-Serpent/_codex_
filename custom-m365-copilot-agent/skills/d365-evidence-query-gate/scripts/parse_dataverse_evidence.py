@@ -772,6 +772,11 @@ def merge_terminal_gate(
     existing = existing_value if isinstance(existing_value, dict) else {}
     incoming = incoming_value if isinstance(incoming_value, dict) else {}
     merged = merge_json_dict(existing, incoming)
+    existing_disposition = existing.get("disposition")
+    incoming_disposition = incoming.get("disposition")
+    if gate_name == "evidence_exhaustion":
+        if existing_disposition not in (None, "") and incoming_disposition in (None, ""):
+            merged["disposition"] = sanitize_object(existing_disposition)
     existing_status = str(existing.get("status") or "").upper()
     incoming_status = str(incoming.get("status") or "").upper()
     precedence = {
@@ -790,10 +795,34 @@ def merge_terminal_gate(
         "STOP": 6,
         "STOPPED": 6,
     }
-    if existing_status and incoming_status:
+    if (
+        gate_name == "evidence_exhaustion"
+        and existing_status
+        in {
+            "STOP",
+            "STOPPED",
+            "EXHAUSTED",
+            "BLOCKED",
+            "FAILED",
+            "FAIL",
+            "SUPPRESSED",
+            "CONFLICT",
+            "CONTRADICTED",
+        }
+        and incoming_status in {"NOT_EVALUATED", "CONTINUE", "INCOMPLETE"}
+    ):
+        merged["status"] = existing_status
+    elif existing_status and incoming_status:
         existing_rank = precedence.get(existing_status, 1)
         incoming_rank = precedence.get(incoming_status, 1)
-        merged["status"] = existing_status if existing_rank >= incoming_rank else incoming_status
+        if existing_status == "NOT_EVALUATED" and incoming_status != "NOT_EVALUATED":
+            merged["status"] = incoming_status
+        elif incoming_status == "NOT_EVALUATED":
+            merged["status"] = existing_status
+        else:
+            merged["status"] = (
+                existing_status if existing_rank >= incoming_rank else incoming_status
+            )
     elif existing_status:
         merged["status"] = existing_status
     elif incoming_status:
@@ -1382,7 +1411,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.gate_material_impact:
             query_gate_payload["material_impact"] = args.gate_material_impact == "yes"
         if query_gate_payload:
-            register["query_gate"] = evaluate_query_gate(query_gate_payload)
+            incoming_query_gate = evaluate_query_gate(query_gate_payload)
+            if existing is not None:
+                register["query_gate"] = merge_terminal_gate(
+                    register.get("query_gate"),
+                    incoming_query_gate,
+                    gate_name="query_gate",
+                )
+            else:
+                register["query_gate"] = incoming_query_gate
 
         exhaustion_payload: dict[str, Any] = {}
         if args.evidence_exhaustion_json:
@@ -1409,7 +1446,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.final_disposition:
             exhaustion_payload["disposition"] = args.final_disposition
         if exhaustion_payload:
-            register["evidence_exhaustion"] = evaluate_evidence_exhaustion(exhaustion_payload)
+            incoming_exhaustion = evaluate_evidence_exhaustion(exhaustion_payload)
+            if existing is not None:
+                register["evidence_exhaustion"] = merge_terminal_gate(
+                    register.get("evidence_exhaustion"),
+                    incoming_exhaustion,
+                    gate_name="evidence_exhaustion",
+                )
+            else:
+                register["evidence_exhaustion"] = incoming_exhaustion
 
         sanitized_register = sanitize_object(register)
         if not isinstance(sanitized_register, dict):

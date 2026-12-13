@@ -614,6 +614,32 @@ def test_d365_security_redaction_gate_and_control_fields() -> None:
         gate_name="evidence_exhaustion",
     )
     assert preserved["status"] == "EXHAUSTED"
+    assert preserved["disposition"] == "old disposition"
+
+    checkpoint_script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-rca-deliverables-checkpoint"
+        / "scripts"
+        / "build_checkpoint_bundle.py"
+    )
+    checkpoint_spec = importlib.util.spec_from_file_location(
+        "d365_checkpoint_revision_test", checkpoint_script
+    )
+    assert checkpoint_spec is not None and checkpoint_spec.loader is not None
+    checkpoint_module = importlib.util.module_from_spec(checkpoint_spec)
+    checkpoint_spec.loader.exec_module(checkpoint_module)
+    inactive_register = {
+        "claims": [{"claim_id": "CLAIM-42", "text": "Old root cause", "state": "SUPERSEDED"}]
+    }
+    with pytest.raises(
+        checkpoint_module.CheckpointError,
+        match="Revision consistency failed",
+    ):
+        checkpoint_module.validate_revision_consistency(
+            inactive_register,
+            [("Checkpoint.md", b"# Checkpoint\nConfirmed finding: Old root cause.\n")],
+        )
 
 
 def test_d365_evidence_parser_redacts_pii_and_rejects_outside_output() -> None:
@@ -2425,8 +2451,18 @@ def test_easm_context_compiler_emits_json_and_markdown() -> None:
                     "objective": "Test objective",
                     "scope": "Test scope",
                     "sections": [
-                        {"id": "current", "status": "current"},
-                        {"id": "old", "status": "superseded"},
+                        {
+                            "id": "current",
+                            "status": "current",
+                            "scope": "Test scope",
+                            "summary": "keep-current",
+                        },
+                        {
+                            "id": "old",
+                            "status": "superseded",
+                            "scope": "Test scope",
+                            "summary": "exclude-old",
+                        },
                     ],
                 }
             ),
@@ -2446,9 +2482,19 @@ def test_easm_context_compiler_emits_json_and_markdown() -> None:
         assert payload["objective"] == "Test objective"
         assert payload["scope"] == "Test scope"
         assert payload["excluded_superseded_ids"]
+        assert any(
+            record.get("summary") == "keep-current" for record in payload["included_records"]
+        )
+        assert any(
+            record.get("summary") == "exclude-old"
+            for record in payload["excluded_superseded_records"]
+        )
         markdown = output.with_suffix(".md")
         assert markdown.is_file()
-        assert "# EASM Context Packet" in markdown.read_text(encoding="utf-8")
+        markdown_text = markdown.read_text(encoding="utf-8")
+        assert "# EASM Context Packet" in markdown_text
+        assert "keep-current" in markdown_text
+        assert "exclude-old" in markdown_text
 
 
 def test_easm_authority_resolver_prefers_latest_effective_time() -> None:
@@ -4188,6 +4234,22 @@ def test_capacity_and_flow_review_fixes() -> None:
     assert capacity_row["capability"] == "Code Interpreter"
     assert capacity_row["scope"] == "declarative-agent"
     assert capacity_row["outcome"] == "INSUFFICIENT_EVIDENCE"
+
+    missing_tenant_payload = json.loads(capacity_payload)
+    missing_tenant_payload.pop("tenant_scope", None)
+    missing_tenant = subprocess.run(
+        [sys.executable, str(capacity_script), "--json"],
+        input=json.dumps(missing_tenant_payload),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert missing_tenant.returncode == 0, missing_tenant.stderr
+    missing_tenant_result = json.loads(missing_tenant.stdout)
+    missing_tenant_row = missing_tenant_result["capability_matrix"][0]
+    assert missing_tenant_row["outcome"] == "INSUFFICIENT_EVIDENCE"
+    assert missing_tenant_row["missing_required_field_count"] >= 1
+    assert "tenant_scope" in missing_tenant_result["missing_evidence"]
 
     flow_script = (
         CATALOG_ROOT

@@ -410,6 +410,7 @@ def _normalize_evidence_row(
     for field_name, value in (
         ("capability", _text(item.get("capability") or item.get("name"))),
         ("scope", _text(item.get("scope"))),
+        ("tenant_scope", tenant_scope),
         ("entitlement", entitlement),
         ("tenant_policy", tenant_policy),
         ("assignment", assignment),

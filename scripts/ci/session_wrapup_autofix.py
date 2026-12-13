@@ -949,13 +949,8 @@ def _last_commit_changed(path: Path) -> bool:
         return False
 
 
-def _accountability_report_is_current() -> bool:
-    """Return True when the accountability report has a valid, recent session entry.
-
-    The compliance gate is based on actual current evidence in the file rather than
-    a git-diff heuristic that can falsely fail on clean branches after a previous
-    session update.
-    """
+def _accountability_report_is_current(pr_number: str = "", head_sha: str = "") -> bool:
+    """Return True for recent report evidence bound to the evaluated PR/head."""
     if not ACCOUNTABILITY_REPORT.exists():
         return False
     text = ACCOUNTABILITY_REPORT.read_text(encoding="utf-8", errors="replace")
@@ -968,22 +963,93 @@ def _accountability_report_is_current() -> bool:
         now_utc.strftime("%Y-%m-%d"),
         (now_utc - timedelta(days=1)).strftime("%Y-%m-%d"),
     }
-    return any(
-        any(day in line for day in acceptable_dates)
-        for line in text.splitlines()
-        if re.match(r"^\s*#{1,6}\s+Session\b", line, re.IGNORECASE)
-    )
+    lines = text.splitlines()
+    heading_indexes = [
+        index
+        for index, line in enumerate(lines)
+        if re.match(r"^\s*#{1,6}\s+(?:SESSION SUMMARY\b|Session\b)", line, re.IGNORECASE)
+    ]
+    pr_number = str(pr_number or "").strip()
+    head_sha = str(head_sha or "").strip().lower()
+    for position, start in enumerate(heading_indexes):
+        heading = lines[start]
+        if not any(day in heading for day in acceptable_dates):
+            continue
+        end = heading_indexes[position + 1] if position + 1 < len(heading_indexes) else len(lines)
+        block = "\n".join(lines[start:end])
+        if pr_number:
+            pr_pattern = rf"\bPR\s*#?\s*{re.escape(pr_number)}\b"
+            if not re.search(pr_pattern, block, re.IGNORECASE):
+                continue
+        if head_sha:
+            short_sha = head_sha[:12]
+            if head_sha not in block.lower() and short_sha not in block.lower():
+                sha_markers = re.findall(
+                    r"\b(?:sha(?:1)?|commit|head)\b[^`\n]*`?[0-9a-f]{7,40}`?",
+                    block,
+                    re.IGNORECASE,
+                )
+                explicit_shas = [
+                    sha.lower()
+                    for marker in sha_markers
+                    for sha in re.findall(r"\b[0-9a-f]{7,40}\b", marker, re.IGNORECASE)
+                ]
+                if explicit_shas and not any(
+                    head_sha.startswith(explicit)
+                    or explicit.startswith(head_sha[:7])
+                    for explicit in explicit_shas
+                ):
+                    continue
+        return True
+    return False
 
 
-def _changelog_is_current() -> bool:
-    """Return True when the changelog contains a valid current [Unreleased] section."""
+def _changelog_is_current(pr_number: str = "", head_sha: str = "") -> bool:
+    """Return True for current [Unreleased] evidence bound to the PR/head."""
     if not CHANGELOG.exists():
         return False
     text = CHANGELOG.read_text(encoding="utf-8", errors="replace")
     if not _UNRELEASED_MARKER in text:
         return False
-    today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
-    return today in text or "auto-fix" in text.lower()
+    marker_index = text.index(_UNRELEASED_MARKER)
+    after_unreleased = text[marker_index + len(_UNRELEASED_MARKER):]
+    next_version = re.search(r"\n##\s+", after_unreleased)
+    unreleased_block = (
+        after_unreleased if next_version is None else after_unreleased[:next_version.start()]
+    )
+    now_utc = datetime.now(tz=timezone.utc)
+    acceptable_dates = {
+        now_utc.strftime("%Y-%m-%d"),
+        (now_utc - timedelta(days=1)).strftime("%Y-%m-%d"),
+    }
+    if not any(day in unreleased_block for day in acceptable_dates):
+        return False
+    pr_number = str(pr_number or "").strip()
+    if pr_number:
+        pr_pattern = rf"\bPR\s*#?\s*{re.escape(pr_number)}\b"
+        if not re.search(pr_pattern, unreleased_block, re.IGNORECASE):
+            return False
+    head_sha = str(head_sha or "").strip().lower()
+    if head_sha:
+        short_sha = head_sha[:12]
+        if head_sha not in unreleased_block.lower() and short_sha not in unreleased_block.lower():
+            sha_markers = re.findall(
+                r"\b(?:sha(?:1)?|commit|head)\b[^`\n]*`?[0-9a-f]{7,40}`?",
+                unreleased_block,
+                re.IGNORECASE,
+            )
+            explicit_shas = [
+                sha.lower()
+                for marker in sha_markers
+                for sha in re.findall(r"\b[0-9a-f]{7,40}\b", marker, re.IGNORECASE)
+            ]
+            if explicit_shas and not any(
+                head_sha.startswith(explicit)
+                or explicit.startswith(head_sha[:7])
+                for explicit in explicit_shas
+            ):
+                return False
+    return True
 
 
 def _report_already_has_auto_entry(pr_number: str) -> bool:

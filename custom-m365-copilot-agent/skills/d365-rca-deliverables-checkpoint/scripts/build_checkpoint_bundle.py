@@ -539,10 +539,9 @@ def validate_revision_consistency(
         for record in inactive:
             claim_id = record["claim_id"].strip()
             claim_text = record["claim"].strip()
-            if claim_id:
-                found = claim_id.casefold() in active_text.casefold()
-            else:
-                found = bool(claim_text) and normalize_claim(claim_text) in normalized_active
+            found = bool(claim_id and claim_id.casefold() in active_text.casefold()) or bool(
+                claim_text and normalize_claim(claim_text) in normalized_active
+            )
             if not found:
                 continue
             raise CheckpointError(
@@ -927,12 +926,14 @@ def build_archive(
         try:
             output.unlink(missing_ok=True)
         except OSError:
+            # Cleanup is best-effort and must not replace the original build/verification error.
             pass
         raise exc
     if not verification.get("ok"):
         try:
             output.unlink(missing_ok=True)
         except OSError:
+            # Cleanup failure must not mask the failed verification result.
             pass
         raise CheckpointError("Checkpoint build verification failed")
     return {

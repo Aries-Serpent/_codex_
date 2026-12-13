@@ -532,13 +532,17 @@ jobs:
       id: accountability_check
       env:
         GITHUB_ACTOR: ${{ github.actor }}
+        PR_NUMBER: ${{ github.event.pull_request.number || '' }}
         PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         BASE_REF: ${{ github.event.pull_request.base.ref || github.base_ref }}
       run: |
         set -euo pipefail
         python3 - <<'PY'
+        import os
         from scripts.ci.session_wrapup_autofix import _accountability_report_is_current
-        if not _accountability_report_is_current():
+        pr_number = os.environ.get("PR_NUMBER", "").strip()
+        head_sha = os.environ.get("PR_HEAD_SHA", "").strip()
+        if not _accountability_report_is_current(pr_number, head_sha):
             raise SystemExit("FAIL: accountability report lacks current session evidence")
         print("PASS: accountability report has current session evidence")
         PY
@@ -546,13 +550,17 @@ jobs:
       id: changelog_check
       env:
         GITHUB_ACTOR: ${{ github.actor }}
+        PR_NUMBER: ${{ github.event.pull_request.number || '' }}
         PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         BASE_REF: ${{ github.event.pull_request.base.ref || github.base_ref }}
       run: |
         set -euo pipefail
         python3 - <<'PY'
+        import os
         from scripts.ci.session_wrapup_autofix import _changelog_is_current, _changelog_has_unreleased
-        if not _changelog_is_current() or not _changelog_has_unreleased():
+        pr_number = os.environ.get("PR_NUMBER", "").strip()
+        head_sha = os.environ.get("PR_HEAD_SHA", "").strip()
+        if not _changelog_is_current(pr_number, head_sha) or not _changelog_has_unreleased():
             raise SystemExit("FAIL: CHANGELOG lacks current [Unreleased] evidence")
         print("PASS: CHANGELOG has current [Unreleased] evidence")
         PY

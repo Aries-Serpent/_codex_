@@ -119,9 +119,9 @@ def resolve_app_manifest(app_manifest: Path) -> dict[str, list[dict]]:
                     )
 
     copilot_agents = manifest.get("copilotAgents")
-    declarative = (
-        copilot_agents.get("declarativeAgents", []) if isinstance(copilot_agents, dict) else []
-    )
+    declarative = []
+    if isinstance(copilot_agents, dict):
+        declarative = copilot_agents.get("declarativeAgents", [])
     if isinstance(declarative, list):
         for entry in declarative:
             if not isinstance(entry, dict):
@@ -220,7 +220,11 @@ def main() -> int:
         default=DEFAULT_APP_MANIFEST,
         help="App manifest or appPackage directory",
     )
-    parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit machine-readable JSON",
+    )
     parser.add_argument(
         "--check",
         action="store_true",
@@ -248,12 +252,18 @@ def main() -> int:
             print(category)
             for entry in entries:
                 marker = "OK" if entry["exists"] else "MISSING"
-                print(f"  {marker} {entry['name']}: {entry['path']}")
+                if entry.get("inline"):
+                    detail = "[inline instruction]"
+                else:
+                    detail = str(entry.get("path") or "[no path]")
+                print(f"  {marker} {entry['name']}: {detail}")
 
     if args.check:
-        missing = [
-            entry for entries in resolved.values() for entry in entries if not entry["exists"]
-        ]
+        missing = []
+        for entries in resolved.values():
+            for entry in entries:
+                if not entry["exists"]:
+                    missing.append(entry)
         return 1 if missing else 0
     return 0
 

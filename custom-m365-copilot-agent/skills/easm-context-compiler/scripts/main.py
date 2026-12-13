@@ -291,8 +291,11 @@ def main(argv: list[str]) -> int:
             else "INCOMPLETE"
         ),
         "included_ids": included_ids,
+        "included_records": included,
         "excluded_superseded_ids": excluded_superseded_ids,
+        "excluded_superseded_records": excluded_superseded,
         "excluded_scope_ids": excluded_scope_ids,
+        "excluded_scope_records": excluded_scope,
         "required_dependency_ids": sorted(required_ids),
         "missing_dependency_ids": missing_dependencies,
         "unresolved_conflicts": sorted(set(unresolved_conflict_ids)),
@@ -313,15 +316,46 @@ def main(argv: list[str]) -> int:
         f"Scope: {scope}",
         f"Coverage: {out['coverage_status']}",
         "",
-        "## Included IDs",
+        "## Included Records",
     ]
-    markdown_lines.extend([f"- `{identifier}`" for identifier in included_ids] or ["- None"])
-    markdown_lines.extend(["", "## Excluded Superseded IDs"])
-    markdown_lines.extend(
-        [f"- `{identifier}`" for identifier in excluded_superseded_ids] or ["- None"]
-    )
-    markdown_lines.extend(["", "## Excluded by Scope"])
-    markdown_lines.extend([f"- `{identifier}`" for identifier in excluded_scope_ids] or ["- None"])
+    if included:
+        for record in included:
+            markdown_lines.extend(
+                [
+                    f"- `{stable_id(record)}`",
+                    "  ```json",
+                    "  " + json.dumps(record, sort_keys=True, ensure_ascii=False),
+                    "  ```",
+                ]
+            )
+    else:
+        markdown_lines.append("- None")
+    markdown_lines.extend(["", "## Excluded Superseded Records"])
+    if excluded_superseded:
+        for record in excluded_superseded:
+            markdown_lines.extend(
+                [
+                    f"- `{stable_id(record)}`",
+                    "  ```json",
+                    "  " + json.dumps(record, sort_keys=True, ensure_ascii=False),
+                    "  ```",
+                ]
+            )
+    else:
+        markdown_lines.append("- None")
+    markdown_lines.extend(["", "## Excluded by Scope Records"])
+    if excluded_scope:
+        for record in excluded_scope:
+            markdown_lines.extend(
+                [
+                    f"- `{stable_id(record)}`",
+                    "  ```json",
+                    "  " + json.dumps(record, sort_keys=True, ensure_ascii=False),
+                    "  ```",
+                ]
+            )
+    else:
+        markdown_lines.append("- None")
     markdown_lines.extend(["", "## Required Dependencies"])
     markdown_lines.extend(
         [f"- `{identifier}`" for identifier in sorted(required_ids)] or ["- None"]
