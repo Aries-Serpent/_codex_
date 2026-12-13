@@ -507,10 +507,7 @@ def collect_security_inventory(token: str, repository: str, head_sha: str) -> di
         "code_scanning": {"available": False, "reason": "not queried", "alerts": []},
         "secret_scanning": {"available": False, "reason": "not queried", "alerts": []},
     }
-    code_url = (
-        f"{GITHUB_API}/repos/{repository}/code-scanning/alerts"
-        f"?state=open&ref={head_sha}"
-    )
+    code_url = f"{GITHUB_API}/repos/{repository}/code-scanning/alerts" f"?state=open&ref={head_sha}"
     try:
         alerts = _paginate(code_url, token)
     except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
@@ -528,8 +525,7 @@ def collect_security_inventory(token: str, repository: str, head_sha: str) -> di
             instance = alert.get("most_recent_instance")
             commit_sha = (
                 str(instance.get("commit_sha"))
-                if isinstance(instance, dict)
-                and isinstance(instance.get("commit_sha"), str)
+                if isinstance(instance, dict) and isinstance(instance.get("commit_sha"), str)
                 else ""
             )
             if commit_sha.casefold() == head_sha.casefold():
@@ -820,11 +816,11 @@ def merge_payload_context(
         if key in context:
             result[key] = context[key]
     required = ("repository", "pr_number", "base_sha", "head_sha")
-    missing = [key for key in required if key not in result or result.get(key) in (None, "", "unknown")]
+    missing = [
+        key for key in required if key not in result or result.get(key) in (None, "", "unknown")
+    ]
     if missing:
-        raise ValueError(
-            "live PR identity is required: " + ", ".join(missing)
-        )
+        raise ValueError("live PR identity is required: " + ", ".join(missing))
     try:
         pr_number = int(result["pr_number"])
     except (TypeError, ValueError) as exc:
@@ -838,9 +834,13 @@ def merge_payload_context(
     return result
 
 
-def _dedupe_findings(findings: list[Any]) -> list[dict[str, Any]]:
+def _dedupe_findings(
+    findings: list[Any],
+    unresolved_comments: list[Any] | None = None,
+) -> list[dict[str, Any]]:
     result: list[dict[str, Any]] = []
     seen: set[str] = set()
+    unresolved = unresolved_comments if isinstance(unresolved_comments, list) else []
     for item in findings:
         if not isinstance(item, dict):
             continue
@@ -853,6 +853,49 @@ def _dedupe_findings(findings: list[Any]) -> list[dict[str, Any]]:
         if confidence not in {"high", "medium", "low", "unknown"}:
             confidence = "unknown"
         finding["confidence"] = confidence
+        finding_file = str(finding.get("file") or "").strip()
+        finding_line = finding.get("line")
+        finding_observed = str(
+            finding.get("observed") or finding.get("statement") or finding.get("finding") or ""
+        ).strip()
+        for comment in unresolved:
+            if not isinstance(comment, dict):
+                continue
+            comment_path = str(comment.get("path") or "").strip()
+            comment_line = comment.get("line")
+            comment_body = str(comment.get("body") or "").strip()
+            same_location = (
+                bool(finding_file)
+                and finding_file == comment_path
+                and (
+                    not isinstance(finding_line, int)
+                    or not isinstance(comment_line, int)
+                    or finding_line == comment_line
+                )
+            )
+            if same_location and finding_observed and comment_body:
+                observed_normalized = re.sub(
+                    r"[^a-z0-9]",
+                    "",
+                    finding_observed.casefold(),
+                )
+                body_normalized = re.sub(
+                    r"[^a-z0-9]",
+                    "",
+                    comment_body.casefold(),
+                )
+                if (
+                    observed_normalized
+                    and body_normalized
+                    and (
+                        observed_normalized in body_normalized
+                        or body_normalized in observed_normalized
+                    )
+                ):
+                    finding = {}
+                    break
+        if not finding:
+            continue
         key = (
             f"{severity}:"
             f"{finding.get('file') or ''}:"
@@ -878,9 +921,19 @@ def render_adversarial_pr_review(
     validate_identity(repository, pr_number, base_sha, head_sha)
 
     disposition = str(payload.get("disposition") or "COMMENTED").upper()
+    review_threads = payload.get("review_threads")
+    if not isinstance(review_threads, dict):
+        review_threads = {}
+    threads_nested = review_threads
+    unresolved_comments = payload.get("unresolved_comments")
+    if not isinstance(unresolved_comments, list):
+        unresolved_comments = (
+            threads_nested.get("unresolved_comments") if isinstance(threads_nested, dict) else []
+        )
+
     findings_value = payload.get("findings")
     findings_items = findings_value if isinstance(findings_value, list) else []
-    findings = _dedupe_findings(findings_items)
+    findings = _dedupe_findings(findings_items, unresolved_comments)
 
     blocking = [
         finding
@@ -1256,7 +1309,15 @@ def main(argv: list[str] | None = None) -> int:
                 end="\n",
             )
         return 0
-    except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as exc:
+    except (
+        OSError,
+        RuntimeError,
+        ValueError,
+        KeyError,
+        TypeError,
+        IndexError,
+        json.JSONDecodeError,
+    ) as exc:
         safe_error = build_safe_cli_error(exc)
         if args.json:
             print(json.dumps(safe_error, sort_keys=True))

@@ -68,7 +68,15 @@ def main(argv: list[str] | None = None) -> int:
                 end="\n",
             )
         return 0
-    except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as exc:
+    except (
+        OSError,
+        RuntimeError,
+        ValueError,
+        KeyError,
+        TypeError,
+        IndexError,
+        json.JSONDecodeError,
+    ) as exc:
         print(json.dumps(build_safe_cli_error(exc), sort_keys=True))
         return 1
 

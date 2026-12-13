@@ -228,6 +228,57 @@ def test_nested_thread_comment_error_persists_across_thread_pages(monkeypatch) -
     )
     assert inventory["available"] is False
     assert inventory["reason"] == "nested comment page unavailable"
+    assert inventory["unresolved"] is None
+    assert inventory["outdated"] is None
+
+
+def test_security_inventory_rejects_unbound_code_alerts(monkeypatch) -> None:
+    monkeypatch.setattr(
+        pr_review,
+        "_paginate",
+        lambda url, token: [
+            {
+                "number": 1,
+                "most_recent_instance": {
+                    "commit_sha": "a" * 40,
+                    "ref": "refs/heads/base",
+                },
+            }
+        ],
+    )
+    inventory = pr_review.collect_security_inventory(
+        "read-token",
+        "Aries-Serpent/_codex_",
+        "b" * 40,
+    )
+    assert inventory["code_scanning"]["available"] is False
+    assert inventory["code_scanning"]["alerts"] == []
+    assert inventory["secret_scanning"]["available"] is False
+    assert inventory["secret_scanning"]["alerts"] == []
+
+
+def test_security_inventory_accepts_exact_head_code_alert(monkeypatch) -> None:
+    head_sha = "b" * 40
+    monkeypatch.setattr(
+        pr_review,
+        "_paginate",
+        lambda url, token: [
+            {
+                "number": 1,
+                "most_recent_instance": {
+                    "commit_sha": head_sha,
+                    "ref": f"refs/heads/{head_sha}",
+                },
+            }
+        ],
+    )
+    inventory = pr_review.collect_security_inventory(
+        "read-token",
+        "Aries-Serpent/_codex_",
+        head_sha,
+    )
+    assert inventory["code_scanning"]["available"] is True
+    assert len(inventory["code_scanning"]["alerts"]) == 1
 
 
 @pytest.mark.parametrize(
@@ -362,6 +413,36 @@ def test_live_context_workflow_query_is_filtered_by_head_sha(monkeypatch) -> Non
     assert f"head_sha={initial_head}" in action_urls[0]
 
 
+def test_merge_payload_context_preserves_live_evidence() -> None:
+    context = {
+        "repository": "Aries-Serpent/_codex_",
+        "pr_number": 5919,
+        "base_sha": "2" * 40,
+        "head_sha": "7" * 40,
+        "objective": "Live objective",
+        "source": "LIVE-BOUND-SOURCE",
+        "changed_files": 1,
+        "commits": 1,
+        "review_threads": {"available": True, "unresolved": 0},
+        "issue_comments": 0,
+        "check_runs": {},
+        "workflow_runs": {},
+        "security": {"available": True},
+    }
+    merged = pr_review.merge_payload_context(
+        context,
+        {
+            "objective": "FORGED objective",
+            "source": "FORGED source",
+            "findings": [{"severity": "P1", "observed": "Caller finding"}],
+        },
+    )
+    assert merged["objective"] == "Live objective"
+    assert merged["source"] == "LIVE-BOUND-SOURCE"
+    assert merged["head_sha"] == "7" * 40
+    assert merged["findings"][0]["observed"] == "Caller finding"
+
+
 def test_profile_is_read_only_and_wraps_existing_skill() -> None:
     profile = yaml.safe_load(
         (
@@ -408,6 +489,39 @@ def test_deduplicated_findings_preserve_severity_order() -> None:
     assert markdown.index("P1") < markdown.index("P2")
 
 
+def test_deduplicated_findings_skip_equivalent_unresolved_thread() -> None:
+    payload = load_fixture(FIXTURE)
+    payload["findings"] = [
+        {
+            "severity": "P1",
+            "confidence": "high",
+            "classification": "introduced",
+            "blocking": True,
+            "file": "src/example.py",
+            "line": 56,
+            "observed": "Private-key assignment is not redacted.",
+        }
+    ]
+    payload["review_threads"] = {
+        "available": True,
+        "unresolved": 1,
+        "threads": [],
+        "unresolved_comments": [
+            {
+                "url": "https://github.com/example/discussion_r1",
+                "body": "Private-key assignment is not redacted.",
+                "path": "src/example.py",
+                "line": 56,
+            }
+        ],
+    }
+    markdown = render_adversarial_pr_review(payload)
+    assert (
+        "Private-key assignment is not redacted."
+        not in markdown.split("### Unresolved review comments")[0]
+    )
+
+
 def test_diff_truncation_is_explicit_in_review_inventory() -> None:
     payload = load_fixture(FIXTURE)
     payload["diff_truncated"] = True
@@ -415,6 +529,21 @@ def test_diff_truncation_is_explicit_in_review_inventory() -> None:
     markdown = render_adversarial_pr_review(payload)
     assert "| Bounded diff | Truncated |" in markdown
     assert "| Patchless files | 1 |" in markdown
+
+
+def test_render_reports_unknown_open_threads_when_inventory_failed() -> None:
+    payload = load_fixture(FIXTURE)
+    payload["review_threads"] = {
+        "available": False,
+        "reason": "nested comment pagination unavailable",
+        "unresolved": None,
+        "outdated": None,
+        "threads": [],
+        "unresolved_comments": [],
+    }
+    markdown = render_adversarial_pr_review(payload)
+    assert "| Open unresolved review threads | unknown |" in markdown
+    assert "open_threads=unknown" in markdown
 
 
 def test_utf8_diff_truncation_is_byte_bounded() -> None:
@@ -483,6 +612,13 @@ def test_safe_cli_markdown_redacts_fine_grained_pat_and_private_key() -> None:
     assert "BEGIN PRIVATE KEY" not in sanitized
     assert "[REDACTED" in sanitized
 
+    log_sanitized = pr_review.sanitize_log_message(
+        "github_pat_11AA0123456789_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB "
+        "PRIVATE_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    )
+    assert "github_pat_" not in log_sanitized
+    assert "PRIVATE_KEY=" not in log_sanitized
+
 
 def test_safe_cli_error_excludes_exception_text() -> None:
     exc = RuntimeError("ghp_abcdefghijklmnopqrstuvwxyz at jane.doe@example.com")
@@ -513,6 +649,27 @@ def test_runner_json_stdout_contains_only_allowlisted_fields() -> None:
     assert "reconciler" not in output
     assert "review_markdown" not in output
     assert output["publication"]["formal_review_authorized"] is False
+
+
+def test_runner_minimal_payload_returns_safe_error_not_keyerror() -> None:
+    runner = PROJECT_ROOT / ".codex" / "agents" / "github-pr-adversarial-reviewer" / "run.py"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(runner),
+            "--payload",
+            '{"objective":"x","evidence":[]}',
+            "--json",
+        ],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 1
+    output = json.loads(proc.stdout)
+    assert output["error"] == "review_execution_failed"
+    assert "repository" not in output
 
 
 def test_runner_markdown_output_redacts_sensitive_payload(tmp_path) -> None:

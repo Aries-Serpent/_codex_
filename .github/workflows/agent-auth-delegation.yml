@@ -576,8 +576,9 @@ jobs:
         RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id
           }}
         GIT_SHA: ${{ github.sha }}
-        GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY || github.token
-          }}
+        GH_TOKEN: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
       run: |
         set -euo pipefail
 
@@ -933,9 +934,12 @@ jobs:
     - name: Validate/Refresh Session ID (CAPI Readiness Check)
       id: session_validation
       env:
-        GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY || github.token
-          }}
-        CODEX_SECRET_AVAILABLE: ${{ secrets.CODEX_MASTER_KEY != '' || secrets.CODEX_BACKUP_KEY != '' }}
+        GH_TOKEN: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
+        CODEX_SECRET_AVAILABLE: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY != '' || secrets.CODEX_BACKUP_KEY
+          != '') || false }}
       run: |
         set -euo pipefail
         if gh api "repos/${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
@@ -974,8 +978,9 @@ jobs:
       continue-on-error: true
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
       with:
-        github-token: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY ||
-          github.token }}
+        github-token: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
         script: "// Helper: upsert a repo variable (create if 404, patch if exists)\n\
           async function upsertVar(name, value) {\n  try {\n    await github.request('PATCH\
           \ /repos/{owner}/{repo}/actions/variables/{name}', {\n      owner: context.repo.owner,\n\
@@ -1005,8 +1010,9 @@ jobs:
     - name: Dispatch hub for token delegation approval (agent-auth-delegation)
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
       with:
-        github-token: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY ||
-          github.token }}
+        github-token: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
         script: "const owner = context.repo.owner;\nconst repo = context.repo.repo;\n\
           const prNumber = parseInt('${{ needs.detect-checkbox.outputs.pr_number }}',\
           \ 10);\n\ncore.info(`Dispatching auto-approve-workflows.yml for agent token\
@@ -1037,8 +1043,9 @@ jobs:
           '' }}
         PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pr_number
           || '' }}
-        GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY || github.token
-          }}
+        GH_TOKEN: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
       run: |
         # S932 rebasing guard:
         # During active PR iteration, avoid writing housekeeping commits to the PR branch.
@@ -1076,7 +1083,9 @@ jobs:
     - name: Dispatch GitHub Guru (maintainer verification)
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
       with:
-        github-token: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY }}
+        github-token: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
         script: "try {\n  await github.rest.actions.createWorkflowDispatch({\n   \
           \ owner:       context.repo.owner,\n    repo:        context.repo.repo,\n\
           \    workflow_id: 'github-guru.yml',\n    ref:         context.ref || 'main',\n\
@@ -1088,8 +1097,9 @@ jobs:
       id: session_bootstrap
       continue-on-error: true
       env:
-        GITHUB_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY ||
-          github.token }}
+        GITHUB_TOKEN: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
         PR_BODY: ${{ github.event.pull_request.body || '' }}
         PR_NUMBER: ${{ needs.detect-checkbox.outputs.pr_number }}
         GIT_AUTHOR_NAME: github-actions[bot]
@@ -1133,8 +1143,9 @@ jobs:
       id: cb_patterns
       continue-on-error: true
       env:
-        CODEX_MASTER_KEY: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY
-          }}
+        CODEX_MASTER_KEY: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || '' }}
       run: "CB_BLOCK=$(python -m codex.github.mcp_poster retrieve-patterns --limit\
         \ 8 2>/dev/null || true)\n# Escape for multiline GitHub output\n{\n  echo\
         \ 'cb_markdown<<CB_EOF'\n  echo \"$CB_BLOCK\"\n  echo 'CB_EOF'\n} >> \"$GITHUB_OUTPUT\"\
@@ -1143,7 +1154,9 @@ jobs:
       id: session_gate
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
       with:
-        github-token: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY }}
+        github-token: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
         script: "const prNumber = parseInt('${{ needs.detect-checkbox.outputs.pr_number\
           \  }}', 10);\nif (isNaN(prNumber) || prNumber <= 0) {\n  core.warning('Invalid\
           \ PR number for session gate \u2014 skipping lock');\n  core.setOutput('acquired',\
@@ -1272,8 +1285,9 @@ jobs:
       env:
         CB_PATTERNS: ${{ steps.cb_patterns.outputs.cb_markdown || '' }}
       with:
-        github-token: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY ||
-          github.token }}
+        github-token: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
         script: "const prNumber = parseInt('${{ needs.detect-checkbox.outputs.pr_number\
           \  }}', 10);\nif (!prNumber || prNumber <= 0) {\n  core.setFailed('Invalid\
           \ PR number \u2014 cannot post comment');\n  return;\n}\nconst actors  \
@@ -1308,7 +1322,9 @@ jobs:
     - name: Increment COGNITIVE_BRAIN_SESSION_NUMBER
       if: steps.session_gate.outputs.acquired == 'true'
       env:
-        GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY }}
+        GH_TOKEN: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
       run: "CURRENT=\"${{ vars.COGNITIVE_BRAIN_SESSION_NUMBER }}\"\nif [ -z \"${GH_TOKEN}\"\
         \ ]; then\n  echo \"\u26A0\uFE0F CODEX_MASTER_KEY not available \u2014 session\
         \ number increment skipped\"\n  exit 0\nfi\nNEXT=$((CURRENT + 1))\nif gh api\
@@ -1337,7 +1353,9 @@ jobs:
         \ unavailable: {exc}\")\n    print(\"    (non-fatal \u2014 cognitive brain\
         \ module not installed in CI env)\")\nPYEOF\n"
     env:
-      GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY }}
+      GH_TOKEN: ${{ (github.event_name != 'pull_request' && github.event_name !=
+        'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+        || github.token }}
   self-approve-after-delegation:
     name: "\u26A1 Approve action_required runs (post-delegation)"
     runs-on: ubuntu-latest
@@ -1383,8 +1401,9 @@ jobs:
     - name: Approve all action_required runs for this PR
       continue-on-error: true
       env:
-        GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.CODEX_MASTER_KEY ||
-          secrets.CODEX_BACKUP_KEY || github.token }}
+        GH_TOKEN: ${{ steps.app-token.outputs.token || ((github.event_name != 'pull_request'
+          && github.event_name != 'pull_request_review') && (secrets.CODEX_MASTER_KEY
+          || secrets.CODEX_BACKUP_KEY) || github.token) }}
         GITHUB_APP_PRIVATE_KEY: ${{ secrets._GITHUB_APP_PRIVATE_KEY }}
         GITHUB_APP_ID: ${{ secrets._GITHUB_APP_ID }}
         GITHUB_APP_INSTALLATION_ID: ${{ secrets._GITHUB_APP_INSTALLATION_ID }}

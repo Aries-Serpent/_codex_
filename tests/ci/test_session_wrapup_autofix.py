@@ -16,6 +16,21 @@ def test_accountability_report_targets_active_report():
     )
 
 
+def test_human_grants_require_verified_maintainer_actor(tmp_path, monkeypatch):
+    state_file = tmp_path / "wec_state.json"
+    state_file.write_text('{"schema_version":"2","pr_entries":{}}', encoding="utf-8")
+    monkeypatch.setattr(swa, "_WEC_STATE_FILE", state_file)
+
+    monkeypatch.setenv("GITHUB_ACTOR", "someone-else")
+    monkeypatch.delenv("GITHUB_TRIGGERING_ACTOR", raising=False)
+    assert swa._detect_human_grants("5919", {"workflow.yml": True}) == {}
+
+    monkeypatch.setenv("GITHUB_ACTOR", "mbaetiong")
+    monkeypatch.setenv("GITHUB_TRIGGERING_ACTOR", "mbaetiong")
+    grants = swa._detect_human_grants("5919", {"workflow.yml": True})
+    assert grants["workflow.yml"]["status"] == "active"
+
+
 def test_accountability_report_is_current_when_recent_entry_is_at_top(tmp_path, monkeypatch):
     report = tmp_path / "AGENT_ACCOUNTABILITY_REPORT.md"
     today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
@@ -48,9 +63,7 @@ def test_accountability_report_must_match_pr_context(tmp_path, monkeypatch):
     assert not swa._accountability_report_is_current(
         "5918", "787d21efb479d2d85615b33016561005f903a3dc"
     )
-    assert swa._accountability_report_is_current(
-        "5919", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-    )
+    assert swa._accountability_report_is_current("5919", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
 
 def test_changelog_is_current_only_in_unreleased_and_for_pr(tmp_path, monkeypatch):
