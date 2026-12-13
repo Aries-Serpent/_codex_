@@ -148,7 +148,7 @@
     }
   },
   "authority": {
-    "observed_at": "2026-12-13T06:32:39Z",
+    "observed_at": "2026-12-13T06:33:07Z",
     "freshness_ttl_seconds": 300,
     "freshness": "fresh",
     "selected_actor": "mbaetiong",

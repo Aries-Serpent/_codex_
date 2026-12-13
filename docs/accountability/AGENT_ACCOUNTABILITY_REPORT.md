@@ -26956,6 +26956,18 @@ and the CI gate requirement.
 
 ---
 
+## SESSION SUMMARY - 2026-12-13T06:23:52Z COGNITIVE PREFLIGHT
+
+### Investigation
+- PR #5917 job 150945569790 failed because its latest substantive commit did not update this report. The runner generated an auto-fix locally but did not publish it.
+- The changelog check was skipped after that failure; both records are updated together on PR #5918, along with today's PDA entry.
+- Read-only CI analysis was delegated to the preflight-analysis agent.
+
+### Residual State
+- Hosted checks remain pending; this change is on PR #5918 and must reach PR #5917's branch before it can address that PR's gate.
+
+---
+
 ## SESSION SUMMARY - 2026-12-06T21:12:18Z SESSION DIRECT-MAIN-CONTRACT
 
 ### Agents Used

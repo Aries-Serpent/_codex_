@@ -65,6 +65,9 @@
 - Fixed the evidence CSV field count, manifest field map, generated overview, architecture boundary, and ZIP limits documentation.
 - Restored `.codex/session_startup_packet.json` to the tracked repository baseline and removed dead orchestrator routing state.
 
+### Fixed - Cognitive preflight session records (2026-12-13)
+- Recorded the accountability and PDA evidence for the failed PR #5917 preflight and updated the changelog required by the same gate.
+
 ### Fixed - PR #5911 direct-main merge contract (2026-12-06)
 - Updated the exact-SHA merge gate to recognize authorized Copilot and Dependabot feature branches targeting `main` after removal of `0D_base_`.
 - Added focused merge-gate coverage and preserved legacy sub-PR and promotion branch contracts.
