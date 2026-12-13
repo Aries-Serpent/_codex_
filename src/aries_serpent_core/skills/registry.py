@@ -235,7 +235,7 @@ class SkillRegistry:
         try:
             data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
             return SkillManifest.model_validate(data)
-        except (IOError, OSError, ModuleNotFoundError, ImportError) as exc:
+        except Exception as exc:
             logger.warning("Failed to load manifest '%s': %s", path, exc)
             return None
 

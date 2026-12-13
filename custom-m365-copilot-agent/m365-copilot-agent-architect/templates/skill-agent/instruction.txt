@@ -1,0 +1,2 @@
+Create one small skill per purpose. Require name and description frontmatter,
+bounded documentation, and standard-library-only scripts.

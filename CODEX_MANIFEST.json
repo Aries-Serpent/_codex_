@@ -1,7 +1,19 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-12T15:13:16Z",
+  "generated_at": "2026-12-09T04:17:14Z",
   "agents": [
+    {
+      "name": "m365-copilot-agent-maintainer",
+      "role": "specialist",
+      "enforcement_tier": "SOFT",
+      "autonomy_model": "E"
+    },
+    {
+      "name": "rubber-duck-reconciler",
+      "role": "specialist",
+      "enforcement_tier": "SOFT",
+      "autonomy_model": "E"
+    },
     {
       "name": "cdx-archive-lifecycle",
       "role": "specialist",
@@ -1391,5 +1403,5 @@
     "transition_active": true
   },
   "violation_rate_30d": 0.0,
-  "integrity_sha256": "fb056d2b60b6d94274936d9efd0a51947c7b7e647ef3b862b45857b582ae983f"
+  "integrity_sha256": "38b8880013e5184f3ca1352c5108ca7c3a61b50161276b5692d7e37ade34c0d9"
 }

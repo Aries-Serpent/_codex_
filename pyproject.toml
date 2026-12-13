@@ -745,6 +745,11 @@ namespaces = true
 
 [tool.setuptools.package-data]
 "codex.institutional" = ["contracts.json", "review-formulas.json"]
+"aries_serpent_core.skills" = [
+    "**/manifest.yaml",
+    "**/schema/*.json",
+    "assurance_schema/*.json",
+]
 agents = [
     "prompts/**/*.md",
 ]
