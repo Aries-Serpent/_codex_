@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5919)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5919 (SHA `3459d374`) at 2026-12-13T20:38:18Z [auto-generated]
+
 ### Fixed - D365 evidence and RCA package refinement (2026-12-11)
 - Closed the medium-severity D365 security review findings: live URLs, SSNs, generic credential keys, sensitive filenames, binary payloads, and undeclared live-action/MCP/deployment fields now fail closed or are redacted across evidence, checkpoint, and state bundles.
 - Added executable six-point query-gate and Evidence Exhaustion state evaluation, terminal-state precedence across register merges, email/message/tracking correlation preservation, and conflicting-incident rejection.
