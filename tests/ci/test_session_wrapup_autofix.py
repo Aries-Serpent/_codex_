@@ -34,7 +34,7 @@ def test_accountability_report_requires_recent_date_on_session_heading(tmp_path,
     assert not swa._accountability_report_is_current()
 
 
-def test_accountability_report_must_match_pr_and_head(tmp_path, monkeypatch):
+def test_accountability_report_must_match_pr_context(tmp_path, monkeypatch):
     report = tmp_path / "AGENT_ACCOUNTABILITY_REPORT.md"
     today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
     report.write_text(
@@ -48,12 +48,12 @@ def test_accountability_report_must_match_pr_and_head(tmp_path, monkeypatch):
     assert not swa._accountability_report_is_current(
         "5918", "787d21efb479d2d85615b33016561005f903a3dc"
     )
-    assert not swa._accountability_report_is_current(
+    assert swa._accountability_report_is_current(
         "5919", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     )
 
 
-def test_changelog_is_current_only_in_unreleased_and_for_pr_head(tmp_path, monkeypatch):
+def test_changelog_is_current_only_in_unreleased_and_for_pr(tmp_path, monkeypatch):
     changelog = tmp_path / "CHANGELOG.md"
     today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
     changelog.write_text(
@@ -67,7 +67,7 @@ def test_changelog_is_current_only_in_unreleased_and_for_pr_head(tmp_path, monke
 
     assert swa._changelog_is_current("5919", "787d21efb479d2d85615b33016561005f903a3dc")
     assert not swa._changelog_is_current("5918", "787d21efb479d2d85615b33016561005f903a3dc")
-    assert not swa._changelog_is_current("5919", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+    assert swa._changelog_is_current("5919", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
 
 def test_direct_execution_is_valid_without_registry_or_delegates(monkeypatch):

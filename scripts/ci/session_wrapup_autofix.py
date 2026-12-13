@@ -981,25 +981,9 @@ def _accountability_report_is_current(pr_number: str = "", head_sha: str = "") -
             pr_pattern = rf"\bPR\s*#?\s*{re.escape(pr_number)}\b"
             if not re.search(pr_pattern, block, re.IGNORECASE):
                 continue
-        if head_sha:
-            short_sha = head_sha[:12]
-            if head_sha not in block.lower() and short_sha not in block.lower():
-                sha_markers = re.findall(
-                    r"\b(?:sha(?:1)?|commit|head)\b[^`\n]*`?[0-9a-f]{7,40}`?",
-                    block,
-                    re.IGNORECASE,
-                )
-                explicit_shas = [
-                    sha.lower()
-                    for marker in sha_markers
-                    for sha in re.findall(r"\b[0-9a-f]{7,40}\b", marker, re.IGNORECASE)
-                ]
-                if explicit_shas and not any(
-                    head_sha.startswith(explicit)
-                    or explicit.startswith(head_sha[:7])
-                    for explicit in explicit_shas
-                ):
-                    continue
+        # The reviewed PR is the stable identity.  A follow-up docs commit cannot
+        # contain its own SHA, so a historical in-PR SHA must not invalidate the
+        # current PR-bound session evidence.
         return True
     return False
 
@@ -1029,26 +1013,8 @@ def _changelog_is_current(pr_number: str = "", head_sha: str = "") -> bool:
         pr_pattern = rf"\bPR\s*#?\s*{re.escape(pr_number)}\b"
         if not re.search(pr_pattern, unreleased_block, re.IGNORECASE):
             return False
-    head_sha = str(head_sha or "").strip().lower()
-    if head_sha:
-        short_sha = head_sha[:12]
-        if head_sha not in unreleased_block.lower() and short_sha not in unreleased_block.lower():
-            sha_markers = re.findall(
-                r"\b(?:sha(?:1)?|commit|head)\b[^`\n]*`?[0-9a-f]{7,40}`?",
-                unreleased_block,
-                re.IGNORECASE,
-            )
-            explicit_shas = [
-                sha.lower()
-                for marker in sha_markers
-                for sha in re.findall(r"\b[0-9a-f]{7,40}\b", marker, re.IGNORECASE)
-            ]
-            if explicit_shas and not any(
-                head_sha.startswith(explicit)
-                or explicit.startswith(head_sha[:7])
-                for explicit in explicit_shas
-            ):
-                return False
+    # PR/date evidence remains valid across the follow-up commit that publishes
+    # the self-healing entry itself.
     return True
 
 
