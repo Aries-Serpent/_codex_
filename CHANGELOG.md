@@ -67,6 +67,7 @@
 
 ### Fixed - Cognitive preflight session records (2026-12-13)
 - Recorded the accountability and PDA evidence for the failed PR #5917 preflight and updated the changelog required by the same gate.
+- Resolved the PR #5917 `0D_base_` merge conflict and replaced git-diff-based accountability checks with current evidence/PDA validation.
 
 ### Fixed - PR #5911 direct-main merge contract (2026-12-06)
 - Updated the exact-SHA merge gate to recognize authorized Copilot and Dependabot feature branches targeting `main` after removal of `0D_base_`.

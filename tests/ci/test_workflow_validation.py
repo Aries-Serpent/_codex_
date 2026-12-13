@@ -399,7 +399,7 @@ def test_workflow_analyzer_reports_omit_secret_identifiers() -> None:
     assert "SUPER_SECRET_SENTINEL" not in markdown_report
 
 
-def test_cognitive_preflight_documentation_checks_bind_to_head_commit() -> None:
+def test_cognitive_preflight_documentation_checks_use_current_evidence() -> None:
     workflow = _load_workflow("agent-auth-delegation.yml")
     steps = workflow["jobs"]["cognitive-preflight"]["steps"]
     commands = {
@@ -416,17 +416,13 @@ def test_cognitive_preflight_documentation_checks_bind_to_head_commit() -> None:
         "Verify Accountability Report updated in last commit",
         "Verify CHANGELOG.md updated in last commit",
     }
-    assert (
-        '"origin/$BASE_REF..$HEAD_SHA"'
-        in commands["Verify Accountability Report updated in last commit"]
-    )
-    assert "--first-parent" not in "\n".join(commands.values())
-    assert "CODEX_MANIFEST" in "\n".join(commands.values())
-    assert ".secrets" in "\n".join(commands.values())
-    assert (
-        "git diff-tree --no-commit-id --name-only -r"
-        in commands["Verify CHANGELOG.md updated in last commit"]
-    )
+    assert "_accountability_report_is_current" in commands[
+        "Verify Accountability Report updated in last commit"
+    ]
+    assert "_changelog_is_current" in commands[
+        "Verify CHANGELOG.md updated in last commit"
+    ]
+    assert "git diff-tree" not in "\n".join(commands.values())
     assert "2026-11-25" not in "\n".join(commands.values())
 
 

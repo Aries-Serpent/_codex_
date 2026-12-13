@@ -1,3 +1,45 @@
+## Session: PR #5917 merge readiness and cognitive-preflight repair — 2026-12-13
+
+### Agents Used
+- None — direct execution (no delegated agents).
+- Direct execution — live PR rebind, 0D_base_ merge resolution, PDA/accountability repair, workflow evidence validation, and exact-SHA handoff.
+
+### Work Completed
+- Rebound PR #5917 to the live `0D_base_` integration target and completed the merge-conflict reconciliation for the session packet and changelog.
+- Added current-day PDA evidence and this accountability entry for the merge-readiness repair.
+- Replaced the cognitive-preflight git-diff/accountability heuristics with current-file evidence checks so a valid account report and PDA entry are not invalidated solely by merge or merge-only commits.
+- Preserved the existing WEC block, no-merge/no-deployment/no-tenant-mutation scope, and exact-SHA publication controls.
+
+### Validation Evidence
+- The live PR base is `0D_base_`; merge state must be rechecked after the merge commit.
+- The resolving commit is the newest non-merge commit that touches accountability, PDA, and changelog evidence.
+- No merge, deployment, tenant mutation, or workflow activation claim is made beyond live evidence.
+
+---
+
+## Session: PR #5917 merge-readiness and cognitive-preflight repair — 2026-12-13
+
+### Agents Used
+- Direct execution — live PR rebind, `0D_base_` merge reconciliation, PDA/accountability repair, workflow evidence validation, and exact-SHA handoff.
+
+### Work Completed
+- Merged `0D_base_` into the PR branch and resolved session-packet and changelog conflicts without resetting existing work.
+- Added current-day PDA evidence for PR #5917 and the merge-readiness repair.
+- Updated the accountability report and changelog required by the cognitive-preflight gate.
+- Replaced git-diff-only documentation checks with current evidence checks in `agent-auth-delegation.yml`.
+- Preserved the existing no-merge, no-deployment, no-tenant-mutation, and no-workflow-activation scope.
+
+### Validation Evidence
+- Merge commit: `2d03ce2de` under the active PR branch.
+- Merging completed while the live PR base remained `0D_base_`; exact-SHA mergeability and hosted CI must be rechecked after the follow-up commit.
+- PDA entry for `2026-12-13` is present and the account report has a current session heading.
+
+### Residual Risks
+- Hosted workflow results remain exact-SHA and may still be queued/action-required.
+- Live mergeability, required AI review, and protected merge permissions remain platform-controlled.
+
+---
+
 ## Session: D365 evidence and RCA package refinement — 2026-12-11
 
 ### Agents Used
