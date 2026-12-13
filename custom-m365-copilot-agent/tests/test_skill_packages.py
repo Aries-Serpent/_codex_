@@ -1433,6 +1433,7 @@ def test_m365_capacity_auditor_skill_is_offline_and_handoff_bound() -> None:
     assignment_missing = run_capacity(
         {
             "source_cutoff": "2026-12-08",
+            "tenant_scope": "fixture-tenant",
             "capabilities": [
                 {
                     "capability": "License Present Assignment Missing",

@@ -141,6 +141,8 @@ def sanitize_log_message(
     default_patterns = [
         # GitHub personal access tokens (ghp_*) - 6+ alphanumeric chars
         (r"ghp_[a-zA-Z0-9]{6,}", "[REDACTED_GITHUB_TOKEN]"),
+        # GitHub fine-grained personal access tokens
+        (r"github_pat_[A-Za-z0-9_]{6,}", "[REDACTED_GITHUB_PAT]"),
         # GitHub OAuth tokens (gho_*)
         (r"gho_[a-zA-Z0-9]{6,}", "[REDACTED_OAUTH_TOKEN]"),
         # Stripe/similar API keys (sk_live_*, sk_test_*) - with underscore
@@ -153,6 +155,16 @@ def sanitize_log_message(
         (r"A[KS]IA[A-Z0-9]{16}", "[REDACTED]"),
         # JWT tokens (three base64 segments separated by dots)
         (r"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", "[REDACTED]"),
+        # PEM private-key blocks and private-key assignments
+        (
+            r"-----BEGIN(?: RSA| EC| OPENSSH| DSA)? PRIVATE KEY-----.*?"
+            r"-----END(?: RSA| EC| OPENSSH| DSA)? PRIVATE KEY-----",
+            "[REDACTED_PRIVATE_KEY]",
+        ),
+        (
+            r"(?i)\b(?:private[_-]?key|privatekey)\s*[:=]\s*[^\s,;]+",
+            "[REDACTED_PRIVATE_KEY]",
+        ),
         # Mask credential placeholders such as "JWT: ******" or "token: ********"
         (
             r"(?i)\b(?:jwt|token|secret|password|api[_-]?key|authorization|bearer)\s*[:=]?\s*\*{4,}",
@@ -172,12 +184,6 @@ def sanitize_log_message(
         r"\b[0-9a-f]{32}\b",
         # Git commit SHAs (40 hex chars or abbreviated 7-12 chars)
         r"\b[a-f0-9]{7,40}\b",
-        # MD5 hashes (32 hex chars)
-        r"\b[a-f0-9]{32}\b",
-        # SHA-1 hashes (40 hex chars)
-        r"\b[a-f0-9]{40}\b",
-        # SHA-256 hashes (64 hex chars)
-        r"\b[a-f0-9]{64}\b",
     ]
 
     # Build whitelist set

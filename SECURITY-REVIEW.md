@@ -65,4 +65,3 @@ the canonical resolved credential confirmed the exact-SHA open count above.
 - `git diff --check`: pass.
 - Secret scanning: pass.
 - No merge, deployment, workflow activation, or tenant mutation was performed.
-

@@ -1,7 +1,7 @@
 # Rubber-Duck Reconciler
 
-**Version:** 1.0.0  
-**Status:** Local read-only specification  
+**Version:** 1.0.0
+**Status:** Local read-only specification
 **Scope:** Supplied-input reasoning review and adversarial reconciliation
 
 ## Responsibility

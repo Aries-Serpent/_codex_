@@ -471,6 +471,19 @@ def test_safe_cli_markdown_cumulatively_redacts_sensitive_text() -> None:
     assert "[REDACTED" in markdown
 
 
+def test_safe_cli_markdown_redacts_fine_grained_pat_and_private_key() -> None:
+    sanitized = pr_review._sanitize_external_text(
+        "github_pat_11AA0123456789_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB "
+        "PRIVATE_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef "
+        "-----BEGIN PRIVATE KEY-----abc123-----END PRIVATE KEY-----"
+    )
+
+    assert "github_pat_" not in sanitized
+    assert "PRIVATE_KEY=" not in sanitized
+    assert "BEGIN PRIVATE KEY" not in sanitized
+    assert "[REDACTED" in sanitized
+
+
 def test_safe_cli_error_excludes_exception_text() -> None:
     exc = RuntimeError("ghp_abcdefghijklmnopqrstuvwxyz at jane.doe@example.com")
     safe_error = build_safe_cli_error(exc)

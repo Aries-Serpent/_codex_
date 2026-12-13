@@ -68,6 +68,7 @@ CODEX_MANIFEST = REPO_ROOT / "CODEX_MANIFEST.json"
 SECRETS_BASELINE = REPO_ROOT / ".secrets.baseline"
 _OWNER = "Aries-Serpent"
 _REPO  = "_codex_"
+_MAINTAINER_LOGIN = "mbaetiong"
 
 # Per-PR WEC state file — records exactly what the agent last wrote so the next
 # session can diff it against the live PR body and identify human-granted overrides.
@@ -217,6 +218,7 @@ def _write_wec_state_file(data: dict) -> None:
 def _detect_human_grants(
     pr_number: str,
     live_state: dict[str, bool],
+    actor: str | None = None,
 ) -> dict[str, dict]:
     """Compare *live_state* (current PR body) against the last agent-written state.
 
@@ -244,6 +246,16 @@ def _detect_human_grants(
     pr_entry: dict = data.get("pr_entries", {}).get(str(pr_number), {})
     last_agent_write: dict[str, bool] = pr_entry.get("last_agent_write", {})
     human_grants: dict[str, dict] = dict(pr_entry.get("human_grants", {}))
+
+    resolved_actor = str(actor or os.environ.get("GITHUB_ACTOR") or "").strip()
+    triggering_actor = str(os.environ.get("GITHUB_TRIGGERING_ACTOR") or "").strip()
+    actor_is_maintainer = resolved_actor.casefold() == _MAINTAINER_LOGIN
+    triggering_actor_is_consistent = (
+        not triggering_actor
+        or triggering_actor.casefold() == resolved_actor.casefold()
+    )
+    if not actor_is_maintainer or not triggering_actor_is_consistent:
+        return human_grants
 
     now_ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     head_sha = _short_sha()
