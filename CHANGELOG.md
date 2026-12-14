@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5919 Validation Pipeline package drift (2026-12-14)
+- Rebuilt the stale `easm-context-compiler` deterministic skill ZIP baseline for exact-SHA package validation.
+- Re-ran the M365 package suite, skill-package validation, and focused EASM/validator tests; all passed locally.
+- Recorded the CI rescue scope and current no-merge/no-deployment/no-tenant-mutation boundary.
+
 ### Fixed - PR #5919 adversarial remediation (2026-12-14)
 - Closed the method-based `sys.modules` process-lookup bypass and added holdout coverage.
 - Removed false-positive textual script checks from Python package validation and allowed official Microsoft documentation hosts.
