@@ -356,6 +356,9 @@ def test_cognitive_preflight_is_read_only_and_never_pushes_docs() -> None:
     assert "git commit" not in commands
     assert "git pull --rebase" not in commands
     assert "session_wrapup_autofix.py" in commands
+    job_yaml = yaml.safe_dump(job)
+    assert "CODEX_MASTER_KEY" not in job_yaml
+    assert "CODEX_BACKUP_KEY" not in job_yaml
 
 
 def test_workflow_analyzer_reports_omit_secret_identifiers() -> None:
@@ -399,7 +402,30 @@ def test_workflow_analyzer_reports_omit_secret_identifiers() -> None:
     assert "SUPER_SECRET_SENTINEL" not in markdown_report
 
 
-def test_cognitive_preflight_documentation_checks_bind_to_head_commit() -> None:
+def test_auto_approval_dispatch_job_has_actions_write_permission() -> None:
+    workflow = _load_workflow("agent-auth-delegation.yml")
+    job = workflow["jobs"]["trigger-auto-approval"]
+    assert job["permissions"] == {
+        "actions": "write",
+        "contents": "read",
+        "pull-requests": "read",
+    }
+
+
+def test_validation_pipeline_runs_m365_package_suite() -> None:
+    workflow = _load_workflow("validate.yml")
+    fast_validation = workflow["jobs"]["fast-validation"]
+    step_names = [step.get("name") for step in fast_validation["steps"]]
+    assert "Validate M365 package suites" in step_names
+    step = next(
+        step
+        for step in fast_validation["steps"]
+        if step.get("name") == "Validate M365 package suites"
+    )
+    assert "bash custom-m365-copilot-agent/ci/validate.sh" in step["run"]
+
+
+def test_cognitive_preflight_documentation_checks_use_current_evidence() -> None:
     workflow = _load_workflow("agent-auth-delegation.yml")
     steps = workflow["jobs"]["cognitive-preflight"]["steps"]
     commands = {
@@ -409,24 +435,83 @@ def test_cognitive_preflight_documentation_checks_bind_to_head_commit() -> None:
         in {
             "Verify Accountability Report updated in last commit",
             "Verify CHANGELOG.md updated in last commit",
+            "Verify PDA entry for live head",
         }
     }
 
     assert set(commands) == {
         "Verify Accountability Report updated in last commit",
         "Verify CHANGELOG.md updated in last commit",
+        "Verify PDA entry for live head",
     }
+    assert '"git", "show"' in commands["Verify Accountability Report updated in last commit"]
+    assert '"git", "show"' in commands["Verify CHANGELOG.md updated in last commit"]
+    assert '"git", "show"' in commands["Verify PDA entry for live head"]
+    env_by_step = {
+        step["name"]: step.get("env", {})
+        for step in steps
+        if step.get("name")
+        in {
+            "Verify Accountability Report updated in last commit",
+            "Verify CHANGELOG.md updated in last commit",
+            "Verify PDA entry for live head",
+        }
+    }
+    assert "PR_NUMBER" in env_by_step["Verify Accountability Report updated in last commit"]
+    assert "PR_HEAD_SHA" in env_by_step["Verify CHANGELOG.md updated in last commit"]
+    assert "PR_HEAD_SHA" in env_by_step["Verify PDA entry for live head"]
+    assert "PR_NUMBER" in env_by_step["Verify PDA entry for live head"]
     assert (
-        '"origin/$BASE_REF..$HEAD_SHA"'
-        in commands["Verify Accountability Report updated in last commit"]
+        "steps.pr_context.outputs.pr_number"
+        in env_by_step["Verify Accountability Report updated in last commit"]["PR_NUMBER"]
     )
-    assert "--first-parent" not in "\n".join(commands.values())
-    assert "CODEX_MANIFEST" in "\n".join(commands.values())
-    assert ".secrets" in "\n".join(commands.values())
     assert (
-        "git diff-tree --no-commit-id --name-only -r"
-        in commands["Verify CHANGELOG.md updated in last commit"]
+        "steps.pr_context.outputs.head_sha"
+        in env_by_step["Verify CHANGELOG.md updated in last commit"]["PR_HEAD_SHA"]
     )
+    resolve_step = next(
+        step for step in steps if step.get("name") == "Resolve pull-request context"
+    )
+    assert "gh api" in resolve_step["run"]
+    assert ".head.sha" in resolve_step["run"]
+    resolve_index = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("name") == "Resolve pull-request context"
+    )
+    checkout_step = next(
+        step for step in steps if step.get("name") == "Checkout trusted cognitive-preflight code"
+    )
+    checkout_index = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("name") == "Checkout trusted cognitive-preflight code"
+    )
+    assert checkout_step["with"]["ref"] == "${{ github.event.pull_request.base.sha || github.sha }}"
+    assert resolve_index < checkout_index
+    fetch_step = next(
+        step for step in steps if step.get("name") == "Fetch live pull-request head evidence"
+    )
+    assert "git fetch" in fetch_step["run"]
+    assert "github.token" in fetch_step["env"]["GH_TOKEN"]
+    assert "if: always()" in "\n".join(
+        yaml.safe_dump(step)
+        for step in steps
+        if step.get("name")
+        in {
+            "Verify Accountability Report updated in last commit",
+            "Verify CHANGELOG.md updated in last commit",
+            "Verify PDA entry for live head",
+        }
+    )
+    autofix_step = next(
+        step
+        for step in steps
+        if step.get("name") == "Auto-fix: self-heal accountability report and CHANGELOG (REQ-4/5)"
+    )
+    assert "steps.pda_check.outcome" in autofix_step["if"]
+    assert "fix_pda_entry_today" in autofix_step["run"]
+    assert "git diff-tree" not in "\n".join(commands.values())
     assert "2026-11-25" not in "\n".join(commands.values())
 
 

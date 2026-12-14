@@ -1,0 +1,43 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.19/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.19",
+  "version": "1.0.0",
+  "id": "f2b0b3c4-9d4a-4e22-9fbd-2cf5c1a84df1",
+  "packageName": "com.contoso.m365copilotagentarchitect",
+  "developer": {
+    "name": "Contoso M365 Agent Studio",
+    "websiteUrl": "https://example.invalid/",
+    "privacyUrl": "https://example.invalid/privacy",
+    "termsOfUseUrl": "https://example.invalid/terms"
+  },
+  "name": {
+    "short": "M365 Agent Architect",
+    "full": "M365 Copilot Agent Architect"
+  },
+  "description": {
+    "short": "Design and validate M365 Copilot agents.",
+    "full": "Guided workspace for requirements, manifests, capabilities, skills, knowledge, and package assembly."
+  },
+  "icons": {
+    "color": "assets/color.png",
+    "outline": "assets/outline.png"
+  },
+  "accentColor": "#5B5FC7",
+  "localizationInfo": {
+    "defaultLanguageTag": "en-US",
+    "additionalLanguages": [
+      {
+        "languageTag": "en-US",
+        "file": "loc/en-US.json"
+      }
+    ]
+  },
+  "copilotAgents": {
+    "declarativeAgents": [
+      {
+        "id": "agent-architect",
+        "file": "agents/agent-architect.json"
+      }
+    ]
+  }
+}

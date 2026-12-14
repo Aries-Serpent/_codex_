@@ -2,6 +2,130 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5919 unresolved-thread remediation (2026-12-14)
+- Added explicit `actions: write` permission to the Agent Token Delegation dispatch job.
+- Added targeted duplicate-test cleanup and live-head closeout validation coverage.
+- Confirmed the remaining reviewer findings are resolved or stale in the live implementation and package evidence.
+
+### Fixed - PR #5919 unresolved review-thread remediation (2026-12-14)
+- Added `actions: write` permission to the Agent Token Delegation workflow dispatch job.
+- Raised subproject line-length configuration to 120 and kept Architect/Power Automate Ruff checks passing.
+- Added PR-specific review metadata and catalog-boundary regressions.
+- Reconfirmed archive/temp, D365 text/hash redaction, and reconciler finding-count protections with focused tests.
+- No merge, deployment, tenant mutation, or workflow activation was performed.
+
+### Fixed - PR #5919 unresolved-thread remediation (2026-12-14)
+- Added `actions: write` permission to the Agent Token Delegation workflow dispatch job.
+- Raised subproject Ruff line-length configuration to 120 and kept subproject lint checks passing.
+- Added closeout regressions for workflow dispatch permissions and PR-specific live evidence checks.
+- Verified archive/temp, catalog boundary, D365 text/hash redaction, caller metadata, and reconciler count findings are already resolved at the live head.
+- No merge, deployment, tenant mutation, or workflow activation was performed.
+
+### Fixed - PR #5919 adversarial follow-up remediation (2026-12-14)
+- Repaired workflow dispatch permission scope for Agent Token Delegation.
+- Added subproject-wide line-length configuration and targeted package lint coverage.
+- Added live hash-map key redaction and text-gate regressions for D365 evidence packages.
+- Preserved catalog boundaries and reconciler finding counts for custom M365 agent packages.
+- No merge, deployment, tenant mutation, or workflow activation was performed.
+
+### Fixed - PR #5919 cognitive-preflight closeout (2026-12-14)
+- Replaced base-SHA helper calls in the cognitive-preflight job with independent live-head reads for accountability, CHANGELOG, and PDA evidence.
+- Made accountability, CHANGELOG, and PDA checks run independently and fail closed on missing live-head records.
+- Made the pre-conclusion guard require PDA readiness in addition to accountability, CHANGELOG, and agents-used readiness.
+- Preserved trusted base/workflow checkout and live-head-only evidence fetching with no merge, deployment, or tenant mutation.
+
+### Fixed - PR #5919 cognitive-preflight closeout (2026-12-14)
+- Replaced PR closeout checks that depended on base-SHA helper signatures with live-head reads for accountability and CHANGELOG evidence.
+- Added an independent live-head PDA gate and made account, changelog, and PDA checks run independently.
+- Updated the pre-conclusion guard to require all three closeout records before final PR publication.
+- Preserved trusted base/workflow checkout and live PR-head evidence fetching with no workflow activation or protected mutation.
+
+### Fixed - PR #5919 Validation Pipeline package drift (2026-12-14)
+- Rebuilt the stale `easm-context-compiler` deterministic skill ZIP baseline for exact-SHA package validation.
+- Re-ran the M365 package suite, skill-package validation, and focused EASM/validator tests; all passed locally.
+- Recorded the CI rescue scope and current no-merge/no-deployment/no-tenant-mutation boundary.
+
+### Fixed - PR #5919 adversarial remediation (2026-12-14)
+- Closed the method-based `sys.modules` process-lookup bypass and added holdout coverage.
+- Removed false-positive textual script checks from Python package validation and allowed official Microsoft documentation hosts.
+- Hardened PR review and shared log sanitization for multiline PEM blocks, GitHub user/refresh tokens, and ******
+- Redacted PII and credential-shaped values in EASM context compiler JSON and Markdown output.
+- Rebound cognitive-preflight checkout to the live pull-request head and added M365 package validation to the active validation pipeline.
+- Closed additional exact-host, encrypted-PEM, provider-token, quoted-credential, and indirect module-lookup holdouts.
+- Split trusted cognitive-preflight execution from live PR-head source execution and bound evidence reads to the live head SHA.
+- Refreshed deterministic M365 skill/app ZIP baselines and updated yanked serde lock entries to 1.0.230.
+- No merge, deployment, tenant mutation, workflow activation, or mergeability claim was performed.
+
+### Fixed (auto-update — PR #5919)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5919 (SHA `3459d374`) at 2026-12-13T20:38:18Z [auto-generated]
+
+### Fixed - D365 evidence and RCA package refinement (2026-12-11)
+- Closed the medium-severity D365 security review findings: live URLs, SSNs, generic credential keys, sensitive filenames, binary payloads, and undeclared live-action/MCP/deployment fields now fail closed or are redacted across evidence, checkpoint, and state bundles.
+- Added executable six-point query-gate and Evidence Exhaustion state evaluation, terminal-state precedence across register merges, email/message/tracking correlation preservation, and conflicting-incident rejection.
+- Added strict checkpoint/state constraints, exact `.state/` allowlists, ledger and HMAC-SHA256 authenticity validation, build-before-success verification, and explicit overwrite confirmation gates.
+- Refined the three D365 investigation skill packages to remove fixed CRM-application-owner and operator-name assumptions while retaining explicit authorized-operator and read-only remediation guards.
+- Hardened evidence-register merge identity, retained completed/failed queries and future document/reopening fields, added source-cutoff/coverage/retention/timezone metadata, and replaced synthetic missing-transaction grouping with explicit `UNBOUND` state.
+- Unified PII, credential, AWS, bearer/JWT, private-key, and compound-assignment redaction behavior across D365 evidence and checkpoint payloads.
+- Reworked checkpoint assembly to require the complete RCA, guide, requester, internal-note, evidence-register, and checkpoint deliverable set; added explicit catalog/MNT output boundaries and structured supersession/revision checking.
+- Rebuilt the three D365 skill ZIP baselines and added focused parser, merge, redaction, boundary, revision, and state-bundle parity regressions.
+- No merge, deployment, tenant mutation, live Dataverse query, or hosted enablement is claimed.
+
+### Fixed - PR #5917 exact-SHA CodeQL rebind (2026-12-10)
+- Rebound PR #5917 CodeQL evidence to head `b894e86e06a5c0eee8ad06c7768526b186404074`.
+- Confirmed the Python CodeQL job `149048781702` completed successfully.
+- Directly rebound code-scanning open-alert state to the exact head and confirmed zero open alerts.
+- Recorded the prior `26069`/`26070` clear-text logging findings as resolved by allowlisted and redacted PR-reviewer output.
+- Restored `.codex/session_startup_packet.json` session-time and authority churn to the tracked baseline.
+
+### Fixed - GitHub PR adversarial reviewer (2026-12-10)
+- Added a read-only `github-pr-adversarial-reviewer` profile that wraps `rubber.duck.adversarial.review` and preserves exact-SHA, azimuthal, dissent, and irreducible-uncertainty behavior.
+- Added bounded live PR context collection and a PR 5917 replay fixture covering blocking/moderate/advisory findings, unresolved threads, checks, and copyable continuation output.
+- Added explicit routing for pull-request adversarial reviews while keeping generic review requests and inactive reconciler registrations from restoring an incorrect specialist.
+- Added final head/base rebind checks, paginated workflow and nested review-thread comments, and byte-safe UTF-8 diff truncation after final code review.
+- Kept formal review submission, comment mutation, merge, deployment, branch mutation, and tenant mutation disabled in the profile and replay contract.
+- Removed raw PR payload, reconciler, and exception text from adversarial-reviewer CLI output; JSON now uses an allowlisted summary and Markdown/file output cumulatively redacts credentials, PII, unknown URLs, and control characters.
+
+### Fixed - PR #5917 adversarial P1/P2/P3 remediation (2026-12-10)
+- Resolving code commit `5aaf5ab608904901126e470692003e7c76db6345` enforces holdout check name/kind binding and prevents generic review words from overriding specialist routing.
+- Added cumulative PII and PEM redaction for flow reports and state-bundle exports, including ledger and standalone analyzer parity.
+- Restricted skill ZIP paths and names to the M365 catalog, rejected duplicate frontmatter keys, synchronized scaffold localization/declared names, restricted EASM fence opening syntax, and added registry count drift validation.
+- Rebuilt the affected Architect, Power Automate, EASM, and standalone ZIP artifacts and added focused holdout, routing, PII, PEM, boundary, and package regressions.
+- Secret scanning, focused Power/Architect/catalog/routing suites, Black/isort, scoped Ruff excluding known line-length findings, compilation, standalone parity, and `git diff --check` passed locally.
+- The local CodeQL review was skipped because the repository database is too large; live CI/CodeQL evidence remains to be rebounded to the final current SHA.
+
+### Fixed - PR #5917 CI rescue and PDA evidence (2026-12-09)
+- Replaced SHA-1 with SHA-256 for deterministic Power Automate flow IDs and added regression coverage.
+- Fixed the broken agent registry references and brought the registry below the custom-agent file-size limit.
+- Added an evidence-based PDA entry; local validation passed, while current hosted runs remain `action_required` with zero jobs and local CodeQL analysis was skipped because of database size.
+
+### Fixed - PR #5917 M365 review findings and output hardening (2026-12-09)
+- Reordered Architect package validation so rebuilt app and standalone skill artifacts exist before reproducibility comparison.
+- Aligned declarative-agent and scaffold names with the 30-character v1.9 limit and rebuilt the affected skill ZIP artifacts.
+- Fixed orchestrator top-k normalization and Cardinality so indexed agent sources do not return duplicate or malformed IDs.
+- Hardened Capacity Auditor JSON and Markdown sinks through allowlisted, redacted output and removed raw source URL emission.
+- Preserved fenced-region and confidence-section handling for EASM evaluation and added safe-output assertions.
+- Full M365 catalog validation, focused routing/scaffold tests, Ruff, and `git diff --check` pass locally.
+
+### Fixed - PR #5917 final review remediation (2026-12-09)
+- Aligned the standalone manifest frontmatter checker with catalog skill-name validation and explicit malformed-JSON fallback behavior.
+- Replaced the Power Automate declarative-agent 100-character name limit with the 30-character package contract.
+- Restricted scaffold destinations to the direct M365 catalog root and rebuilt the Architect app/skill artifacts.
+- Redacted imported Mermaid JSON reports before rendering and rejected `.mmd` outputs outside the M365 catalog.
+- Replaced inline-text EASM heading extraction with exact Markdown heading lines and removed unused local values.
+- Added focused regressions for invalid skill names, nested destinations, report redaction, catalog-only output, and inline heading mentions.
+
+### Fixed - PR #5917 final CI and contract remediation (2026-12-09)
+- Made M365 CI temporary directories invocation-unique and staged missing skill/app artifacts without overwriting existing drift baselines.
+- Added isolated-build setuptools requirements, unique default Architect GUIDs, inline template instructions, and JSON CLI error output.
+- Added Mermaid credential redaction, GUID dependency identity preservation, and catalog-only output enforcement.
+- Made rubber-duck contradictions and missing holdout evidence fail closed with explicit clearance conditions.
+- Fixed the evidence CSV field count, manifest field map, generated overview, architecture boundary, and ZIP limits documentation.
+- Restored `.codex/session_startup_packet.json` to the tracked repository baseline and removed dead orchestrator routing state.
+
+### Fixed - Cognitive preflight session records (2026-12-13)
+- Recorded the accountability and PDA evidence for the failed PR #5917 preflight and updated the changelog required by the same gate.
+- Resolved the PR #5917 `0D_base_` merge conflict and replaced git-diff-based accountability checks with current evidence/PDA validation.
+
 ### Fixed - PR #5911 direct-main merge contract (2026-12-06)
 - Updated the exact-SHA merge gate to recognize authorized Copilot and Dependabot feature branches targeting `main` after removal of `0D_base_`.
 - Added focused merge-gate coverage and preserved legacy sub-PR and promotion branch contracts.

@@ -81,6 +81,10 @@ jobs:
       with:
         python-version: 3.12.13
         extras: dev
+    - name: Validate M365 package suites
+      run: |
+        set -euo pipefail
+        bash custom-m365-copilot-agent/ci/validate.sh
     - name: "\U0001F6E1\uFE0F Guard: validate copilot-setup-steps.yml (canonical baseline\
         \ 12f7a861)"
       run: bash scripts/ci/validate_setup_steps_yaml.sh

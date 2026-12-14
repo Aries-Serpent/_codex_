@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "schemas/adaptive-card.schema.json",
+  "title": "Adaptive Card",
+  "type": "object",
+  "required": ["type", "version", "body"],
+  "properties": {
+    "type": {"const": "AdaptiveCard"},
+    "version": {"type": "string", "pattern": "^1\\.[0-6]$"},
+    "body": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type"]
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": {"type": "object", "required": ["type"]}
+    }
+  },
+  "additionalProperties": true
+}
