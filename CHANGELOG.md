@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5919 unresolved-thread remediation (2026-12-14)
+- Added explicit `actions: write` permission to the Agent Token Delegation dispatch job.
+- Added targeted duplicate-test cleanup and live-head closeout validation coverage.
+- Confirmed the remaining reviewer findings are resolved or stale in the live implementation and package evidence.
+
 ### Fixed - PR #5919 unresolved review-thread remediation (2026-12-14)
 - Added `actions: write` permission to the Agent Token Delegation workflow dispatch job.
 - Raised subproject line-length configuration to 120 and kept Architect/Power Automate Ruff checks passing.
