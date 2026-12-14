@@ -4,9 +4,32 @@ import tempfile
 from pathlib import Path
 
 from tools.build_package import build_app_package, build_standalone_skill
-from tools.validate_package import validate_package
+from tools.validate_package import (
+    FORBIDDEN_STANDALONE_PATTERNS,
+    contains_forbidden_url,
+    validate_package,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_official_documentation_urls_are_allowed_and_private_urls_are_rejected() -> None:
+    for url in (
+        "https://learn.microsoft.com/en-us/purview/dlp",
+        "https://developer.microsoft.com/en-us/microsoft-365",
+        "https://support.microsoft.com/help/example",
+        "https://techcommunity.microsoft.com/t5/example",
+    ):
+        assert not any(pattern.search(url) for pattern in FORBIDDEN_STANDALONE_PATTERNS)
+
+    for url in (
+        "https://evil.example/exfiltrate",
+        "http://insecure.example/path",
+        "https://10.0.0.1/private",
+        "https://learn.microsoft.com.evil.example/path",
+        "https://learn.microsoft.com@evil.example/path",
+    ):
+        assert contains_forbidden_url(url)
 
 
 def test_validate_source_layout() -> None:

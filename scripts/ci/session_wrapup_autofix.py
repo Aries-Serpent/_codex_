@@ -961,11 +961,32 @@ def _last_commit_changed(path: Path) -> bool:
         return False
 
 
+def _read_evidence_file(relative_path: Path, head_sha: str = "") -> str:
+    """Read evidence from the live PR head when available, else local workspace."""
+    head_sha = str(head_sha or "").strip()
+    try:
+        repo_relative = relative_path.relative_to(REPO_ROOT)
+    except ValueError:
+        repo_relative = relative_path
+    if head_sha:
+        result = subprocess.run(
+            ["git", "show", f"{head_sha}:{repo_relative.as_posix()}"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode == 0:
+            return result.stdout
+        return ""
+    if relative_path.exists():
+        return relative_path.read_text(encoding="utf-8", errors="replace")
+    return ""
+
+
 def _accountability_report_is_current(pr_number: str = "", head_sha: str = "") -> bool:
     """Return True for recent report evidence bound to the evaluated PR/head."""
-    if not ACCOUNTABILITY_REPORT.exists():
-        return False
-    text = ACCOUNTABILITY_REPORT.read_text(encoding="utf-8", errors="replace")
+    text = _read_evidence_file(ACCOUNTABILITY_REPORT, head_sha)
     if not text.strip():
         return False
     if "## SESSION SUMMARY" not in text and "## Session:" not in text:
@@ -1002,9 +1023,7 @@ def _accountability_report_is_current(pr_number: str = "", head_sha: str = "") -
 
 def _changelog_is_current(pr_number: str = "", head_sha: str = "") -> bool:
     """Return True for current [Unreleased] evidence bound to the PR/head."""
-    if not CHANGELOG.exists():
-        return False
-    text = CHANGELOG.read_text(encoding="utf-8", errors="replace")
+    text = _read_evidence_file(CHANGELOG, head_sha)
     if not _UNRELEASED_MARKER in text:
         return False
     marker_index = text.index(_UNRELEASED_MARKER)
@@ -2891,24 +2910,24 @@ def main(argv: list[str] | None = None) -> int:
     sha = args.sha or _short_sha()
 
     if getattr(args, "pre_conclusion", False):
-        guard = pre_conclusion_required_docs(
+        conclusion_guard = pre_conclusion_required_docs(
             pr_number=args.pr_number,
             sha=sha,
             run_url=args.run_url,
             direct_execution=True,
         )
-        print(json.dumps(guard, sort_keys=True))
+        print(json.dumps(conclusion_guard, sort_keys=True))
         ready = (
-            guard["accountability_ready"]
-            and guard["changelog_ready"]
-            and guard["req14_ready"]
+            conclusion_guard["accountability_ready"]
+            and conclusion_guard["changelog_ready"]
+            and conclusion_guard["req14_ready"]
         )
         return 0 if ready else 1
 
     if getattr(args, "pre_push", False):
-        guard = pre_push_required_docs(base_ref=args.base_ref)
-        print(json.dumps(guard, sort_keys=True))
-        return 0 if guard["ok"] else 1
+        push_guard = pre_push_required_docs(base_ref=args.base_ref)
+        print(json.dumps(push_guard, sort_keys=True))
+        return 0 if push_guard["ok"] else 1
 
     if getattr(args, "record_diagnosis", False):
         _append_session_evidence(

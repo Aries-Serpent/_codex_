@@ -15265,6 +15265,42 @@ and the CI gate requirement.
 
 ---
 
+## SESSION SUMMARY — 2026-12-14T13:38:19Z SESSION DIRECT (PR #5919)
+
+### Agents Used
+- Direct execution — PR rebind, implementation, focused validation, and exact-SHA handoff.
+- `Validator Hardening Lane` — read-only general-purpose planning lane for the Python process-module validation gap.
+- `Package PII Hardening Lane` — read-only general-purpose planning lane for package validation and EASM PII redaction.
+- `Sanitizer Workflow Lane` — read-only general-purpose planning lane for review sanitization and workflow exact-SHA checkout.
+
+### Work Completed
+1. Closed indirect module lookup paths in `custom-m365-copilot-agent/tools/skill_validation.py`, including `sys.modules.get()`, aliased modules, module dictionary methods, and `__dict__` chains.
+2. Corrected Power Automate and Architect package validation to apply textual script checks only to non-Python scripts, and allowed official Microsoft documentation hosts without permitting private/unsupported URLs.
+3. Hardened PR-review and shared log sanitizers for multiline PEM blocks, `ghu_*`/`ghr_*`/`ghs_*`/`gho_*`/`ghp_*` tokens, and ******
+4. Added PII and credential redaction to EASM context compiler output for JSON and Markdown.
+5. Reworked the cognitive-preflight job to resolve the live PR head before checkout and pass that full SHA to the evidence helpers.
+6. Added M365 package-suite validation to the active validation workflow and rebuilt deterministic skill/app ZIP baselines.
+7. Updated `Cargo.lock` from yanked serde/serde_core/serde_derive 1.0.229 entries to 1.0.230.
+8. Closed additional indirect mapping, exact-host URL, encrypted PEM, provider-token, quoted credential, and international PII holdouts found by the final reviews.
+9. Changed cognitive-preflight to checkout trusted workflow code, fetch live PR-head evidence read-only, and remove elevated master/backup-key exposure from the cognitive job.
+
+### Validation Evidence
+- Full `custom-m365-copilot-agent/ci/validate.sh` package suite passed.
+- 130-test M365 skill-package suite passed.
+- Power Automate package tests passed.
+- Architect package tests passed.
+- Focused reviewer, security-utils, and workflow-validation tests passed.
+- Focused mypy checks passed for shared modules and both package directories.
+- Black, isort, Ruff (excluding the repository's pre-existing E501 baseline), yamllint, compileall, Cargo metadata, and `git diff --check` passed.
+- Direct holdout probes rejected `sys.modules.get()`, aliased module lookup, subscript lookup, and `pty.spawn`.
+- Direct PEM/GitHub/****** probes redacted the synthetic sensitive values.
+- `cargo audit` and `cargo deny` executables were unavailable locally; Cargo metadata and lock consistency passed.
+
+### Residual State
+- Live hosted CI and code/secret-scanning alerts remain exact-SHA evidence requiring rebind after publication.
+- Five prior adversarial inline threads remain open pending their next review pass.
+- No merge, deployment, tenant mutation, workflow activation, or production claim was made in this session.
+
 ### Agents Used
 - `session-analysis-agent` (session wrap-up)
 - `memory-sync-agent` (PDA/accountability update)

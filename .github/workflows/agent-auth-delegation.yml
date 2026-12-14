@@ -181,12 +181,6 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        fetch-depth: 50
-        persist-credentials: false
-        ref: ${{ github.event.pull_request.base.sha || github.sha }}
     - name: Resolve pull-request context
       id: pr_context
       env:
@@ -202,8 +196,28 @@ jobs:
         else
           PR_HEAD_SHA="${PR_HEAD_EVENT:-${GITHUB_SHA}}"
         fi
+        if ! [[ "${PR_HEAD_SHA}" =~ ^[0-9a-fA-F]{40}$ ]]; then
+          echo "::error::Live pull-request head SHA is not a 40-character hexadecimal SHA"
+          exit 1
+        fi
         echo "pr_number=${PR_NUMBER}" >> "${GITHUB_OUTPUT}"
         echo "head_sha=${PR_HEAD_SHA}" >> "${GITHUB_OUTPUT}"
+    - name: Checkout trusted cognitive-preflight code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        fetch-depth: 50
+        persist-credentials: false
+        ref: ${{ github.event.pull_request.base.sha || github.sha }}
+    - name: Fetch live pull-request head evidence
+      if: steps.pr_context.outputs.pr_number != ''
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ steps.pr_context.outputs.pr_number }}
+        PR_HEAD_SHA: ${{ steps.pr_context.outputs.head_sha }}
+      run: |
+        set -euo pipefail
+        git fetch --no-tags origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/origin/pr-head"
+        git cat-file -e "${PR_HEAD_SHA}^{commit}"
     - name: Download pending session requirements (if any)
       id: session_reqs
       continue-on-error: true
@@ -606,10 +620,8 @@ jobs:
           || '' }}
         RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id
           }}
-        GIT_SHA: ${{ github.sha }}
-        GH_TOKEN: ${{ (github.event_name != 'pull_request' && github.event_name !=
-          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
-          || github.token }}
+        GIT_SHA: ${{ steps.pr_context.outputs.head_sha }}
+        GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
 
@@ -631,7 +643,7 @@ jobs:
         # Run the auto-fix script
         python3 scripts/ci/session_wrapup_autofix.py \
           --pr-number "${PR_NUMBER:-unknown}" \
-          --sha "${GIT_SHA:0:8}" \
+          --sha "${GIT_SHA}" \
           --run-url "${RUN_URL}" \
           ${FIX_ACCT} ${FIX_CL}
 

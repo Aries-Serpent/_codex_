@@ -345,6 +345,38 @@ def validate_python_script_safety(name: str, text: str) -> None:
         elif isinstance(node, ast.Call):
             call_name = resolved_call_name(node.func)
             root = call_name.split(".", 1)[0]
+            for candidate in ast.walk(node):
+                candidate_name = ""
+                if isinstance(candidate, (ast.Name, ast.Attribute)):
+                    candidate_name = resolved_name(candidate)
+                if (
+                    candidate_name == "sys.modules"
+                    or candidate_name.startswith("sys.modules.")
+                    or candidate_name == "sys.modules.__dict__"
+                    or candidate_name == "sys.__dict__"
+                    or candidate_name.startswith("sys.__dict__.")
+                ):
+                    raise SkillValidationError(
+                        f"Python skill script uses prohibited dynamic module lookup "
+                        f"{call_name}: {name}"
+                    )
+            module_dict_markers = (
+                "sys.modules",
+                "sys.modules.",
+                "sys.__dict__",
+                ".modules.get.",
+                ".modules.pop.",
+                ".modules.setdefault.",
+                ".modules.__getitem__.",
+                ".__dict__.get.",
+                ".__dict__.pop.",
+                ".__dict__.setdefault.",
+            )
+            if any(marker in call_name for marker in module_dict_markers):
+                raise SkillValidationError(
+                    f"Python skill script uses prohibited dynamic module lookup "
+                    f"{call_name}: {name}"
+                )
             dynamic_subscript = isinstance(node.func, ast.Subscript)
             if not dynamic_subscript:
                 for candidate in ast.walk(node.func):

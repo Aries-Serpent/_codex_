@@ -356,6 +356,9 @@ def test_cognitive_preflight_is_read_only_and_never_pushes_docs() -> None:
     assert "git commit" not in commands
     assert "git pull --rebase" not in commands
     assert "session_wrapup_autofix.py" in commands
+    job_yaml = yaml.safe_dump(job)
+    assert "CODEX_MASTER_KEY" not in job_yaml
+    assert "CODEX_BACKUP_KEY" not in job_yaml
 
 
 def test_workflow_analyzer_reports_omit_secret_identifiers() -> None:
@@ -397,6 +400,19 @@ def test_workflow_analyzer_reports_omit_secret_identifiers() -> None:
     assert "secrets" not in workflow
     assert "SUPER_SECRET_SENTINEL" not in json_report
     assert "SUPER_SECRET_SENTINEL" not in markdown_report
+
+
+def test_validation_pipeline_runs_m365_package_suite() -> None:
+    workflow = _load_workflow("validate.yml")
+    fast_validation = workflow["jobs"]["fast-validation"]
+    step_names = [step.get("name") for step in fast_validation["steps"]]
+    assert "Validate M365 package suites" in step_names
+    step = next(
+        step
+        for step in fast_validation["steps"]
+        if step.get("name") == "Validate M365 package suites"
+    )
+    assert "bash custom-m365-copilot-agent/ci/validate.sh" in step["run"]
 
 
 def test_cognitive_preflight_documentation_checks_use_current_evidence() -> None:
@@ -445,6 +461,26 @@ def test_cognitive_preflight_documentation_checks_use_current_evidence() -> None
     )
     assert "gh api" in resolve_step["run"]
     assert ".head.sha" in resolve_step["run"]
+    resolve_index = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("name") == "Resolve pull-request context"
+    )
+    checkout_step = next(
+        step for step in steps if step.get("name") == "Checkout trusted cognitive-preflight code"
+    )
+    checkout_index = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("name") == "Checkout trusted cognitive-preflight code"
+    )
+    assert checkout_step["with"]["ref"] == "${{ github.event.pull_request.base.sha || github.sha }}"
+    assert resolve_index < checkout_index
+    fetch_step = next(
+        step for step in steps if step.get("name") == "Fetch live pull-request head evidence"
+    )
+    assert "git fetch" in fetch_step["run"]
+    assert "github.token" in fetch_step["env"]["GH_TOKEN"]
     assert (
         "_accountability_report_is_current("
         in commands["Verify Accountability Report updated in last commit"]

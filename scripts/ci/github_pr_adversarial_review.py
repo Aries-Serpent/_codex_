@@ -66,11 +66,34 @@ SECRET_MARKERS = (
     "refresh_token",
 )
 
+GITHUB_TOKEN_PATTERN = re.compile(
+    r"(?i)\b(?:gh[pousr]_[A-Za-z0-9]{6,}|github_pat_[A-Za-z0-9_]{6,}|"
+    r"glpat-[A-Za-z0-9_-]{20,}|"
+    r"xox(?:b|p|a|r|e|c|s)-[A-Za-z0-9-]{10,}|"
+    r"xapp-[A-Za-z0-9-]{10,})",
+)
+BEARER_PATTERN = re.compile(
+    r"(?i)\b(?:Bearer|X-Bearer)\s*[:=]?\s*(?:Bearer\s+)?"
+    r"[A-Za-z0-9._~+/=-]{4,}",
+)
+PRIVATE_KEY_PATTERN = re.compile(
+    r"-----BEGIN(?: [A-Z0-9 ]+)? PRIVATE KEY-----.*?" r"-----END(?: [A-Z0-9 ]+)? PRIVATE KEY-----",
+    re.IGNORECASE | re.DOTALL,
+)
+PGP_PRIVATE_KEY_PATTERN = re.compile(
+    r"-----BEGIN PGP PRIVATE KEY BLOCK-----.*?" r"-----END PGP PRIVATE KEY BLOCK-----",
+    re.IGNORECASE | re.DOTALL,
+)
+
 
 def _sanitize_external_text(value: object) -> str:
     """Redact sensitive-shaped text before it reaches CLI stdout or review files."""
 
     normalized = str(value).replace("\r\n", "\n").replace("\r", "\n")
+    normalized = PRIVATE_KEY_PATTERN.sub("[REDACTED_PRIVATE_KEY]", normalized)
+    normalized = PGP_PRIVATE_KEY_PATTERN.sub("[REDACTED_PGP_PRIVATE_KEY]", normalized)
+    normalized = GITHUB_TOKEN_PATTERN.sub("[REDACTED_GITHUB_TOKEN]", normalized)
+    normalized = BEARER_PATTERN.sub("[REDACTED_BEARER]", normalized)
     text = "\n".join(sanitize_log_message(line) for line in normalized.split("\n"))
     formal_review_placeholders: dict[str, str] = {}
 

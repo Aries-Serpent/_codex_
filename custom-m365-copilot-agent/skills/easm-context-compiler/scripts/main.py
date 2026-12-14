@@ -75,6 +75,54 @@ UNTRUSTED_ACTIVE_CONTENT_PATTERN = re.compile(
 )
 
 MARKDOWN_SPECIAL_CHARS = re.compile(r"([\\`*_[\]{}()#!>~|])")
+EMAIL_PATTERN = re.compile(
+    r"(?<![\w.+%-])[\w.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![\w.-])",
+    re.IGNORECASE,
+)
+PHONE_PATTERN = re.compile(
+    r"(?<!\d)(?:\+?1[-.\s]?)?(?:\(?[2-9]\d{2}\)?[-.\s]?)\d{3}[-.\s]?\d{4}(?!\d)",
+)
+INTERNATIONAL_PHONE_PATTERN = re.compile(
+    r"(?<!\d)\+\d{1,3}[-.\s]?(?:\(?\d{1,4}\)?[-.\s]?){1,5}\d{2,4}(?!\d)",
+)
+SSN_PATTERN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
+DOB_PATTERN = re.compile(
+    r"(?i)\b(?:dob|date\s+of\s+birth|birth\s+date)\s*[:=]?\s*"
+    r"(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})",
+)
+POSTAL_ADDRESS_PATTERN = re.compile(
+    r"(?i)\b\d{1,6}\s+[A-Za-z0-9.'#-]+\s+"
+    r"(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr)\b",
+)
+IPV4_PATTERN = re.compile(
+    r"(?<!\d)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}" r"(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\d)",
+)
+PRIVATE_KEY_PATTERN = re.compile(
+    r"-----BEGIN(?: [A-Z0-9 ]+)? PRIVATE KEY-----.*?" r"-----END(?: [A-Z0-9 ]+)? PRIVATE KEY-----",
+    re.IGNORECASE | re.DOTALL,
+)
+PGP_PRIVATE_KEY_PATTERN = re.compile(
+    r"-----BEGIN PGP PRIVATE KEY BLOCK-----.*?" r"-----END PGP PRIVATE KEY BLOCK-----",
+    re.IGNORECASE | re.DOTALL,
+)
+BEARER_PATTERN = re.compile(
+    r"(?i)\b(?:Bearer|X-Bearer|Authorization)\s*[:=]?\s*(?:Bearer\s+)?" r"[A-Za-z0-9._~+/=-]{4,}",
+)
+GITHUB_TOKEN_PATTERN = re.compile(
+    r"(?i)\b(?:gh[pousr]_[A-Za-z0-9]{6,}|github_pat_[A-Za-z0-9_]{6,}|"
+    r"glpat-[A-Za-z0-9_-]{20,}|"
+    r"xox(?:b|p|a|r|e|c|s)-[A-Za-z0-9-]{10,}|"
+    r"xapp-[A-Za-z0-9-]{10,})",
+)
+AWS_ACCESS_KEY_PATTERN = re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")
+JWT_PATTERN = re.compile(
+    r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b",
+)
+CREDENTIAL_ASSIGNMENT_PATTERN = re.compile(
+    r"(?i)\b(?:api[_ -]?key|apikey|password|passwd|secret|client[_ -]?secret|"
+    r"access[_ -]?token|refresh[_ -]?token|authorization|credential|"
+    r"private[_ -]?key)\s*[:=]\s*[\"']?[A-Za-z0-9._~+/=-]{6,}",
+)
 
 
 def safe_untrusted_text(value: object, max_chars: int = 512) -> str:
@@ -84,6 +132,20 @@ def safe_untrusted_text(value: object, max_chars: int = 512) -> str:
     )
     text = re.sub(r"[\r\n\t]+", " ", text)
     text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
+    text = PRIVATE_KEY_PATTERN.sub("[REDACTED]", text)
+    text = PGP_PRIVATE_KEY_PATTERN.sub("[REDACTED]", text)
+    text = EMAIL_PATTERN.sub("[REDACTED]", text)
+    text = PHONE_PATTERN.sub("[REDACTED]", text)
+    text = INTERNATIONAL_PHONE_PATTERN.sub("[REDACTED]", text)
+    text = SSN_PATTERN.sub("[REDACTED]", text)
+    text = DOB_PATTERN.sub("[REDACTED]", text)
+    text = POSTAL_ADDRESS_PATTERN.sub("[REDACTED]", text)
+    text = IPV4_PATTERN.sub("[REDACTED]", text)
+    text = BEARER_PATTERN.sub("[REDACTED]", text)
+    text = GITHUB_TOKEN_PATTERN.sub("[REDACTED]", text)
+    text = AWS_ACCESS_KEY_PATTERN.sub("[REDACTED]", text)
+    text = JWT_PATTERN.sub("[REDACTED]", text)
+    text = CREDENTIAL_ASSIGNMENT_PATTERN.sub("[REDACTED]", text)
     if (
         UNTRUSTED_PROMPT_PATTERN.search(text)
         or UNTRUSTED_INSTRUCTION_PATTERN.search(text)

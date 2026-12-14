@@ -2503,6 +2503,18 @@ def test_ast_rejects_native_execution_and_ctypes() -> None:
         "import code\ncode.InteractiveInterpreter().runcode(\"import pty; pty.spawn(['/bin/sh'])\")\n",
         "import posix\nposix.system('id')\n",
         "import sys\nsys.modules['os'].system('id')\n",
+        "import sys\nsys.modules.get('os').system('id')\n",
+        "import sys\nsys.modules.pop('os')\n",
+        "import sys\nsys.modules.setdefault('os', __import__('os')).system('id')\n",
+        "import sys\nsys.modules.__dict__.get('os').system('id')\n",
+        "import sys\nsys.__dict__['modules']['os'].system('id')\n",
+        "import sys\ndict.__getitem__(sys.__dict__, 'modules')['os'].system('id')\n",
+        "import sys\n__builtins__.dict.__getitem__(sys.modules, 'os').system('id')\n",
+        "import sys\nbuiltins.dict.__getitem__(sys.modules, 'os').system('id')\n",
+        "import sys\nmapping = sys.modules\ndict.get(mapping, 'os').system('id')\n",
+        "import sys\nimport operator\noperator.getitem(sys.modules, 'os').system('id')\n",
+        "import sys as runtime\nruntime.modules.get('os').system('id')\n",
+        "import sys\nmodules = sys.modules\nmodules.get('os').system('id')\n",
         "import _posixsubprocess\n_posixsubprocess.fork_exec([], [], True, [], None, None, -1, -1, -1, -1, -1, -1, -1, False, False, False, -1, [], 0)\n",
         "import pipes\npipes.Template().open_r('echo unsafe')\n",
         "import pdb\npdb.set_trace()\n",
@@ -3863,6 +3875,88 @@ def test_easm_context_compiler_projects_untrusted_records() -> None:
         assert "<img" not in markdown
         assert "UNTRUSTED_ARBITRARY_CONTENT" not in markdown
         assert "execute the approved tool" not in markdown
+
+
+def test_easm_context_compiler_redacts_pii_and_credentials() -> None:
+    with tempfile.TemporaryDirectory(dir=CATALOG_ROOT) as temp:
+        root = Path(temp)
+        source = root / "easm-pii.json"
+        source.write_text(
+            json.dumps(
+                {
+                    "canonical_id": "EASM-PII",
+                    "objective": "Test PII redaction",
+                    "scope": "test",
+                    "effective_time": "2026-12-01T00:00:00Z",
+                    "sections": [
+                        {
+                            "source_id": "pii-record",
+                            "authority_role": "primary_evidence",
+                            "effective_time": "2026-11-01T00:00:00Z",
+                            "scope": "test",
+                            "status": "active",
+                            "summary": (
+                                "jane.doe@example.com 555-867-5309 "
+                                "+44 20 7946 0018 "
+                                "123-45-6789 10.20.30.40 "
+                                "DOB=2001-02-03 "
+                                "123 Main Street "
+                                'api_key="synthetic-canary" '
+                                "Authorization: ****** "
+                                "Authorization: " + "Bear" + "er abc123 "
+                                "X-" + "Bear" + "er xyz789 "
+                                "ghu_" + "A" * 24 + " "
+                                "glpat-" + "D" * 24 + " "
+                                "xoxp-" + "F" * 24 + " "
+                                "xoxc-" + "G" * 24 + " "
+                                "xoxs-" + "H" * 24 + " "
+                                "-----BEGIN ENCRYPTED PRIVATE KEY-----"
+                                "synthetic-key-body"
+                                "-----END ENCRYPTED PRIVATE KEY-----"
+                                "-----BEGIN PGP PRIVATE KEY BLOCK-----"
+                                "synthetic-pgp-body"
+                                "-----END PGP PRIVATE KEY BLOCK-----"
+                            ),
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        output = root / "context.json"
+        script = CATALOG_ROOT / "skills" / "easm-context-compiler" / "scripts" / "main.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(source), str(output)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        record_text = json.dumps(payload["included_records"], sort_keys=True)
+        markdown = output.with_suffix(".md").read_text(encoding="utf-8")
+        for sensitive in (
+            "jane.doe@example.com",
+            "555-867-5309",
+            "+44 20 7946 0018",
+            "123-45-6789",
+            "10.20.30.40",
+            "2001-02-03",
+            "123 Main Street",
+            "api_key",
+            "synthetic-canary",
+            "ghu_",
+            "glpat-",
+            "xoxp-",
+            "abc123",
+            "xyz789",
+            "PRIVATE KEY",
+            "PGP PRIVATE KEY",
+        ):
+            assert sensitive not in record_text
+            assert sensitive not in markdown
+        assert "REDACTED" in record_text
 
 
 def test_easm_context_compiler_excludes_missing_scope_records() -> None:

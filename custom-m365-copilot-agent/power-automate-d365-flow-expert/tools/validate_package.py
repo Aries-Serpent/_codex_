@@ -11,6 +11,7 @@ import sys
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
+from urllib.parse import urlsplit
 
 try:
     from .analyze_flow_package import analyze_package, read_safe_zip
@@ -114,15 +115,40 @@ FORBIDDEN_STANDALONE_PATTERNS = (
         re.IGNORECASE,
     ),
     re.compile(
-        r"https?://(?!(?:developer\.microsoft\.com|example\.invalid))" r"[A-Za-z0-9]",
-        re.IGNORECASE,
-    ),
-    re.compile(
         r"\"(?:mcp|mcp_servers|mcpServers|servers|api_plugins|apiPlugins|"
         r"live_actions|plugins|runtimes)\"\s*:\s*(?!null|(?:\[\s*\])|(?:\{\s*\}))",
         re.IGNORECASE,
     ),
 )
+
+ALLOWED_DOCUMENTATION_HOSTS = frozenset(
+    {
+        "developer.microsoft.com",
+        "learn.microsoft.com",
+        "support.microsoft.com",
+        "techcommunity.microsoft.com",
+        "www.microsoft.com",
+        "microsoft.com",
+        "example.invalid",
+    }
+)
+
+
+def contains_forbidden_url(text: str) -> bool:
+    for raw_url in re.findall(r"https?://[^\s\"'<>]+", text, flags=re.IGNORECASE):
+        candidate = raw_url.rstrip(".,;)")
+        try:
+            parsed = urlsplit(candidate)
+            host = (parsed.hostname or "").casefold().rstrip(".")
+        except ValueError:
+            return True
+        if parsed.username or parsed.password:
+            return True
+        if parsed.scheme.casefold() != "https":
+            return True
+        if host not in ALLOWED_DOCUMENTATION_HOSTS:
+            return True
+    return False
 
 
 class FindingCollector:
@@ -358,8 +384,13 @@ def check_skill_limits(
                         "External-source, credential, or private-access reference is prohibited",
                     )
                     break
+            if contains_forbidden_url(text):
+                findings.add(
+                    "standalone",
+                    name,
+                    "External-source, credential, or private-access reference is prohibited",
+                )
             if pure.suffix.lower() in {
-                ".py",
                 ".js",
                 ".mjs",
                 ".cjs",
@@ -1119,8 +1150,13 @@ def check_standalone_skill(
                         "External-source, credential, or private-access reference is prohibited",
                     )
                     break
+            if contains_forbidden_url(text):
+                findings.add(
+                    "standalone-skill",
+                    name,
+                    "External-source, credential, or private-access reference is prohibited",
+                )
             if pure.suffix.lower() in {
-                ".py",
                 ".js",
                 ".mjs",
                 ".cjs",

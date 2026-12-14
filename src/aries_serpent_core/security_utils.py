@@ -130,11 +130,39 @@ def sanitize_log_message(
     if not isinstance(message, str):
         message = str(message)
 
+    # Redact complete private-key blocks before newline normalization; otherwise
+    # the block is split across lines and the PEM/footer pattern may not match.
+    message = re.sub(
+        r"-----BEGIN(?: [A-Z0-9 ]+)? PRIVATE KEY-----.*?"
+        r"-----END(?: [A-Z0-9 ]+)? PRIVATE KEY-----",
+        "[REDACTED_PRIVATE_KEY]",
+        message,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    message = re.sub(
+        r"-----BEGIN PGP PRIVATE KEY BLOCK-----.*?" r"-----END PGP PRIVATE KEY BLOCK-----",
+        "[REDACTED_PGP_PRIVATE_KEY]",
+        message,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+
     # Remove control characters and normalize whitespace before scanning.
     # This prevents log forging and ensures one-line log output.
     message = re.sub(r"[\x00-\x1f\x7f]", " ", message)
     message = message.replace("\r", " ").replace("\n", " ")
     message = re.sub(r"\s+", " ", message).strip()
+
+    # Provider tokens must be redacted before commit-SHA-style whitelist
+    # placeholders are created, otherwise hex-like token bodies can be protected
+    # from later credential patterns.
+    message = re.sub(
+        r"(?i)\b(?:gh[pousr]_[A-Za-z0-9]{6,}|github_pat_[A-Za-z0-9_]{6,}|"
+        r"glpat-[A-Za-z0-9_-]{20,}|"
+        r"xox(?:b|p|a|r|e|c|s)-[A-Za-z0-9-]{10,}|"
+        r"xapp-[A-Za-z0-9-]{10,})",
+        "[REDACTED_CREDENTIAL]",
+        message,
+    )
 
     # Default patterns for common sensitive data
     # Note: These patterns are tuned to balance security with false positive rate
@@ -145,6 +173,21 @@ def sanitize_log_message(
         (r"github_pat_[A-Za-z0-9_]{6,}", "[REDACTED_GITHUB_PAT]"),
         # GitHub OAuth tokens (gho_*)
         (r"gho_[a-zA-Z0-9]{6,}", "[REDACTED_OAUTH_TOKEN]"),
+        # GitHub user/server/refresh tokens
+        (r"ghu_[a-zA-Z0-9]{6,}", "[REDACTED_GITHUB_USER_TOKEN]"),
+        (r"ghr_[a-zA-Z0-9]{6,}", "[REDACTED_GITHUB_REFRESH_TOKEN]"),
+        (r"ghs_[a-zA-Z0-9]{6,}", "[REDACTED_GITHUB_SERVER_TOKEN]"),
+        (r"glpat-[A-Za-z0-9_-]{20,}", "[REDACTED_GITLAB_TOKEN]"),
+        (r"xoxb-[A-Za-z0-9-]{10,}", "[REDACTED_SLACK_TOKEN]"),
+        (r"xox(?:p|a|r|e)-[A-Za-z0-9-]{10,}", "[REDACTED_SLACK_TOKEN]"),
+        (r"xox(?:c|s)-[A-Za-z0-9-]{10,}", "[REDACTED_SLACK_TOKEN]"),
+        (r"xapp-[A-Za-z0-9-]{10,}", "[REDACTED_SLACK_APP_TOKEN]"),
+        # ****** authorization-header values
+        (
+            r"(?i)\b(?:Bearer|X-Bearer)\s*[:=]?\s*(?:Bearer\s+)?"
+            r"[A-Za-z0-9._~+/=-]{4,}",
+            "[REDACTED_BEARER]",
+        ),
         # Stripe/similar API keys (sk_live_*, sk_test_*) - with underscore
         (r"sk_(?:live|test)_[a-zA-Z0-9]{6,}", "[REDACTED]"),
         # Generic sk_ prefixed keys (underscore separator)

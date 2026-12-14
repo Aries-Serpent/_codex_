@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5919 adversarial remediation (2026-12-14)
+- Closed the method-based `sys.modules` process-lookup bypass and added holdout coverage.
+- Removed false-positive textual script checks from Python package validation and allowed official Microsoft documentation hosts.
+- Hardened PR review and shared log sanitization for multiline PEM blocks, GitHub user/refresh tokens, and ******
+- Redacted PII and credential-shaped values in EASM context compiler JSON and Markdown output.
+- Rebound cognitive-preflight checkout to the live pull-request head and added M365 package validation to the active validation pipeline.
+- Closed additional exact-host, encrypted-PEM, provider-token, quoted-credential, and indirect module-lookup holdouts.
+- Split trusted cognitive-preflight execution from live PR-head source execution and bound evidence reads to the live head SHA.
+- Refreshed deterministic M365 skill/app ZIP baselines and updated yanked serde lock entries to 1.0.230.
+- No merge, deployment, tenant mutation, workflow activation, or mergeability claim was performed.
+
 ### Fixed (auto-update — PR #5919)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5919 (SHA `3459d374`) at 2026-12-13T20:38:18Z [auto-generated]
 

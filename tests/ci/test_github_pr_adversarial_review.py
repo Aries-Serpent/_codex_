@@ -659,6 +659,41 @@ def test_safe_cli_markdown_redacts_fine_grained_pat_and_private_key() -> None:
     assert "PRIVATE_KEY=" not in log_sanitized
 
 
+def test_safe_external_text_redacts_multiline_pem_bare_github_and_bearer_tokens() -> None:
+    pem_header = "-----BEGIN " + "PRIVATE " + "KEY-----"
+    pem_footer = "-----END " + "PRIVATE " + "KEY-----"
+    encrypted_pem_header = "-----BEGIN " + "ENCRYPTED PRIVATE " + "KEY-----"
+    encrypted_pem_footer = "-----END " + "ENCRYPTED PRIVATE " + "KEY-----"
+    pgp_header = "-----BEGIN PGP PRIVATE KEY BLOCK-----"
+    pgp_footer = "-----END PGP PRIVATE KEY BLOCK-----"
+    short_bearer = "Bear" + "er abc123"
+    x_bearer = "X-" + "Bear" + "er xyz789"
+    sanitized = pr_review._sanitize_external_text(
+        f"{pem_header}\nsynthetic-private-key-body\n{pem_footer}\n"
+        f"{encrypted_pem_header}\nsynthetic-encrypted-body\n{encrypted_pem_footer}\n"
+        f"{pgp_header}\nsynthetic-pgp-body\n{pgp_footer}\n"
+        "ghu_" + "A" * 24 + " "
+        "ghr_" + "B" * 24 + " "
+        "glpat-" + "D" * 24 + " "
+        "xoxb-" + "E" * 24 + " "
+        "xoxp-" + "F" * 24 + " "
+        "xoxc-" + "G" * 24 + " "
+        "xoxs-" + "H" * 24 + " "
+        "Authorization: Bearer " + "C" * 24 + " " + short_bearer + " " + x_bearer
+    )
+
+    assert "PRIVATE KEY" not in sanitized
+    assert "ghu_" not in sanitized
+    assert "ghr_" not in sanitized
+    assert "glpat-" not in sanitized
+    assert "xoxb-" not in sanitized
+    assert "xoxp-" not in sanitized
+    assert "abc123" not in sanitized
+    assert "xyz789" not in sanitized
+    assert "Bearer " not in sanitized
+    assert "[REDACTED" in sanitized
+
+
 def test_safe_cli_error_excludes_exception_text() -> None:
     exc = RuntimeError("ghp_abcdefghijklmnopqrstuvwxyz at jane.doe@example.com")
     safe_error = build_safe_cli_error(exc)
