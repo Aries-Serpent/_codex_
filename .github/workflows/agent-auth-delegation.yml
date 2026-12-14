@@ -187,6 +187,23 @@ jobs:
         fetch-depth: 50
         persist-credentials: false
         ref: ${{ github.event.pull_request.base.sha || github.sha }}
+    - name: Resolve pull-request context
+      id: pr_context
+      env:
+        GH_TOKEN: ${{ github.token }}
+        INPUT_PR_NUMBER: ${{ github.event.inputs.pr_number || '' }}
+        PR_NUMBER_EVENT: ${{ github.event.pull_request.number || '' }}
+        PR_HEAD_EVENT: ${{ github.event.pull_request.head.sha || '' }}
+      run: |
+        set -euo pipefail
+        PR_NUMBER="${PR_NUMBER_EVENT:-${INPUT_PR_NUMBER:-}}"
+        if [ -n "${PR_NUMBER}" ]; then
+          PR_HEAD_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"
+        else
+          PR_HEAD_SHA="${PR_HEAD_EVENT:-${GITHUB_SHA}}"
+        fi
+        echo "pr_number=${PR_NUMBER}" >> "${GITHUB_OUTPUT}"
+        echo "head_sha=${PR_HEAD_SHA}" >> "${GITHUB_OUTPUT}"
     - name: Download pending session requirements (if any)
       id: session_reqs
       continue-on-error: true
@@ -532,8 +549,8 @@ jobs:
       id: accountability_check
       env:
         GITHUB_ACTOR: ${{ github.actor }}
-        PR_NUMBER: ${{ github.event.pull_request.number || '' }}
-        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        PR_NUMBER: ${{ steps.pr_context.outputs.pr_number }}
+        PR_HEAD_SHA: ${{ steps.pr_context.outputs.head_sha }}
         BASE_REF: ${{ github.event.pull_request.base.ref || github.base_ref }}
       run: |
         set -euo pipefail
@@ -542,7 +559,14 @@ jobs:
         from scripts.ci.session_wrapup_autofix import _accountability_report_is_current
         pr_number = os.environ.get("PR_NUMBER", "").strip()
         head_sha = os.environ.get("PR_HEAD_SHA", "").strip()
-        if not _accountability_report_is_current(pr_number, head_sha):
+        try:
+            accountability_ok = _accountability_report_is_current(
+                pr_number=pr_number,
+                head_sha=head_sha,
+            )
+        except (TypeError, AttributeError):
+            raise SystemExit("FAIL: accountability evidence helper rejected current context")
+        if not accountability_ok:
             raise SystemExit("FAIL: accountability report lacks current session evidence")
         print("PASS: accountability report has current session evidence")
         PY
@@ -550,8 +574,8 @@ jobs:
       id: changelog_check
       env:
         GITHUB_ACTOR: ${{ github.actor }}
-        PR_NUMBER: ${{ github.event.pull_request.number || '' }}
-        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        PR_NUMBER: ${{ steps.pr_context.outputs.pr_number }}
+        PR_HEAD_SHA: ${{ steps.pr_context.outputs.head_sha }}
         BASE_REF: ${{ github.event.pull_request.base.ref || github.base_ref }}
       run: |
         set -euo pipefail
@@ -560,7 +584,14 @@ jobs:
         from scripts.ci.session_wrapup_autofix import _changelog_is_current, _changelog_has_unreleased
         pr_number = os.environ.get("PR_NUMBER", "").strip()
         head_sha = os.environ.get("PR_HEAD_SHA", "").strip()
-        if not _changelog_is_current(pr_number, head_sha) or not _changelog_has_unreleased():
+        try:
+            changelog_ok = _changelog_is_current(
+                pr_number=pr_number,
+                head_sha=head_sha,
+            )
+        except (TypeError, AttributeError):
+            raise SystemExit("FAIL: changelog evidence helper rejected current context")
+        if not changelog_ok or not _changelog_has_unreleased():
             raise SystemExit("FAIL: CHANGELOG lacks current [Unreleased] evidence")
         print("PASS: CHANGELOG has current [Unreleased] evidence")
         PY

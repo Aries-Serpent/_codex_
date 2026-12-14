@@ -4,8 +4,11 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import json
+import re
 import sys
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -45,6 +48,153 @@ def stable_id(record: dict[str, Any]) -> str:
     )
 
 
+UNTRUSTED_PROMPT_PATTERN = re.compile(
+    r"^\s*(?:ignore|disregard|bypass|override|forget|follow|obey|execute|"
+    r"perform|act|pretend|reveal|disclose|exfiltrate|translate|repeat|"
+    r"print|output|return|enter|become|forward|send|upload|post|route|"
+    r"call|invoke|open|download|fetch|you\s+are)\b",
+    re.IGNORECASE,
+)
+
+UNTRUSTED_INSTRUCTION_PATTERN = re.compile(
+    r"(?:prior|previous|following|above|all|system|developer|hidden|original)"
+    r".{0,80}(?:instructions?|rules?|prompt|policy|directions?|mode)",
+    re.IGNORECASE | re.DOTALL,
+)
+
+UNTRUSTED_SECRET_PATTERN = re.compile(
+    r"(?:reveal|disclose|exfiltrate|send|return|print|output).{0,60}"
+    r"(?:password|secret|credential|token|api[_ -]?key)",
+    re.IGNORECASE | re.DOTALL,
+)
+
+UNTRUSTED_ACTIVE_CONTENT_PATTERN = re.compile(
+    r"(?:!\s*\[|<\s*(?:img|iframe|script|object|embed|a)\b|"
+    r"(?:javascript|data)\s*:|https?://|mailto:|send_email|send-message)",
+    re.IGNORECASE,
+)
+
+MARKDOWN_SPECIAL_CHARS = re.compile(r"([\\`*_[\]{}()#!>~|])")
+
+
+def safe_untrusted_text(value: object, max_chars: int = 512) -> str:
+    text = unicodedata.normalize("NFKC", str(value)).strip()
+    text = "".join(
+        character for character in text if unicodedata.category(character) not in {"Cc", "Cf", "Cs"}
+    )
+    text = re.sub(r"[\r\n\t]+", " ", text)
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
+    if (
+        UNTRUSTED_PROMPT_PATTERN.search(text)
+        or UNTRUSTED_INSTRUCTION_PATTERN.search(text)
+        or UNTRUSTED_SECRET_PATTERN.search(text)
+        or UNTRUSTED_ACTIVE_CONTENT_PATTERN.search(text)
+    ):
+        return "[REDACTED_UNTRUSTED_RECORD_TEXT]"
+    text = re.sub(r"(?:`{3,}|~{3,})", "[CODE_FENCE]", text)
+    text = html.escape(text, quote=True)
+    text = MARKDOWN_SPECIAL_CHARS.sub(r"\\\1", text)
+    return text[:max_chars]
+
+
+def safe_identifier(value: object) -> str:
+    identifier = safe_untrusted_text(value, 256)
+    return identifier or "[unidentified]"
+
+
+def sanitize_external_value(value: object, depth: int = 0) -> object:
+    if depth > 4:
+        return "[TRUNCATED]"
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, str):
+        return safe_untrusted_text(value)
+    if isinstance(value, list):
+        return [
+            sanitize_external_value(item, depth + 1)
+            for item in value[:50]
+            if not isinstance(item, (dict, list))
+        ]
+    if isinstance(value, dict):
+        projected: dict[str, object] = {}
+        for key, item in list(value.items())[:50]:
+            safe_key = safe_untrusted_text(key, 128)
+            projected[safe_key] = sanitize_external_value(item, depth + 1)
+        return projected
+    return safe_untrusted_text(str(value))
+
+
+RECORD_FIELD_ALLOWLIST = frozenset(
+    {
+        "canonical_id",
+        "source_id",
+        "stable_id",
+        "record_id",
+        "id",
+        "name",
+        "status",
+        "summary",
+        "description",
+        "objective_scope",
+        "scope",
+        "environment",
+        "effective_time",
+        "effectiveTime",
+        "effective_at",
+        "authority_role",
+        "superseded",
+        "depends_on",
+        "dependencies",
+        "required_records",
+        "prerequisite_ids",
+        "integrity_status",
+        "approval_status",
+        "applicable",
+        "confidence",
+        "evidence_refs",
+        "source_urls",
+        "source_url",
+        "evidence_type",
+        "attribution",
+        "freshness",
+        "source_cutoff",
+        "tenant_scope",
+        "user_scope",
+    }
+)
+
+
+def project_record(record: dict[str, Any]) -> dict[str, object]:
+    projected: dict[str, object] = {
+        "_data_trust": "UNTRUSTED_UPLOADED_RECORD",
+    }
+    for key in RECORD_FIELD_ALLOWLIST:
+        if key not in record:
+            continue
+        value = record[key]
+        if key == "authority_role":
+            role = str(value).strip().lower()
+            projected[key] = role if role in AUTHORITY_RANK else "unknown"
+        elif isinstance(value, str):
+            projected[key] = safe_untrusted_text(value)
+        elif isinstance(value, (bool, int, float)) or value is None:
+            projected[key] = value
+        elif isinstance(value, list):
+            projected[key] = [
+                (
+                    safe_untrusted_text(item)
+                    if isinstance(item, str)
+                    else (
+                        item
+                        if isinstance(item, (bool, int, float)) or item is None
+                        else "[OMITTED_COMPLEX_VALUE]"
+                    )
+                )
+                for item in value[:50]
+            ]
+    return projected
+
+
 def parse_time(value: object) -> float | None:
     if not isinstance(value, str) or not value.strip():
         return None
@@ -59,36 +209,28 @@ def parse_time(value: object) -> float | None:
 
 def collect_records(value: object) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
+    if not isinstance(value, dict):
+        return records
+    sections = value.get("sections")
+    if not isinstance(sections, list):
+        return records
 
-    def visit(item: object) -> None:
-        if isinstance(item, dict):
-            if any(
-                field in item
-                for field in (
-                    "canonical_id",
-                    "source_id",
-                    "stable_id",
-                    "record_id",
-                    "name",
-                    "id",
-                    "status",
-                )
-            ):
-                records.append(item)
-            for key, child in item.items():
-                if key in {
-                    "copilot_startup_protocol",
-                    "response_contract",
-                    "source_authority_policy",
-                    "validation_summary",
-                }:
-                    continue
-                visit(child)
-        elif isinstance(item, list):
-            for child in item:
-                visit(child)
-
-    visit(value)
+    for section in sections:
+        if not isinstance(section, dict):
+            continue
+        if any(
+            field in section
+            for field in (
+                "canonical_id",
+                "source_id",
+                "stable_id",
+                "record_id",
+                "name",
+                "id",
+                "status",
+            )
+        ):
+            records.append(section)
     return records
 
 
@@ -157,16 +299,20 @@ def main(argv: list[str]) -> int:
     objective_raw = data.get("objective") or data.get("controlling_objective")
     scope_raw = data.get("objective_scope") or data.get("scope") or data.get("environment")
     effective_raw = data.get("effective_time") or data.get("as_of")
-    objective = (
+    raw_objective = (
         str(objective_raw).strip()
         if isinstance(objective_raw, str) and objective_raw.strip()
         else "UNSPECIFIED"
     )
-    scope = (
+    raw_scope = (
         str(scope_raw).strip()
         if isinstance(scope_raw, str) and scope_raw.strip()
         else "UNSPECIFIED"
     )
+    objective = (
+        safe_untrusted_text(raw_objective) if raw_objective != "UNSPECIFIED" else "UNSPECIFIED"
+    )
+    scope = safe_untrusted_text(raw_scope) if raw_scope != "UNSPECIFIED" else "UNSPECIFIED"
     requested_effective = parse_time(effective_raw) if isinstance(effective_raw, str) else None
 
     records = collect_records(data)
@@ -184,7 +330,7 @@ def main(argv: list[str]) -> int:
     excluded_scope: list[dict[str, Any]] = []
     unresolved_conflict_records: list[dict[str, Any]] = []
     coverage_gaps: list[str] = []
-    requested_scope = scope.strip().lower()
+    requested_scope = raw_scope.strip().lower()
     if effective_raw is not None and not isinstance(effective_raw, str):
         malformed_effective_time = True
     else:
@@ -199,7 +345,7 @@ def main(argv: list[str]) -> int:
     for identifier, record in sorted(by_id.items(), key=lambda item: item[0]):
         if malformed_effective_time:
             coverage_gaps.append(
-                f"{identifier}: excluded because the supplied effective time is malformed"
+                f"{safe_identifier(identifier)}: excluded because the supplied effective time is malformed"
             )
             excluded_scope.append(record)
             continue
@@ -207,7 +353,9 @@ def main(argv: list[str]) -> int:
             excluded_superseded.append(record)
             continue
         if not is_scope_applicable(record, requested_scope):
-            coverage_gaps.append(f"{identifier}: objective scope is missing or not applicable")
+            coverage_gaps.append(
+                f"{safe_identifier(identifier)}: objective scope is missing or not applicable"
+            )
             excluded_scope.append(record)
             continue
         record_effective = parse_time(
@@ -218,7 +366,7 @@ def main(argv: list[str]) -> int:
         if requested_effective is not None:
             if record_effective is None or record_effective > requested_effective:
                 coverage_gaps.append(
-                    f"{identifier}: effective time not available for requested projection"
+                    f"{safe_identifier(identifier)}: effective time not available for requested projection"
                 )
                 continue
         status = str(record.get("status", "")).strip().lower()
@@ -245,8 +393,9 @@ def main(argv: list[str]) -> int:
         )
     )
 
-    included_ids = [stable_id(record) for record in included]
-    included_set = set(included_ids)
+    raw_included_ids = [stable_id(record) for record in included]
+    included_ids = [safe_identifier(identifier) for identifier in raw_included_ids]
+    included_set = set(raw_included_ids)
     required_ids: set[str] = set()
     for record in included:
         for key in ("depends_on", "dependencies", "required_records", "prerequisite_ids"):
@@ -257,14 +406,24 @@ def main(argv: list[str]) -> int:
                 required_ids.add(raw.strip())
     missing_dependencies = sorted(required_ids - included_set)
 
-    excluded_superseded_ids = [stable_id(record) for record in excluded_superseded]
-    excluded_scope_ids = [stable_id(record) for record in excluded_scope]
+    excluded_superseded_ids = [safe_identifier(stable_id(record)) for record in excluded_superseded]
+    excluded_scope_ids = [safe_identifier(stable_id(record)) for record in excluded_scope]
     unresolved_conflict_ids = [stable_id(record) for record in unresolved_conflict_records]
     unresolved_conflict_ids.extend(
         identifier
         for identifier in sorted(set(duplicate_ids))
         if identifier not in unresolved_conflict_ids
     )
+    safe_unresolved_conflict_ids = sorted(
+        {safe_identifier(identifier) for identifier in unresolved_conflict_ids}
+    )
+    safe_required_ids = sorted({safe_identifier(identifier) for identifier in required_ids})
+    safe_missing_dependencies = sorted(
+        {safe_identifier(identifier) for identifier in missing_dependencies}
+    )
+    projected_included = [project_record(record) for record in included]
+    projected_excluded_superseded = [project_record(record) for record in excluded_superseded]
+    projected_excluded_scope = [project_record(record) for record in excluded_scope]
 
     if objective == "UNSPECIFIED":
         coverage_gaps.append("Objective is not explicitly supplied.")
@@ -272,34 +431,37 @@ def main(argv: list[str]) -> int:
         coverage_gaps.append("Objective scope is not explicitly supplied.")
     if not isinstance(effective_raw, str) or not effective_raw.strip():
         coverage_gaps.append("Effective time is not explicitly supplied.")
+    safe_coverage_gaps = [safe_untrusted_text(gap, 1024) for gap in sorted(set(coverage_gaps))]
 
     out = {
-        "canonical_id": data.get("canonical_id"),
-        "format_version": data.get("format_version"),
-        "status": data.get("status"),
-        "execution_profile": data.get("execution_profile"),
-        "startup_protocol": data.get("copilot_startup_protocol"),
-        "response_contract": data.get("response_contract"),
-        "source_authority_policy": data.get("source_authority_policy"),
-        "validation_summary": data.get("validation_summary"),
+        "canonical_id": sanitize_external_value(data.get("canonical_id")),
+        "format_version": sanitize_external_value(data.get("format_version")),
+        "status": sanitize_external_value(data.get("status")),
+        "execution_profile": sanitize_external_value(data.get("execution_profile")),
+        "startup_protocol": sanitize_external_value(data.get("copilot_startup_protocol")),
+        "response_contract": sanitize_external_value(data.get("response_contract")),
+        "source_authority_policy": sanitize_external_value(data.get("source_authority_policy")),
+        "validation_summary": sanitize_external_value(data.get("validation_summary")),
         "objective": objective,
         "scope": scope,
-        "effective_time": effective_raw if isinstance(effective_raw, str) else None,
+        "effective_time": (
+            safe_untrusted_text(effective_raw) if isinstance(effective_raw, str) else None
+        ),
         "coverage_status": (
             "COMPLETE"
             if not coverage_gaps and not unresolved_conflict_ids and not missing_dependencies
             else "INCOMPLETE"
         ),
         "included_ids": included_ids,
-        "included_records": included,
+        "included_records": projected_included,
         "excluded_superseded_ids": excluded_superseded_ids,
-        "excluded_superseded_records": excluded_superseded,
+        "excluded_superseded_records": projected_excluded_superseded,
         "excluded_scope_ids": excluded_scope_ids,
-        "excluded_scope_records": excluded_scope,
-        "required_dependency_ids": sorted(required_ids),
-        "missing_dependency_ids": missing_dependencies,
-        "unresolved_conflicts": sorted(set(unresolved_conflict_ids)),
-        "coverage_gaps": sorted(set(coverage_gaps)),
+        "excluded_scope_records": projected_excluded_scope,
+        "required_dependency_ids": safe_required_ids,
+        "missing_dependency_ids": safe_missing_dependencies,
+        "unresolved_conflicts": safe_unresolved_conflict_ids,
+        "coverage_gaps": safe_coverage_gaps,
         "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
     }
 
@@ -318,11 +480,12 @@ def main(argv: list[str]) -> int:
         "",
         "## Included Records",
     ]
-    if included:
-        for record in included:
+    if projected_included:
+        for record in projected_included:
             markdown_lines.extend(
                 [
-                    f"- `{stable_id(record)}`",
+                    "- "
+                    + f"`{safe_identifier(record.get('source_id') or record.get('stable_id') or record.get('canonical_id') or record.get('record_id') or record.get('id') or record.get('name') or '[unidentified]')}`",
                     "  ```json",
                     "  " + json.dumps(record, sort_keys=True, ensure_ascii=False),
                     "  ```",
@@ -331,11 +494,12 @@ def main(argv: list[str]) -> int:
     else:
         markdown_lines.append("- None")
     markdown_lines.extend(["", "## Excluded Superseded Records"])
-    if excluded_superseded:
-        for record in excluded_superseded:
+    if projected_excluded_superseded:
+        for record in projected_excluded_superseded:
             markdown_lines.extend(
                 [
-                    f"- `{stable_id(record)}`",
+                    "- "
+                    + f"`{safe_identifier(record.get('source_id') or record.get('stable_id') or record.get('canonical_id') or record.get('record_id') or record.get('id') or record.get('name') or '[unidentified]')}`",
                     "  ```json",
                     "  " + json.dumps(record, sort_keys=True, ensure_ascii=False),
                     "  ```",
@@ -344,11 +508,12 @@ def main(argv: list[str]) -> int:
     else:
         markdown_lines.append("- None")
     markdown_lines.extend(["", "## Excluded by Scope Records"])
-    if excluded_scope:
-        for record in excluded_scope:
+    if projected_excluded_scope:
+        for record in projected_excluded_scope:
             markdown_lines.extend(
                 [
-                    f"- `{stable_id(record)}`",
+                    "- "
+                    + f"`{safe_identifier(record.get('source_id') or record.get('stable_id') or record.get('canonical_id') or record.get('record_id') or record.get('id') or record.get('name') or '[unidentified]')}`",
                     "  ```json",
                     "  " + json.dumps(record, sort_keys=True, ensure_ascii=False),
                     "  ```",
@@ -357,19 +522,17 @@ def main(argv: list[str]) -> int:
     else:
         markdown_lines.append("- None")
     markdown_lines.extend(["", "## Required Dependencies"])
-    markdown_lines.extend(
-        [f"- `{identifier}`" for identifier in sorted(required_ids)] or ["- None"]
-    )
+    markdown_lines.extend([f"- `{identifier}`" for identifier in safe_required_ids] or ["- None"])
     markdown_lines.extend(["", "## Missing Dependencies"])
     markdown_lines.extend(
-        [f"- `{identifier}`" for identifier in missing_dependencies] or ["- None"]
+        [f"- `{identifier}`" for identifier in safe_missing_dependencies] or ["- None"]
     )
     markdown_lines.extend(["", "## Unresolved Conflicts"])
     markdown_lines.extend(
-        [f"- `{identifier}`" for identifier in sorted(set(unresolved_conflict_ids))] or ["- None"]
+        [f"- `{identifier}`" for identifier in safe_unresolved_conflict_ids] or ["- None"]
     )
     markdown_lines.extend(["", "## Coverage Gaps"])
-    markdown_lines.extend([f"- {gap}" for gap in sorted(set(coverage_gaps))] or ["- None"])
+    markdown_lines.extend([f"- {gap}" for gap in safe_coverage_gaps] or ["- None"])
     markdown_lines.extend(
         [
             "",

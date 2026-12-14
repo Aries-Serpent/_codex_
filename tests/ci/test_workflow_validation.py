@@ -433,13 +433,40 @@ def test_cognitive_preflight_documentation_checks_use_current_evidence() -> None
     assert "PR_NUMBER" in env_by_step["Verify Accountability Report updated in last commit"]
     assert "PR_HEAD_SHA" in env_by_step["Verify CHANGELOG.md updated in last commit"]
     assert (
-        "_accountability_report_is_current(pr_number, head_sha)"
+        "steps.pr_context.outputs.pr_number"
+        in env_by_step["Verify Accountability Report updated in last commit"]["PR_NUMBER"]
+    )
+    assert (
+        "steps.pr_context.outputs.head_sha"
+        in env_by_step["Verify CHANGELOG.md updated in last commit"]["PR_HEAD_SHA"]
+    )
+    resolve_step = next(
+        step for step in steps if step.get("name") == "Resolve pull-request context"
+    )
+    assert "gh api" in resolve_step["run"]
+    assert ".head.sha" in resolve_step["run"]
+    assert (
+        "_accountability_report_is_current("
+        in commands["Verify Accountability Report updated in last commit"]
+    )
+    assert "pr_number=pr_number" in commands["Verify Accountability Report updated in last commit"]
+    assert "head_sha=head_sha" in commands["Verify Accountability Report updated in last commit"]
+    assert "_changelog_is_current(" in commands["Verify CHANGELOG.md updated in last commit"]
+    assert "pr_number=pr_number" in commands["Verify CHANGELOG.md updated in last commit"]
+    assert "head_sha=head_sha" in commands["Verify CHANGELOG.md updated in last commit"]
+    assert (
+        "except (TypeError, AttributeError)"
         in commands["Verify Accountability Report updated in last commit"]
     )
     assert (
-        "_changelog_is_current(pr_number, head_sha)"
+        "except (TypeError, AttributeError)"
         in commands["Verify CHANGELOG.md updated in last commit"]
     )
+    assert (
+        "_accountability_report_is_current()\n"
+        not in commands["Verify Accountability Report updated in last commit"]
+    )
+    assert "_changelog_is_current()\n" not in commands["Verify CHANGELOG.md updated in last commit"]
     assert "git diff-tree" not in "\n".join(commands.values())
     assert "2026-11-25" not in "\n".join(commands.values())
 

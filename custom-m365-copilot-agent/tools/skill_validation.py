@@ -108,16 +108,38 @@ def validate_python_script_safety(name: str, text: str) -> None:
     denied_import_roots = {
         "aiohttp",
         "asyncio",
+        "builtins",
+        "cProfile",
+        "code",
+        "codeop",
+        "concurrent",
         "ctypes",
+        "distutils",
+        "ensurepip",
         "ftplib",
+        "functools",
         "http",
         "httpx",
         "importlib",
+        "inspect",
         "marshal",
         "multiprocessing",
         "imaplib",
         "nntplib",
+        "operator",
+        "pdb",
+        "pipes",
+        "pkgutil",
+        "platform",
         "poplib",
+        "posix",
+        "_posixsubprocess",
+        "profile",
+        "pty",
+        "pydoc",
+        "tkinter",
+        "timeit",
+        "trace",
         "smtpd",
         "socketserver",
         "asyncore",
@@ -133,25 +155,53 @@ def validate_python_script_safety(name: str, text: str) -> None:
         "ssl",
         "subprocess",
         "telnetlib",
+        "types",
         "urllib",
         "urllib3",
+        "venv",
+        "webbrowser",
         "websocket",
         "websockets",
         "xmlrpc",
         "yaml",
+        "antigravity",
     }
     denied_roots = {
+        "antigravity",
         "builtins",
+        "cProfile",
+        "code",
+        "codeop",
+        "concurrent",
         "ctypes",
+        "distutils",
+        "ensurepip",
+        "functools",
         "importlib",
+        "inspect",
         "marshal",
         "os",
+        "operator",
+        "platform",
         "pickle",
+        "pdb",
+        "pipes",
+        "pkgutil",
+        "posix",
+        "_posixsubprocess",
+        "pty",
+        "pydoc",
+        "profile",
         "runpy",
         "shutil",
         "socketserver",
         "socket",
         "subprocess",
+        "timeit",
+        "tkinter",
+        "trace",
+        "venv",
+        "webbrowser",
         "xmlrpc",
         "yaml",
     }
@@ -295,7 +345,39 @@ def validate_python_script_safety(name: str, text: str) -> None:
         elif isinstance(node, ast.Call):
             call_name = resolved_call_name(node.func)
             root = call_name.split(".", 1)[0]
-            if isinstance(node.func, ast.Subscript):
+            dynamic_subscript = isinstance(node.func, ast.Subscript)
+            if not dynamic_subscript:
+                for candidate in ast.walk(node.func):
+                    if not isinstance(candidate, ast.Subscript):
+                        continue
+                    subscript_base = dotted_name(candidate.value)
+                    subscript_key = (
+                        candidate.slice.value
+                        if isinstance(candidate.slice, ast.Constant)
+                        and isinstance(candidate.slice.value, str)
+                        else ""
+                    )
+                    if (
+                        subscript_base.endswith(".modules")
+                        or subscript_base.endswith(".__dict__")
+                        or subscript_key
+                        in {
+                            "builtins",
+                            "os",
+                            "posix",
+                            "_posixsubprocess",
+                            "pty",
+                            "subprocess",
+                            "sys",
+                            "eval",
+                            "exec",
+                            "open",
+                            "__import__",
+                        }
+                    ):
+                        dynamic_subscript = True
+                        break
+            if dynamic_subscript:
                 raise SkillValidationError(
                     f"Python skill script uses prohibited dynamic subscript " f"execution: {name}"
                 )
@@ -323,6 +405,10 @@ def validate_python_script_safety(name: str, text: str) -> None:
                 "builtins.eval",
                 "builtins.exec",
                 "builtins.compile",
+                "builtins.__import__",
+                "pty.spawn",
+                "pty.fork",
+                "pty.openpty",
             }:
                 raise SkillValidationError(
                     f"Python skill script uses prohibited dynamic execution " f"{call_name}: {name}"
@@ -344,7 +430,8 @@ def validate_python_script_safety(name: str, text: str) -> None:
                 ast.BinOp,
             ):
                 suspicious_binop = False
-                for candidate in ast.walk(node.func.value):
+                attribute_value: ast.AST = node.func.value
+                for candidate in ast.walk(attribute_value):
                     if isinstance(candidate, ast.Constant) and isinstance(
                         candidate.value,
                         (str, bytes),
@@ -393,7 +480,10 @@ def validate_python_script_safety(name: str, text: str) -> None:
                             f"Python skill script uses prohibited direct filesystem API "
                             f"{call_name}: {name}"
                         )
-                for candidate in ast.walk(node.func.value):
+                attribute_value = (
+                    node.func.value if isinstance(node.func, ast.Attribute) else node.func
+                )
+                for candidate in ast.walk(attribute_value):
                     if not isinstance(candidate, ast.Call):
                         continue
                     for arg in candidate.args:
@@ -407,7 +497,7 @@ def validate_python_script_safety(name: str, text: str) -> None:
                                 f"filesystem API {call_name}: {name}"
                             )
                 literal_target = False
-                for candidate in ast.walk(node.func.value):
+                for candidate in ast.walk(attribute_value):
                     if isinstance(candidate, ast.Call):
                         constructor_name = resolved_call_name(candidate.func)
                         if constructor_name not in {
@@ -489,8 +579,34 @@ FORBIDDEN_TEXT_SCRIPT_PATTERNS = (
     re.compile(r"\bimport\s*\(\s*[\"']", re.I),
     re.compile(r"\b(?:exec|eval)\s*\(", re.I),
     re.compile(r"\b(?:spawn|spawnSync|execFile|popen)\b\s*\(", re.I),
+    re.compile(r"\b(?:pty|pipes|pdb|posix|_posixsubprocess)\b", re.I),
+    re.compile(
+        r"\b(?:spawnl|spawnle|spawnlp|spawnlpe|spawnv|spawnve|spawnvp|spawnvpe|forkpty)\b", re.I
+    ),
     re.compile(r"(?:^|[;&|]\s*)(?:/bin/)?(?:ba)?sh\s+(?:-c\b|[^-\n])", re.I | re.M),
     re.compile(r"\b(?:bash|sh|python|python3|powershell|pwsh)\s+-c\b", re.I),
+    re.compile(
+        r"(?:^|[;&|]\s*)(?:python(?:w)?|python3|node|ruby|perl|php)\b(?:\.exe)?\s+[^\s]",
+        re.I | re.M,
+    ),
+    re.compile(
+        r"(?:^|[;&|]\s*)"
+        r"(?:/(?:usr/)?(?:bin|sbin)/|[A-Za-z]:[/\\])"
+        r"(?:python(?:w)?(?:3(?:\.\d+)?)?|node(?:\.exe)?|ruby|perl|php|lua)\b"
+        r"\s+[^\s]",
+        re.I | re.M,
+    ),
+    re.compile(
+        r"(?:^|[;&|]\s*)(?:env|exec)\s+"
+        r"(?:python(?:w)?(?:3(?:\.\d+)?)?|node|ruby|perl|php|lua|sh|bash)\b",
+        re.I | re.M,
+    ),
+    re.compile(
+        r"\b(?:cmd(?:\.exe)?|cscript(?:\.exe)?|wscript(?:\.exe)?|"
+        r"osascript|lua|powershell(?:\.exe)?|pwsh(?:\.exe)?)(?:\s+|$)",
+        re.I,
+    ),
+    re.compile(r"(?:^|[;&|]\s*)(?:source|\.)\s+[^\s]", re.I | re.M),
     re.compile(r"\b(?:new\s+Function|Function\s*\()", re.I),
     re.compile(r"\b(?:process\.env|process\.exit|process\.mainModule)\b", re.I),
     re.compile(r"\b(?:Deno\.run|Deno\.Command|Bun\.spawn)\b", re.I),

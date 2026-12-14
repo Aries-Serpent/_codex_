@@ -10,7 +10,7 @@ import json
 import math
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -27,6 +27,8 @@ OUTCOME_STATES = {
     "NOT_APPLICABLE",
     "INSUFFICIENT_EVIDENCE",
 }
+
+MAX_FRESHNESS_WINDOW_DAYS = 90
 
 ENTITLEMENT_VALUES = {
     "no_license",
@@ -321,9 +323,9 @@ def _parse_iso_date(value: str) -> datetime | None:
         return None
     try:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-        if parsed.tzinfo is not None:
-            parsed = parsed.replace(tzinfo=None)
-        return parsed
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
     except (TypeError, ValueError):
         return None
 
@@ -393,6 +395,44 @@ def _normalize_evidence_row(
         or item.get("cutoff")
         or source_cutoff
     )
+    explicit_row_cutoff = _text(
+        item.get("source_cutoff")
+        or item.get("evidence_cutoff")
+        or item.get("cutoff_date")
+        or item.get("cutoff")
+    )
+    payload_cutoff = _parse_iso_date(source_cutoff)
+    row_cutoff = _parse_iso_date(explicit_row_cutoff)
+    if (
+        explicit_row_cutoff
+        and explicit_row_cutoff != "unknown"
+        and payload_cutoff is not None
+        and row_cutoff is not None
+        and payload_cutoff != row_cutoff
+    ):
+        contradictory.append(
+            f"Conflicting source cutoffs: payload={source_cutoff}; " f"row={explicit_row_cutoff}"
+        )
+        contradictory = list(dict.fromkeys(contradictory))
+    explicit_row_cutoff = _text(
+        item.get("source_cutoff")
+        or item.get("evidence_cutoff")
+        or item.get("cutoff_date")
+        or item.get("cutoff")
+    )
+    payload_cutoff = _parse_iso_date(source_cutoff)
+    row_cutoff = _parse_iso_date(explicit_row_cutoff)
+    if (
+        explicit_row_cutoff
+        and explicit_row_cutoff != "unknown"
+        and payload_cutoff is not None
+        and row_cutoff is not None
+        and payload_cutoff != row_cutoff
+    ):
+        contradictory.append(
+            f"Conflicting source cutoffs: payload={source_cutoff}; " f"row={explicit_row_cutoff}"
+        )
+        contradictory = list(dict.fromkeys(contradictory))
     next_verification = (
         _text(
             item.get("next_verification")
@@ -465,28 +505,57 @@ def _evidence_is_fresh(
     row: dict[str, Any],
     source_cutoff: str,
     freshness_window_days: int,
+    accessed_at: str = "",
 ) -> bool:
     freshness = _normalized(row["freshness"])
     if freshness not in {"fresh", "current", "valid"}:
         return False
     evidence_date = _parse_iso_date(row["evidence_date"])
-    row_cutoff = _text(row.get("source_cutoff")) or "unknown"
-    effective_cutoff = source_cutoff
-    if source_cutoff in {"", "unknown"} and row_cutoff not in {"", "unknown"}:
-        effective_cutoff = row_cutoff
-    cutoff = _parse_iso_date(effective_cutoff)
-    if evidence_date is None or cutoff is None:
+    cutoffs: list[datetime] = []
+    payload_cutoff_text = _text(source_cutoff)
+    if payload_cutoff_text and payload_cutoff_text != "unknown":
+        payload_cutoff = _parse_iso_date(payload_cutoff_text)
+        if payload_cutoff is None:
+            return False
+        cutoffs.append(payload_cutoff)
+    row_cutoff_text = _text(row.get("source_cutoff"))
+    if row_cutoff_text and row_cutoff_text != "unknown":
+        row_cutoff = _parse_iso_date(row_cutoff_text)
+        if row_cutoff is None:
+            return False
+        cutoffs.append(row_cutoff)
+    if evidence_date is None or not cutoffs:
         return False
-    if evidence_date > cutoff:
+    cutoff = min(cutoffs)
+    if payload_cutoff_text and payload_cutoff_text != "unknown" and row_cutoff_text:
+        payload_cutoff = _parse_iso_date(payload_cutoff_text)
+        row_cutoff = _parse_iso_date(row_cutoff_text)
+        if payload_cutoff is not None and row_cutoff is not None and payload_cutoff != row_cutoff:
+            return False
+    now = datetime.now(timezone.utc)
+    latest_allowed = now
+    if accessed_at:
+        accessed = _parse_iso_date(accessed_at)
+        if accessed is None:
+            return False
+        if accessed > now or now - accessed > timedelta(hours=24):
+            return False
+        latest_allowed = accessed
+    if evidence_date > cutoff or cutoff > latest_allowed:
         return False
-    age_days = (cutoff - evidence_date).total_seconds() / 86400
-    return age_days <= max(1, freshness_window_days)
+    if evidence_date > now or cutoff > now:
+        return False
+    window_days = max(1, min(MAX_FRESHNESS_WINDOW_DAYS, freshness_window_days))
+    cutoff_age_days = (cutoff - evidence_date).total_seconds() / 86400
+    access_age_days = (latest_allowed - evidence_date).total_seconds() / 86400
+    return cutoff_age_days <= window_days and access_age_days <= window_days
 
 
 def _has_discriminating_evidence(
     row: dict[str, Any],
     source_cutoff: str,
     freshness_window_days: int,
+    accessed_at: str = "",
 ) -> bool:
     evidence_present = bool(row["evidence_refs"] or row["source_urls"])
     provenance_present = bool(
@@ -494,7 +563,12 @@ def _has_discriminating_evidence(
         and row["evidence_type"] != "unknown"
         and row["attribution"] != "unknown"
     )
-    dated_and_fresh = _evidence_is_fresh(row, source_cutoff, freshness_window_days)
+    dated_and_fresh = _evidence_is_fresh(
+        row,
+        source_cutoff,
+        freshness_window_days,
+        accessed_at,
+    )
     no_contradiction = not bool(row["contradictory_evidence"])
     required_dimensions_present = not bool(row["missing_required_fields"])
     return (
@@ -607,13 +681,19 @@ def classify(
     row: dict[str, Any],
     source_cutoff: str = "unknown",
     freshness_window_days: int = 90,
+    accessed_at: str = "",
 ) -> str:
     explicit = row["outcome"]
     contradiction = bool(row["contradictory_evidence"])
 
     if contradiction:
         return "INSUFFICIENT_EVIDENCE"
-    if not _has_discriminating_evidence(row, source_cutoff, freshness_window_days):
+    if not _has_discriminating_evidence(
+        row,
+        source_cutoff,
+        freshness_window_days,
+        accessed_at,
+    ):
         return "INSUFFICIENT_EVIDENCE"
     if explicit == "CONFIRMED_ENABLED":
         if _confirmed_enabled_supported(row):
@@ -675,6 +755,7 @@ def build_matrix(payload: dict[str, Any]) -> dict[str, Any]:
     objective = _text(payload.get("objective")) or "Audit M365 Copilot capacity enablement"
     tenant_scope = _text(payload.get("tenant_scope") or payload.get("tenant")) or "unknown"
     user_scope = _text(payload.get("user_scope") or payload.get("scope")) or "unknown"
+    accessed_at = _text(payload.get("accessed_at")) or ""
     source_cutoff = (
         _text(
             payload.get("source_cutoff")
@@ -687,6 +768,11 @@ def build_matrix(payload: dict[str, Any]) -> dict[str, Any]:
     freshness_window_days = payload.get("freshness_window_days")
     if type(freshness_window_days) is not int or freshness_window_days <= 0:
         freshness_window_days = 90
+    else:
+        freshness_window_days = min(
+            MAX_FRESHNESS_WINDOW_DAYS,
+            freshness_window_days,
+        )
     default_next_verification = _text(
         payload.get("next_verification")
         or payload.get("next_verification_test")
@@ -716,7 +802,12 @@ def build_matrix(payload: dict[str, Any]) -> dict[str, Any]:
                     f"Mixed user scope: payload={user_scope}; " f"row={row['user_scope']}"
                 )
         row["contradictory_evidence"] = list(dict.fromkeys(row["contradictory_evidence"]))
-        row["outcome"] = classify(row, source_cutoff, freshness_window_days)
+        row["outcome"] = classify(
+            row,
+            source_cutoff,
+            freshness_window_days,
+            accessed_at,
+        )
         rows.append(row)
 
     tenant_scopes = {
@@ -727,7 +818,12 @@ def build_matrix(payload: dict[str, Any]) -> dict[str, Any]:
         for row in rows:
             row["contradictory_evidence"].append(message)
             row["contradictory_evidence"] = list(dict.fromkeys(row["contradictory_evidence"]))
-            row["outcome"] = classify(row, source_cutoff, freshness_window_days)
+            row["outcome"] = classify(
+                row,
+                source_cutoff,
+                freshness_window_days,
+                accessed_at,
+            )
 
     user_scopes = {row["user_scope"] for row in rows if row["user_scope"] not in {"", "unknown"}}
     if len(user_scopes) > 1:
@@ -735,7 +831,12 @@ def build_matrix(payload: dict[str, Any]) -> dict[str, Any]:
         for row in rows:
             row["contradictory_evidence"].append(message)
             row["contradictory_evidence"] = list(dict.fromkeys(row["contradictory_evidence"]))
-            row["outcome"] = classify(row, source_cutoff, freshness_window_days)
+            row["outcome"] = classify(
+                row,
+                source_cutoff,
+                freshness_window_days,
+                accessed_at,
+            )
 
     counts = {state: 0 for state in OUTCOME_STATES}
     for row in rows:
