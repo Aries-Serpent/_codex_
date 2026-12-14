@@ -39,7 +39,7 @@ def test_validate_source_layout() -> None:
 
 
 def test_validate_built_app_and_standalone_packages() -> None:
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=PROJECT_ROOT) as temp:
         temp_root = Path(temp)
         app_output = temp_root / "power-automate-d365-flow-expert.zip"
         skill_output = temp_root / "power-automate-d365-flow-expert.skill.zip"

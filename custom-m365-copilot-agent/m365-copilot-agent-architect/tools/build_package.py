@@ -94,11 +94,24 @@ class BuildError(RuntimeError):
     """Raised for unsafe or incomplete package builds."""
 
 
+def ensure_catalog_path(path: str | Path, label: str) -> Path:
+    resolved = Path(path).expanduser().resolve()
+    catalog_root = CATALOG_ROOT.resolve()
+    try:
+        resolved.relative_to(catalog_root)
+    except ValueError as exc:
+        raise BuildError(
+            f"{label} must remain inside the M365 catalog boundary: {resolved}"
+        ) from exc
+    return resolved
+
+
 def resolve_source(source: str | Path) -> Path:
     path = Path(source).expanduser()
     if not path.is_absolute():
         path = Path.cwd() / path
     path = path.resolve()
+    ensure_catalog_path(path, "Source")
     if path.is_file():
         raise BuildError(f"Source must be a directory: {path}")
     if not path.is_dir():
@@ -222,7 +235,7 @@ def build_package(
     output_path = Path(output).expanduser()
     if not output_path.is_absolute():
         output_path = Path.cwd() / output_path
-    output_path = output_path.resolve()
+    output_path = ensure_catalog_path(output_path, "Output")
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     if not (source_dir / "manifest.json").is_file():
@@ -301,7 +314,7 @@ def build_standalone_skill(
     skill_dir = Path(skill_source).expanduser()
     if not skill_dir.is_absolute():
         skill_dir = Path.cwd() / skill_dir
-    skill_dir = skill_dir.resolve()
+    skill_dir = ensure_catalog_path(skill_dir, "Skill source")
     if not skill_dir.is_dir():
         raise BuildError(f"Standalone skill source not found: {skill_dir}")
     if not (skill_dir / "SKILL.md").is_file():
@@ -310,7 +323,7 @@ def build_standalone_skill(
     output_path = Path(output).expanduser()
     if not output_path.is_absolute():
         output_path = Path.cwd() / output_path
-    output_path = output_path.resolve()
+    output_path = ensure_catalog_path(output_path, "Standalone output")
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:

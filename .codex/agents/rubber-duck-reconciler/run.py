@@ -61,7 +61,18 @@ def main(argv: list[str] | None = None) -> int:
         "authenticated_review": False,
         "production_proof": False,
         "finding_count": (
-            len(result.get("findings")) if isinstance(result.get("findings"), list) else 0
+            sum(
+                len(lane.get("findings"))
+                for lane in result.get("lane_outputs", [])
+                if isinstance(lane, dict) and isinstance(lane.get("findings"), list)
+            )
+            + len(result.get("blockers"))
+            if isinstance(result.get("blockers"), list)
+            else sum(
+                len(lane.get("findings"))
+                for lane in result.get("lane_outputs", [])
+                if isinstance(lane, dict) and isinstance(lane.get("findings"), list)
+            )
         ),
         "lane_output_count": (
             len(result.get("lane_outputs")) if isinstance(result.get("lane_outputs"), list) else 0

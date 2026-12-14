@@ -6,16 +6,33 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+import pytest
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from tools.build_package import BuildError, build_package
+from tools.build_package import BuildError, build_package, resolve_source
 
 
 def temp_root() -> Path:
     root = PROJECT_ROOT / "tests" / ".tmp"
     root.mkdir(parents=True, exist_ok=True)
     return root
+
+
+def test_package_tools_reject_outside_catalog_paths() -> None:
+    with tempfile.TemporaryDirectory(dir="/tmp") as temp:
+        outside = Path(temp) / "outside-package"
+        outside.mkdir()
+        (outside / "manifest.json").write_text("{}", encoding="utf-8")
+        with pytest.raises(BuildError, match="catalog boundary"):
+            resolve_source(outside)
+
+        with pytest.raises(BuildError, match="catalog boundary"):
+            build_package(
+                PROJECT_ROOT / "appPackage",
+                Path(temp) / "outside.zip",
+            )
 
 
 def test_build_package_creates_root_archive() -> None:

@@ -17,6 +17,83 @@
 
 ---
 
+## SESSION SUMMARY — 2026-12-14T21:35:00Z SESSION DIRECT (PR #5919)
+
+### Agents Used
+- Direct execution — live PR rebind, eight-thread remediation, targeted validation, and exact-SHA handoff.
+- Open Thread Code Review — identified the remaining workflow/action, lint, and boundary findings.
+- Open Thread Security Review — verified archive/temp, caller metadata, PII key, text gate, and catalog boundary concerns.
+- Open Thread Adversarial Review — deduplicated findings and preserved only reproducible concerns.
+
+### Work Completed
+1. Added `actions: write` to the Agent Token Delegation dispatch job.
+2. Confirmed archive/temp, D365 text/hash, catalog boundary, caller metadata, and reconciler count fixes remain concrete and test-covered.
+3. Aligned subproject line-length settings to 120 and verified both subprojects pass Ruff.
+4. Updated targeted workflow, package, and closeout tests.
+5. Preserved no-merge/no-deployment/no-tenant-mutation/no-workflow-activation scope.
+
+### Validation Evidence
+- Targeted workflow, closeout, D365, reconciler, and package-boundary tests pass.
+- Architect and Power Automate subproject Ruff checks pass.
+- Strict workflow YAML lint passes.
+- `git diff --check` passes.
+- Mandatory secret scan passes.
+- The live PR remains open and no merge or deployment was performed.
+
+## SESSION SUMMARY — 2026-12-14T21:35:19Z SESSION DIRECT (PR #5919)
+
+### Agents Used
+- Direct execution — live PR rebind, unresolved-thread assessment, targeted remediation, validation, and exact-SHA handoff.
+- Open Thread Code Review — concrete code review of the 8 unanswered findings.
+- Open Thread Security Review — security and data-integrity assessment.
+- Open Thread Adversarial Review — false-positive/deduplication pass.
+
+### Work Completed
+1. Rebound PR #5919 to live head `eb9ecf922fd188089233bb008e262e0e669d3107`.
+2. Confirmed seven of the eight open findings were already fixed at the live head.
+3. Added `actions: write` to the workflow dispatch job to restore Agent Token Delegation dispatch capability.
+4. Aligned subproject line-length configuration and targeted tests with the repository lint baseline.
+5. Added regressions for workflow dispatch permissions and closeout/PDA evidence behavior.
+
+### Validation Evidence
+- Targeted workflow and session-wrapup tests pass.
+- Custom M365 D365/security-focused tests pass.
+- Architect and Power Automate subproject Ruff checks pass.
+- Agent workflow strict yamllint passes.
+- `git diff --check` passes.
+- Mandatory secret scan passes.
+- No merge, deployment, tenant mutation, or workflow activation was performed.
+
+### Residual State
+- Rebind the live PR head and resolve only findings that remain reproducible at the new commit.
+
+## SESSION SUMMARY — 2026-12-14T21:25:00Z SESSION DIRECT (PR #5919)
+
+### Agents Used
+- Direct execution — live PR rebind, eight-thread remediation, targeted validation, and exact-SHA handoff.
+- Open Thread Code Review — read-only review of the eight live findings.
+- Open Thread Security Review — read-only security reassessment.
+- Open Thread Adversarial Review — read-only contradiction and deduplication pass.
+
+### Work Completed
+1. Rebound PR #5919 to the live head and enumerated all unresolved review threads.
+2. Fixed workflow dispatch permission scope for the Agent Token Delegation job.
+3. Added PR-specific closeout tests, D365 text/hash-map coverage, reconciler count assertions, and catalog/package boundary regressions.
+4. Applied subproject line-length configuration and package lint coverage for custom M365 agent packages.
+5. Preserved existing live-head fixes for archive/temp APIs, caller-controlled review metadata, D365 text semantics, PII hash keys, catalog boundaries, and reconciler counters.
+
+### Validation Evidence
+- Targeted workflow and closeout tests pass.
+- Custom M365 D365/text/hash and reconciler-focused tests pass.
+- Both custom subprojects pass configured Ruff checks.
+- Workflow YAML passes strict yamllint.
+- `git diff --check` passes.
+- No merge, deployment, tenant mutation, or workflow activation was performed.
+
+### Residual State
+- Rebind the published commit and rerun an exact-SHA adversarial pass.
+- Resolve or close only findings that remain reproducible at the new live head.
+
 ## SESSION SUMMARY — 2026-12-14T18:47:09Z SESSION DIRECT (PR #5919)
 
 ### Agents Used

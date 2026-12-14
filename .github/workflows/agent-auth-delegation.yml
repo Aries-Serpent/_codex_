@@ -132,6 +132,10 @@ jobs:
     - await-approval
     if: needs.detect-checkbox.outputs.auth_requested == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
     steps:
     - name: Cache test results (Layer 3)
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9

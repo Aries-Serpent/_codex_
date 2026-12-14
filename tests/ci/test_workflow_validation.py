@@ -402,6 +402,26 @@ def test_workflow_analyzer_reports_omit_secret_identifiers() -> None:
     assert "SUPER_SECRET_SENTINEL" not in markdown_report
 
 
+def test_auto_approval_dispatch_job_has_actions_write_permission() -> None:
+    workflow = _load_workflow("agent-auth-delegation.yml")
+    job = workflow["jobs"]["trigger-auto-approval"]
+    assert job["permissions"] == {
+        "actions": "write",
+        "contents": "read",
+        "pull-requests": "read",
+    }
+
+
+def test_auto_approval_dispatch_job_has_actions_write_permission() -> None:
+    workflow = _load_workflow("agent-auth-delegation.yml")
+    job = workflow["jobs"]["trigger-auto-approval"]
+    assert job["permissions"] == {
+        "actions": "write",
+        "contents": "read",
+        "pull-requests": "read",
+    }
+
+
 def test_validation_pipeline_runs_m365_package_suite() -> None:
     workflow = _load_workflow("validate.yml")
     fast_validation = workflow["jobs"]["fast-validation"]

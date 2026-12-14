@@ -154,9 +154,6 @@ def validate_python_script_safety(name: str, text: str) -> None:
         "smtplib",
         "ssl",
         "subprocess",
-        "tarfile",
-        "tempfile",
-        "zipfile",
         "telnetlib",
         "types",
         "urllib",
@@ -200,9 +197,6 @@ def validate_python_script_safety(name: str, text: str) -> None:
         "socketserver",
         "socket",
         "subprocess",
-        "tarfile",
-        "tempfile",
-        "zipfile",
         "timeit",
         "tkinter",
         "trace",
@@ -382,6 +376,23 @@ def validate_python_script_safety(name: str, text: str) -> None:
                 raise SkillValidationError(
                     f"Python skill script uses prohibited dynamic module lookup "
                     f"{call_name}: {name}"
+                )
+            unsafe_archive_temp_calls = {
+                "zipfile.ZipFile.extract",
+                "zipfile.ZipFile.extractall",
+                "tarfile.open.extract",
+                "tarfile.open.extractall",
+                "tarfile.TarFile.extract",
+                "tarfile.TarFile.extractall",
+                "tempfile.NamedTemporaryFile",
+                "tempfile.TemporaryDirectory",
+                "tempfile.mkstemp",
+                "tempfile.mkdtemp",
+            }
+            if call_name in unsafe_archive_temp_calls:
+                raise SkillValidationError(
+                    f"Python skill script uses prohibited archive/temp "
+                    f"API {call_name}: {name}"
                 )
             dynamic_subscript = isinstance(node.func, ast.Subscript)
             if not dynamic_subscript:

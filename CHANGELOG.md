@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5919 unresolved review-thread remediation (2026-12-14)
+- Added `actions: write` permission to the Agent Token Delegation workflow dispatch job.
+- Raised subproject line-length configuration to 120 and kept Architect/Power Automate Ruff checks passing.
+- Added PR-specific review metadata and catalog-boundary regressions.
+- Reconfirmed archive/temp, D365 text/hash redaction, and reconciler finding-count protections with focused tests.
+- No merge, deployment, tenant mutation, or workflow activation was performed.
+
+### Fixed - PR #5919 unresolved-thread remediation (2026-12-14)
+- Added `actions: write` permission to the Agent Token Delegation workflow dispatch job.
+- Raised subproject Ruff line-length configuration to 120 and kept subproject lint checks passing.
+- Added closeout regressions for workflow dispatch permissions and PR-specific live evidence checks.
+- Verified archive/temp, catalog boundary, D365 text/hash redaction, caller metadata, and reconciler count findings are already resolved at the live head.
+- No merge, deployment, tenant mutation, or workflow activation was performed.
+
+### Fixed - PR #5919 adversarial follow-up remediation (2026-12-14)
+- Repaired workflow dispatch permission scope for Agent Token Delegation.
+- Added subproject-wide line-length configuration and targeted package lint coverage.
+- Added live hash-map key redaction and text-gate regressions for D365 evidence packages.
+- Preserved catalog boundaries and reconciler finding counts for custom M365 agent packages.
+- No merge, deployment, tenant mutation, or workflow activation was performed.
+
 ### Fixed - PR #5919 cognitive-preflight closeout (2026-12-14)
 - Replaced base-SHA helper calls in the cognitive-preflight job with independent live-head reads for accountability, CHANGELOG, and PDA evidence.
 - Made accountability, CHANGELOG, and PDA checks run independently and fail closed on missing live-head records.

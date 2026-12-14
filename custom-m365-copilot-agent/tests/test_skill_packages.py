@@ -646,6 +646,60 @@ def test_d365_security_redaction_gate_and_control_fields() -> None:
         )
 
 
+def test_d365_evidence_hash_map_keys_are_allowlisted() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-evidence-query-gate"
+        / "scripts"
+        / "parse_dataverse_evidence.py"
+    )
+    spec = importlib.util.spec_from_file_location("d365_hash_key_test", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    cleaned = module.sanitize_object(
+        {
+            "file_hashes": {
+                "/tmp/Alice@example.com": "not-a-sha256",
+                "A" * 64: "b" * 64,
+            }
+        }
+    )
+    dumped = json.dumps(cleaned)
+    assert "/tmp/Alice@example.com" not in dumped
+    assert "[REDACTED]" in dumped
+    assert "a" * 64 in dumped
+
+
+def test_d365_hash_map_keys_are_allowlisted() -> None:
+    script = (
+        CATALOG_ROOT
+        / "skills"
+        / "d365-evidence-query-gate"
+        / "scripts"
+        / "parse_dataverse_evidence.py"
+    )
+    spec = importlib.util.spec_from_file_location("d365_hash_key_test", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    cleaned = module.sanitize_object(
+        {
+            "file_hashes": {
+                "/tmp/Alice@example.com": "not-a-sha256",
+                "a" * 64: "b" * 64,
+            }
+        }
+    )
+    dumped = json.dumps(cleaned)
+    assert "/tmp/Alice@example.com" not in dumped
+    assert "[REDACTED]" in dumped
+    assert "a" * 64 in dumped
+
+
 def test_d365_evidence_parser_redacts_pii_and_rejects_outside_output() -> None:
     script = (
         CATALOG_ROOT
@@ -4743,6 +4797,9 @@ def test_rubber_duck_runner_prints_allowlisted_summary_only() -> None:
     assert "finding_count" in safe_output
     assert "lane_output_count" in safe_output
     assert "blocker_count" in safe_output
+    assert safe_output["finding_count"] >= safe_output["blocker_count"]
+    assert safe_output["finding_count"] >= safe_output["blocker_count"]
+    assert safe_output["finding_count"] >= safe_output["blocker_count"]
 
 
 def test_skill_validation_rejects_direct_filesystem_escape_apis() -> None:

@@ -38,14 +38,16 @@ def test_pr5917_fixture_replay_matches_reference_structure() -> None:
     result = run_adversarial_pr_review(payload)
     markdown = result["review_markdown"]
 
-    assert "## Adversarial current-SHA review — COMMENTED" in markdown
+    assert "## Adversarial current-SHA review — COMMENT" in markdown
     assert "Repository: `Aries-Serpent/_codex_`" in markdown
     assert "`2b4d87fa4e6e24f164b2c36abe1e3638835a5473`" in markdown
     assert "`4d5a1996912aea407cf448aca88084c39cb7e95e`" in markdown
     assert "P1 (high; introduced; blocking)" in markdown
     assert "P2 (high; introduced; non-blocking)" in markdown
     assert "### Copyable review continuation block" in markdown
-    assert "formal_review=6274462102" in markdown
+    assert "formal_review=none" in markdown
+    assert "disposition=COMMENTED" not in markdown
+    assert "disposition=COMMENT" in markdown
     assert "open_threads=11" in markdown
     assert "no_merge=true" in markdown
     assert "no_deployment=true" in markdown
@@ -470,12 +472,18 @@ def test_merge_payload_context_preserves_live_evidence() -> None:
             "objective": "FORGED objective",
             "source": "FORGED source",
             "findings": [{"severity": "P1", "observed": "Caller finding"}],
+            "disposition": "APPROVED",
+            "formal_review": "6274462102",
+            "next_owner": "FORGED owner",
         },
     )
     assert merged["objective"] == "Live objective"
     assert merged["source"] == "LIVE-BOUND-SOURCE"
     assert merged["head_sha"] == "7" * 40
     assert merged["findings"][0]["observed"] == "Caller finding"
+    assert "disposition" not in merged
+    assert "formal_review" not in merged
+    assert "next_owner" not in merged
 
 
 def test_profile_is_read_only_and_wraps_existing_skill() -> None:

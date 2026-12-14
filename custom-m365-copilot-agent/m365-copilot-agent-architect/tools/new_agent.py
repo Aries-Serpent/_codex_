@@ -63,9 +63,7 @@ def create_agent(
         instruction_text = instruction.read_text(encoding="utf-8")
         (output_dir / "instruction.txt").write_text(instruction_text, encoding="utf-8")
     else:
-        instruction_text = (
-            f"You are {name}. Follow approved scope and acceptance criteria.\n"
-        )
+        instruction_text = f"You are {name}. Follow approved scope and acceptance criteria.\n"
         (output_dir / "instruction.txt").write_text(instruction_text, encoding="utf-8")
     if len(instruction_text) > 8000:
         raise ValueError("Template instructions exceed 8000 characters")

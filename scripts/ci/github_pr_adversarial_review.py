@@ -797,6 +797,13 @@ def merge_payload_context(
     supplied: Mapping[str, Any] | None,
 ) -> dict[str, Any]:
     result = dict(context)
+    caller_controlled_review_fields = {
+        "disposition",
+        "formal_review",
+        "next_owner",
+    }
+    for field in caller_controlled_review_fields:
+        result.pop(field, None)
     live_context_fields = {
         "repository",
         "pr_number",
@@ -833,7 +840,7 @@ def merge_payload_context(
     }
     if supplied:
         for key, value in supplied.items():
-            if key not in live_context_fields:
+            if key not in live_context_fields and key not in caller_controlled_review_fields:
                 result[key] = value
     for key in live_context_fields:
         if key in context:
@@ -943,7 +950,7 @@ def render_adversarial_pr_review(
     head_sha = str(payload["head_sha"])
     validate_identity(repository, pr_number, base_sha, head_sha)
 
-    disposition = str(payload.get("disposition") or "COMMENTED").upper()
+    disposition = "COMMENT"
     review_threads = payload.get("review_threads")
     if not isinstance(review_threads, dict):
         review_threads = {}
@@ -1103,7 +1110,7 @@ def render_adversarial_pr_review(
             elif label:
                 lines.append(f"- {label}")
 
-    next_owner = str(payload.get("next_owner") or "implementation session")
+    next_owner = "PR-author-P2-P3-remediation"
     lines.extend(
         [
             "",
@@ -1114,7 +1121,7 @@ def render_adversarial_pr_review(
             f"repository={repository}",
             f"base={base_sha}",
             f"head={head_sha}",
-            f"formal_review={str(payload.get('formal_review') or 'none')}",
+            "formal_review=none",
             f"disposition={disposition}",
             f"open_threads={open_threads}",
             f"failed_current_sha_checks={failed_checks}",
