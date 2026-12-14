@@ -1,9 +1,15 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-13T14:00:09Z",
+  "generated_at": "2026-12-14T01:19:18Z",
   "agents": [
     {
       "name": "m365-copilot-agent-maintainer",
+      "role": "specialist",
+      "enforcement_tier": "SOFT",
+      "autonomy_model": "E"
+    },
+    {
+      "name": "github-pr-adversarial-reviewer",
       "role": "specialist",
       "enforcement_tier": "SOFT",
       "autonomy_model": "E"
@@ -1403,5 +1409,5 @@
     "transition_active": true
   },
   "violation_rate_30d": 0.0,
-  "integrity_sha256": "a539e7a940a5902a05a2fb0455a96763d514beba13568fd69796f952f89c0f21"
+  "integrity_sha256": "e7ed44c573977e4f755ddda83805312c0b96ef5ca16c60e57f9c201cf0e2c54b"
 }

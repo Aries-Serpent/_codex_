@@ -362,6 +362,7 @@ def test_invalid_primary_pat_does_not_hide_valid_backup(monkeypatch):
         ("missing", False),
         ("naive", False),
         ("bot", False),
+        ("non-owner", False),
         ("extended-ttl", False),
     ],
 )
@@ -372,7 +373,7 @@ def test_once_grant_uses_verified_activation_not_pr_age(case, expected):
         "id": 1,
         "event": "labeled",
         "label": {"name": "wec:auto-approve-once"},
-        "actor": {"type": "User", "login": "maintainer"},
+        "actor": {"type": "User", "login": "mbaetiong"},
         "created_at": (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat(),
     }
     if case == "expired":
@@ -383,6 +384,8 @@ def test_once_grant_uses_verified_activation_not_pr_age(case, expected):
         activation["created_at"] = "2026-11-13T00:00:00"
     elif case == "bot":
         activation["actor"]["type"] = "Bot"
+    elif case == "non-owner":
+        activation["actor"]["login"] = "another-user"
     events = [] if case == "missing" else [activation]
     if case == "revoked":
         events.append({**activation, "id": 2, "event": "unlabeled"})

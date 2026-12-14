@@ -1,7 +1,7 @@
 version: 2.0.3
-last_updated: '2026-12-09T02:02:04Z'
-total_agents: 123
-active_agents: 104
+last_updated: '2026-12-14T01:18:10Z'
+total_agents: 124
+active_agents: 105
 archived_agents: 19
 enforcement_tier: MIXED
 execution_contract:
@@ -135,6 +135,69 @@ agents:
   - rubber-duck-reconciler
   priority: high
   role: specialist
+  selectable: true
+  triggers:
+    events:
+    - manual
+- id: github-pr-adversarial-reviewer
+  name: GitHub PR Adversarial Reviewer
+  version: 1.0.0
+  directory: .codex/agents/github-pr-adversarial-reviewer
+  file: .codex/agents/github-pr-adversarial-reviewer.agent.md
+  status: active
+  maturity: experimental
+  has_prompts: false
+  has_tests: true
+  has_docs: true
+  has_src: true
+  category: review
+  subcategory: adversarial_pr_review
+  purpose: Perform bounded, exact-SHA, read-only adversarial review of GitHub pull requests.
+  description: >-
+    Wraps rubber.duck.adversarial.review, challenges evidence, preserves dissent
+    and uncertainty, and emits copyable exact-SHA continuation output.
+  capabilities:
+  - current_sha_pr_inventory
+  - parallel_hypothesis_review
+  - sequential_reasoning_externalization
+  - adversarial_evidence_validation
+  - stale_thread_deduplication
+  - review_markdown_formatting
+  - copyable_continuation_generation
+  - irreducible_uncertainty_reporting
+  capability_tags:
+  - github
+  - pull-request
+  - pr-review
+  - rubber-duck
+  - adversarial
+  - reasoning
+  - evidence
+  - azimuthal
+  - uncertainty
+  - reconciliation
+  integration_points:
+  - .codex/agents/github-pr-adversarial-reviewer.agent.md
+  - .codex/agents/github-pr-adversarial-reviewer/agent.yaml
+  - scripts/ci/github_pr_adversarial_review.py
+  - scripts/ci/orchestrator_routing.py
+  tools:
+  - read
+  - search
+  accepts_handoff_from:
+  - "*"
+  authority: none
+  execution:
+    read_only: true
+    may_execute_code: false
+    may_apply_patches: false
+    may_authorize_changes: false
+    may_approve_deployments: false
+    may_claim_production_proof: false
+  priority: high
+  role: specialist
+  enforcement_tier: SOFT
+  autonomy_model: E
   selectable: true
   triggers:
     events:

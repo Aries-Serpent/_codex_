@@ -1,8 +1,8 @@
 # 🤖 Agent Registry
 
 **Version**: 1.4.1
-**Last Updated**: 2026-06-26T04:25:00Z
-**Total Agents**: 104 active (123 total; 19 archived)
+**Last Updated**: 2026-12-14T01:18:10Z
+**Total Agents**: 105 active (124 total; 19 archived)
 **Standardized**: 7 (ci-diagnostician, test-assertion-updater, batch-triage-agent, root-organizer-agent, reference-updater-agent, documentation-consolidator, artifact-monitor-agent)
 
 > ⚠️ **Consolidation notice (Phase 5 S174 + Phase 6 sweep):** Agents marked `DEPRECATED` below have been consolidated into unified entry points. See [`agents/AGENT_CONSOLIDATION_MATRIX.md`](../../src/agents/AGENT_CONSOLIDATION_MATRIX.md) for full details.
@@ -18,6 +18,19 @@ This registry catalogs all custom GitHub Copilot agents in the repository, track
 ---
 
 ## M365 and Read-Only Reconciliation Handoff
+
+### GitHub PR Adversarial Reviewer
+
+- **ID**: `github-pr-adversarial-reviewer`
+- **File**: `.codex/agents/github-pr-adversarial-reviewer.agent.md`
+- **Local profile**: `.codex/agents/github-pr-adversarial-reviewer/agent.yaml`
+- **Status**: Active
+- **Tools**: `read`, `search`
+- **Authority**: none
+- **Execution**: read-only exact-SHA PR review; no publication or PR mutation
+- **Machine registry**: `.github/agents/AGENT_REGISTRY.yaml`
+- **Hosted activation**: unverified; registry and local routing presence do not
+  establish GitHub-hosted selection or activation
 
 ### Rubber-Duck Reconciler
 

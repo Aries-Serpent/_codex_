@@ -110,6 +110,8 @@ def once_activation(
     actor = latest.get("actor")
     if not isinstance(actor, dict) or actor.get("type") != "User" or not actor.get("login"):
         return None
+    if str(actor.get("login")).casefold() != "mbaetiong":
+        return None
     activated = _parse_activation_time(latest.get("created_at"))
     if activated is None:
         return None

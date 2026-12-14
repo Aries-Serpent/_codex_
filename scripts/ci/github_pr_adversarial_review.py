@@ -298,7 +298,7 @@ def _normalize_threads(nodes: Iterable[Any]) -> dict[str, Any]:
             if key in seen_comments:
                 continue
             seen_comments.add(key)
-            if not is_resolved:
+            if not is_resolved and not is_outdated:
                 author = comment.get("author")
                 unresolved_comments.append(
                     {

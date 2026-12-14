@@ -87,6 +87,41 @@ def test_identity_requires_exact_hex_shas(base_sha: str, head_sha: str) -> None:
         validate_identity("Aries-Serpent/_codex_", 5917, base_sha, head_sha)
 
 
+def test_outdated_thread_does_not_suppress_current_finding() -> None:
+    nodes = [
+        {
+            "isResolved": False,
+            "isOutdated": True,
+            "comments": {
+                "nodes": [
+                    {
+                        "databaseId": 1,
+                        "url": "https://github.com/example/outdated",
+                        "body": "Private P2 duplicate",
+                        "path": "scripts/ci/github_pr_adversarial_review.py",
+                        "line": 735,
+                        "author": {"login": "reviewer"},
+                    }
+                ]
+            },
+        }
+    ]
+    inventory = _normalize_threads(nodes)
+    assert inventory["unresolved"] == 0
+    assert inventory["outdated"] == 1
+    assert inventory["unresolved_comments"] == []
+
+    finding = {
+        "severity": "P2",
+        "confidence": "high",
+        "file": "scripts/ci/github_pr_adversarial_review.py",
+        "line": 735,
+        "observed": "Private P2 duplicate",
+    }
+    deduped = pr_review._dedupe_findings([finding], inventory["unresolved_comments"])
+    assert deduped == [finding]
+
+
 def test_thread_inventory_deduplicates_comments() -> None:
     nodes = [
         {
