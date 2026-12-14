@@ -336,7 +336,12 @@ def sanitize_object(value: object) -> object:
                     child, dict
                 ):
                     result[redacted_key] = {
-                        str(hash_name): (
+                        (
+                            str(hash_name).strip().lower()
+                            if isinstance(hash_name, str)
+                            and SHA256_PATTERN.fullmatch(str(hash_name).strip())
+                            else "[REDACTED]"
+                        ): (
                             str(hash_value).lower()
                             if isinstance(hash_value, str)
                             and SHA256_PATTERN.fullmatch(str(hash_value).strip())
@@ -629,7 +634,36 @@ def _gate_answer(value: object) -> bool | None:
 
 
 def _gate_text_answer(value: object) -> bool | None:
-    return _gate_answer(value)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        normalized = value.strip().casefold()
+        if not normalized or normalized in {"unknown", "unverified", "not answered", "n/a", "na"}:
+            return None
+        negative = {
+            "no",
+            "false",
+            "n",
+            "0",
+            "already known",
+            "no discriminating evidence",
+            "not available",
+            "unavailable",
+            "no result interpretation",
+        }
+        if normalized in negative or any(
+            phrase in normalized
+            for phrase in (
+                "no discriminating evidence",
+                "already known",
+                "not available",
+            )
+        ):
+            return False
+        return True
+    return None
 
 
 def evaluate_query_gate(gate: object) -> dict[str, Any]:

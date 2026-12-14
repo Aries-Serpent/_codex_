@@ -559,10 +559,13 @@ def test_d365_security_redaction_gate_and_control_fields() -> None:
             "prior_collection_checked": True,
             "coverage_verified": True,
             "zero_row_precommitted": True,
-            "material_impact": "approved",
+            "material_impact": True,
         }
     )
-    assert narrative_gate["status"] == "INCOMPLETE"
+    assert narrative_gate["status"] == "APPROVED"
+    assert module._gate_text_answer("What exact incident changed?") is True
+    assert module._gate_text_answer("Already known") is False
+    assert module._gate_text_answer("No discriminating evidence") is False
 
     assert (
         module.merge_terminal_gate(
@@ -2515,6 +2518,11 @@ def test_ast_rejects_native_execution_and_ctypes() -> None:
         "import sys\nimport operator\noperator.getitem(sys.modules, 'os').system('id')\n",
         "import sys as runtime\nruntime.modules.get('os').system('id')\n",
         "import sys\nmodules = sys.modules\nmodules.get('os').system('id')\n",
+        "import zipfile\nzipfile.ZipFile('/tmp/archive.zip').extractall('/tmp/extracted')\n",
+        "import tarfile\ntarfile.open('/tmp/archive.tar').extractall('/tmp/extracted')\n",
+        "import tempfile\ntempfile.NamedTemporaryFile()\n",
+        "import tempfile\ntempfile.mkdtemp()\n",
+        "import tempfile\ntempfile.TemporaryDirectory()\n",
         "import _posixsubprocess\n_posixsubprocess.fork_exec([], [], True, [], None, None, -1, -1, -1, -1, -1, -1, -1, False, False, False, -1, [], 0)\n",
         "import pipes\npipes.Template().open_r('echo unsafe')\n",
         "import pdb\npdb.set_trace()\n",
