@@ -66,6 +66,7 @@ ACCOUNTABILITY_REPORT = REPO_ROOT / "docs" / "accountability" / "AGENT_ACCOUNTAB
 CHANGELOG = REPO_ROOT / "CHANGELOG.md"
 CODEX_MANIFEST = REPO_ROOT / "CODEX_MANIFEST.json"
 SECRETS_BASELINE = REPO_ROOT / ".secrets.baseline"
+PDA_FILE = REPO_ROOT / ".codex" / "aftermath" / "pda_iterations.jsonl"
 _OWNER = "Aries-Serpent"
 _REPO  = "_codex_"
 _MAINTAINER_LOGIN = "mbaetiong"
@@ -1650,7 +1651,7 @@ def fix_pda_entry_today(
     """
     import json as _json
 
-    pda_file = REPO_ROOT / ".codex" / "aftermath" / "pda_iterations.jsonl"
+    pda_file = PDA_FILE
     today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
     timestamp = datetime.now(tz=timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     sha = sha or _short_sha()
@@ -1661,9 +1662,19 @@ def fix_pda_entry_today(
     if pda_file.exists():
         existing_content = pda_file.read_text(encoding="utf-8")
         recent_lines = existing_content.splitlines()[-30:]
-        if any(today in ln for ln in recent_lines):
-            print(f"✅ PDA entry for {today} already present — no change needed")  # codeql[py/clear-text-logging-sensitive-data]
-            return False
+        pr_token = str(pr_number or "").strip()
+        for line in recent_lines:
+            if today not in line:
+                continue
+            if pr_token.lower() in {"", "unknown"}:
+                return False
+            if (
+                re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", line, re.IGNORECASE)
+                or f'"pr_number": {pr_token}' in line
+                or f'"pr_number":{pr_token}' in line
+            ):
+                print(f"✅ PDA entry for {today} and PR #{pr_token} already present — no change needed")  # codeql[py/clear-text-logging-sensitive-data]
+                return False
 
     pda_file.parent.mkdir(parents=True, exist_ok=True)
 
@@ -2184,18 +2195,18 @@ def pre_conclusion_required_docs(
     run_url: str = "",
     direct_execution: bool = True,
 ) -> dict[str, bool]:
-    """Best-effort closeout guard: ensure both mandatory session evidence files exist."""
+    """Fail closed on missing accountability, changelog, PDA, and agent evidence."""
     sha = sha or _short_sha()
     accountability_changed = False
     changelog_changed = False
 
-    if not _accountability_report_is_current():
+    if not _accountability_report_is_current(pr_number=pr_number, head_sha=sha):
         accountability_changed = fix_accountability_report(
             pr_number=pr_number,
             sha=sha,
             run_url=run_url,
         )
-    if not _changelog_is_current() or not _changelog_has_unreleased():
+    if not _changelog_is_current(pr_number=pr_number, head_sha=sha) or not _changelog_has_unreleased():
         changelog_changed = fix_changelog(
             pr_number=pr_number,
             sha=sha,
@@ -2211,12 +2222,29 @@ def pre_conclusion_required_docs(
     if not req14_ok and direct_execution:
         fix_req14_agents_used(direct_execution=True)
 
+    pda_ready = False
+    if PDA_FILE.exists():
+        today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
+        recent_lines = PDA_FILE.read_text(encoding="utf-8", errors="replace").splitlines()[-30:]
+        pr_token = str(pr_number or "").strip()
+        pda_ready = any(
+            today in line
+            and (
+                pr_token.lower() in {"", "unknown"}
+                or re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", line, re.IGNORECASE)
+                or f'"pr_number": {pr_token}' in line
+                or f'"pr_number":{pr_token}' in line
+            )
+            for line in recent_lines
+        )
+
     return {
         "accountability_updated": accountability_changed,
         "changelog_updated": changelog_changed,
         "pda_updated": pda_changed,
-        "accountability_ready": _accountability_report_is_current(),
-        "changelog_ready": _changelog_is_current() and _changelog_has_unreleased(),
+        "accountability_ready": _accountability_report_is_current(pr_number=pr_number, head_sha=sha),
+        "changelog_ready": _changelog_is_current(pr_number=pr_number, head_sha=sha) and _changelog_has_unreleased(),
+        "pda_ready": pda_ready,
         "req14_ready": check_req14_agents_used(),
     }
 
@@ -2920,6 +2948,7 @@ def main(argv: list[str] | None = None) -> int:
         ready = (
             conclusion_guard["accountability_ready"]
             and conclusion_guard["changelog_ready"]
+            and conclusion_guard["pda_ready"]
             and conclusion_guard["req14_ready"]
         )
         return 0 if ready else 1

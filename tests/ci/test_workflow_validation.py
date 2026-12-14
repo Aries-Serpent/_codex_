@@ -425,18 +425,18 @@ def test_cognitive_preflight_documentation_checks_use_current_evidence() -> None
         in {
             "Verify Accountability Report updated in last commit",
             "Verify CHANGELOG.md updated in last commit",
+            "Verify PDA entry for live head",
         }
     }
 
     assert set(commands) == {
         "Verify Accountability Report updated in last commit",
         "Verify CHANGELOG.md updated in last commit",
+        "Verify PDA entry for live head",
     }
-    assert (
-        "_accountability_report_is_current"
-        in commands["Verify Accountability Report updated in last commit"]
-    )
-    assert "_changelog_is_current" in commands["Verify CHANGELOG.md updated in last commit"]
+    assert '"git", "show"' in commands["Verify Accountability Report updated in last commit"]
+    assert '"git", "show"' in commands["Verify CHANGELOG.md updated in last commit"]
+    assert '"git", "show"' in commands["Verify PDA entry for live head"]
     env_by_step = {
         step["name"]: step.get("env", {})
         for step in steps
@@ -444,10 +444,13 @@ def test_cognitive_preflight_documentation_checks_use_current_evidence() -> None
         in {
             "Verify Accountability Report updated in last commit",
             "Verify CHANGELOG.md updated in last commit",
+            "Verify PDA entry for live head",
         }
     }
     assert "PR_NUMBER" in env_by_step["Verify Accountability Report updated in last commit"]
     assert "PR_HEAD_SHA" in env_by_step["Verify CHANGELOG.md updated in last commit"]
+    assert "PR_HEAD_SHA" in env_by_step["Verify PDA entry for live head"]
+    assert "PR_NUMBER" in env_by_step["Verify PDA entry for live head"]
     assert (
         "steps.pr_context.outputs.pr_number"
         in env_by_step["Verify Accountability Report updated in last commit"]["PR_NUMBER"]
@@ -481,28 +484,23 @@ def test_cognitive_preflight_documentation_checks_use_current_evidence() -> None
     )
     assert "git fetch" in fetch_step["run"]
     assert "github.token" in fetch_step["env"]["GH_TOKEN"]
-    assert (
-        "_accountability_report_is_current("
-        in commands["Verify Accountability Report updated in last commit"]
+    assert "if: always()" in "\n".join(
+        yaml.safe_dump(step)
+        for step in steps
+        if step.get("name")
+        in {
+            "Verify Accountability Report updated in last commit",
+            "Verify CHANGELOG.md updated in last commit",
+            "Verify PDA entry for live head",
+        }
     )
-    assert "pr_number=pr_number" in commands["Verify Accountability Report updated in last commit"]
-    assert "head_sha=head_sha" in commands["Verify Accountability Report updated in last commit"]
-    assert "_changelog_is_current(" in commands["Verify CHANGELOG.md updated in last commit"]
-    assert "pr_number=pr_number" in commands["Verify CHANGELOG.md updated in last commit"]
-    assert "head_sha=head_sha" in commands["Verify CHANGELOG.md updated in last commit"]
-    assert (
-        "except (TypeError, AttributeError)"
-        in commands["Verify Accountability Report updated in last commit"]
+    autofix_step = next(
+        step
+        for step in steps
+        if step.get("name") == "Auto-fix: self-heal accountability report and CHANGELOG (REQ-4/5)"
     )
-    assert (
-        "except (TypeError, AttributeError)"
-        in commands["Verify CHANGELOG.md updated in last commit"]
-    )
-    assert (
-        "_accountability_report_is_current()\n"
-        not in commands["Verify Accountability Report updated in last commit"]
-    )
-    assert "_changelog_is_current()\n" not in commands["Verify CHANGELOG.md updated in last commit"]
+    assert "steps.pda_check.outcome" in autofix_step["if"]
+    assert "fix_pda_entry_today" in autofix_step["run"]
     assert "git diff-tree" not in "\n".join(commands.values())
     assert "2026-11-25" not in "\n".join(commands.values())
 

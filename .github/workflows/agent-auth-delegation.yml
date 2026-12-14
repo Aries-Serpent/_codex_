@@ -561,6 +561,7 @@ jobs:
         \ in divergence monitor (auto-absorbed)\"\nfi\n"
     - name: Verify Accountability Report updated in last commit
       id: accountability_check
+      if: always()
       env:
         GITHUB_ACTOR: ${{ github.actor }}
         PR_NUMBER: ${{ steps.pr_context.outputs.pr_number }}
@@ -570,22 +571,52 @@ jobs:
         set -euo pipefail
         python3 - <<'PY'
         import os
-        from scripts.ci.session_wrapup_autofix import _accountability_report_is_current
         pr_number = os.environ.get("PR_NUMBER", "").strip()
         head_sha = os.environ.get("PR_HEAD_SHA", "").strip()
+        report_path = "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md"
+        import datetime as dt
+        import re
+        import subprocess
+
+        now = dt.datetime.now(dt.timezone.utc)
+        acceptable_dates = {
+            now.strftime("%Y-%m-%d"),
+            (now - dt.timedelta(days=1)).strftime("%Y-%m-%d"),
+        }
         try:
-            accountability_ok = _accountability_report_is_current(
-                pr_number=pr_number,
-                head_sha=head_sha,
+            result = subprocess.run(
+                ["git", "show", f"{head_sha}:{report_path}"],
+                capture_output=True,
+                text=True,
+                check=False,
             )
-        except (TypeError, AttributeError):
-            raise SystemExit("FAIL: accountability evidence helper rejected current context")
+            text = result.stdout if result.returncode == 0 else ""
+        except OSError:
+            text = ""
+        heading_indexes = [
+            index
+            for index, line in enumerate(text.splitlines())
+            if re.match(r"^\s*#{1,6}\s+(?:SESSION SUMMARY\b|Session\b)", line, re.IGNORECASE)
+        ]
+        accountability_ok = False
+        lines = text.splitlines()
+        for position, start in enumerate(heading_indexes):
+            heading = lines[start]
+            if not any(day in heading for day in acceptable_dates):
+                continue
+            end = heading_indexes[position + 1] if position + 1 < len(heading_indexes) else len(lines)
+            block = "\n".join(lines[start:end])
+            if pr_number and not re.search(rf"\bPR\s*#?\s*{re.escape(pr_number)}\b", block, re.IGNORECASE):
+                continue
+            accountability_ok = True
+            break
         if not accountability_ok:
-            raise SystemExit("FAIL: accountability report lacks current session evidence")
+            raise SystemExit("FAIL: accountability report lacks current live-head PR evidence")
         print("PASS: accountability report has current session evidence")
         PY
     - name: Verify CHANGELOG.md updated in last commit
       id: changelog_check
+      if: always()
       env:
         GITHUB_ACTOR: ${{ github.actor }}
         PR_NUMBER: ${{ steps.pr_context.outputs.pr_number }}
@@ -595,24 +626,90 @@ jobs:
         set -euo pipefail
         python3 - <<'PY'
         import os
-        from scripts.ci.session_wrapup_autofix import _changelog_is_current, _changelog_has_unreleased
         pr_number = os.environ.get("PR_NUMBER", "").strip()
         head_sha = os.environ.get("PR_HEAD_SHA", "").strip()
+        changelog_path = "CHANGELOG.md"
+        import datetime as dt
+        import re
+        import subprocess
+        now = dt.datetime.now(dt.timezone.utc)
+        acceptable_dates = {
+            now.strftime("%Y-%m-%d"),
+            (now - dt.timedelta(days=1)).strftime("%Y-%m-%d"),
+        }
         try:
-            changelog_ok = _changelog_is_current(
-                pr_number=pr_number,
-                head_sha=head_sha,
+            result = subprocess.run(
+                ["git", "show", f"{head_sha}:{changelog_path}"],
+                capture_output=True,
+                text=True,
+                check=False,
             )
-        except (TypeError, AttributeError):
-            raise SystemExit("FAIL: changelog evidence helper rejected current context")
-        if not changelog_ok or not _changelog_has_unreleased():
-            raise SystemExit("FAIL: CHANGELOG lacks current [Unreleased] evidence")
+            text = result.stdout if result.returncode == 0 else ""
+        except OSError:
+            text = ""
+        marker = "## [Unreleased]"
+        changelog_ok = marker in text
+        if changelog_ok:
+            after = text[text.index(marker) + len(marker):]
+            next_version = re.search(r"\n##\s+", after)
+            block = after if next_version is None else after[:next_version.start()]
+            changelog_ok = any(day in block for day in acceptable_dates)
+            if pr_number:
+                changelog_ok = changelog_ok and bool(
+                    re.search(rf"\bPR\s*#?\s*{re.escape(pr_number)}\b", block, re.IGNORECASE)
+                )
+        if not changelog_ok:
+            raise SystemExit("FAIL: CHANGELOG lacks live-head [Unreleased] evidence")
         print("PASS: CHANGELOG has current [Unreleased] evidence")
+        PY
+    - name: Verify PDA entry for live head
+      id: pda_check
+      if: always()
+      env:
+        GITHUB_ACTOR: ${{ github.actor }}
+        PR_NUMBER: ${{ steps.pr_context.outputs.pr_number }}
+        PR_HEAD_SHA: ${{ steps.pr_context.outputs.head_sha }}
+      run: |
+        set -euo pipefail
+        python3 - <<'PY'
+        import datetime as dt
+        import json
+        import os
+        import subprocess
+
+        pr_number = os.environ.get("PR_NUMBER", "").strip()
+        head_sha = os.environ.get("PR_HEAD_SHA", "").strip()
+        pda_path = ".codex/aftermath/pda_iterations.jsonl"
+        try:
+            result = subprocess.run(
+                ["git", "show", f"{head_sha}:{pda_path}"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            text = result.stdout if result.returncode == 0 else ""
+        except OSError:
+            text = ""
+        today = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+        pda_ok = False
+        for line in text.splitlines():
+            if today not in line:
+                continue
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if pr_number and str(entry.get("pr_number", "")) == pr_number:
+                pda_ok = True
+                break
+        if not pda_ok:
+            raise SystemExit("FAIL: PDA lacks live-head PR evidence")
+        print("PASS: PDA has current live-head PR evidence")
         PY
     - name: 'Auto-fix: self-heal accountability report and CHANGELOG (REQ-4/5)'
       id: autofix_docs
       if: "always() && (steps.accountability_check.outcome == 'failure' ||\n steps.changelog_check.outcome\
-        \ == 'failure')\n"
+        \ == 'failure' || steps.pda_check.outcome == 'failure')\n"
       env:
         TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.head_ref ||
           '' }}
@@ -638,6 +735,24 @@ jobs:
         if [ "${{ steps.changelog_check.outcome  }}" = "failure" ]; then
           FIX_CL="--fix-changelog"
           echo "- REQ-5 (CHANGELOG): **needs fix**" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        if [ "${{ steps.pda_check.outcome }}" = "failure" ]; then
+          echo "- REQ-PDA (PDA entry): **needs fix**" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        if [ "${{ steps.pda_check.outcome }}" = "failure" ]; then
+          python3 - <<'PY'
+        import os
+        from scripts.ci.session_wrapup_autofix import fix_pda_entry_today
+        pr_number = os.environ.get("PR_NUMBER", "").strip()
+        head_sha = os.environ.get("GIT_SHA", "").strip()
+        run_url = os.environ.get("RUN_URL", "").strip()
+        fix_pda_entry_today(
+            pr_number=pr_number,
+            sha=head_sha,
+            run_url=run_url,
+        )
+        PY
         fi
 
         # Run the auto-fix script

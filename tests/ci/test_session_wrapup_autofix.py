@@ -58,6 +58,11 @@ def test_accountability_report_must_match_pr_context(tmp_path, monkeypatch):
         "- SHA: `787d21efb479d2d85615b33016561005f903a3dc`\n"
     )
     monkeypatch.setattr(swa, "ACCOUNTABILITY_REPORT", report)
+    monkeypatch.setattr(
+        swa,
+        "_read_evidence_file",
+        lambda path, head_sha="": report.read_text(encoding="utf-8"),
+    )
 
     assert swa._accountability_report_is_current("5919", "787d21efb479d2d85615b33016561005f903a3dc")
     assert not swa._accountability_report_is_current(
@@ -77,10 +82,91 @@ def test_changelog_is_current_only_in_unreleased_and_for_pr(tmp_path, monkeypatc
         "- Auto-fix for PR #5918 (SHA `aaaaaaaa`) at 2026-12-12\n"
     )
     monkeypatch.setattr(swa, "CHANGELOG", changelog)
+    monkeypatch.setattr(
+        swa,
+        "_read_evidence_file",
+        lambda path, head_sha="": changelog.read_text(encoding="utf-8"),
+    )
 
     assert swa._changelog_is_current("5919", "787d21efb479d2d85615b33016561005f903a3dc")
     assert not swa._changelog_is_current("5918", "787d21efb479d2d85615b33016561005f903a3dc")
     assert swa._changelog_is_current("5919", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+
+
+def test_fix_pda_entry_today_is_pr_specific(tmp_path, monkeypatch):
+    pda_file = tmp_path / "pda_iterations.jsonl"
+    today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
+    pda_file.write_text(
+        '{"timestamp":"%s","pr_number":5918,"session":"old"}\n' % today,
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(swa, "PDA_FILE", pda_file)
+    monkeypatch.setattr(swa, "_short_sha", lambda: "0de7d5bc")
+
+    assert swa.fix_pda_entry_today(
+        pr_number="5919",
+        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",
+    )
+    lines = pda_file.read_text(encoding="utf-8").splitlines()
+    assert any('"pr_number": 5919' in line for line in lines)
+
+
+def test_pre_conclusion_guard_includes_pda_readiness(tmp_path, monkeypatch):
+    pda_file = tmp_path / "pda_iterations.jsonl"
+    monkeypatch.setattr(swa, "PDA_FILE", pda_file)
+    monkeypatch.setattr(swa, "_accountability_report_is_current", lambda *args, **kwargs: True)
+    monkeypatch.setattr(swa, "_changelog_is_current", lambda *args, **kwargs: True)
+    monkeypatch.setattr(swa, "_changelog_has_unreleased", lambda: True)
+    monkeypatch.setattr(swa, "fix_pda_entry_today", lambda **kwargs: False)
+    monkeypatch.setattr(swa, "check_req14_agents_used", lambda: True)
+
+    today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
+    pda_file.write_text(
+        '{"timestamp":"%s","pr_number":5919,"session":"current"}\n' % today,
+        encoding="utf-8",
+    )
+    guard = swa.pre_conclusion_required_docs(
+        pr_number="5919",
+        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",
+        direct_execution=True,
+    )
+    assert guard["pda_ready"] is True
+
+
+def test_pda_entry_is_pr_specific(tmp_path, monkeypatch):
+    pda_file = tmp_path / "pda_iterations.jsonl"
+    monkeypatch.setattr(swa, "PDA_FILE", pda_file)
+    today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
+    pda_file.write_text(
+        f'{{"timestamp":"{today}T12:00Z","pr_number":5918,"session":"old"}}\n',
+        encoding="utf-8",
+    )
+    assert swa.fix_pda_entry_today(
+        pr_number="5919",
+        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",
+        run_url="https://example.invalid/run",
+    )
+    lines = pda_file.read_text(encoding="utf-8").splitlines()
+    assert any('"pr_number": 5919' in line for line in lines)
+
+
+def test_pre_conclusion_guard_requires_pda_readiness(tmp_path, monkeypatch):
+    monkeypatch.setattr(swa, "PDA_FILE", tmp_path / "pda_iterations.jsonl")
+    monkeypatch.setattr(swa, "_accountability_report_is_current", lambda *args, **kwargs: True)
+    monkeypatch.setattr(swa, "_changelog_is_current", lambda *args, **kwargs: True)
+    monkeypatch.setattr(swa, "_changelog_has_unreleased", lambda: True)
+    monkeypatch.setattr(swa, "fix_pda_entry_today", lambda **kwargs: False)
+    monkeypatch.setattr(swa, "check_req14_agents_used", lambda: True)
+
+    guard = swa.pre_conclusion_required_docs(
+        pr_number="5919",
+        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",
+        direct_execution=True,
+    )
+    assert guard["accountability_ready"] is True
+    assert guard["changelog_ready"] is True
+    assert guard["req14_ready"] is True
+    assert guard["pda_ready"] is False
 
 
 def test_direct_execution_is_valid_without_registry_or_delegates(monkeypatch):

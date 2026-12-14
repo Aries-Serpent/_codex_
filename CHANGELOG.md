@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Fixed - PR #5919 cognitive-preflight closeout (2026-12-14)
+- Replaced base-SHA helper calls in the cognitive-preflight job with independent live-head reads for accountability, CHANGELOG, and PDA evidence.
+- Made accountability, CHANGELOG, and PDA checks run independently and fail closed on missing live-head records.
+- Made the pre-conclusion guard require PDA readiness in addition to accountability, CHANGELOG, and agents-used readiness.
+- Preserved trusted base/workflow checkout and live-head-only evidence fetching with no merge, deployment, or tenant mutation.
+
+### Fixed - PR #5919 cognitive-preflight closeout (2026-12-14)
+- Replaced PR closeout checks that depended on base-SHA helper signatures with live-head reads for accountability and CHANGELOG evidence.
+- Added an independent live-head PDA gate and made account, changelog, and PDA checks run independently.
+- Updated the pre-conclusion guard to require all three closeout records before final PR publication.
+- Preserved trusted base/workflow checkout and live PR-head evidence fetching with no workflow activation or protected mutation.
+
 ### Fixed - PR #5919 Validation Pipeline package drift (2026-12-14)
 - Rebuilt the stale `easm-context-compiler` deterministic skill ZIP baseline for exact-SHA package validation.
 - Re-ran the M365 package suite, skill-package validation, and focused EASM/validator tests; all passed locally.

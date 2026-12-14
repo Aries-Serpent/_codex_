@@ -17,6 +17,53 @@
 
 ---
 
+## SESSION SUMMARY — 2026-12-14T18:47:09Z SESSION DIRECT (PR #5919)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+1. Diagnosed the cognitive-preflight failure as a trusted base-SHA helper mismatch in the PR/head-aware account and changelog checks.
+2. Replaced brittle helper calls with independent `git show <live-head>:<file>` reads for accountability, CHANGELOG, and PDA evidence.
+3. Made all three closeout checks run independently with `if: always()` and added PDA to the failure and self-heal conditions.
+4. Made pre-conclusion closeout readiness include PDA and PR/head evidence.
+5. Added targeted workflow and session-wrapup tests for live-head checks and PR-specific PDA entries.
+
+### Validation Evidence
+- Targeted workflow/session-wrapup tests pass.
+- Cognitive-preflight workflow YAML passes strict yamllint.
+- Ruff passes for the changed helper and tests.
+- `git diff --check` passes.
+- Mandatory secret scan passes.
+- No merge, deployment, tenant mutation, workflow activation, or branch push was performed by this closeout change.
+
+### Residual State
+- Rebind the PR head and rerun the cognitive-preflight job after the final commit.
+- Verify the live-head accountability, CHANGELOG, and PDA checks pass before concluding.
+
+## SESSION SUMMARY — 2026-12-14T18:44:08Z SESSION DIRECT (PR #5919)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+1. Diagnosed the Agent Token Delegation cognitive-preflight failure on head `0de7d5bcebd4025466e228d7f7e092de934c3d48`.
+2. Replaced base-SHA helper calls for accountability and CHANGELOG checks with independent `git show <live-head>:<file>` evidence reads.
+3. Added an independent live-head PDA gate for PR #5919.
+4. Made the closeout guard require accountability, CHANGELOG, PDA, and agents-used readiness before final publication.
+5. Kept the workflow read-only at preflight, with trusted base/workflow code checkout and live-head evidence fetched separately.
+
+### Validation Evidence
+- Targeted workflow/PDA tests pass.
+- M365 package validation and focused tests pass.
+- `git diff --check` passes.
+- Mandatory secret scan passes.
+- No merge, deployment, tenant mutation, workflow activation, or branch push was performed in this session.
+
+### Residual State
+- Rebind hosted CI and the rescue comment after the final commit.
+- Keep the live PR head as the sole evidence source for account, changelog, and PDA closeout checks.
+
 ## Session: PR #5917 merge-readiness and cognitive-preflight repair — 2026-12-13
 
 ### Agents Used
