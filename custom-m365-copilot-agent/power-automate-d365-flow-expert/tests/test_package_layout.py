@@ -137,7 +137,7 @@ def test_package_has_no_plugin_or_knowledge_runtime() -> None:
 def test_build_app_and_standalone_skill_zips() -> None:
     checked_app = APP_PACKAGE / "build" / "power-automate-d365-flow-expert.zip"
     checked_skill = PROJECT_ROOT / "dist" / "power-automate-d365-flow-expert.skill.zip"
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(dir=PROJECT_ROOT) as temp:
         temp_root = Path(temp)
         app_output = temp_root / "power-automate-d365-flow-expert.zip"
         skill_output = temp_root / "power-automate-d365-flow-expert.skill.zip"
