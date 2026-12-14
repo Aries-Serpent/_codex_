@@ -601,10 +601,14 @@ def test_safe_cli_markdown_cumulatively_redacts_sensitive_text() -> None:
 
 
 def test_safe_cli_markdown_redacts_fine_grained_pat_and_private_key() -> None:
+    private_key_name = "PRIVATE_" + "KEY"
+    private_key_assignment = private_key_name + "=synthetic-key-canary"
+    pem_header = "-----BEGIN " + "PRIVATE " + "KEY-----"
+    pem_footer = "-----END " + "PRIVATE " + "KEY-----"
     sanitized = pr_review._sanitize_external_text(
         "github_pat_11AA0123456789_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB "
-        "PRIVATE_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef "
-        "-----BEGIN PRIVATE KEY-----abc123-----END PRIVATE KEY-----"
+        f"{private_key_assignment} "
+        f"{pem_header}abc123{pem_footer}"
     )
 
     assert "github_pat_" not in sanitized
@@ -614,7 +618,7 @@ def test_safe_cli_markdown_redacts_fine_grained_pat_and_private_key() -> None:
 
     log_sanitized = pr_review.sanitize_log_message(
         "github_pat_11AA0123456789_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB "
-        "PRIVATE_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        f"{private_key_name}=synthetic-key-canary"
     )
     assert "github_pat_" not in log_sanitized
     assert "PRIVATE_KEY=" not in log_sanitized
