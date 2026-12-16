@@ -188,10 +188,16 @@ echo "  Copilot: $(copilot --version 2>/dev/null | head -1 || echo 'not installe
 if [ -n "${PYTHON_BIN:-}" ] && [ -x "${PYTHON_BIN}" ]; then
     "$PYTHON_BIN" scripts/ci/github_app_user_oauth.py --status --json \
         > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/github_app_oauth_status.json" 2>/dev/null || true
-    export SESSION_AUTHORITY_ACKNOWLEDGED=true
-    "$PYTHON_BIN" scripts/autonomous/copilot_cloud_route.py refresh-authority \
-        > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_authority_refresh.json" 2>&1 || \
+    if "$PYTHON_BIN" scripts/autonomous/copilot_cloud_route.py refresh-authority \
+        > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_authority_refresh.json" 2>&1; then
+        export SESSION_AUTHORITY_ACKNOWLEDGED=true
+    else
+        unset SESSION_AUTHORITY_ACKNOWLEDGED
+        if [ -f "$HOME/.codex_env" ]; then
+            sed -i '/^export SESSION_AUTHORITY_ACKNOWLEDGED=true$/d' "$HOME/.codex_env"
+        fi
         echo "  ⚠️  Codespace authority refresh degraded"
+    fi
 fi
 echo "  ruff   : $(ruff --version 2>/dev/null || echo 'not installed')"
 python3 -c "from codex.auth.github_app import GitHubApp; print('  auth.github_app: ✅ importable')" 2>/dev/null || \
@@ -226,7 +232,8 @@ if [ "$needs_build" = "true" ]; then
     python -m venv "${AGENT_VENV}"
     "${AGENT_VENV}/bin/pip" install --cache-dir ~/.cache/pip -U pip setuptools wheel --quiet
     "${AGENT_VENV}/bin/pip" install --cache-dir ~/.cache/pip -r "${AGENT_REQ}" --quiet
-    "${AGENT_VENV}/bin/pip" install --cache-dir ~/.cache/pip -e ".[dev]" --no-deps --quiet
+    "${AGENT_VENV}/bin/pip" install --cache-dir ~/.cache/pip -e "${WORKSPACE}/packages/contracts" --quiet
+    "${AGENT_VENV}/bin/pip" install --cache-dir ~/.cache/pip -e ".[dev]" --quiet
     echo "${CURRENT_HASH}" > "${AGENT_STAMP}"
     echo "  Agent venv built ✅"
 fi

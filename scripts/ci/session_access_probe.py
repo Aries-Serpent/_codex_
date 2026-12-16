@@ -89,6 +89,47 @@ MANIFEST_PATH = REPO_ROOT / ".codex" / "session_access_manifest.json"
 AUTHORITY_JSON_PATH = REPO_ROOT / ".codex" / "session_authority.json"
 AUTHORITY_MARKDOWN_PATH = REPO_ROOT / ".codex" / "session_authority.md"
 
+
+def runtime_dir() -> Path:
+    configured = os.environ.get("CODEX_RUNTIME_DIR")
+    if configured:
+        return Path(configured)
+    return Path.home() / ".codex" / "runtime"
+
+
+def write_runtime_context(manifest: AccessManifest) -> None:
+    """Write authority evidence only to runtime storage, never tracked sinks."""
+
+    def serialize(obj: Any) -> Any:
+        if hasattr(obj, "__dataclass_fields__"):
+            return {key: serialize(value) for key, value in asdict(obj).items()}
+        if isinstance(obj, list):
+            return [serialize(value) for value in obj]
+        return obj
+
+    authority = manifest.authority
+    authority_payload = {
+        "generated_at": manifest.generated_at,
+        "repository": manifest.repo,
+        "branch": manifest.branch,
+        "head_sha": manifest.head_sha,
+        "recommended_method": manifest.recommended_method,
+        "authority": asdict(authority) if authority is not None else None,
+    }
+
+    runtime_dirs = {runtime_dir(), REPO_ROOT / ".codex" / "runtime"}
+    for runtime_dir_path in runtime_dirs:
+        runtime_dir_path.mkdir(parents=True, exist_ok=True)
+        (runtime_dir_path / "session_access_manifest.json").write_text(
+            json.dumps(serialize(manifest), indent=2) + "\n",
+            encoding="utf-8",
+        )
+        (runtime_dir_path / "session_authority.json").write_text(
+            json.dumps(authority_payload, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+
+
 # CodeQL paths — configurable via env so CI images with different layouts work.
 # Fallback: auto-detect with shutil.which("codeql") in _probe_codeql().
 CODEQL_CLI_PATH = os.environ.get(
@@ -1243,7 +1284,9 @@ def main() -> int:
     # Write all sinks
     write_github_env(manifest)
     write_step_summary(manifest)
-    if not args.runtime_only:
+    if args.runtime_only:
+        write_runtime_context(manifest)
+    else:
         write_manifest_json(manifest)
         write_authority_context(manifest)
         write_startup_packet(manifest)

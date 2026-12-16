@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import types
 from typing import Any
 
@@ -32,12 +33,41 @@ def test_refresh_authority_targets_runtime_packet(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
     monkeypatch.setattr(route, "ROOT", tmp_path)
-    monkeypatch.setattr(route, "run_local", lambda args, timeout=30.0: {"ok": True})
+    observed: dict[str, Any] = {}
+
+    def fake_run(args: list[str], timeout: float = 30.0) -> dict[str, Any]:
+        observed.setdefault("calls", []).append(args)
+        return {"ok": True}
+
+    monkeypatch.setattr(route, "run_local", fake_run)
 
     report = route.refresh_authority()
 
     assert report["ok"] is True
     assert report["packet_validated"] is True
+    probe_call = observed["calls"][0]
+    assert "--require-authority" in probe_call
+    assert "--runtime-only" in probe_call
+    startup_call = observed["calls"][1]
+    assert "--manifest" in startup_call
+    assert "session_access_manifest.json" in startup_call[startup_call.index("--manifest") + 1]
+
+
+def test_refresh_authority_failure_removes_persisted_acknowledgment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    monkeypatch.setattr(route, "ROOT", tmp_path)
+    monkeypatch.setattr(route.Path, "home", lambda: tmp_path)
+    profile = tmp_path / ".codex_env"
+    profile.write_text("export SESSION_AUTHORITY_ACKNOWLEDGED=true\n", encoding="utf-8")
+    monkeypatch.setenv("SESSION_AUTHORITY_ACKNOWLEDGED", "true")
+    monkeypatch.setattr(route, "run_local", lambda args, timeout=30.0: {"ok": False})
+
+    report = route.refresh_authority()
+
+    assert report["ok"] is False
+    assert "SESSION_AUTHORITY_ACKNOWLEDGED" not in os.environ
+    assert "SESSION_AUTHORITY_ACKNOWLEDGED=true" not in profile.read_text(encoding="utf-8")
 
 
 def test_session_chain_dry_run_returns_command_without_dispatch(
