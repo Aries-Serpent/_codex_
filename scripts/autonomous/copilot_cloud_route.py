@@ -398,6 +398,7 @@ def refresh_authority() -> dict[str, Any]:
             sys.executable,
             "scripts/ci/session_access_probe.py",
             "--require-authority",
+            "--runtime-only",
             "--json",
         ],
         timeout=120.0,
@@ -411,11 +412,14 @@ def refresh_authority() -> dict[str, Any]:
 
     runtime_packet = ROOT / ".codex" / "runtime" / "session_startup_packet.json"
     runtime_packet.parent.mkdir(parents=True, exist_ok=True)
+    runtime_manifest = ROOT / ".codex" / "runtime" / "session_access_manifest.json"
     refresh_packet = run_local(
         [
             sys.executable,
             "-m",
             "scripts.ci.startup_health",
+            "--manifest",
+            str(runtime_manifest),
             "--output",
             str(runtime_packet),
         ],

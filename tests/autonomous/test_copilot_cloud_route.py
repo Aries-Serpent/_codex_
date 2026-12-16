@@ -46,7 +46,10 @@ def test_refresh_authority_targets_runtime_packet(
     assert report["packet_validated"] is True
     probe_call = observed["calls"][0]
     assert "--require-authority" in probe_call
-    assert "--runtime-only" not in probe_call
+    assert "--runtime-only" in probe_call
+    startup_call = observed["calls"][1]
+    assert "--manifest" in startup_call
+    assert "session_access_manifest.json" in startup_call[startup_call.index("--manifest") + 1]
 
 
 def test_session_chain_dry_run_returns_command_without_dispatch(
