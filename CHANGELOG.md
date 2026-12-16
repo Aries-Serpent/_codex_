@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5924)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5924 (SHA `d11f02d417b01bc0f569d03e765c76c2844b3c87`) at 2026-12-16T04:14:17Z [auto-generated]
+
 ### Fixed - PR #5919 unresolved-thread remediation (2026-12-14)
 - Added explicit `actions: write` permission to the Agent Token Delegation dispatch job.
 - Added targeted duplicate-test cleanup and live-head closeout validation coverage.

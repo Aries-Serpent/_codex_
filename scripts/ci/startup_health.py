@@ -421,6 +421,7 @@ def validate_packet(packet: dict, *, require_fresh_authority: bool = True) -> No
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=PACKET)
+    parser.add_argument("--manifest", type=Path, default=MANIFEST)
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--validate", action="store_true")
     actions.add_argument("--refresh-context", action="store_true")
@@ -444,7 +445,15 @@ def main(argv: list[str] | None = None) -> int:
         refresh_cdx_context(packet)
         packet.update(build_maintainer_context())
     else:
-        packet = build_packet()
+        manifest_payload: dict[str, Any] = {}
+        if args.manifest.is_file():
+            try:
+                parsed = json.loads(args.manifest.read_text(encoding="utf-8"))
+                if isinstance(parsed, dict):
+                    manifest_payload = parsed
+            except (OSError, json.JSONDecodeError):
+                manifest_payload = {}
+        packet = build_packet(manifest_payload)
     validate_packet(packet, require_fresh_authority=not args.refresh_context)
     args.output.write_text(json.dumps(packet, indent=2) + "\n", encoding="utf-8")
     gh_env = os.environ.get("GITHUB_ENV")
