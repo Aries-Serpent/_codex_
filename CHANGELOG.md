@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5931)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5931 (SHA `513d20b5d2430872c6cb17f2bdfde412f6207cdd`) at 2026-12-16T05:29:37Z [auto-generated]
+
+### Fixed (auto-update — PR #5930)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5930 (SHA `790a163d377bbdda494682d05994c973f4f90d62`) at 2026-12-16T05:25:14Z [auto-generated]
+
 ### Fixed (auto-update — PR #5929)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5929 (SHA `7d03b1a9ab4c1c03e729f56b681c571181f2aa9d`) at 2026-12-16T05:08:23Z [auto-generated]
 
