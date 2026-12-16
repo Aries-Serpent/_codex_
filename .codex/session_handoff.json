@@ -12,7 +12,9 @@
     "Runtime and in-repo continuity checkpoints created",
     "Chronicle session index reindexed",
     "PDA and closeout record integrity validated",
-    "Sandbox closeout bundle verified by the repository helper"
+    "Sandbox closeout bundle verified by the repository helper",
+    "Signed preservation commits b160a0c980 and 3c88478a53 pushed to origin",
+    "Remote local/origin branch tips and bundle SHA verified"
   ],
   "files": {
     "created": [
@@ -27,25 +29,22 @@
       ".codex/campaign_metrics.jsonl",
       ".codex/session_handoff.json",
       ".secrets.baseline",
+      "CHANGELOG.md",
       "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md"
     ]
   },
-  "generated_at": "2026-12-16T07:09:55Z",
-  "head": "eda73e3c0c71af80b9dfe33953484c50d9f0fa41",
+  "generated_at": "2026-12-16T07:30:32Z",
+  "head": "3c88478a53d7249932c4fc07861bd54bf3943480",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
-  "objective": "Publish the resumable Codespace closeout preservation branch",
+  "objective": "Codespace closeout preservation branch published and verified",
   "origin_refs": {
     "0D_base_": "eda73e3c0c71af80b9dfe33953484c50d9f0fa41",
     "main": "eda73e3c0c71af80b9dfe33953484c50d9f0fa41"
   },
   "owner": "mbaetiong",
   "pending_tasks": [
-    "Preserve audit_run_manifest.json and closeout/audit dirty state",
-    "Run the final pre-conclusion and pre-push guards",
-    "Commit and push copilot/codespace-closeout-20261216",
-    "Verify the remote branch, checkpoint, and bundle SHA",
     "Preserve the pre-existing dirty local main worktree until it can be reconciled safely",
-    "Stop keepalive after remote verification"
+    "Stop keepalive after this final remote handoff verification"
   ],
   "preservation_bundle": {
     "path": ".codex/sandbox-bundles/codespace-session/codespace-closeout-20261216-20261216T071149Z.bundle.tar.gz",
@@ -71,59 +70,35 @@
     "finding lacks reproducible evidence"
   ],
   "validation": {
-    "blockers": [
-      {
-        "code": "dirty_worktree",
-        "path": "/tmp/codex-codespace-closeout-20261216"
-      }
-    ],
-    "generated_at": "2026-12-16T07:09:55Z",
+    "blockers": [],
+    "generated_at": "2026-12-16T07:30:32Z",
     "keepalive": {
       "active": true,
-      "codespace": "glorious-dollop-qgg97744x5whxrx4",
-      "connection": {
-        "active": true,
-        "mode": "codespace_ssh",
-        "pid": 27485
-      },
-      "elapsed_seconds": 14508,
-      "heartbeat_at": "2026-12-16T07:09:00Z",
-      "marker": "/home/vscode/.codex/runtime/agent-session.active",
-      "marker_ttl_seconds": 43200,
-      "max_duration_seconds": 43200,
-      "overrides_platform_idle_policy": false,
-      "pid": 27483,
-      "platform_idle_timeout_minutes": 30,
-      "platform_last_used_at": "2026-12-15T20:18:43-06:00",
-      "platform_note": "Forced-TTY terminal output refreshes inactivity; no platform policy is overridden.",
-      "platform_policy_observed": true,
-      "platform_state": "Available",
-      "remaining_seconds": 28692,
       "running": true,
-      "schema_version": 1,
+      "heartbeat_at": "2026-12-16T07:29:10Z",
+      "remaining_seconds": 27483,
       "service": {
         "http_status": 200,
         "reachable": true
-      },
-      "started_at": "2026-12-16T03:07:12Z"
+      }
     },
-    "ready": false,
+    "ready": true,
     "repository_processes": [],
     "schema_version": 1,
     "stashes": 0,
     "worktrees": [
       {
         "branch": "copilot/codespace-closeout-20261216",
-        "dirty": true,
+        "dirty": false,
         "divergence": {
           "ahead": 0,
           "behind": 0
         },
-        "head": "eda73e3c0c71af80b9dfe33953484c50d9f0fa41",
+        "head": "3c88478a53d7249932c4fc07861bd54bf3943480",
         "operation_state": "none",
         "path": "/tmp/codex-codespace-closeout-20261216",
-        "status_entries": 6,
-        "upstream": "origin/main"
+        "status_entries": 0,
+        "upstream": "origin/copilot/codespace-closeout-20261216"
       }
     ]
   }

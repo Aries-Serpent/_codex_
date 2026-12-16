@@ -3,9 +3,10 @@
 ## [Unreleased]
 
 ### Fixed (Codespace closeout preservation — 2026-12-16)
-- Published signed preservation commit `b160a0c9800d3ad8f0089c1286c2c5769190094e` on `copilot/codespace-closeout-20261216`.
+- Published signed preservation commits `b160a0c9800d3ad8f0089c1286c2c5769190094e` and `3c88478a53d7249932c4fc07861bd54bf3943480` on `copilot/codespace-closeout-20261216`.
 - Verified the sandbox bundle SHA256 `af30959df0f5600693b8ffaea913f784a3d102d8cffe8a9063365acb646762df` and retained the in-repo closeout checkpoint.
 - Preserved the pre-existing dirty local `main` worktree without reset, stash, clean, rebase, or discard.
+- Confirmed local and origin preservation branch tips are identical and API/UI health endpoints return 200.
 
 ### Fixed (auto-update — PR #5932)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5932 (SHA `8b72dc551328332c62b3c221c4f34fcc6ec6c799`) at 2026-12-16T05:59:45Z [auto-generated]
