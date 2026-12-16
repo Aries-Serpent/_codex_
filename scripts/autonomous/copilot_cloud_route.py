@@ -408,6 +408,7 @@ def refresh_authority() -> dict[str, Any]:
             encoding="utf-8",
         )
     except OSError:
+        # Profile cleanup is best-effort; it must not block authority refresh.
         pass
 
     probe = run_local(

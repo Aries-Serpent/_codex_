@@ -299,9 +299,8 @@ def _score(manifest: dict, context: dict, token_ok: bool) -> tuple[int, list[str
 
 def build_packet(manifest: dict | None = None, context: dict | None = None) -> dict:
     """Build a packet with numeric CI rate; unavailable rates are ``None``."""
-    manifest = manifest or (
-        json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
-    )
+    if manifest is None:
+        manifest = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
     context = (
         context
         if context is not None
@@ -445,14 +444,27 @@ def main(argv: list[str] | None = None) -> int:
         refresh_cdx_context(packet)
         packet.update(build_maintainer_context())
     else:
-        manifest_payload: dict[str, Any] = {}
-        if args.manifest.is_file():
+        manifest_was_explicit = args.manifest.resolve() != MANIFEST.resolve()
+        manifest_payload: dict[str, Any] | None = None
+        if manifest_was_explicit:
+            if not args.manifest.is_file():
+                print("BLOCKED: explicit runtime manifest is missing")
+                return 2
+            try:
+                parsed = json.loads(args.manifest.read_text(encoding="utf-8"))
+                if not isinstance(parsed, dict):
+                    raise ValueError("runtime manifest must be a JSON object")
+            except (OSError, json.JSONDecodeError, ValueError):
+                print("BLOCKED: explicit runtime manifest is missing or malformed")
+                return 2
+            manifest_payload = parsed
+        elif args.manifest.is_file():
             try:
                 parsed = json.loads(args.manifest.read_text(encoding="utf-8"))
                 if isinstance(parsed, dict):
                     manifest_payload = parsed
             except (OSError, json.JSONDecodeError):
-                manifest_payload = {}
+                manifest_payload = None
         packet = build_packet(manifest_payload)
     validate_packet(packet, require_fresh_authority=not args.refresh_context)
     args.output.write_text(json.dumps(packet, indent=2) + "\n", encoding="utf-8")

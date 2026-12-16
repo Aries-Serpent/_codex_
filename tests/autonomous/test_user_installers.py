@@ -179,6 +179,20 @@ def test_update_content_installs_copilot_cli() -> None:
     assert "scripts/autonomous/install_copilot_cli_user.py" in script
 
 
+def test_vscode_mcp_discovery_is_manual_only() -> None:
+    settings = (ROOT / ".vscode" / "settings.json").read_text(encoding="utf-8")
+
+    assert '"chat.mcp.autostart": "never"' in settings
+    assert '"chat.mcp.discovery.enabled": false' in settings
+
+
+def test_vscode_mcp_discovery_is_manual_only() -> None:
+    settings = (ROOT / ".vscode" / "settings.json").read_text(encoding="utf-8")
+
+    assert '"chat.mcp.autostart": "never"' in settings
+    assert '"chat.mcp.discovery.enabled": false' in settings
+
+
 def test_post_create_reports_copilot_cli_and_oauth_status() -> None:
     script = POST_CREATE.read_text(encoding="utf-8")
     assert "Copilot:" in script or "copilot --version" in script
