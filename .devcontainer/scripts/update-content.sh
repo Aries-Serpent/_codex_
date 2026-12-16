@@ -69,7 +69,7 @@ fi
 # ── pre-commit hooks ─────────────────────────────────────────────────────────
 if [ -f .pre-commit-config.yaml ] && [ -x "${VENV}/bin/pre-commit" ]; then
     echo "🔗 Installing pre-commit hooks…"
-    "${VENV}/bin/pre-commit" install --install-hooks --quiet || true
+    "${VENV}/bin/pre-commit" install --install-hooks || true
     echo "✅ pre-commit hooks installed"
 fi
 

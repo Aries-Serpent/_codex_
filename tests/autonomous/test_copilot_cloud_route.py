@@ -32,12 +32,21 @@ def test_refresh_authority_targets_runtime_packet(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
     monkeypatch.setattr(route, "ROOT", tmp_path)
-    monkeypatch.setattr(route, "run_local", lambda args, timeout=30.0: {"ok": True})
+    observed: dict[str, Any] = {}
+
+    def fake_run(args: list[str], timeout: float = 30.0) -> dict[str, Any]:
+        observed.setdefault("calls", []).append(args)
+        return {"ok": True}
+
+    monkeypatch.setattr(route, "run_local", fake_run)
 
     report = route.refresh_authority()
 
     assert report["ok"] is True
     assert report["packet_validated"] is True
+    probe_call = observed["calls"][0]
+    assert "--require-authority" in probe_call
+    assert "--runtime-only" not in probe_call
 
 
 def test_session_chain_dry_run_returns_command_without_dispatch(

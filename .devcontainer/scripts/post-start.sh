@@ -80,10 +80,13 @@ if [ -x "${WORKSPACE}/.venv/bin/python" ]; then
     fi
     chmod 0600 "${OAUTH_STATUS_FILE}" 2>/dev/null || true
 
-    export SESSION_AUTHORITY_ACKNOWLEDGED=true
-    "$PYTHON_BIN" scripts/autonomous/copilot_cloud_route.py refresh-authority \
-        > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_authority_refresh.json" 2>&1 || \
+    if "$PYTHON_BIN" scripts/autonomous/copilot_cloud_route.py refresh-authority \
+        > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_authority_refresh.json" 2>&1; then
+        export SESSION_AUTHORITY_ACKNOWLEDGED=true
+    else
+        unset SESSION_AUTHORITY_ACKNOWLEDGED
         echo "  ⚠️  Codespace authority refresh degraded"
+    fi
 fi
 
 # Idempotently configure persistent SSH commit signing.
@@ -291,7 +294,6 @@ else
     echo "  ℹ️  Codespace keepalive disabled or local non-Codespace environment"
 fi
 
-export SESSION_AUTHORITY_ACKNOWLEDGED=true
 "$PYTHON_BIN" scripts/autonomous/codespace_runtime_setup.py --apply-platform-limits --json \
     > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_runtime_setup.json" 2>&1 || \
     echo "  ⚠️  Codespace runtime setup validation degraded"

@@ -22,11 +22,11 @@ from scripts.ci._token_resolver import (  # noqa: E402
     resolve_credential,
     run_gh,
 )
-from scripts.ci.copilot_agent_task import (  # noqa: E402
+from scripts.ci.copilot_agent_task import (
     kill_switch_engaged,
-    preflight as agent_task_preflight,
-    validate_branch_pair,
 )
+from scripts.ci.copilot_agent_task import preflight as agent_task_preflight  # noqa: E402
+from scripts.ci.copilot_agent_task import validate_branch_pair
 
 REPOSITORY = "Aries-Serpent/_codex_"
 SESSION_CHAIN_WORKFLOW = "copilot-session-chain.yml"
@@ -223,12 +223,8 @@ def preflight() -> dict[str, Any]:
                     "user_token_present": bool(parsed.get("user_token_present")),
                     "refresh_token_present": bool(parsed.get("refresh_token_present")),
                     "access_token_valid": bool(parsed.get("access_token_valid")),
-                    "access_token_source": str(
-                        parsed.get("access_token_source", "none")
-                    ),
-                    "refresh_token_source": str(
-                        parsed.get("refresh_token_source", "none")
-                    ),
+                    "access_token_source": str(parsed.get("access_token_source", "none")),
+                    "refresh_token_source": str(parsed.get("refresh_token_source", "none")),
                 }
                 break
 
@@ -402,7 +398,6 @@ def refresh_authority() -> dict[str, Any]:
             sys.executable,
             "scripts/ci/session_access_probe.py",
             "--require-authority",
-            "--runtime-only",
             "--json",
         ],
         timeout=120.0,
