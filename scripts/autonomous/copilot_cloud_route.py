@@ -393,6 +393,23 @@ def post_copilot_comment(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def refresh_authority() -> dict[str, Any]:
+    os.environ.pop("SESSION_AUTHORITY_ACKNOWLEDGED", None)
+    profile = Path.home() / ".codex_env"
+    try:
+        existing = profile.read_text(encoding="utf-8") if profile.is_file() else ""
+        surviving = [
+            line
+            for line in existing.splitlines()
+            if line != "export SESSION_AUTHORITY_ACKNOWLEDGED=true"
+        ]
+        profile.parent.mkdir(parents=True, exist_ok=True)
+        profile.write_text(
+            "\n".join(surviving) + ("\n" if surviving else ""),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+
     probe = run_local(
         [
             sys.executable,

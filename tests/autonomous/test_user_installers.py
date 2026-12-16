@@ -187,6 +187,7 @@ def test_post_create_reports_copilot_cli_and_oauth_status() -> None:
     ack_index = script.index("export SESSION_AUTHORITY_ACKNOWLEDGED=true")
     assert ack_index > refresh_index
     assert "unset SESSION_AUTHORITY_ACKNOWLEDGED" in script
+    assert "sed -i '/^export SESSION_AUTHORITY_ACKNOWLEDGED=true$/d'" in script
 
 
 def test_portable_playwright_launcher_resolves_cache_layout(tmp_path: Path) -> None:
@@ -243,6 +244,7 @@ def test_post_start_refreshes_expired_oauth_state() -> None:
     ack_index = script.index("export SESSION_AUTHORITY_ACKNOWLEDGED=true")
     assert ack_index > refresh_index
     assert "unset SESSION_AUTHORITY_ACKNOWLEDGED" in script
+    assert "sed -i '/^export SESSION_AUTHORITY_ACKNOWLEDGED=true$/d'" in script
     assert "github_app_user_oauth.py --refresh --sync-codespaces --json" in script
     assert "github_app_oauth_status.json" in script
     assert 'd.get("refresh_token_present")' in script

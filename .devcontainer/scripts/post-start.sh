@@ -85,6 +85,9 @@ if [ -x "${WORKSPACE}/.venv/bin/python" ]; then
         export SESSION_AUTHORITY_ACKNOWLEDGED=true
     else
         unset SESSION_AUTHORITY_ACKNOWLEDGED
+        if [ -f "$HOME/.codex_env" ]; then
+            sed -i '/^export SESSION_AUTHORITY_ACKNOWLEDGED=true$/d' "$HOME/.codex_env"
+        fi
         echo "  ⚠️  Codespace authority refresh degraded"
     fi
 fi
