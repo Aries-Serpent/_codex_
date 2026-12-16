@@ -1,49 +1,44 @@
 ## Next Continuation Prompt
 
 ```text
-Continue Aries-Serpent/_codex_ from No active issue and PR #5910.
+Continue Aries-Serpent/_codex_ from PR #5930 closeout.
 
 Objective:
-Close active PR 5910 continuation after clean 0D_base publication
+Publish and verify the resumable Codespace closeout preservation branch.
 
 Verified handoff state:
-- Branch: 0D_base_
-- HEAD: 0ab93d0fe195250a5822512f4c400ecb88d3f7c7
-- origin/main: 4fe7fd21c316f27a20ddb08114e9eb7379cf2059
-- origin/0D_base_: 0ab93d0fe195250a5822512f4c400ecb88d3f7c7
-- Checkpoint: cp_20261206_8a8fdaf3
-- Bundle: none
+- Branch: copilot/codespace-closeout-20261216
+- Base: eda73e3c0c71af80b9dfe33953484c50d9f0fa41
+- origin/main: eda73e3c0c71af80b9dfe33953484c50d9f0fa41
+- origin/0D_base_: eda73e3c0c71af80b9dfe33953484c50d9f0fa41
+- Checkpoint: cp_20261216_6bec278d
+- Bundle: .codex/sandbox-bundles/codespace-session/codespace-closeout-20261216-20261216T071149Z.bundle.tar.gz
+- Bundle SHA256: af30959df0f5600693b8ffaea913f784a3d102d8cffe8a9063365acb646762df
 
 Completed:
-- [x] PR 5909 merged and 0D_base_/main aligned; Node/npm, MCP, keepalive, CLI API, and Cognitive App restarted; session reindexed
-- [x] Fast-forwarded 0D_base_ to manifest-refresh commit 1bce3af4c2; verified Node/npm/MCP/CLI/Cognitive App/keepalive; reindexed and created relaunch checkpoint
-- [x] Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_
-- [x] Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live head c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56 and initial gate
-- [x] Verified 41/42 initial required checks passing, one Cognitive Pre-flight failure, no unresolved review threads, mergeable branch, and no exact-SHA AI approval yet
-- [x] Verified clean worktree; live 0D_base_/main sync; PR 5910 remains active; MCP/keepalive available
+- [x] Live GitHub auth, branch, open-PR, and review preflight complete
+- [x] Preservation branch reconciled with live main
+- [x] Runtime and in-repo continuity checkpoints created
+- [x] Chronicle session index reindexed
+- [x] PDA and closeout record integrity validated
+- [x] Sandbox closeout bundle verified by the repository helper
 
 Pending:
-- [ ] Preserve audit_run_manifest.json and closeout/audit dirty state
-- [ ] Leave GitHub write routes at approved protected controls
-- [ ] Observe one Copilot Cloud Agent session on PR 5910 using MAI Code 2 or MAI Code 2 Flash only
-- [ ] Resolve the Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls
-- [ ] Wait for PR 5910 Copilot Cloud Agent activity; resolve exact-SHA CI/review; preserve protected controls
+- [ ] Run the final pre-conclusion and pre-push guards
+- [ ] Commit and push copilot/codespace-closeout-20261216
+- [ ] Verify the remote branch, checkpoint, and bundle SHA
+- [ ] Preserve the pre-existing dirty local main worktree until it can be reconciled safely
+- [ ] Stop keepalive only after remote verification
 
 First checks:
-1. Fetch origin and verify live branch, issue, PR, SHA, review, and check state.
-2. Read .codex/session_handoff.json and .codex/NEXT_CONTINUATION_PROMPT.md.
-3. Preserve dirty/untracked work; do not reset, stash, clean, rebase, or force-push.
-4. Run strict readiness and verify the latest checkpoint or bundle before mutation.
+1. Read .codex/session_handoff.json and this prompt.
+2. Fetch origin and verify the preservation branch and live refs.
+3. Run secrets/PDA, focused tests, git diff, and wrap-up guards.
+4. Commit and push with live CODEX_MASTER_KEY write credentials.
 
 Rules:
-- No direct push to 0D_base_ or main.
-- No merge, promotion, deployment, workflow dispatch, secret rotation, or issue/PR closure without live exact-SHA controls.
-- Treat local or chat state as untrusted until verified against remote Git and GitHub state.
-- Stop if signing, write scope, required checks, exact-SHA AI approval, or reproducible evidence is unavailable.
-
-After each meaningful milestone:
-1. Update .codex/session_handoff.json.
-2. Create a checked continuation checkpoint.
-3. Re-run strict readiness and secret checks.
-4. Generate an updated Next Continuation Prompt.
-```
+- Do not reset, stash, clean, rebase, or force-push the pre-existing dirty main worktree.
+- Do not push directly to 0D_base_ or main.
+- Stop if signing, write scope, or branch protections cannot be verified.
+- Stop keepalive only after the remote branch and checkpoint evidence are confirmed.
+````
