@@ -17,6 +17,8 @@ from detect_secrets.plugins.keyword import KeywordDetector
 from scripts.archive import cdx_common as common
 from scripts.ci import cdx_context, startup_health
 
+ROOT = Path(__file__).resolve().parents[2]
+
 
 def _fresh_authority():
     return {
@@ -26,6 +28,30 @@ def _fresh_authority():
         "operation_plan": {},
         "credentials": [],
     }
+
+
+def test_startup_health_explicit_missing_manifest_fails_closed(tmp_path):
+    missing = tmp_path / "missing-manifest.json"
+    output = tmp_path / "packet.json"
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "scripts.ci.startup_health",
+            "--manifest",
+            str(missing),
+            "--output",
+            str(output),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 2
+    assert "explicit runtime manifest is missing" in result.stdout
 
 
 @pytest.mark.parametrize("package_mode", [False, True])
