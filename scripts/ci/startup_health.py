@@ -418,13 +418,14 @@ def validate_packet(packet: dict, *, require_fresh_authority: bool = True) -> No
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=PACKET)
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--validate", action="store_true")
     actions.add_argument("--refresh-context", action="store_true")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_argv)
     if args.validate or args.refresh_context:
         try:
             packet = json.loads(args.output.read_text(encoding="utf-8"))
@@ -444,7 +445,7 @@ def main(argv: list[str] | None = None) -> int:
         refresh_cdx_context(packet)
         packet.update(build_maintainer_context())
     else:
-        manifest_was_explicit = args.manifest.resolve() != MANIFEST.resolve()
+        manifest_was_explicit = "--manifest" in raw_argv
         manifest_payload: dict[str, Any] | None = None
         if manifest_was_explicit:
             if not args.manifest.is_file():
