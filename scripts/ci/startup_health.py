@@ -299,9 +299,8 @@ def _score(manifest: dict, context: dict, token_ok: bool) -> tuple[int, list[str
 
 def build_packet(manifest: dict | None = None, context: dict | None = None) -> dict:
     """Build a packet with numeric CI rate; unavailable rates are ``None``."""
-    manifest = manifest or (
-        json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
-    )
+    if manifest is None:
+        manifest = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
     context = (
         context
         if context is not None
@@ -419,12 +418,14 @@ def validate_packet(packet: dict, *, require_fresh_authority: bool = True) -> No
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=PACKET)
+    parser.add_argument("--manifest", type=Path, default=MANIFEST)
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--validate", action="store_true")
     actions.add_argument("--refresh-context", action="store_true")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_argv)
     if args.validate or args.refresh_context:
         try:
             packet = json.loads(args.output.read_text(encoding="utf-8"))
@@ -444,7 +445,28 @@ def main(argv: list[str] | None = None) -> int:
         refresh_cdx_context(packet)
         packet.update(build_maintainer_context())
     else:
-        packet = build_packet()
+        manifest_was_explicit = "--manifest" in raw_argv
+        manifest_payload: dict[str, Any] | None = None
+        if manifest_was_explicit:
+            if not args.manifest.is_file():
+                print("BLOCKED: explicit runtime manifest is missing")
+                return 2
+            try:
+                parsed = json.loads(args.manifest.read_text(encoding="utf-8"))
+                if not isinstance(parsed, dict):
+                    raise ValueError("runtime manifest must be a JSON object")
+            except (OSError, json.JSONDecodeError, ValueError):
+                print("BLOCKED: explicit runtime manifest is missing or malformed")
+                return 2
+            manifest_payload = parsed
+        elif args.manifest.is_file():
+            try:
+                parsed = json.loads(args.manifest.read_text(encoding="utf-8"))
+                if isinstance(parsed, dict):
+                    manifest_payload = parsed
+            except (OSError, json.JSONDecodeError):
+                manifest_payload = None
+        packet = build_packet(manifest_payload)
     validate_packet(packet, require_fresh_authority=not args.refresh_context)
     args.output.write_text(json.dumps(packet, indent=2) + "\n", encoding="utf-8")
     gh_env = os.environ.get("GITHUB_ENV")

@@ -22,11 +22,11 @@ from scripts.ci._token_resolver import (  # noqa: E402
     resolve_credential,
     run_gh,
 )
-from scripts.ci.copilot_agent_task import (  # noqa: E402
+from scripts.ci.copilot_agent_task import (
     kill_switch_engaged,
-    preflight as agent_task_preflight,
-    validate_branch_pair,
 )
+from scripts.ci.copilot_agent_task import preflight as agent_task_preflight  # noqa: E402
+from scripts.ci.copilot_agent_task import validate_branch_pair
 
 REPOSITORY = "Aries-Serpent/_codex_"
 SESSION_CHAIN_WORKFLOW = "copilot-session-chain.yml"
@@ -223,12 +223,8 @@ def preflight() -> dict[str, Any]:
                     "user_token_present": bool(parsed.get("user_token_present")),
                     "refresh_token_present": bool(parsed.get("refresh_token_present")),
                     "access_token_valid": bool(parsed.get("access_token_valid")),
-                    "access_token_source": str(
-                        parsed.get("access_token_source", "none")
-                    ),
-                    "refresh_token_source": str(
-                        parsed.get("refresh_token_source", "none")
-                    ),
+                    "access_token_source": str(parsed.get("access_token_source", "none")),
+                    "refresh_token_source": str(parsed.get("refresh_token_source", "none")),
                 }
                 break
 
@@ -397,6 +393,24 @@ def post_copilot_comment(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def refresh_authority() -> dict[str, Any]:
+    os.environ.pop("SESSION_AUTHORITY_ACKNOWLEDGED", None)
+    profile = Path.home() / ".codex_env"
+    try:
+        existing = profile.read_text(encoding="utf-8") if profile.is_file() else ""
+        surviving = [
+            line
+            for line in existing.splitlines()
+            if line != "export SESSION_AUTHORITY_ACKNOWLEDGED=true"
+        ]
+        profile.parent.mkdir(parents=True, exist_ok=True)
+        profile.write_text(
+            "\n".join(surviving) + ("\n" if surviving else ""),
+            encoding="utf-8",
+        )
+    except OSError:
+        # Profile cleanup is best-effort; it must not block authority refresh.
+        pass
+
     probe = run_local(
         [
             sys.executable,
@@ -416,11 +430,14 @@ def refresh_authority() -> dict[str, Any]:
 
     runtime_packet = ROOT / ".codex" / "runtime" / "session_startup_packet.json"
     runtime_packet.parent.mkdir(parents=True, exist_ok=True)
+    runtime_manifest = ROOT / ".codex" / "runtime" / "session_access_manifest.json"
     refresh_packet = run_local(
         [
             sys.executable,
             "-m",
             "scripts.ci.startup_health",
+            "--manifest",
+            str(runtime_manifest),
             "--output",
             str(runtime_packet),
         ],

@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5932)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5932 (SHA `8b72dc551328332c62b3c221c4f34fcc6ec6c799`) at 2026-12-16T05:59:45Z [auto-generated]
+
+### Fixed (auto-update — PR #5931)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5931 (SHA `513d20b5d2430872c6cb17f2bdfde412f6207cdd`) at 2026-12-16T05:29:37Z [auto-generated]
+
+### Fixed (auto-update — PR #5930)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5930 (SHA `790a163d377bbdda494682d05994c973f4f90d62`) at 2026-12-16T05:25:14Z [auto-generated]
+
+### Fixed (auto-update — PR #5929)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5929 (SHA `7d03b1a9ab4c1c03e729f56b681c571181f2aa9d`) at 2026-12-16T05:08:23Z [auto-generated]
+
+### Fixed (auto-update — PR #5927)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5927 (SHA `2a7d6ebb7176c2a133ba7395ae8f2aa7afe76ddd`) at 2026-12-16T04:42:08Z [auto-generated]
+
+### Fixed (auto-update — PR #5924)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5924 (SHA `d11f02d417b01bc0f569d03e765c76c2844b3c87`) at 2026-12-16T04:14:17Z [auto-generated]
+
 ### Fixed - PR #5919 unresolved-thread remediation (2026-12-14)
 - Added explicit `actions: write` permission to the Agent Token Delegation dispatch job.
 - Added targeted duplicate-test cleanup and live-head closeout validation coverage.

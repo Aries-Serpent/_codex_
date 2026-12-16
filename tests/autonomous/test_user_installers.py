@@ -21,6 +21,7 @@ CHROMIUM_INSTALLER = ROOT / "scripts" / "autonomous" / "install_chromium_user.sh
 POST_START = ROOT / ".devcontainer" / "scripts" / "post-start.sh"
 POST_CREATE = ROOT / ".devcontainer" / "scripts" / "post-create.sh"
 UPDATE_CONTENT = ROOT / ".devcontainer" / "scripts" / "update-content.sh"
+ON_CREATE = ROOT / ".devcontainer" / "scripts" / "on-create.sh"
 
 
 def write_executable(path: Path, content: str) -> None:
@@ -178,11 +179,22 @@ def test_update_content_installs_copilot_cli() -> None:
     assert "scripts/autonomous/install_copilot_cli_user.py" in script
 
 
+def test_vscode_mcp_discovery_is_manual_only() -> None:
+    settings = (ROOT / ".vscode" / "settings.json").read_text(encoding="utf-8")
+
+    assert '"chat.mcp.autostart": "never"' in settings
+    assert '"chat.mcp.discovery.enabled": false' in settings
+
+
 def test_post_create_reports_copilot_cli_and_oauth_status() -> None:
     script = POST_CREATE.read_text(encoding="utf-8")
     assert "Copilot:" in script or "copilot --version" in script
     assert "github_app_user_oauth.py --status --json" in script
-    assert "copilot_cloud_route.py refresh-authority" in script
+    refresh_index = script.index("copilot_cloud_route.py refresh-authority")
+    ack_index = script.index("export SESSION_AUTHORITY_ACKNOWLEDGED=true")
+    assert ack_index > refresh_index
+    assert "unset SESSION_AUTHORITY_ACKNOWLEDGED" in script
+    assert "sed -i '/^export SESSION_AUTHORITY_ACKNOWLEDGED=true$/d'" in script
 
 
 def test_portable_playwright_launcher_resolves_cache_layout(tmp_path: Path) -> None:
@@ -235,7 +247,11 @@ def test_post_start_refreshes_expired_oauth_state() -> None:
     script = POST_START.read_text(encoding="utf-8")
 
     assert "github_app_user_oauth.py --status --json" in script
-    assert "copilot_cloud_route.py refresh-authority" in script
+    refresh_index = script.index("copilot_cloud_route.py refresh-authority")
+    ack_index = script.index("export SESSION_AUTHORITY_ACKNOWLEDGED=true")
+    assert ack_index > refresh_index
+    assert "unset SESSION_AUTHORITY_ACKNOWLEDGED" in script
+    assert "sed -i '/^export SESSION_AUTHORITY_ACKNOWLEDGED=true$/d'" in script
     assert "github_app_user_oauth.py --refresh --sync-codespaces --json" in script
     assert "github_app_oauth_status.json" in script
     assert 'd.get("refresh_token_present")' in script
@@ -253,8 +269,8 @@ def test_cognitive_app_vite_uses_authoritative_5173_default() -> None:
 def test_post_create_defers_cognitive_app_install_without_npm() -> None:
     script = POST_CREATE.read_text(encoding="utf-8")
 
-    assert 'if command -v npm >/dev/null 2>&1; then' in script
-    assert 'npm unavailable; Cognitive App dependency install deferred' in script
+    assert "if command -v npm >/dev/null 2>&1; then" in script
+    assert "npm unavailable; Cognitive App dependency install deferred" in script
 
 
 def test_bootstrap_secret_is_explicitly_ignored() -> None:
@@ -278,9 +294,12 @@ def test_post_start_uses_configurable_bind_and_secret_files() -> None:
     assert 'UI_BOOTSTRAP_BROWSER_FILE="${CODEX_RUNTIME_DIR}/ui_bootstrap_browser"' in script
     assert 'printf \'%s\' "$UI_BOOTSTRAP_BROWSER" > "$UI_BOOTSTRAP_BROWSER_FILE"' in script
     assert 'printf \'%s\' "$UI_BOOTSTRAP_MCP" > "${WORKSPACE}/.codex/ui_bootstrap_mcp"' in script
-    assert 'chmod 0600 "$UI_BOOTSTRAP_BROWSER_FILE" "$UI_BOOTSTRAP_MCP_FILE" "${WORKSPACE}/.codex/ui_bootstrap_mcp"' in script
-    assert 'install_node_user.sh' in script
-    assert '${HOME}/.local/opt/codex-node/bin' in script
+    assert (
+        'chmod 0600 "$UI_BOOTSTRAP_BROWSER_FILE" "$UI_BOOTSTRAP_MCP_FILE" "${WORKSPACE}/.codex/ui_bootstrap_mcp"'
+        in script
+    )
+    assert "install_node_user.sh" in script
+    assert "${HOME}/.local/opt/codex-node/bin" in script
     assert "UI launch fragment: #codex_ui_bootstrap=${UI_BOOTSTRAP_BROWSER}" not in script
     assert (
         'CODEX_ALLOWED_ORIGINS="${CODEX_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}"'
@@ -292,6 +311,13 @@ def test_post_start_uses_configurable_bind_and_secret_files() -> None:
     assert 'stop_owned_process "$UI_PID_FILE" "npm run dev" "Cognitive App"' in script
     assert 'npm run dev -- --host "$UI_BIND_HOST" --port "$UI_PORT"' in script
     assert 'CODESPACE_REPORT="${CODEX_RUNTIME_DIR}/copilot-agent-environment-report.txt"' in script
+
+
+def test_update_content_precommit_install_uses_supported_options() -> None:
+    script = UPDATE_CONTENT.read_text(encoding="utf-8")
+
+    assert 'pre-commit" install --install-hooks' in script
+    assert 'pre-commit" install --install-hooks --quiet' not in script
 
 
 def test_python_dependencies_are_restored_from_authoritative_lock() -> None:
@@ -308,6 +334,14 @@ def test_python_dependencies_are_restored_from_authoritative_lock() -> None:
     assert any(dependency.startswith("python-multipart") for dependency in brain_api)
 
 
+def test_post_create_installs_agent_contracts_and_resolves_dependencies() -> None:
+    script = POST_CREATE.read_text(encoding="utf-8")
+
+    assert "packages/contracts" in script
+    assert 'pip" install --cache-dir ~/.cache/pip -e ".[dev]"' in script
+    assert "--no-deps" not in script
+
+
 def test_generated_auth_status_uses_runtime_storage() -> None:
     script = (ROOT / ".devcontainer" / "scripts" / "post-create.sh").read_text(encoding="utf-8")
 
@@ -322,6 +356,19 @@ def test_frontend_dependencies_are_installed_before_chromium_setup() -> None:
     script = UPDATE_CONTENT.read_text(encoding="utf-8")
 
     assert script.index("npm --prefix cognitive_app ci") < script.index("install_chromium_user.sh")
+
+
+def test_on_create_supports_alpine_and_debian_package_managers() -> None:
+    script = ON_CREATE.read_text(encoding="utf-8")
+
+    assert "command -v apk" in script
+    assert "apk add --no-cache" in script
+    assert "apt-get install" in script
+    assert "chromium" in script
+    assert "libc6-compat" in script
+    assert "gtk+3.0" in script
+    assert "at-spi2-core" in script
+    assert "libatk-bridge-2.0" in script
 
 
 def test_node_installer_uses_supported_feature_runtime_without_apk(tmp_path: Path) -> None:
@@ -490,7 +537,8 @@ printf 'corrupted artifact' > "$output"
         or "WARNING" in result.stdout
         or "refusing incompatible glibc" in result.stderr
     )
-    assert curl_log.exists()
+    assert "refusing incompatible glibc Node fallback" in result.stderr
+    assert not curl_log.exists()
     assert not (home / ".local" / "opt" / "codex-node" / "bin" / "node").exists()
 
 
@@ -509,6 +557,9 @@ def test_chromium_installer_uses_pinned_playwright_revision(tmp_path: Path) -> N
     env = os.environ | {
         "HOME": str(home),
         "CODESPACE_VSCODE_FOLDER": str(workspace),
+        "PLAYWRIGHT_BROWSERS_PATH": str(home / ".cache" / "ms-playwright"),
+        "CODEX_CHROMIUM_EXECUTABLE": "",
+        "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH": "",
         "PATH": "/usr/bin:/bin",
     }
 
@@ -574,6 +625,9 @@ chmod +x "$browser"
     env = os.environ | {
         "HOME": str(home),
         "CODESPACE_VSCODE_FOLDER": str(workspace),
+        "PLAYWRIGHT_BROWSERS_PATH": str(home / ".cache" / "ms-playwright"),
+        "CODEX_CHROMIUM_EXECUTABLE": "",
+        "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH": "",
         "CODEX_NODE_FEATURE_BIN": str(feature_bin / "node"),
         "INSTALL_LOG": str(install_log),
         "PATH": "/usr/bin:/bin",
