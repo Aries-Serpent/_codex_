@@ -1,0 +1,24 @@
+ M .codex/NEXT_CONTINUATION_PROMPT.md
+ M .codex/aftermath/pda_iterations.jsonl
+ M .codex/campaign_metrics.jsonl
+ M .codex/session_handoff.json
+ M .devcontainer/scripts/on-create.sh
+ M .devcontainer/scripts/post-create.sh
+ M .devcontainer/scripts/post-start.sh
+ M .devcontainer/scripts/update-content.sh
+ M .vscode/settings.json
+ M CHANGELOG.md
+ M docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md
+ M requirements/agent.txt
+ M scripts/autonomous/copilot_cloud_route.py
+ M scripts/ci/session_access_probe.py
+ M scripts/ci/startup_health.py
+ M tests/autonomous/test_copilot_cloud_route.py
+ M tests/autonomous/test_user_installers.py
+ M tests/ci/test_session_access_authority.py
+?? .codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.bundle.tar.gz
+?? .codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.bundle.tar.gz.sha256
+?? .codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.git-status.txt
+?? .codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.manifest.json
+?? .codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.patch
+?? .codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.patch.gz

@@ -2,6 +2,61 @@
 
 ## [Unreleased]
 
+### Fixed (live-head reconciliation closeout — PR #5934)
+- Addressed the five reconciliation review threads covering active PR state, exact handoff/head evidence, readiness divergence, startup freshness, and accountability numbering.
+- Reconciled the preexisting dirty `main` worktree to merge commit `43eee7ff8157ed2f23d7514556a1d2e5d99815f0` and published signed closeout commit `9a49da78b760b45d8d5f8f833f7e043be8b70d90`.
+- Preserved external SHA-256-verified dirty-work patch, archive, and status snapshots and refreshed postmerge handoff/startup/PDA evidence.
+
+### Fixed (postmerge dirty-main reconciliation — PR #5933)
+- Published reconciliation closeout commit `5bd0b21ec0b2dc9b7f6a6c65ccaf4c1e9c36d2d8` on branch `copilot/reconcile-dirty-main-20261218`.
+- Verified PR #5933 merged as `43eee7ff8157ed2f23d7514556a1d2e5d99815f0` and fast-forwarded local `main` to live `origin/main`.
+- Preserved the preexisting dirty worktree in SHA-256-verified external patch, archive, and status snapshots.
+- Removed stale replay-only work, retained canonical MCP/Codespace configuration, and refreshed postmerge continuation/handoff state.
+
+### Fixed (dedicated GitHub MCP credential implementation — PR #5933)
+- Added a dedicated `CODEX_GITHUB_MCP_TOKEN` Codespaces secret and extension-host `remoteEnv` mapping in `.devcontainer/devcontainer.json`.
+- Updated post-create/post-start bootstrap scripts to preserve the dedicated credential and use `GITHUB_TOKEN` only as a fallback.
+- Replaced the MCP runtime report's name-only check with GitHub bearer-header validation and added focused MCP/devcontainer tests.
+- Created signed implementation commit `b11daacfa6119b9b91d0d9029855ab02f300fd04`; PR merge remains blocked until fresh exact-SHA CI and AI review evidence pass.
+
+### Fixed (replay and handoff closeout — PR #5933)
+- Sanitized continuity replay patches and regenerated startup/handoff state for the live merge head.
+- Updated PDA, account, and patch/manifests after the final Fast Validation false-positive remediation.
+
+### Fixed (Fast Validation secret baseline — PR #5933)
+- Baselined exact SHA false positives in session handoff and startup packet artifacts; no credential material or live secret changed.
+
+### Fixed (final review-fix closeout — PR #5933)
+- Sanitized continuity patch replay so it cannot re-enable external MCP discovery.
+- Kept GitHub credentials scoped to `CODEX_GITHUB_MCP_TOKEN` in MCP and devcontainer configuration.
+- Removed duplicate PDA records and corrected branch/PR attribution in the audit trail.
+
+### Fixed (final review remediation — PR #5933)
+- Corrected PR and branch attribution in the PDA, removed duplicate PDA records, and kept MCP credentials on the provisioned extension-host variable.
+- Disabled external MCP discovery and preserved the GitHub/Cognitive Brain/Playwright runtime inventory with validated JSONC and JSON.
+
+### Fixed (review remediation follow-up — PR #5933)
+- Disabled external MCP discovery and bridged `GITHUB_TOKEN`/`CODEX_GITHUB_MCP_TOKEN` into the VS Code extension host through devcontainer remote environment.
+- Corrected PR 5930 attribution in the PDA and accountability report for SHA `3c2489546c2e11e60d4f08aaa3b19052835cd029`.
+
+### Fixed (dirty worktree and MCP reconciliation — PR #5933)
+- Reconciled the pre-existing dirty `main` worktree snapshot onto the preservation branch without reset, stash, clean, rebase, or discard.
+- Committed MCP GitHub auth, runtime setup, Codespace continuity bundles, closeout documentation, and the existing continuity patch artifacts.
+- Preserved the live PR merge gate until exact-SHA checks, review, and unresolved-thread evidence are terminal.
+
+### Fixed (review remediation — PR #5933)
+- Published the continuity patch and gzip artifacts referenced by the 063711Z/063859Z bundle manifests and corrected their recorded SHA-256 values.
+- Kept the fresh in-repo checkpoint and handoff portable, and aligned `.vscode/mcp.json` and `.mcp.json` on the provisioned `CODEX_GITHUB_MCP_TOKEN` credential.
+
+### Fixed (auto-update — PR #5933)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5933 (SHA `32dd403faeae8ca6bcb910689cc70fbc0b965e55`) at 2026-12-18T07:53:15Z [auto-generated]
+
+### Fixed (Codespace closeout preservation — 2026-12-16)
+- Published signed preservation commits `b160a0c9800d3ad8f0089c1286c2c5769190094e` and `3c88478a53d7249932c4fc07861bd54bf3943480` on `copilot/codespace-closeout-20261216`.
+- Verified the sandbox bundle SHA256 `af30959df0f5600693b8ffaea913f784a3d102d8cffe8a9063365acb646762df` and retained the in-repo closeout checkpoint.
+- Preserved the pre-existing dirty local `main` worktree without reset, stash, clean, rebase, or discard.
+- Confirmed local and origin preservation branch tips are identical and API/UI health endpoints return 200.
+
 ### Fixed (auto-update — PR #5932)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5932 (SHA `8b72dc551328332c62b3c221c4f34fcc6ec6c799`) at 2026-12-16T05:59:45Z [auto-generated]
 

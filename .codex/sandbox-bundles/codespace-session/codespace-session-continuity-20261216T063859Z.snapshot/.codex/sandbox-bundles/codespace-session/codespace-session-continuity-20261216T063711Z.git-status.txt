@@ -1,0 +1,14 @@
+ M .codex/aftermath/pda_iterations.jsonl
+ M .devcontainer/scripts/on-create.sh
+ M .devcontainer/scripts/post-create.sh
+ M .devcontainer/scripts/post-start.sh
+ M .devcontainer/scripts/update-content.sh
+ M .vscode/settings.json
+ M docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md
+ M requirements/agent.txt
+ M scripts/autonomous/copilot_cloud_route.py
+ M scripts/ci/session_access_probe.py
+ M scripts/ci/startup_health.py
+ M tests/autonomous/test_copilot_cloud_route.py
+ M tests/autonomous/test_user_installers.py
+ M tests/ci/test_session_access_authority.py

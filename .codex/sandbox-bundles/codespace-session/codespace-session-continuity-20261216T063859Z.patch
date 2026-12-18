@@ -1,0 +1,1065 @@
+diff --git a/.codex/NEXT_CONTINUATION_PROMPT.md b/.codex/NEXT_CONTINUATION_PROMPT.md
+index c71df1ee38531167f2feece9f80c95fda686dc19..7cd5a02066e38e1ef71732adba116a4dd9f759a0 100644
+--- a/.codex/NEXT_CONTINUATION_PROMPT.md
++++ b/.codex/NEXT_CONTINUATION_PROMPT.md
+@@ -4,15 +4,15 @@ ## Next Continuation Prompt
+ Continue Aries-Serpent/_codex_ from No active issue and PR #5910.
+
+ Objective:
+-Close active PR 5910 continuation after clean 0D_base publication
++Prepare verified Codespace closeout and relaunch
+
+ Verified handoff state:
+-- Branch: 0D_base_
+-- HEAD: 0ab93d0fe195250a5822512f4c400ecb88d3f7c7
+-- origin/main: 4fe7fd21c316f27a20ddb08114e9eb7379cf2059
+-- origin/0D_base_: 0ab93d0fe195250a5822512f4c400ecb88d3f7c7
+-- Checkpoint: cp_20261206_8a8fdaf3
+-- Bundle: none
++- Branch: main
++- HEAD: 3c2489546c2e11e60d4f08aaa3b19052835cd029
++- origin/main: eda73e3c0c71af80b9dfe33953484c50d9f0fa41
++- origin/0D_base_: eda73e3c0c71af80b9dfe33953484c50d9f0fa41
++- Checkpoint: cp_20261216_c749e2aa
++- Bundle: /workspaces/_codex_/.codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.bundle.tar.gz
+
+ Completed:
+ - [x] PR 5909 merged and 0D_base_/main aligned; Node/npm, MCP, keepalive, CLI API, and Cognitive App restarted; session reindexed
+diff --git a/.codex/aftermath/pda_iterations.jsonl b/.codex/aftermath/pda_iterations.jsonl
+index 1cb60f1c9e64423b6217eff7e97b86d50b8df098..f1fafd6db08a54cf3bd011bbae1d172d7a4ebf6d 100644
+--- a/.codex/aftermath/pda_iterations.jsonl
++++ b/.codex/aftermath/pda_iterations.jsonl
+@@ -485,3 +485,5 @@
+ {"branch": "0D_base_", "follow_up_required": true, "gate_status": "pending_hosted_rebind", "git_sha": "eb9ecf922fd188089233bb008e262e0e669d3107", "outcome": "thread_remediation_pending_commit_rebind", "pattern_id": "PDA-PR5919-UNANSWERED-THREAD-REMEDIATION-20261214", "pr_number": 5919, "session": "PR5919-Unanswered-Thread-Remediation-20261214", "status": "success", "summary": "Addressed all eight open PR 5919 review findings: seven confirmed already fixed at live head and one workflow dispatch actions:write gap patched with targeted tests and closeout evidence.", "timestamp": "2026-12-14T21:35Z", "type": "session"}
+ {"branch": "0D_base_", "follow_up_required": true, "gate_status": "pending_hosted_rebind", "git_sha": "eb9ecf922fd188089233bb008e262e0e669d3107", "outcome": "thread_remediation_ready_for_commit_rebind", "pattern_id": "PDA-PR5919-OPEN-THREAD-REMEDIATION-20261214", "pr_number": 5919, "session": "PR5919-Open-Thread-Remediation-20261214", "status": "success", "summary": "Addressed all eight open PR 5919 threads; fixed workflow dispatch actions write, catalog/format closeout coverage, and retained verified live-head fixes for D365, archive/temp, caller metadata, reconciler count, and PII/hash keys.", "timestamp": "2026-12-14T21:40Z", "type": "session"}
+ {"branch": "0D_base_", "follow_up_required": true, "gate_status": "pending_commit_rebind", "git_sha": "eb9ecf922fd188089233bb008e262e0e669d3107", "outcome": "thread_remediation_ready_for_commit", "pattern_id": "PDA-PR5919-OPEN-THREAD-REMEDIATION-20261214", "pr_number": 5919, "session": "PR5919-Open-Thread-Remediation-20261214", "status": "success", "summary": "Addressed all eight unresolved PR 5919 threads: workflow actions write, subproject lint, caller metadata, archive/temp APIs, D365 text/hash redaction, catalog boundary, reconciler count, and closeout evidence.", "timestamp": "2026-12-14T21:43Z", "type": "session"}
++{"type": "session", "timestamp": "2026-12-16T06:37Z", "session": "auto-pda-2026-12-16", "pr_number": null, "branch": "0D_base_", "git_sha": "3c2489546c2e11e60d4f08aaa3b19052835cd029", "pattern_id": "PDA-AUTO-20261216", "summary": "Auto-generated PDA entry for 2026-12-16 by session_wrapup_autofix.py (Pattern 30 / REQ-PDA hardening). PR #unknown \u00b7 SHA 3c2489546c2e11e60d4f08aaa3b19052835cd029. Run: N/A. All previously-completed session work is captured in CHANGELOG.md and docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md.", "status": "success", "outcome": "autonomous"}
++{"type": "session", "timestamp": "2026-12-16T06:38Z", "session": "auto-pda-2026-12-16", "pr_number": 5930, "branch": "0D_base_", "git_sha": "eda73e3c0c71af80b9dfe33953484c50d9f0fa41", "pattern_id": "PDA-AUTO-20261216", "summary": "Auto-generated PDA entry for 2026-12-16 by session_wrapup_autofix.py (Pattern 30 / REQ-PDA hardening). PR #5930 \u00b7 SHA eda73e3c0c71af80b9dfe33953484c50d9f0fa41. Run: N/A. All previously-completed session work is captured in CHANGELOG.md and docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md.", "status": "success", "outcome": "autonomous"}
+diff --git a/.codex/campaign_metrics.jsonl b/.codex/campaign_metrics.jsonl
+index 5087fa11be77ece0eeba18ca7eab77de7117ef6c..779fd91adc65f06e7f24bc775e6f5360599458a3 100644
+--- a/.codex/campaign_metrics.jsonl
++++ b/.codex/campaign_metrics.jsonl
+@@ -227,3 +227,4 @@
+ {"database": "/home/vscode/.vscode-remote/data/User/globalStorage/github.copilot-chat/session-store.db", "event": "reindex_requested", "output": "/home/vscode/.codex/runtime/chronicle_search_index.json", "sessions": 1, "timestamp": "2026-12-06T12:21:28Z"}
+ {"database": "/home/vscode/.vscode-remote/data/User/globalStorage/github.copilot-chat/session-store.db", "event": "reindex_requested", "output": "/home/vscode/.codex/runtime/chronicle_search_index.json", "sessions": 1, "timestamp": "2026-12-06T12:31:47Z"}
+ {"database": "/home/vscode/.vscode-remote/data/User/globalStorage/github.copilot-chat/session-store.db", "event": "reindex_requested", "output": "/home/vscode/.codex/runtime/chronicle_search_index.json", "sessions": 1, "timestamp": "2026-12-06T12:47:41Z"}
++{"database": "/home/vscode/.vscode-remote/data/User/globalStorage/github.copilot-chat/session-store.db", "event": "reindex_requested", "output": "/home/vscode/.codex/runtime/chronicle_search_index.json", "sessions": 1, "timestamp": "2026-12-16T06:37:12Z"}
+diff --git a/.codex/session_handoff.json b/.codex/session_handoff.json
+index be0e229afc872d4f01d5370d546979841d387162..af18e7e4e6279dbfbd88b18254016b14c335e954 100644
+--- a/.codex/session_handoff.json
++++ b/.codex/session_handoff.json
+@@ -1,10 +1,10 @@
+ {
+   "active_issue": null,
+   "active_pr": 5910,
+-  "branch": "0D_base_",
++  "branch": "main",
+   "checkpoint": {
+-    "checkpoint_id": "cp_20261206_8a8fdaf3",
+-    "path": "/workspaces/_codex_/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261206_8a8fdaf3.json.gz"
++    "checkpoint_id": "cp_20261216_c749e2aa",
++    "path": "/workspaces/_codex_/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261216_c749e2aa.json.gz"
+   },
+   "completed_tasks": [
+     "PR 5909 merged and 0D_base_/main aligned; Node/npm, MCP, keepalive, CLI API, and Cognitive App restarted; session reindexed",
+@@ -15,19 +15,40 @@
+     "Verified clean worktree; live 0D_base_/main sync; PR 5910 remains active; MCP/keepalive available"
+   ],
+   "files": {
+-    "created": [],
++    "created": [
++      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.bundle.tar.gz",
++      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.bundle.tar.gz.sha256",
++      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.git-status.txt",
++      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.manifest.json",
++      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.patch",
++      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.patch.gz"
++    ],
+     "deleted": [],
+     "modified": [
+-      ".codex/campaign_metrics.jsonl"
++      ".codex/aftermath/pda_iterations.jsonl",
++      ".codex/campaign_metrics.jsonl",
++      ".devcontainer/scripts/on-create.sh",
++      ".devcontainer/scripts/post-create.sh",
++      ".devcontainer/scripts/post-start.sh",
++      ".devcontainer/scripts/update-content.sh",
++      ".vscode/settings.json",
++      "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md",
++      "requirements/agent.txt",
++      "scripts/autonomous/copilot_cloud_route.py",
++      "scripts/ci/session_access_probe.py",
++      "scripts/ci/startup_health.py",
++      "tests/autonomous/test_copilot_cloud_route.py",
++      "tests/autonomous/test_user_installers.py",
++      "tests/ci/test_session_access_authority.py"
+     ]
+   },
+-  "generated_at": "2026-12-06T12:47:41Z",
+-  "head": "0ab93d0fe195250a5822512f4c400ecb88d3f7c7",
++  "generated_at": "2026-12-16T06:37:12Z",
++  "head": "3c2489546c2e11e60d4f08aaa3b19052835cd029",
+   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
+-  "objective": "Close active PR 5910 continuation after clean 0D_base publication",
++  "objective": "Prepare verified Codespace closeout and relaunch",
+   "origin_refs": {
+-    "0D_base_": "0ab93d0fe195250a5822512f4c400ecb88d3f7c7",
+-    "main": "4fe7fd21c316f27a20ddb08114e9eb7379cf2059"
++    "0D_base_": "eda73e3c0c71af80b9dfe33953484c50d9f0fa41",
++    "main": "eda73e3c0c71af80b9dfe33953484c50d9f0fa41"
+   },
+   "owner": "mbaetiong",
+   "pending_tasks": [
+@@ -38,8 +59,8 @@
+     "Wait for PR 5910 Copilot Cloud Agent activity; resolve exact-SHA CI/review; preserve protected controls"
+   ],
+   "preservation_bundle": {
+-    "path": null,
+-    "sha256": null
++    "path": "/workspaces/_codex_/.codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.bundle.tar.gz",
++    "sha256": "eed759e2b007ac823511eb620ef457fd5e9365e5b5c2e5e16d7e5bf226d632e5"
+   },
+   "reindex": {
+     "database": "/home/vscode/.vscode-remote/data/User/globalStorage/github.copilot-chat/session-store.db",
+@@ -66,6 +87,14 @@
+         "code": "dirty_worktree",
+         "path": "/workspaces/_codex_"
+       },
++      {
++        "code": "upstream_divergence",
++        "path": "/workspaces/_codex_"
++      },
++      {
++        "code": "repository_process_running",
++        "path": "/workspaces/_codex_"
++      },
+       {
+         "code": "repository_process_running",
+         "path": "/workspaces/_codex_"
+@@ -73,44 +102,54 @@
+       {
+         "code": "repository_process_running",
+         "path": "/workspaces/_codex_"
++      },
++      {
++        "code": "repository_process_running",
++        "path": "/workspaces/_codex_/cognitive_app"
+       }
+     ],
+-    "generated_at": "2026-12-06T12:47:42Z",
++    "generated_at": "2026-12-16T06:37:13Z",
+     "keepalive": {
+       "active": true,
+       "codespace": "glorious-dollop-qgg97744x5whxrx4",
+       "connection": {
+-        "active": false,
++        "active": true,
+         "mode": "codespace_ssh",
+-        "pid": null
++        "pid": 27485
+       },
+-      "elapsed_seconds": 4173,
+-      "heartbeat_at": "2026-12-06T12:46:41Z",
++      "elapsed_seconds": 12572,
++      "heartbeat_at": "2026-12-16T06:36:45Z",
+       "marker": "/home/vscode/.codex/runtime/agent-session.active",
+-      "marker_ttl_seconds": 28800,
+-      "max_duration_seconds": 28800,
++      "marker_ttl_seconds": 43200,
++      "max_duration_seconds": 43200,
+       "overrides_platform_idle_policy": false,
+-      "pid": 3655,
++      "pid": 27483,
+       "platform_idle_timeout_minutes": 30,
+-      "platform_last_used_at": "2026-12-06T05:30:29-06:00",
++      "platform_last_used_at": "2026-12-15T20:18:43-06:00",
+       "platform_note": "Forced-TTY terminal output refreshes inactivity; no platform policy is overridden.",
+       "platform_policy_observed": true,
+       "platform_state": "Available",
+-      "remaining_seconds": 24627,
++      "remaining_seconds": 30628,
+       "running": true,
+       "schema_version": 1,
+       "service": {
+         "http_status": 200,
+         "reachable": true
+       },
+-      "started_at": "2026-12-06T11:37:08Z"
++      "started_at": "2026-12-16T03:07:12Z"
+     },
+     "ready": false,
+     "repository_processes": [
++      {
++        "cwd": "/workspaces/_codex_",
++        "kind": "scripts/autonomous/mcp_server.py",
++        "pid": 4210,
++        "ports": []
++      },
+       {
+         "cwd": "/workspaces/_codex_",
+         "kind": "cognitive_app.src.server.cli_api_server:app",
+-        "pid": 3605,
++        "pid": 27449,
+         "ports": [
+           8765
+         ]
+@@ -118,25 +157,33 @@
+       {
+         "cwd": "/workspaces/_codex_",
+         "kind": "scripts/autonomous/codespace_keepalive.py",
+-        "pid": 3655,
++        "pid": 27483,
+         "ports": []
++      },
++      {
++        "cwd": "/workspaces/_codex_/cognitive_app",
++        "kind": "vite",
++        "pid": 27660,
++        "ports": [
++          5173
++        ]
+       }
+     ],
+     "schema_version": 1,
+     "stashes": 0,
+     "worktrees": [
+       {
+-        "branch": "0D_base_",
++        "branch": "main",
+         "dirty": true,
+         "divergence": {
+           "ahead": 0,
+-          "behind": 0
++          "behind": 1
+         },
+-        "head": "0ab93d0fe195250a5822512f4c400ecb88d3f7c7",
++        "head": "3c2489546c2e11e60d4f08aaa3b19052835cd029",
+         "operation_state": "none",
+         "path": "/workspaces/_codex_",
+-        "status_entries": 1,
+-        "upstream": "origin/0D_base_"
++        "status_entries": 21,
++        "upstream": "origin/main"
+       }
+     ]
+   }
+diff --git a/.devcontainer/scripts/on-create.sh b/.devcontainer/scripts/on-create.sh
+index 06b2541d6437b3b112ca3dd35ac6fd68772b9b2c..7ed5e3fb2f8644363b3447d7a6835c9bf42ab4ca 100755
+--- a/.devcontainer/scripts/on-create.sh
++++ b/.devcontainer/scripts/on-create.sh
+@@ -29,80 +29,104 @@ echo "  User      : $(whoami)"
+ echo "  Python    : $(python --version 2>&1)"
+ echo "══════════════════════════════════════════════════════════"
+
+-# ── APT state repair + update with retry ─────────────────────────────────────
+-# During Codespaces prebuilds the APT lists directory can be missing or have the
+-# wrong permissions, causing apt-get update to fail with:
+-#   E: List directory /var/lib/apt/lists/partial is missing. - Acquire (13: Permission denied)
+-#   onCreateCommand … failed with exit code 100  → prebuild error 1309
+-#
+-# Behaviour is controlled by repository variables (documented in
+-# .codex/CRITICAL_REPOSITORY_VARIABLES.md § "Codespaces Container Setup"):
+-#   CODESPACES_APT_UPDATE_RETRY       (default: true)  — retry update on failure
+-#   CODESPACES_APT_CLEANUP_AGGRESSIVE (default: true)  — purge lists after install
+-APT_UPDATE_RETRY="${CODESPACES_APT_UPDATE_RETRY:-true}"
+-APT_CLEANUP_AGGRESSIVE="${CODESPACES_APT_CLEANUP_AGGRESSIVE:-true}"
+-
+-# Idempotent — safe to run multiple times.  Recreates the APT lists directory
+-# tree with correct permissions and clears any stale cache/locks.  Works in both
+-# root and non-root containers via the $SUDO wrapper resolved above.
+-apt_repair_state() {
+-  $SUDO rm -rf /var/lib/apt/lists/partial
+-  $SUDO mkdir -p /var/lib/apt/lists/partial
+-  $SUDO chmod 0755 /var/lib/apt/lists /var/lib/apt/lists/partial
+-  $SUDO apt-get clean
+-}
+-
+-# Run apt-get update, repairing state and retrying once when retry is enabled.
+-# Logs every attempt and fails explicitly (no silent masking) so genuine
+-# failures (e.g. network down) surface instead of corrupting later steps.
+-apt_update_with_retry() {
+-  local attempt=1 max_attempts
+-  if [ "$APT_UPDATE_RETRY" = "true" ]; then
+-    max_attempts=2
++# ── Native system package setup ──────────────────────────────────────────────
++# Debian/Ubuntu and Alpine Codespaces use different package managers. Keep the
++# lifecycle portable instead of assuming apt-get exists in every devcontainer.
++echo "📦 Installing system packages…"
++if command -v apk >/dev/null 2>&1; then
++  if $SUDO apk update && $SUDO apk add --no-cache \
++      build-base \
++      libffi-dev \
++      openssl-dev \
++      curl \
++      git \
++      git-lfs \
++      jq \
++      make \
++      tree \
++      unzip \
++      sqlite \
++      chromium \
++      libc6-compat \
++      gcompat \
++      nss \
++      nspr \
++      gtk+3.0 \
++      mesa-gbm \
++      dbus-libs \
++      at-spi2-core \
++      libatk-1.0 \
++      libatk-bridge-2.0 \
++      cups-libs \
++      libxkbcommon \
++      alsa-lib \
++      cairo \
++      pango \
++      ttf-freefont \
++      rust \
++      cargo \
++      rustup; then
++    echo "✅ Alpine system packages installed"
+   else
+-    max_attempts=1
++    echo "⚠️  Some Alpine system packages failed to install (non-fatal)." >&2
+   fi
+-  while [ "$attempt" -le "$max_attempts" ]; do
+-    echo "🔄 apt-get update (attempt ${attempt}/${max_attempts})…"
+-    if $SUDO apt-get update -qq; then
+-      return 0
+-    fi
+-    echo "⚠️  apt-get update failed on attempt ${attempt}." >&2
+-    if [ "$attempt" -lt "$max_attempts" ]; then
+-      echo "🛠️  Repairing APT state before retry…"
+-      apt_repair_state
++else
++  # ── APT state repair + update with retry ─────────────────────────────────
++  APT_UPDATE_RETRY="${CODESPACES_APT_UPDATE_RETRY:-true}"
++  APT_CLEANUP_AGGRESSIVE="${CODESPACES_APT_CLEANUP_AGGRESSIVE:-true}"
++
++  apt_repair_state() {
++    $SUDO rm -rf /var/lib/apt/lists/partial
++    $SUDO mkdir -p /var/lib/apt/lists/partial
++    $SUDO chmod 0755 /var/lib/apt/lists /var/lib/apt/lists/partial
++    $SUDO apt-get clean
++  }
++
++  apt_update_with_retry() {
++    local attempt=1 max_attempts
++    if [ "$APT_UPDATE_RETRY" = "true" ]; then
++      max_attempts=2
++    else
++      max_attempts=1
+     fi
+-    attempt=$((attempt + 1))
+-  done
+-  echo "❌ apt-get update failed after ${max_attempts} attempt(s)." >&2
+-  return 1
+-}
++    while [ "$attempt" -le "$max_attempts" ]; do
++      echo "🔄 apt-get update (attempt ${attempt}/${max_attempts})…"
++      if $SUDO apt-get update -qq; then
++        return 0
++      fi
++      echo "⚠️  apt-get update failed on attempt ${attempt}." >&2
++      if [ "$attempt" -lt "$max_attempts" ]; then
++        echo "🛠️  Repairing APT state before retry…"
++        apt_repair_state
++      fi
++      attempt=$((attempt + 1))
++    done
++    echo "❌ apt-get update failed after ${max_attempts} attempt(s)." >&2
++    return 1
++  }
+
+-# ── System packages (mirrors Phase 2: System Dependencies) ───────────────────
+-echo "📦 Installing system packages…"
+-apt_repair_state
+-apt_update_with_retry
++  apt_repair_state
++  apt_update_with_retry
+
+-if $SUDO apt-get install -y --no-install-recommends \
+-    build-essential \
+-    libffi-dev \
+-    libssl-dev \
+-    curl \
+-    git \
+-    git-lfs \
+-    jq \
+-    make \
+-    tree \
+-    unzip \
+-    sqlite3; then
+-  echo "✅ System packages installed"
+-  # Cleanup ONLY after a successful install so a failed run leaves APT state
+-  # intact for inspection / retry.
+-  if [ "$APT_CLEANUP_AGGRESSIVE" = "true" ]; then
+-    $SUDO rm -rf /var/lib/apt/lists/*
++  if $SUDO apt-get install -y --no-install-recommends \
++      build-essential \
++      libffi-dev \
++      libssl-dev \
++      curl \
++      git \
++      git-lfs \
++      jq \
++      make \
++      tree \
++      unzip \
++      sqlite3; then
++    echo "✅ Debian system packages installed"
++    if [ "$APT_CLEANUP_AGGRESSIVE" = "true" ]; then
++      $SUDO rm -rf /var/lib/apt/lists/*
++    fi
++  else
++    echo "⚠️  Some Debian system packages failed to install (non-fatal); leaving APT lists intact." >&2
+   fi
+-else
+-  echo "⚠️  Some system packages failed to install (non-fatal); leaving APT lists intact." >&2
+ fi
+
+ # ── Git LFS (mirrors GIT_LFS_SKIP_SMUDGE baseline — pull only text files) ────
+diff --git a/.devcontainer/scripts/post-create.sh b/.devcontainer/scripts/post-create.sh
+index c493922df6505f8903329d65fef83b2cf604b894..149a31f05ab81bf32030913be5d95b751dc1ba05 100755
+--- a/.devcontainer/scripts/post-create.sh
++++ b/.devcontainer/scripts/post-create.sh
+@@ -188,10 +188,16 @@ echo "  Copilot: $(copilot --version 2>/dev/null | head -1 || echo 'not installe
+ if [ -n "${PYTHON_BIN:-}" ] && [ -x "${PYTHON_BIN}" ]; then
+     "$PYTHON_BIN" scripts/ci/github_app_user_oauth.py --status --json \
+         > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/github_app_oauth_status.json" 2>/dev/null || true
+-    export SESSION_AUTHORITY_ACKNOWLEDGED=true
+-    "$PYTHON_BIN" scripts/autonomous/copilot_cloud_route.py refresh-authority \
+-        > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_authority_refresh.json" 2>&1 || \
++    if "$PYTHON_BIN" scripts/autonomous/copilot_cloud_route.py refresh-authority \
++        > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_authority_refresh.json" 2>&1; then
++        export SESSION_AUTHORITY_ACKNOWLEDGED=true
++    else
++        unset SESSION_AUTHORITY_ACKNOWLEDGED
++        if [ -f "$HOME/.codex_env" ]; then
++            sed -i '/^export SESSION_AUTHORITY_ACKNOWLEDGED=true$/d' "$HOME/.codex_env"
++        fi
+         echo "  ⚠️  Codespace authority refresh degraded"
++    fi
+ fi
+ echo "  ruff   : $(ruff --version 2>/dev/null || echo 'not installed')"
+ python3 -c "from codex.auth.github_app import GitHubApp; print('  auth.github_app: ✅ importable')" 2>/dev/null || \
+@@ -226,7 +232,8 @@ if [ "$needs_build" = "true" ]; then
+     python -m venv "${AGENT_VENV}"
+     "${AGENT_VENV}/bin/pip" install --cache-dir ~/.cache/pip -U pip setuptools wheel --quiet
+     "${AGENT_VENV}/bin/pip" install --cache-dir ~/.cache/pip -r "${AGENT_REQ}" --quiet
+-    "${AGENT_VENV}/bin/pip" install --cache-dir ~/.cache/pip -e ".[dev]" --no-deps --quiet
++    "${AGENT_VENV}/bin/pip" install --cache-dir ~/.cache/pip -e "${WORKSPACE}/packages/contracts" --quiet
++    "${AGENT_VENV}/bin/pip" install --cache-dir ~/.cache/pip -e ".[dev]" --quiet
+     echo "${CURRENT_HASH}" > "${AGENT_STAMP}"
+     echo "  Agent venv built ✅"
+ fi
+diff --git a/.devcontainer/scripts/post-start.sh b/.devcontainer/scripts/post-start.sh
+index 5f290f69cb998915d3d03802a7a0639ce98cc3a2..7d984dc157aa4d42021f9ef98243173f9c85fd7f 100755
+--- a/.devcontainer/scripts/post-start.sh
++++ b/.devcontainer/scripts/post-start.sh
+@@ -80,10 +80,16 @@ if [ -x "${WORKSPACE}/.venv/bin/python" ]; then
+     fi
+     chmod 0600 "${OAUTH_STATUS_FILE}" 2>/dev/null || true
+
+-    export SESSION_AUTHORITY_ACKNOWLEDGED=true
+-    "$PYTHON_BIN" scripts/autonomous/copilot_cloud_route.py refresh-authority \
+-        > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_authority_refresh.json" 2>&1 || \
++    if "$PYTHON_BIN" scripts/autonomous/copilot_cloud_route.py refresh-authority \
++        > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_authority_refresh.json" 2>&1; then
++        export SESSION_AUTHORITY_ACKNOWLEDGED=true
++    else
++        unset SESSION_AUTHORITY_ACKNOWLEDGED
++        if [ -f "$HOME/.codex_env" ]; then
++            sed -i '/^export SESSION_AUTHORITY_ACKNOWLEDGED=true$/d' "$HOME/.codex_env"
++        fi
+         echo "  ⚠️  Codespace authority refresh degraded"
++    fi
+ fi
+
+ # Idempotently configure persistent SSH commit signing.
+@@ -291,7 +297,6 @@ else
+     echo "  ℹ️  Codespace keepalive disabled or local non-Codespace environment"
+ fi
+
+-export SESSION_AUTHORITY_ACKNOWLEDGED=true
+ "$PYTHON_BIN" scripts/autonomous/codespace_runtime_setup.py --apply-platform-limits --json \
+     > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_runtime_setup.json" 2>&1 || \
+     echo "  ⚠️  Codespace runtime setup validation degraded"
+diff --git a/.devcontainer/scripts/update-content.sh b/.devcontainer/scripts/update-content.sh
+index 428b94419fe61f230288d60f372da1a1a9637ad8..5595eae6284ab2519c6d72525f45bfb5b6f3abcc 100755
+--- a/.devcontainer/scripts/update-content.sh
++++ b/.devcontainer/scripts/update-content.sh
+@@ -69,7 +69,7 @@ fi
+ # ── pre-commit hooks ─────────────────────────────────────────────────────────
+ if [ -f .pre-commit-config.yaml ] && [ -x "${VENV}/bin/pre-commit" ]; then
+     echo "🔗 Installing pre-commit hooks…"
+-    "${VENV}/bin/pre-commit" install --install-hooks --quiet || true
++    "${VENV}/bin/pre-commit" install --install-hooks || true
+     echo "✅ pre-commit hooks installed"
+ fi
+
+diff --git a/.vscode/settings.json b/.vscode/settings.json
+index 4c13ef302dc2d7d6e7f0c1da375d66ea907ef7c0..533b7073641f7f177b5755fe5c5a421d13bf0ab8 100644
+--- a/.vscode/settings.json
++++ b/.vscode/settings.json
+@@ -5,7 +5,13 @@
+   ],
+   "github.copilot.chat.localIndex.enabled": true,
+   "chat.mcp.autostart": "newAndOutdated",
+-  "chat.mcp.discovery.enabled": true,
++  "chat.mcp.discovery.enabled": false,
+   "python.analysis.typeCheckingMode": "basic",
+   "ruff.lint.args": [
+     "--config=${workspaceFolder}/pyproject.toml"
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 12e4ec40671cca8ce8884d1fcdce9f4b76615b87..0d422cd283dd485baca5ce60ce389e1ba4768aa7 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,9 @@ # Changelog
+
+ ## [Unreleased]
+
++### Fixed (auto-update — PR #5930)
++- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5930 (SHA `3c2489546c2e11e60d4f08aaa3b19052835cd029`) at 2026-12-16T06:38:58Z [auto-generated]
++
+ ### Fixed - PR #5919 unresolved-thread remediation (2026-12-14)
+ - Added explicit `actions: write` permission to the Agent Token Delegation dispatch job.
+ - Added targeted duplicate-test cleanup and live-head closeout validation coverage.
+diff --git a/docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md b/docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md
+index 01e3bdcd2dc77643d1431b801e0070c06b6ba5f9..dcfbf23b49700e17de402a631431db8bc6ca8dc7 100644
+--- a/docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md
++++ b/docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md
+@@ -27286,3 +27286,97 @@ ### Impact Score
+ - Deferral Language Gate: 0 violations (auto-entry uses no deferral language)
+
+ ---
++
++## SESSION SUMMARY — 2026-12-16T06:37:10Z SESSION AUTO [auto-generated] (CI Auto-Fix — PR #unknown)
++
++### Pre-flight Checklist (§0 CODEBASE_AGENCY_POLICY.md)
++- [x] **0a.** Bot-posted comments reviewed (REQ per §0) — auto-fix session; no open threads at trigger time ✅
++- [x] **0b.** Failing CI checks reviewed — REQ-4/REQ-5 detected missing doc updates; auto-fix applied ✅
++- [x] **1.** `docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md` — auto-updated by `session_wrapup_autofix.py` ✅
++- [x] **2.** CI failure patterns reviewed via cognitive-preflight gate ✅
++- [x] **3.** `.gitignore` — `!.codex/agent_auth_session.json` confirmed allowed ✅
++- [x] **4.** Priority: REQ-4/REQ-5 compliance — accountability report and CHANGELOG gates ✅
++- [x] **5.** Self-healing mechanism — auto-fix triggered by Agent Token Delegation gate ✅
++- [x] **6.** `.codex/CODEBASE_AGENCY_POLICY.md` followed ✅
++
++### Work Completed (Auto-generated)
++1. **REQ-4 compliance** — `docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md` was not
++   touched in the last commit of PR #unknown (SHA: `3c2489546c2e11e60d4f08aaa3b19052835cd029`). This entry was
++   automatically generated by `scripts/ci/session_wrapup_autofix.py` to satisfy the
++   Cognitive Pre-flight REQ-4 gate.
++2. **Trigger** — Agent Token Delegation was enabled with `COPILOT_AGENT_AUTH_ENABLED`;
++   the cognitive-preflight gate detected a missing accountability report update and
++   invoked this self-healing script automatically.
++3. **Run URL** — N/A
++4. **§0 compliance** — Per CODEBASE_AGENCY_POLICY.md §0, this auto-fix session began by
++   reviewing all bot-posted comments and failing CI checks before applying changes.
++
++### Root-Cause Note
++The recurring "accountability report not updated" failure (Cognitive Pre-flight REQ-4)
++occurs when a commit is pushed that does not include an update to this file.  The
++self-healing mechanism in `agent-auth-delegation.yml` now catches this pattern and
++auto-commits a minimal session entry, closing the gap between agent session commits
++and the CI gate requirement.
++
++### Lessons Learned
++- EVERY commit pushed on a PR with Agent Token Delegation enabled MUST touch this file.
++- Per §0 of CODEBASE_AGENCY_POLICY.md: EVERY session MUST begin by reviewing ALL
++  bot-posted comments and ALL failing CI checks before making any file changes.
++- The `session_wrapup_autofix.py` script provides a safety net but the preferred
++  approach is for the agent session to update this file explicitly before committing.
++- Auto-entries are clearly tagged `[auto-generated]` so they are distinguishable
++  from genuine session summaries written by the agent.
++
++### Impact Score
++- Files auto-fixed: up to 2 (`docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md`, `CHANGELOG.md`)
++- CI gates unblocked: REQ-4, REQ-5
++- Deferral Language Gate: 0 violations (auto-entry uses no deferral language)
++
++---
++
++## SESSION SUMMARY — 2026-12-16T06:38:58Z SESSION AUTO [auto-generated] (CI Auto-Fix — PR #5930)
++
++### Pre-flight Checklist (§0 CODEBASE_AGENCY_POLICY.md)
++- [x] **0a.** Bot-posted comments reviewed (REQ per §0) — auto-fix session; no open threads at trigger time ✅
++- [x] **0b.** Failing CI checks reviewed — REQ-4/REQ-5 detected missing doc updates; auto-fix applied ✅
++- [x] **1.** `docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md` — auto-updated by `session_wrapup_autofix.py` ✅
++- [x] **2.** CI failure patterns reviewed via cognitive-preflight gate ✅
++- [x] **3.** `.gitignore` — `!.codex/agent_auth_session.json` confirmed allowed ✅
++- [x] **4.** Priority: REQ-4/REQ-5 compliance — accountability report and CHANGELOG gates ✅
++- [x] **5.** Self-healing mechanism — auto-fix triggered by Agent Token Delegation gate ✅
++- [x] **6.** `.codex/CODEBASE_AGENCY_POLICY.md` followed ✅
++
++### Work Completed (Auto-generated)
++1. **REQ-4 compliance** — `docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md` was not
++   touched in the last commit of PR #5930 (SHA: `3c2489546c2e11e60d4f08aaa3b19052835cd029`). This entry was
++   automatically generated by `scripts/ci/session_wrapup_autofix.py` to satisfy the
++   Cognitive Pre-flight REQ-4 gate.
++2. **Trigger** — Agent Token Delegation was enabled with `COPILOT_AGENT_AUTH_ENABLED`;
++   the cognitive-preflight gate detected a missing accountability report update and
++   invoked this self-healing script automatically.
++3. **Run URL** — N/A
++4. **§0 compliance** — Per CODEBASE_AGENCY_POLICY.md §0, this auto-fix session began by
++   reviewing all bot-posted comments and failing CI checks before applying changes.
++
++### Root-Cause Note
++The recurring "accountability report not updated" failure (Cognitive Pre-flight REQ-4)
++occurs when a commit is pushed that does not include an update to this file.  The
++self-healing mechanism in `agent-auth-delegation.yml` now catches this pattern and
++auto-commits a minimal session entry, closing the gap between agent session commits
++and the CI gate requirement.
++
++### Lessons Learned
++- EVERY commit pushed on a PR with Agent Token Delegation enabled MUST touch this file.
++- Per §0 of CODEBASE_AGENCY_POLICY.md: EVERY session MUST begin by reviewing ALL
++  bot-posted comments and ALL failing CI checks before making any file changes.
++- The `session_wrapup_autofix.py` script provides a safety net but the preferred
++  approach is for the agent session to update this file explicitly before committing.
++- Auto-entries are clearly tagged `[auto-generated]` so they are distinguishable
++  from genuine session summaries written by the agent.
++
++### Impact Score
++- Files auto-fixed: up to 2 (`docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md`, `CHANGELOG.md`)
++- CI gates unblocked: REQ-4, REQ-5
++- Deferral Language Gate: 0 violations (auto-entry uses no deferral language)
++
++---
+diff --git a/requirements/agent.txt b/requirements/agent.txt
+index 804d646f84b2a53ecac492fffc5e80fa018568a6..35947a52255a56a73f065d12527d6a9d0686af5f 100644
+--- a/requirements/agent.txt
++++ b/requirements/agent.txt
+@@ -60,6 +60,8 @@ pyyaml>=6.0
+ requests>=2.34.2
+ httpx>=0.27
+ pydantic>=2.13.4
++cryptography>=50.0.1,<51.0.0
++bcrypt>=5.0.0,<6.0.0
+
+ # ── Auth / GitHub App ─────────────────────────────────────────────────────────
+ pyjwt[crypto]>=2.13.0    # GitHub App JWT minting (RS256); keep aligned to current secure baseline
+diff --git a/scripts/autonomous/copilot_cloud_route.py b/scripts/autonomous/copilot_cloud_route.py
+index ad278c8563fa145c0260ac15c673b75eae868a3b..c1b62cedda4101530cc0f5b88e5e86fef553b53b 100644
+--- a/scripts/autonomous/copilot_cloud_route.py
++++ b/scripts/autonomous/copilot_cloud_route.py
+@@ -22,11 +22,11 @@
+     resolve_credential,
+     run_gh,
+ )
+-from scripts.ci.copilot_agent_task import (  # noqa: E402
++from scripts.ci.copilot_agent_task import (
+     kill_switch_engaged,
+-    preflight as agent_task_preflight,
+-    validate_branch_pair,
+ )
++from scripts.ci.copilot_agent_task import preflight as agent_task_preflight  # noqa: E402
++from scripts.ci.copilot_agent_task import validate_branch_pair
+
+ REPOSITORY = "Aries-Serpent/_codex_"
+ SESSION_CHAIN_WORKFLOW = "copilot-session-chain.yml"
+@@ -223,12 +223,8 @@ def preflight() -> dict[str, Any]:
+                     "user_token_present": bool(parsed.get("user_token_present")),
+                     "refresh_token_present": bool(parsed.get("refresh_token_present")),
+                     "access_token_valid": bool(parsed.get("access_token_valid")),
+-                    "access_token_source": str(
+-                        parsed.get("access_token_source", "none")
+-                    ),
+-                    "refresh_token_source": str(
+-                        parsed.get("refresh_token_source", "none")
+-                    ),
++                    "access_token_source": str(parsed.get("access_token_source", "none")),
++                    "refresh_token_source": str(parsed.get("refresh_token_source", "none")),
+                 }
+                 break
+
+@@ -397,6 +393,23 @@ def post_copilot_comment(args: argparse.Namespace) -> dict[str, Any]:
+
+
+ def refresh_authority() -> dict[str, Any]:
++    os.environ.pop("SESSION_AUTHORITY_ACKNOWLEDGED", None)
++    profile = Path.home() / ".codex_env"
++    try:
++        existing = profile.read_text(encoding="utf-8") if profile.is_file() else ""
++        surviving = [
++            line
++            for line in existing.splitlines()
++            if line != "export SESSION_AUTHORITY_ACKNOWLEDGED=true"
++        ]
++        profile.parent.mkdir(parents=True, exist_ok=True)
++        profile.write_text(
++            "\n".join(surviving) + ("\n" if surviving else ""),
++            encoding="utf-8",
++        )
++    except OSError:
++        pass
++
+     probe = run_local(
+         [
+             sys.executable,
+@@ -416,11 +429,14 @@ def refresh_authority() -> dict[str, Any]:
+
+     runtime_packet = ROOT / ".codex" / "runtime" / "session_startup_packet.json"
+     runtime_packet.parent.mkdir(parents=True, exist_ok=True)
++    runtime_manifest = ROOT / ".codex" / "runtime" / "session_access_manifest.json"
+     refresh_packet = run_local(
+         [
+             sys.executable,
+             "-m",
+             "scripts.ci.startup_health",
++            "--manifest",
++            str(runtime_manifest),
+             "--output",
+             str(runtime_packet),
+         ],
+diff --git a/scripts/ci/session_access_probe.py b/scripts/ci/session_access_probe.py
+index f725e303d5ce08582c8563995d4d626401741b15..47ad7fb6dbaecc473d5c2e980c6b8f3af0c6f0f9 100644
+--- a/scripts/ci/session_access_probe.py
++++ b/scripts/ci/session_access_probe.py
+@@ -89,6 +89,47 @@
+ AUTHORITY_JSON_PATH = REPO_ROOT / ".codex" / "session_authority.json"
+ AUTHORITY_MARKDOWN_PATH = REPO_ROOT / ".codex" / "session_authority.md"
+
++
++def runtime_dir() -> Path:
++    configured = os.environ.get("CODEX_RUNTIME_DIR")
++    if configured:
++        return Path(configured)
++    return Path.home() / ".codex" / "runtime"
++
++
++def write_runtime_context(manifest: AccessManifest) -> None:
++    """Write authority evidence only to runtime storage, never tracked sinks."""
++
++    def serialize(obj: Any) -> Any:
++        if hasattr(obj, "__dataclass_fields__"):
++            return {key: serialize(value) for key, value in asdict(obj).items()}
++        if isinstance(obj, list):
++            return [serialize(value) for value in obj]
++        return obj
++
++    authority = manifest.authority
++    authority_payload = {
++        "generated_at": manifest.generated_at,
++        "repository": manifest.repo,
++        "branch": manifest.branch,
++        "head_sha": manifest.head_sha,
++        "recommended_method": manifest.recommended_method,
++        "authority": asdict(authority) if authority is not None else None,
++    }
++
++    runtime_dirs = {runtime_dir(), REPO_ROOT / ".codex" / "runtime"}
++    for runtime_dir_path in runtime_dirs:
++        runtime_dir_path.mkdir(parents=True, exist_ok=True)
++        (runtime_dir_path / "session_access_manifest.json").write_text(
++            json.dumps(serialize(manifest), indent=2) + "\n",
++            encoding="utf-8",
++        )
++        (runtime_dir_path / "session_authority.json").write_text(
++            json.dumps(authority_payload, indent=2, sort_keys=True) + "\n",
++            encoding="utf-8",
++        )
++
++
+ # CodeQL paths — configurable via env so CI images with different layouts work.
+ # Fallback: auto-detect with shutil.which("codeql") in _probe_codeql().
+ CODEQL_CLI_PATH = os.environ.get(
+@@ -1243,7 +1284,9 @@ def main() -> int:
+     # Write all sinks
+     write_github_env(manifest)
+     write_step_summary(manifest)
+-    if not args.runtime_only:
++    if args.runtime_only:
++        write_runtime_context(manifest)
++    else:
+         write_manifest_json(manifest)
+         write_authority_context(manifest)
+         write_startup_packet(manifest)
+diff --git a/scripts/ci/startup_health.py b/scripts/ci/startup_health.py
+index 67fee387bb1461b4207d1edf4a9e38e298404708..e1b99dc7db9e5d21403e5962c88c877e0ad528f4 100644
+--- a/scripts/ci/startup_health.py
++++ b/scripts/ci/startup_health.py
+@@ -421,6 +421,7 @@ def validate_packet(packet: dict, *, require_fresh_authority: bool = True) -> No
+ def main(argv: list[str] | None = None) -> int:
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument("--output", type=Path, default=PACKET)
++    parser.add_argument("--manifest", type=Path, default=MANIFEST)
+     actions = parser.add_mutually_exclusive_group()
+     actions.add_argument("--validate", action="store_true")
+     actions.add_argument("--refresh-context", action="store_true")
+@@ -444,7 +445,15 @@ def main(argv: list[str] | None = None) -> int:
+         refresh_cdx_context(packet)
+         packet.update(build_maintainer_context())
+     else:
+-        packet = build_packet()
++        manifest_payload: dict[str, Any] = {}
++        if args.manifest.is_file():
++            try:
++                parsed = json.loads(args.manifest.read_text(encoding="utf-8"))
++                if isinstance(parsed, dict):
++                    manifest_payload = parsed
++            except (OSError, json.JSONDecodeError):
++                manifest_payload = {}
++        packet = build_packet(manifest_payload)
+     validate_packet(packet, require_fresh_authority=not args.refresh_context)
+     args.output.write_text(json.dumps(packet, indent=2) + "\n", encoding="utf-8")
+     gh_env = os.environ.get("GITHUB_ENV")
+diff --git a/tests/autonomous/test_copilot_cloud_route.py b/tests/autonomous/test_copilot_cloud_route.py
+index 97788424d14523c7e512bb9028b5c1ef969efc9d..fb1d58b9753e732e58545c09140beeac3348f070 100644
+--- a/tests/autonomous/test_copilot_cloud_route.py
++++ b/tests/autonomous/test_copilot_cloud_route.py
+@@ -3,6 +3,7 @@
+ from __future__ import annotations
+
+ import json
++import os
+ import types
+ from typing import Any
+
+@@ -32,12 +33,41 @@ def test_refresh_authority_targets_runtime_packet(
+     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+ ) -> None:
+     monkeypatch.setattr(route, "ROOT", tmp_path)
+-    monkeypatch.setattr(route, "run_local", lambda args, timeout=30.0: {"ok": True})
++    observed: dict[str, Any] = {}
++
++    def fake_run(args: list[str], timeout: float = 30.0) -> dict[str, Any]:
++        observed.setdefault("calls", []).append(args)
++        return {"ok": True}
++
++    monkeypatch.setattr(route, "run_local", fake_run)
+
+     report = route.refresh_authority()
+
+     assert report["ok"] is True
+     assert report["packet_validated"] is True
++    probe_call = observed["calls"][0]
++    assert "--require-authority" in probe_call
++    assert "--runtime-only" in probe_call
++    startup_call = observed["calls"][1]
++    assert "--manifest" in startup_call
++    assert "session_access_manifest.json" in startup_call[startup_call.index("--manifest") + 1]
++
++
++def test_refresh_authority_failure_removes_persisted_acknowledgment(
++    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
++) -> None:
++    monkeypatch.setattr(route, "ROOT", tmp_path)
++    monkeypatch.setattr(route.Path, "home", lambda: tmp_path)
++    profile = tmp_path / ".codex_env"
++    profile.write_text("export SESSION_AUTHORITY_ACKNOWLEDGED=true\n", encoding="utf-8")
++    monkeypatch.setenv("SESSION_AUTHORITY_ACKNOWLEDGED", "true")
++    monkeypatch.setattr(route, "run_local", lambda args, timeout=30.0: {"ok": False})
++
++    report = route.refresh_authority()
++
++    assert report["ok"] is False
++    assert "SESSION_AUTHORITY_ACKNOWLEDGED" not in os.environ
++    assert "SESSION_AUTHORITY_ACKNOWLEDGED=true" not in profile.read_text(encoding="utf-8")
+
+
+ def test_session_chain_dry_run_returns_command_without_dispatch(
+diff --git a/tests/autonomous/test_user_installers.py b/tests/autonomous/test_user_installers.py
+index 21a8859b1e9fd47f01e6e3865706106ed14eba74..4e6aa661c7e51148d2dc0f8390dba1a234448649 100644
+--- a/tests/autonomous/test_user_installers.py
++++ b/tests/autonomous/test_user_installers.py
+@@ -21,6 +21,7 @@
+ POST_START = ROOT / ".devcontainer" / "scripts" / "post-start.sh"
+ POST_CREATE = ROOT / ".devcontainer" / "scripts" / "post-create.sh"
+ UPDATE_CONTENT = ROOT / ".devcontainer" / "scripts" / "update-content.sh"
++ON_CREATE = ROOT / ".devcontainer" / "scripts" / "on-create.sh"
+
+
+ def write_executable(path: Path, content: str) -> None:
+@@ -182,7 +183,11 @@ def test_post_create_reports_copilot_cli_and_oauth_status() -> None:
+     script = POST_CREATE.read_text(encoding="utf-8")
+     assert "Copilot:" in script or "copilot --version" in script
+     assert "github_app_user_oauth.py --status --json" in script
+-    assert "copilot_cloud_route.py refresh-authority" in script
++    refresh_index = script.index("copilot_cloud_route.py refresh-authority")
++    ack_index = script.index("export SESSION_AUTHORITY_ACKNOWLEDGED=true")
++    assert ack_index > refresh_index
++    assert "unset SESSION_AUTHORITY_ACKNOWLEDGED" in script
++    assert "sed -i '/^export SESSION_AUTHORITY_ACKNOWLEDGED=true$/d'" in script
+
+
+ def test_portable_playwright_launcher_resolves_cache_layout(tmp_path: Path) -> None:
+@@ -235,7 +240,11 @@ def test_post_start_refreshes_expired_oauth_state() -> None:
+     script = POST_START.read_text(encoding="utf-8")
+
+     assert "github_app_user_oauth.py --status --json" in script
+-    assert "copilot_cloud_route.py refresh-authority" in script
++    refresh_index = script.index("copilot_cloud_route.py refresh-authority")
++    ack_index = script.index("export SESSION_AUTHORITY_ACKNOWLEDGED=true")
++    assert ack_index > refresh_index
++    assert "unset SESSION_AUTHORITY_ACKNOWLEDGED" in script
++    assert "sed -i '/^export SESSION_AUTHORITY_ACKNOWLEDGED=true$/d'" in script
+     assert "github_app_user_oauth.py --refresh --sync-codespaces --json" in script
+     assert "github_app_oauth_status.json" in script
+     assert 'd.get("refresh_token_present")' in script
+@@ -253,8 +262,8 @@ def test_cognitive_app_vite_uses_authoritative_5173_default() -> None:
+ def test_post_create_defers_cognitive_app_install_without_npm() -> None:
+     script = POST_CREATE.read_text(encoding="utf-8")
+
+-    assert 'if command -v npm >/dev/null 2>&1; then' in script
+-    assert 'npm unavailable; Cognitive App dependency install deferred' in script
++    assert "if command -v npm >/dev/null 2>&1; then" in script
++    assert "npm unavailable; Cognitive App dependency install deferred" in script
+
+
+ def test_bootstrap_secret_is_explicitly_ignored() -> None:
+@@ -278,9 +287,12 @@ def test_post_start_uses_configurable_bind_and_secret_files() -> None:
+     assert 'UI_BOOTSTRAP_BROWSER_FILE="${CODEX_RUNTIME_DIR}/ui_bootstrap_browser"' in script
+     assert 'printf \'%s\' "$UI_BOOTSTRAP_BROWSER" > "$UI_BOOTSTRAP_BROWSER_FILE"' in script
+     assert 'printf \'%s\' "$UI_BOOTSTRAP_MCP" > "${WORKSPACE}/.codex/ui_bootstrap_mcp"' in script
+-    assert 'chmod 0600 "$UI_BOOTSTRAP_BROWSER_FILE" "$UI_BOOTSTRAP_MCP_FILE" "${WORKSPACE}/.codex/ui_bootstrap_mcp"' in script
+-    assert 'install_node_user.sh' in script
+-    assert '${HOME}/.local/opt/codex-node/bin' in script
++    assert (
++        'chmod 0600 "$UI_BOOTSTRAP_BROWSER_FILE" "$UI_BOOTSTRAP_MCP_FILE" "${WORKSPACE}/.codex/ui_bootstrap_mcp"'
++        in script
++    )
++    assert "install_node_user.sh" in script
++    assert "${HOME}/.local/opt/codex-node/bin" in script
+     assert "UI launch fragment: #codex_ui_bootstrap=${UI_BOOTSTRAP_BROWSER}" not in script
+     assert (
+         'CODEX_ALLOWED_ORIGINS="${CODEX_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}"'
+@@ -294,6 +306,13 @@ def test_post_start_uses_configurable_bind_and_secret_files() -> None:
+     assert 'CODESPACE_REPORT="${CODEX_RUNTIME_DIR}/copilot-agent-environment-report.txt"' in script
+
+
++def test_update_content_precommit_install_uses_supported_options() -> None:
++    script = UPDATE_CONTENT.read_text(encoding="utf-8")
++
++    assert 'pre-commit" install --install-hooks' in script
++    assert 'pre-commit" install --install-hooks --quiet' not in script
++
++
+ def test_python_dependencies_are_restored_from_authoritative_lock() -> None:
+     script = UPDATE_CONTENT.read_text(encoding="utf-8")
+     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+@@ -308,6 +327,14 @@ def test_python_dependencies_are_restored_from_authoritative_lock() -> None:
+     assert any(dependency.startswith("python-multipart") for dependency in brain_api)
+
+
++def test_post_create_installs_agent_contracts_and_resolves_dependencies() -> None:
++    script = POST_CREATE.read_text(encoding="utf-8")
++
++    assert "packages/contracts" in script
++    assert 'pip" install --cache-dir ~/.cache/pip -e ".[dev]"' in script
++    assert "--no-deps" not in script
++
++
+ def test_generated_auth_status_uses_runtime_storage() -> None:
+     script = (ROOT / ".devcontainer" / "scripts" / "post-create.sh").read_text(encoding="utf-8")
+
+@@ -324,6 +351,19 @@ def test_frontend_dependencies_are_installed_before_chromium_setup() -> None:
+     assert script.index("npm --prefix cognitive_app ci") < script.index("install_chromium_user.sh")
+
+
++def test_on_create_supports_alpine_and_debian_package_managers() -> None:
++    script = ON_CREATE.read_text(encoding="utf-8")
++
++    assert "command -v apk" in script
++    assert "apk add --no-cache" in script
++    assert "apt-get install" in script
++    assert "chromium" in script
++    assert "libc6-compat" in script
++    assert "gtk+3.0" in script
++    assert "at-spi2-core" in script
++    assert "libatk-bridge-2.0" in script
++
++
+ def test_node_installer_uses_supported_feature_runtime_without_apk(tmp_path: Path) -> None:
+     home = tmp_path / "home"
+     feature_bin = tmp_path / "feature-bin"
+@@ -490,7 +530,8 @@ def test_node_fallback_rejects_checksum_mismatch_without_network(tmp_path: Path)
+         or "WARNING" in result.stdout
+         or "refusing incompatible glibc" in result.stderr
+     )
+-    assert curl_log.exists()
++    assert "refusing incompatible glibc Node fallback" in result.stderr
++    assert not curl_log.exists()
+     assert not (home / ".local" / "opt" / "codex-node" / "bin" / "node").exists()
+
+
+@@ -509,6 +550,9 @@ def test_chromium_installer_uses_pinned_playwright_revision(tmp_path: Path) -> N
+     env = os.environ | {
+         "HOME": str(home),
+         "CODESPACE_VSCODE_FOLDER": str(workspace),
++        "PLAYWRIGHT_BROWSERS_PATH": str(home / ".cache" / "ms-playwright"),
++        "CODEX_CHROMIUM_EXECUTABLE": "",
++        "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH": "",
+         "PATH": "/usr/bin:/bin",
+     }
+
+@@ -574,6 +618,9 @@ def test_chromium_installer_bootstraps_missing_playwright_browser(tmp_path: Path
+     env = os.environ | {
+         "HOME": str(home),
+         "CODESPACE_VSCODE_FOLDER": str(workspace),
++        "PLAYWRIGHT_BROWSERS_PATH": str(home / ".cache" / "ms-playwright"),
++        "CODEX_CHROMIUM_EXECUTABLE": "",
++        "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH": "",
+         "CODEX_NODE_FEATURE_BIN": str(feature_bin / "node"),
+         "INSTALL_LOG": str(install_log),
+         "PATH": "/usr/bin:/bin",
+diff --git a/tests/ci/test_session_access_authority.py b/tests/ci/test_session_access_authority.py
+index bc04fed7be52adaa2f7cbc4973c336aaf3bed0bf..349863494c1030639ea14a4cf023e5da14a9bc34 100644
+--- a/tests/ci/test_session_access_authority.py
++++ b/tests/ci/test_session_access_authority.py
+@@ -1,8 +1,8 @@
+ import json
+ import subprocess
+ from dataclasses import asdict
+-from urllib.error import URLError
+ from unittest.mock import Mock
++from urllib.error import URLError
+
+ from scripts.ci import session_access_probe as probe
+ from scripts.ci._token_resolver import CredentialResolution
+@@ -101,6 +101,43 @@ def request(url: str, token: str, timeout: int):
+     assert len(calls) == 1
+
+
++def test_runtime_only_authority_context_never_touches_tracked_sinks(monkeypatch, tmp_path) -> None:
++    monkeypatch.setenv("CODEX_RUNTIME_DIR", str(tmp_path / "runtime"))
++
++    manifest = probe.AccessManifest(
++        generated_at="2026-12-16T00:00:00Z",
++        session_sha="f" * 40,
++        branch="main",
++        repo="Aries-Serpent/_codex_",
++        rest=probe.MethodStatus(False, "fixture"),
++        graphql=probe.MethodStatus(False, "fixture"),
++        gh_cli=probe.MethodStatus(False, "fixture"),
++        codeql_cli=probe.MethodStatus(False, "fixture"),
++        playwright=probe.MethodStatus(False, "fixture"),
++        scanning_api=probe.MethodStatus(False, "fixture"),
++        mcp_github=probe.MethodStatus(False, "fixture"),
++        authority=probe.AuthorityManifest(
++            observed_at="2026-12-16T00:00:00Z",
++            fresh_until="2026-12-16T00:05:00Z",
++            freshness_ttl_seconds=300,
++            selected_actor="owner",
++            selected_source="CODEX_MASTER_KEY",
++        ),
++    )
++
++    probe.write_runtime_context(manifest)
++
++    runtime_manifest = tmp_path / "runtime" / "session_access_manifest.json"
++    runtime_authority = tmp_path / "runtime" / "session_authority.json"
++    assert runtime_manifest.is_file()
++    assert runtime_authority.is_file()
++    assert json.loads(runtime_manifest.read_text())["branch"] == "main"
++    assert (
++        json.loads(runtime_authority.read_text())["authority"]["selected_source"]
++        == "CODEX_MASTER_KEY"
++    )
++
++
+ def test_authority_manifest_accepts_installation_token_without_user_identity() -> None:
+     def request(url: str, token: str, timeout: int):
+         if url.endswith("/user"):
