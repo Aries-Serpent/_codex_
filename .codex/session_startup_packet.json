@@ -17,7 +17,7 @@
     "branch": "copilot/codespace-closeout-20261216",
     "active_task_id": null,
     "active_pr_number": null,
-    "head_sha": "c1ff90d7ba9ca9718f226b28619d1822fd1e74bd",
+    "head_sha": "af706109ef485c60ea900f8a5b6b99119ce941c3",
     "authority": {
       "observed_at": "2026-12-18T10:49:29Z",
       "freshness_ttl_seconds": 300,
