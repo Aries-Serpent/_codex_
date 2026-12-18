@@ -47,11 +47,14 @@ def mcp_config_report() -> dict[str, Any]:
     missing = [name for name in REQUIRED_MCP_SERVERS if name not in servers]
     misconfigured: list[str] = []
     github = servers.get("github")
-    if isinstance(github, dict):
-        headers = github.get("headers")
-        authorization = headers.get("Authorization") if isinstance(headers, dict) else None
-        if authorization != "Bearer ${env:CODEX_GITHUB_MCP_TOKEN}":
-            misconfigured.append("github_authorization")
+    if "github" in servers:
+        if not isinstance(github, dict):
+            misconfigured.append("github_not_object")
+        else:
+            headers = github.get("headers")
+            authorization = headers.get("Authorization") if isinstance(headers, dict) else None
+            if authorization != "Bearer ${env:CODEX_GITHUB_MCP_TOKEN}":
+                misconfigured.append("github_authorization")
     return {
         "ok": not missing and not misconfigured,
         "path": str(path),

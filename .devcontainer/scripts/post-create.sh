@@ -53,7 +53,7 @@ if [ -n "\${LD_LIBRARY_PATH:-}" ]; then
 else
     export LD_LIBRARY_PATH="${HOME}/.local/portable-root/usr/lib/pulseaudio:${HOME}/.local/portable-root/usr/lib:${HOME}/.local/portable-root/lib"
 fi
-export CODEX_GITHUB_MCP_TOKEN="${CODEX_GITHUB_MCP_TOKEN:-${GITHUB_TOKEN:-}}"
+export CODEX_GITHUB_MCP_TOKEN="\${CODEX_GITHUB_MCP_TOKEN:-\${GITHUB_TOKEN:-}}"
 export NODE_ICU_DATA="${NODE_ICU_DATA:-${HOME}/.local/portable-root/usr/share/icu/76.1}"
 export CODEX_CLI_API_URL="http://localhost:8765"
 export COPILOT_CLI_BASE_URL="http://localhost:8765"

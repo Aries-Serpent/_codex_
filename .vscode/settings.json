@@ -5,7 +5,13 @@
   ],
   "github.copilot.chat.localIndex.enabled": true,
   "chat.mcp.autostart": "newAndOutdated",
-  "chat.mcp.discovery.enabled": false,
+  "chat.mcp.discovery.enabled": {
+    "claude-desktop": false,
+    "copilot": false,
+    "windsurf": false,
+    "cursor-global": false,
+    "cursor-workspace": false
+  },
   "python.analysis.typeCheckingMode": "basic",
   "ruff.lint.args": [
     "--config=${workspaceFolder}/pyproject.toml"

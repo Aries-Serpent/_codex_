@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5935)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5935 (SHA `1b8f8b115d57d29ad976e92d32717dd1bff4dcc6`) at 2026-12-18T18:30:01Z [auto-generated]
+
 ### Fixed (live-head reconciliation closeout — PR #5934)
 - Addressed the five reconciliation review threads covering active PR state, exact handoff/head evidence, readiness divergence, startup freshness, and accountability numbering.
 - Reconciled the preexisting dirty `main` worktree to merge commit `43eee7ff8157ed2f23d7514556a1d2e5d99815f0` and published signed closeout commit `9a49da78b760b45d8d5f8f833f7e043be8b70d90`.

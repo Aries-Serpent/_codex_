@@ -66,6 +66,32 @@ def test_mcp_config_rejects_wrong_github_authorization(monkeypatch, tmp_path) ->
     assert report["misconfigured"] == ["github_authorization"]
 
 
+def test_mcp_config_rejects_non_object_github_entry(monkeypatch, tmp_path) -> None:
+    root = tmp_path
+    config_dir = root / ".vscode"
+    config_dir.mkdir()
+
+    for invalid_github in (None, "github"):
+        (config_dir / "mcp.json").write_text(
+            json.dumps(
+                {
+                    "servers": {
+                        "github": invalid_github,
+                        "codex-cognitive-brain": {"type": "stdio", "command": "python"},
+                        "playwright": {"type": "stdio", "command": "python"},
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(codespace_runtime_setup, "ROOT", root)
+
+        report = codespace_runtime_setup.mcp_config_report()
+
+        assert report["ok"] is False
+        assert report["misconfigured"] == ["github_not_object"]
+
+
 def test_decode_mcp_json_handles_sse() -> None:
     payload = codespace_runtime_setup.decode_mcp_json(
         b'event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{"ok":true}}\n\n'
