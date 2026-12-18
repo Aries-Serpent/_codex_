@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (direct closeout — PR #5940)
+- Live continuity closeout refreshed the setup/handoff/MCP review patch and recorded final PR #5940 head `3a1942866ae86231c2e8d0129eae2c3ce45f66c5` at 2026-12-18T22:04Z [direct-execution]
+
 ### Fixed (auto-update — PR #5940)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5940 (SHA `293e87e8952b19da0886c5a52a5f21ddccc4e4f7`) at 2026-12-18T21:45:41Z [auto-generated]
 
