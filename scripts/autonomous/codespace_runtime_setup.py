@@ -53,6 +53,11 @@ def mcp_config_report() -> dict[str, Any]:
         if not isinstance(github, dict):
             misconfigured.append("github_not_object")
         else:
+            if github.get("type") != "http":
+                misconfigured.append("github_type")
+            url = github.get("url")
+            if not isinstance(url, str) or not url.strip():
+                misconfigured.append("github_missing_url")
             headers = github.get("headers")
             authorization = headers.get("Authorization") if isinstance(headers, dict) else None
             if authorization != "Bearer ${env:CODEX_GITHUB_MCP_TOKEN}":
@@ -64,6 +69,8 @@ def mcp_config_report() -> dict[str, Any]:
         if not isinstance(server, dict):
             misconfigured.append(f"{name}_not_object")
             continue
+        if server.get("type") != "stdio":
+            misconfigured.append(f"{name}_type")
         command = server.get("command")
         if not isinstance(command, str) or not command.strip():
             misconfigured.append(f"{name}_missing_command")

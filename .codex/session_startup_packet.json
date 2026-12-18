@@ -19,7 +19,7 @@
     "active_pr_number": 5936,
     "head_sha": "fa8b8542d149a63b5e037157c37616d02d94d896",
     "authority": {
-      "observed_at": "2026-12-18T21:00:55Z",
+      "observed_at": "2026-12-18T21:36:00Z",
       "freshness_ttl_seconds": 300,
       "freshness": "fresh",
       "selected_actor": "mbaetiong",
@@ -148,7 +148,7 @@
     }
   },
   "authority": {
-    "observed_at": "2026-12-18T21:00:55Z",
+    "observed_at": "2026-12-18T21:36:00Z",
     "freshness_ttl_seconds": 300,
     "freshness": "fresh",
     "selected_actor": "mbaetiong",
