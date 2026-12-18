@@ -2,11 +2,10 @@
 
 ## [Unreleased]
 
-### Fixed (direct closeout — PR #5940)
-- Live continuity closeout refreshed the setup/handoff/MCP review patch and recorded final PR #5940 head `3a1942866ae86231c2e8d0129eae2c3ce45f66c5` at 2026-12-18T22:04Z [direct-execution]
-
-### Fixed (auto-update — PR #5940)
-- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5940 (SHA `293e87e8952b19da0886c5a52a5f21ddccc4e4f7`) at 2026-12-18T21:45:41Z [auto-generated]
+### Fixed (current-head review remediation — PR #5936)
+- Restored full Git history for Copilot setup ancestry checks and made unavailable `rev-list` / `merge-base` results fail instead of becoming zero.
+- Hardened MCP configuration validation for non-object roots, malformed required servers, and missing transport fields.
+- Marked tracked continuity/startup artifacts historical, restored the tracked startup packet baseline, and refreshed the audited secret baseline.
 
 ### Fixed (auto-update — PR #5939)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5939 (SHA `85811d235404209784fa623bba3038a40a26b5f2`) at 2026-12-18T21:05:41Z [auto-generated]

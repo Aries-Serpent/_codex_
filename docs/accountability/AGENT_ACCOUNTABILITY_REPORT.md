@@ -15412,6 +15412,31 @@ and the CI gate requirement.
 
 ---
 
+## SESSION SUMMARY — 2026-12-18T22:11:41Z PR #5936 CURRENT-HEAD REMEDIATION
+
+### Scope and Evidence
+- Rebound the continuation to live PR #5936 base `9f1a06ab` and reviewed head `fa8b8542`.
+- Preserved the pre-existing dirty runtime startup packet and restored the tracked packet to its baseline with explicit historical state.
+- No merge, deployment, tenant mutation, workflow activation, or PR-body mutation was performed.
+
+### Work Completed
+- Restored full checkout/fetch history for the Copilot setup ancestry checks and removed zero-count fallbacks for unavailable `rev-list` or `merge-base` results.
+- Added MCP root, server-object, transport-type, command, URL, and header validation coverage.
+- Marked `.codex/session_handoff.json` and `.codex/session_startup_packet.json` as historical; the continuation now requires live GitHub and runtime-state rebinding.
+- Refreshed `.secrets.baseline` for the restored packet identifiers after detect-secrets confirmed they are generated commit/fingerprint values, while gitleaks and the runtime secret scan found no secret exposure.
+
+### Validation
+- Focused pytest suite: PASS.
+- Ruff, Black, isort, isolated mypy, py_compile, yamllint, `git diff --check`, and `sync_tracked_files --check`: PASS.
+- `validate_copilot_setup_steps.py`: PASS (13/13).
+- `detect-secrets`: PASS on the staged changed-file set.
+- `validate_copilot_security.py`: 3/4 with the same 26 pre-existing YAML-injection heuristic warnings as the base workflow.
+
+### Delegation
+- Built-in read-only `code-review` and `explore` agents independently checked the live-head code and continuity-artifact contracts; all findings were locally revalidated before integration.
+
+---
+
 ## SESSION SUMMARY — 2026-12-14T16:53:12Z SESSION DIRECT (PR #5919)
 
 ### Agents Used

@@ -467,7 +467,7 @@ jobs:
         \ false\necho \"\u2705 git configured: core.editor=true, advice.mergeConflict=false\"\n"
     - name: "🔄 Fetch remote branch refs for PR diff support"
       if: always()
-      run: "git fetch origin '+refs/heads/*:refs/remotes/origin/*' --depth=1 2>/dev/null\
+      run: "git fetch origin '+refs/heads/*:refs/remotes/origin/*' 2>/dev/null\
         \ \\\n  && echo \"\u2705 Remote branch refs fetched (as origin/*)\" \\\n \
         \ || echo \"\u26A0\uFE0F Remote ref fetch failed (non-blocking)\"\ngit branch\
         \ -f main origin/main 2>/dev/null \\\n  && echo \"\u2705 main available as\
@@ -477,6 +477,8 @@ jobs:
         \ 2>/dev/null \\\n    && echo \"\u2705 $BASE available as local branch ref\"\
         \ \\\n    || echo \"\u26A0\uFE0F Could not create local $BASE ref (non-blocking)\"\
         \nfi\n"
+    # Preserve the existing encoded run scalar; wrap changes would alter its workflow contract.
+    # yamllint disable rule:line-length
     - name: "🔄 Merge Conflict Pre-Check (session start)"
       continue-on-error: true
       env:
@@ -498,9 +500,7 @@ jobs:
         \ >> \"$GITHUB_ENV\"\n  else\n    echo \"\u2139\uFE0F Mergeable status: ${MERGEABLE}\
         \ (GitHub may still be computing)\"\n    echo \"COPILOT_MERGE_CONFLICT=unknown\"\
         \ >> \"$GITHUB_ENV\"\n  fi\nfi\n\nif [ -n \"$BASE\" ]; then\n  BEHIND=$(git\
-        \ rev-list --count \"HEAD..origin/${BASE}\" 2>/dev/null || echo \"0\")\n \
-        \ AHEAD=$(git rev-list --count \"origin/${BASE}..HEAD\" 2>/dev/null || echo\
-        \ \"0\")\n  echo \"Branch status: ${BEHIND} behind, ${AHEAD} ahead of ${BASE}\"\
+        \ rev-list --count \"HEAD..origin/${BASE}\" 2>/dev/null)\n AHEAD=$(git rev-list --count \"origin/${BASE}..HEAD\" 2>/dev/null)\n  echo \"Branch status: ${BEHIND} behind, ${AHEAD} ahead of ${BASE}\"\
         \n  if [ \"$BEHIND\" -gt 0 ]; then\n    echo \"::warning::\xA70.4 BRANCH DIVERGED\
         \ — Branch is ${BEHIND}\"\n    echo \"  commit(s) behind '${BASE}'.\"\
         \n    echo \"  Agent should rebase or merge base before starting work.\"\n\
@@ -508,14 +508,15 @@ jobs:
         \    echo \"\u2705 Branch is up-to-date with ${BASE}\"\n    echo \"COPILOT_BRANCH_BEHIND=0\"\
         \ >> \"$GITHUB_ENV\"\n  fi\nfi\n\nif [ -n \"$BASE\" ] && git rev-parse \"\
         origin/${BASE}\" >/dev/null 2>&1; then\n  MERGE_BASE=$(git merge-base HEAD\
-        \ \"origin/${BASE}\" 2>/dev/null || echo \"\")\n  if [ -n \"$MERGE_BASE\"\
-        \ ]; then\n    CONFLICT_FILES=$(git merge-tree \"$MERGE_BASE\" HEAD \"origin/${BASE}\"\
+        \ \"origin/${BASE}\" 2>/dev/null)\n  if [ -n \"$MERGE_BASE\" ]; then\n  \
+        \  CONFLICT_FILES=$(git merge-tree \"$MERGE_BASE\" HEAD \"origin/${BASE}\"\
         \ 2>/dev/null | grep -c '<<<<<<< ' || echo \"0\")\n    if [ \"$CONFLICT_FILES\"\
         \ -gt 0 ]; then\n      echo \"::warning::\xA70.4 POTENTIAL CONFLICTS —\
         \ merge-tree detected ${CONFLICT_FILES} file(s) with conflicts against '${BASE}'\"\
         \n    else\n      echo \"\u2705 merge-tree: no file-level conflicts detected\"\
         \n    fi\n  fi\nfi\n\necho \"\u2500\u2500 \xA70.4 merge conflict pre-check\
         \ complete \u2500\u2500\"\n"
+    # yamllint enable rule:line-length
     - name: "🚨 CI Failure Issue Check (session start)"
       continue-on-error: true
       env:

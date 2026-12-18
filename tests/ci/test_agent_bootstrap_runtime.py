@@ -28,6 +28,26 @@ def test_retained_workflow_reports_legacy_findings_and_deferred_cloud_contract()
     )
 
 
+def test_setup_checkout_preserves_history_for_ancestry_checks() -> None:
+    data = yaml.safe_load(WORKFLOW.read_text())
+    steps = data["jobs"]["copilot-setup-steps"]["steps"]
+    checkout = next(step for step in steps if step.get("name", "").startswith("📦 Checkout"))
+    ref_fetch = next(
+        step
+        for step in steps
+        if step.get("name") == "🔄 Fetch remote branch refs for PR diff support"
+    )
+    conflict_check = next(
+        step for step in steps if step.get("name") == "🔄 Merge Conflict Pre-Check (session start)"
+    )
+
+    assert checkout["with"]["fetch-depth"] == 0
+    assert "--depth=1" not in ref_fetch["run"]
+    assert 'rev-list --count "HEAD..origin/${BASE}" 2>/dev/null ||' not in conflict_check["run"]
+    assert 'rev-list --count "origin/${BASE}..HEAD" 2>/dev/null ||' not in conflict_check["run"]
+    assert 'git merge-base HEAD "origin/${BASE}" 2>/dev/null ||' not in conflict_check["run"]
+
+
 def test_retained_ordinary_workflow_schema():
     """Ordinary Actions schema acceptance is not hosted setup support."""
     data = yaml.safe_load(WORKFLOW.read_text())
