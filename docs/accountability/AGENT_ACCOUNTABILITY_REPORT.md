@@ -27655,6 +27655,19 @@ and the CI gate requirement.
 
 ---
 
+## SESSION SUMMARY — 2026-12-18T10:20Z SESSION FINAL-REVIEW-REMEDIATION-5933 (PR #5933)
+
+### Work Completed
+1. Removed duplicate and wrongly branched PDA records and restored PR 5930 attribution for the historical promotion SHA.
+2. Kept external MCP discovery disabled and provisioned `CODEX_GITHUB_MCP_TOKEN` for the VS Code extension host.
+3. Validated JSONC/JSON, focused MCP tests, and secret/diff/pre-conclusion gates.
+
+### Merge Controls
+- PR #5933 remains open until exact-SHA checks, review decision, and unresolved threads are terminal.
+- No direct push to `main` or `0D_base_`, force-push, reset, stash, clean, rebase, or merge bypass was used.
+
+---
+
 ## SESSION SUMMARY — 2026-12-18T07:53:15Z SESSION AUTO [auto-generated] (CI Auto-Fix — PR #5933)
 
 ### Pre-flight Checklist (§0 CODEBASE_AGENCY_POLICY.md)

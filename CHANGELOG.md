@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed (final review remediation — PR #5933)
+- Corrected PR and branch attribution in the PDA, removed duplicate PDA records, and kept MCP credentials on the provisioned extension-host variable.
+- Disabled external MCP discovery and preserved the GitHub/Cognitive Brain/Playwright runtime inventory with validated JSONC and JSON.
+
 ### Fixed (review remediation follow-up — PR #5933)
 - Disabled external MCP discovery and bridged `GITHUB_TOKEN`/`CODEX_GITHUB_MCP_TOKEN` into the VS Code extension host through devcontainer remote environment.
 - Corrected PR 5930 attribution in the PDA and accountability report for SHA `3c2489546c2e11e60d4f08aaa3b19052835cd029`.
