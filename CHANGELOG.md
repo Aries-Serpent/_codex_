@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5941)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5941 (SHA `f58351c10b4bb9bc75350b7af4aec3729d873c43`) at 2026-12-18T23:00:34Z [auto-generated]
+
 ### Fixed (current-head review remediation — PR #5940)
 - Refreshed live merge ancestry, exact-SHA review, startup/handoff state, and CI closeout evidence for merge head `130ce812b966f22db24e9f8c54ac96702b41310f` at 2026-12-18T22:28Z [direct-execution]
 
