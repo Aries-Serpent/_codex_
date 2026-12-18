@@ -27635,6 +27635,26 @@ and the CI gate requirement.
 
 ---
 
+## SESSION SUMMARY — 2026-12-18T09:55Z RECONCILIATION-5933 (PR #5933)
+
+### Work Completed
+1. Preserved every pre-existing dirty `main` tracked change and continuity bundle through an external SHA-256 snapshot.
+2. Reconciled MCP/GitHub auth, closeout bundles, PDA, changelog, accountability, and runtime configuration onto `copilot/codespace-closeout-20261216`.
+3. Kept `main` untouched and used the linked preservation worktree plus non-destructive 3-way patch application.
+4. Left PR #5933 open until exact-SHA checks, review, and unresolved-thread evidence are terminal.
+
+### Validation
+- Focused MCP, runtime, installer, auth, and credential tests pass.
+- GitHub MCP direct probe reports 50 tools.
+- MCP JSON and runtime readiness pass.
+- Dirty-main preservation snapshot SHA-256 evidence is recorded outside the repository before reconciliation.
+
+### Impact Score
+- Worktree reconciliation: 21 dirty tracked files and continuity artifacts preserved.
+- Protected operations remain gated by live credentials, exact-SHA CI, review, and branch/platform evidence.
+
+---
+
 ## SESSION SUMMARY — 2026-12-18T07:53:15Z SESSION AUTO [auto-generated] (CI Auto-Fix — PR #5933)
 
 ### Pre-flight Checklist (§0 CODEBASE_AGENCY_POLICY.md)

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed (dirty worktree and MCP reconciliation — PR #5933)
+- Reconciled the pre-existing dirty `main` worktree snapshot onto the preservation branch without reset, stash, clean, rebase, or discard.
+- Committed MCP GitHub auth, runtime setup, Codespace continuity bundles, closeout documentation, and the existing continuity patch artifacts.
+- Preserved the live PR merge gate until exact-SHA checks, review, and unresolved-thread evidence are terminal.
+
 ### Fixed (review remediation — PR #5933)
 - Published the continuity patch and gzip artifacts referenced by the 063711Z/063859Z bundle manifests and corrected their recorded SHA-256 values.
 - Kept the fresh in-repo checkpoint and handoff portable, and aligned `.vscode/mcp.json` and `.mcp.json` on the provisioned `CODEX_GITHUB_MCP_TOKEN` credential.
