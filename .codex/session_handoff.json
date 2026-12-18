@@ -13,7 +13,7 @@
     "Chronicle session index reindexed",
     "PDA and closeout record integrity validated",
     "Sandbox closeout bundle verified by the repository helper",
-    "Signed implementation commit 32dd403fae pushed and PR 5933 opened",
+    "Signed MCP credential implementation commit b11daacfa6119b9b91d0d9029855ab02f300fd04 created for PR 5933",
     "GitHub MCP 50-tool probe, CLI API 8765, Vite 5173, Node/npx, Chromium, uvx, and keepalive verified",
     "Focused MCP, runtime, installer, auth, and token resolver tests passed",
     "Sanitized continuity patch replay for external MCP discovery",
@@ -35,8 +35,8 @@
       ".codex/session_startup_packet.json"
     ]
   },
-  "generated_at": "2026-12-18T11:01:48Z",
-  "head": "af706109ef485c60ea900f8a5b6b99119ce941c3",
+  "generated_at": "2026-12-18T11:35Z",
+  "head": "b11daacfa6119b9b91d0d9029855ab02f300fd04",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
   "objective": "Complete final PR 5933 MCP, handoff, and merge readiness closeout",
   "origin_refs": {

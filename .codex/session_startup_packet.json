@@ -16,8 +16,8 @@
     "repository": "Aries-Serpent/_codex_",
     "branch": "copilot/codespace-closeout-20261216",
     "active_task_id": null,
-    "active_pr_number": null,
-    "head_sha": "eca7f999c0e95cd4e18827de59997b29cbd03ce3",
+    "active_pr_number": 5933,
+    "head_sha": "b11daacfa6119b9b91d0d9029855ab02f300fd04",
     "authority": {
       "observed_at": "2026-12-18T11:16:10Z",
       "freshness_ttl_seconds": 300,

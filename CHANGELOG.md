@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed (dedicated GitHub MCP credential implementation — PR #5933)
+- Added a dedicated `CODEX_GITHUB_MCP_TOKEN` Codespaces secret and extension-host `remoteEnv` mapping in `.devcontainer/devcontainer.json`.
+- Updated post-create/post-start bootstrap scripts to preserve the dedicated credential and use `GITHUB_TOKEN` only as a fallback.
+- Replaced the MCP runtime report's name-only check with GitHub bearer-header validation and added focused MCP/devcontainer tests.
+- Created signed implementation commit `b11daacfa6119b9b91d0d9029855ab02f300fd04`; PR merge remains blocked until fresh exact-SHA CI and AI review evidence pass.
+
 ### Fixed (replay and handoff closeout — PR #5933)
 - Sanitized continuity replay patches and regenerated startup/handoff state for the live merge head.
 - Updated PDA, account, and patch/manifests after the final Fast Validation false-positive remediation.

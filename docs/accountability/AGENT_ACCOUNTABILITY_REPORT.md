@@ -27694,6 +27694,20 @@ and the CI gate requirement.
 
 ---
 
+## SESSION SUMMARY — 2026-12-18T11:35Z MCP-CREDENTIAL-IMPLEMENTATION-5933 (PR #5933)
+
+### Work Completed
+1. Added a dedicated `CODEX_GITHUB_MCP_TOKEN` Codespaces secret and `remoteEnv` mapping so the VS Code MCP extension host can receive the bearer token before lifecycle scripts run.
+2. Updated post-create/post-start bootstrap to preserve an already-provisioned MCP token and fall back to `GITHUB_TOKEN` only when needed.
+3. Extended runtime and installer tests to reject wrong GitHub MCP bearer configuration and verify both MCP inventories and discovery restrictions.
+4. Created signed implementation commit `b11daacfa6119b9b91d0d9029855ab02f300fd04` after focused tests, JSONC/shell/diff validation, and the complete pre-commit suite.
+
+### Merge Controls
+- PR #5933 remains open until fresh exact-SHA CI, current-SHA AI review, and zero unresolved review threads are verified.
+- No reset, stash, clean, rebase, force-push, direct protected-branch push, or merge bypass was used.
+
+---
+
 ## SESSION SUMMARY — 2026-12-18T10:47Z REPLAY-HANDOFF-CLOSEOUT-5933 (PR #5933)
 
 ### Work Completed
