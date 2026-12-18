@@ -21,6 +21,7 @@
   ],
   "terminal.integrated.env.linux": {
     "CODEX_CLI_API_URL": "http://127.0.0.1:8765",
+    "CODEX_GITHUB_MCP_TOKEN": "${env:GITHUB_TOKEN}",
     "PATH": "${env:HOME}/.local/bin:${env:PATH}",
     "PYTHONPATH": "${workspaceFolder}/src"
   },

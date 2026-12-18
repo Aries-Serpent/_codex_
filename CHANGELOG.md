@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed (review remediation — PR #5933)
+- Published the continuity patch and gzip artifacts referenced by the 063711Z/063859Z bundle manifests and corrected their recorded SHA-256 values.
+- Kept the fresh in-repo checkpoint and handoff portable, and aligned `.vscode/mcp.json` and `.mcp.json` on the provisioned `CODEX_GITHUB_MCP_TOKEN` credential.
+
 ### Fixed (auto-update — PR #5933)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5933 (SHA `32dd403faeae8ca6bcb910689cc70fbc0b965e55`) at 2026-12-18T07:53:15Z [auto-generated]
 

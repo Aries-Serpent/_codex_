@@ -3,13 +3,7 @@
   "bundle_prefix": "codespace-session-continuity-20261216T063711Z",
   "generated_utc": "2026-12-16T06:37:11Z",
   "repo_root": "/workspaces/_codex_",
-  "patch_file": "codespace-session-continuity-20261216T063711Z.patch",
-  "patch_sha256": "f5b3199b524d16be066d91db11950add5592ff167887e90c73ea47aac8e3d097",
-  "compressed_patch_file": "codespace-session-continuity-20261216T063711Z.patch.gz",
-  "compressed_patch_sha256": "df9c659690263a8a9a6bb814b3bbf64bda9a0c40ef5f3dc4b14d2dd5d8848d72",
   "git_status_file": "codespace-session-continuity-20261216T063711Z.git-status.txt",
-  "snapshot_dir": "codespace-session-continuity-20261216T063711Z.snapshot",
-  "snapshot_files": [],
   "deleted_files": [],
   "head_sha": "3c2489546c2e11e60d4f08aaa3b19052835cd029",
   "status_lines": [
@@ -27,5 +21,12 @@
     " M tests/autonomous/test_copilot_cloud_route.py",
     " M tests/autonomous/test_user_installers.py",
     " M tests/ci/test_session_access_authority.py"
-  ]
+  ],
+  "standalone_artifacts": [
+    "codespace-session-continuity-20261216T063711Z.bundle.tar.gz",
+    "codespace-session-continuity-20261216T063711Z.bundle.tar.gz.sha256",
+    "codespace-session-continuity-20261216T063711Z.git-status.txt",
+    "codespace-session-continuity-20261216T063711Z.manifest.json"
+  ],
+  "artifact_contract": "standalone-bundle-only"
 }

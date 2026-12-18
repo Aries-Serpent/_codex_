@@ -27615,6 +27615,26 @@ and the CI gate requirement.
 
 ---
 
+## SESSION SUMMARY — 2026-12-18T08:10Z SESSION REVIEW-REMEDIATION-5933 (PR #5933)
+
+### Work Completed
+1. Published the continuity patch and gzip artifacts referenced by the 063711Z and 063859Z manifests and corrected their recorded hashes.
+2. Verified the fresh checkpoint `cp_20261218_bdde5a59` and portable in-repo handoff path.
+3. Aligned `.vscode/mcp.json` and `.mcp.json` on `CODEX_GITHUB_MCP_TOKEN`, preserving the existing runtime token provisioning.
+4. Preserved the repository’s protected-environment, no-force-push, and exact-SHA merge controls.
+
+### Validation
+- Focused MCP/runtime tests pass.
+- MCP JSON files validate.
+- Continuity manifest patch/gzip existence and SHA-256 checks pass.
+- PR checks and exact-SHA review remain subject to live GitHub completion before merge.
+
+### Impact Score
+- Review threads addressed: manifest artifact references, portable checkpoint/handoff, and legacy MCP credential consistency.
+- Merge remains blocked until live exact-SHA CI and authorized AI review evidence are green.
+
+---
+
 ## SESSION SUMMARY — 2026-12-18T07:53:15Z SESSION AUTO [auto-generated] (CI Auto-Fix — PR #5933)
 
 ### Pre-flight Checklist (§0 CODEBASE_AGENCY_POLICY.md)
