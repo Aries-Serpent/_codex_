@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed (postmerge dirty-main reconciliation — PR #5933)
+- Published reconciliation closeout commit `5bd0b21ec0b2dc9b7f6a6c65ccaf4c1e9c36d2d8` on branch `copilot/reconcile-dirty-main-20261218`.
+- Verified PR #5933 merged as `43eee7ff8157ed2f23d7514556a1d2e5d99815f0` and fast-forwarded local `main` to live `origin/main`.
+- Preserved the preexisting dirty worktree in SHA-256-verified external patch, archive, and status snapshots.
+- Removed stale replay-only work, retained canonical MCP/Codespace configuration, and refreshed postmerge continuation/handoff state.
+
 ### Fixed (dedicated GitHub MCP credential implementation — PR #5933)
 - Added a dedicated `CODEX_GITHUB_MCP_TOKEN` Codespaces secret and extension-host `remoteEnv` mapping in `.devcontainer/devcontainer.json`.
 - Updated post-create/post-start bootstrap scripts to preserve the dedicated credential and use `GITHUB_TOKEN` only as a fallback.

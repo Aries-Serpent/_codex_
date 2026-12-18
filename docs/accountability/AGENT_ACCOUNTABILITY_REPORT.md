@@ -27694,6 +27694,22 @@ and the CI gate requirement.
 
 ---
 
+## SESSION SUMMARY — 2026-12-18T16:06Z DIRTY-MAIN-POSTMERGE-RECONCILIATION-5933 (PR #5933)
+
+### Work Completed
+1. Verified live PR #5933 merge commit `43eee7ff8157ed2f23d7514556a1d2e5d99815f0` and exact `origin/main` alignment.
+2. Created reconciliation closeout commit `5bd0b21ec0b2dc9b7f6a6c65ccaf4c1e9c36d2d8` on `copilot/reconcile-dirty-main-20261218`.
+2. Preserved the original dirty worktree through a SHA-256-verified external patch, archive, and status snapshot.
+3. Restored canonical `origin/main` content and fast-forwarded local `main` without reset, stash, clean, rebase, or force-push.
+4. Removed stale replay-only local state and refreshed the continuation/handoff records to the postmerge state.
+
+### Merge Controls
+- PR #5933 is merged; no second merge or protected-branch bypass was performed.
+- Keepalive remains active until the exact clean-session-closeout phrase is provided.
+- The Agent Token Delegation session-release 403 remains documented as a workflow follow-up, not as repository source work or setup-workflow publication.
+
+---
+
 ## SESSION SUMMARY — 2026-12-18T11:35Z MCP-CREDENTIAL-IMPLEMENTATION-5933 (PR #5933)
 
 ### Work Completed

@@ -14,10 +14,10 @@
     "entry_contract_ack_required": true,
     "manifest_generated_at": "2026-12-18T11:16:10.388985+00:00",
     "repository": "Aries-Serpent/_codex_",
-    "branch": "copilot/codespace-closeout-20261216",
+    "branch": "copilot/reconcile-dirty-main-20261218",
     "active_task_id": null,
-    "active_pr_number": 5933,
-    "head_sha": "b11daacfa6119b9b91d0d9029855ab02f300fd04",
+    "active_pr_number": null,
+    "head_sha": "5bd0b21ec0b2dc9b7f6a6c65ccaf4c1e9c36d2d8",
     "authority": {
       "observed_at": "2026-12-18T11:16:10Z",
       "freshness_ttl_seconds": 300,

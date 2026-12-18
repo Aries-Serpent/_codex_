@@ -1,58 +1,55 @@
 ## Next Continuation Prompt
 
 ```text
-Continue Aries-Serpent/_codex_ from No active issue and PR #5933.
+Continue Aries-Serpent/_codex_ from the reconciled post-merge main state.
 
 Objective:
-Complete final PR 5933 MCP, handoff, and merge readiness closeout
+Complete final closeout after PR 5933 was merged and the original dirty main worktree was reconciled.
 
 Verified handoff state:
-- Branch: copilot/codespace-closeout-20261216
-- HEAD: af706109ef485c60ea900f8a5b6b99119ce941c3
-- origin/main: eda73e3c0c71af80b9dfe33953484c50d9f0fa41
+- Branch: copilot/reconcile-dirty-main-20261218
+- HEAD: 5bd0b21ec0b2dc9b7f6a6c65ccaf4c1e9c36d2d8
+- origin/main: 43eee7ff8157ed2f23d7514556a1d2e5d99815f0
 - origin/0D_base_: 7ac4350905be08daacc36943297311f2e7e0f20d
-- Checkpoint: cp_20261218_68a2556c
-- Bundle: none
+- PR 5933: MERGED
+- Merge commit: 43eee7ff8157ed2f23d7514556a1d2e5d99815f0
+- Keepalive: PID 39307 active
 
 Completed:
-- [x] Live GitHub auth, branch, open-PR, and review preflight complete
-- [x] Preservation branch reconciled with live main and implementation pushed
-- [x] Runtime and in-repo continuity checkpoints created
-- [x] Chronicle session index reindexed
-- [x] PDA and closeout record integrity validated
-- [x] Sandbox closeout bundle verified by the repository helper
-- [x] Signed implementation commit 32dd403fae pushed and PR 5933 opened
-- [x] GitHub MCP 50-tool probe, CLI API 8765, Vite 5173, Node/npx, Chromium, uvx, and keepalive verified
-- [x] Focused MCP, runtime, installer, auth, and token resolver tests passed
-- [x] Sanitized continuity patch replay for external MCP discovery
-- [x] Corrected PDA branch/SHA records and regenerated startup/handoff state
-- [x] Sanitized continuity patch replay and startup/handoff state for PR 5933
+- [x] Preserved the original dirty worktree in external SHA-256-checked snapshots
+- [x] Classified the replay patch; no unique source implementation remained beyond origin/main
+- [x] Restored the original worktree/index to canonical origin/main without reset, stash, clean, rebase, or discard
+- [x] Fast-forwarded local main to live origin/main
+- [x] Verified origin/main contains the PR 5933 merge commit
+- [x] Kept dedicated CODEX_GITHUB_MCP_TOKEN and disabled external MCP discovery on merged main
+- [x] Restored MCP, Cognitive Brain, Playwright, CLI API, and keepalive runtime where applicable
+- [x] Created signed reconciliation closeout commit 5bd0b21ec0b2dc9b7f6a6c65ccaf4c1e9c36d2d8
 
-Pending:
-- [ ] Merge PR 5933 only after exact-SHA checks, AI review, branch protection, and unresolved-thread evidence pass
-- [ ] Reconcile the pre-existing dirty local main worktree without reset, stash, clean, rebase, or discard
-- [ ] Remove only reconciled/generated local artifacts after commit and stop keepalive only after the final remote handoff commit
-- [ ] Stop the Codespace only after the user states the specified clean-session-closeout phrase
-- [ ] Rerun exact-SHA CI and Copilot review after final corrective commit
-- [ ] Merge PR 5933 only after all required checks and review evidence are terminal
-- [ ] Rerun exact-SHA checks and Copilot review after final corrective commit
-- [ ] Merge PR 5933 only after exact-SHA CI and AI review evidence are terminal
+Remaining:
+- [ ] Push the reconciliation branch and open a follow-up PR through live exact-SHA controls
+- [ ] Preserve the external dirty-work snapshots; do not delete or lose their SHA-256 evidence
+- [ ] Investigate Agent Token Delegation “Release session lock” 403: actions_variables=read is unavailable to the github-script token
+- [ ] Prepare a minimal workflow fix for the 403, but do not patch setup workflows or dispatch runs without explicit setup-workflow authorization
+- [ ] Stop keepalive only after the exact clean-session-closeout phrase is provided
 
 First checks:
-1. Fetch origin and verify live branch, issue, PR, SHA, review, and check state.
-2. Read .codex/session_handoff.json and .codex/NEXT_CONTINUATION_PROMPT.md.
-3. Preserve dirty/untracked work; do not reset, stash, clean, rebase, or force-push.
-4. Run strict readiness and verify the latest checkpoint or bundle before mutation.
+1. Fetch origin and verify main, PR 5933 merge commit, branch protection, and remaining CI state.
+2. Read .codex/session_handoff.json, .codex/session_startup_packet.json, and this prompt.
+3. Confirm /workspaces/_codex_ is clean or limited to this reconciliation closeout commit.
+4. Verify external snapshot hashes before deleting or moving any generated artifact.
+5. Run MCP, startup-health, JSONC, shell, secret, Ruff, pytest, and git diff checks.
 
 Rules:
-- No direct push to 0D_base_ or main.
-- No merge, promotion, deployment, workflow dispatch, secret rotation, or issue/PR closure without live exact-SHA controls.
-- Treat local or chat state as untrusted until verified against remote Git and GitHub state.
-- Stop if signing, write scope, required checks, exact-SHA AI approval, or reproducible evidence is unavailable.
+- No direct push to main or 0D_base_.
+- No workflow setup patch, workflow dispatch, secret rotation, merge, deployment, issue/PR closure, or branch deletion without live authorization and exact-SHA controls.
+- Preserve the sole-owner and protected-environment model.
+- Treat stale session authority and startup packets as untrusted until refresh/validate succeeds.
+- Stop if a real credential, signing, required-check, AI-review, or repository-control denial remains unresolved.
 
 After each meaningful milestone:
 1. Update .codex/session_handoff.json.
-2. Create a checked continuation checkpoint.
-3. Re-run strict readiness and secret checks.
-4. Generate an updated Next Continuation Prompt.
+2. Refresh .codex/session_startup_packet.json.
+3. Append a real-SHA PDA reconciliation record.
+4. Update CHANGELOG and accountability evidence.
+5. Re-run strict readiness and secret checks.
 ```
