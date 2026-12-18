@@ -1,10 +1,10 @@
 {
   "active_issue": null,
-  "active_pr": 5936,
-  "branch": "0D_base_",
+  "active_pr": 5940,
+  "branch": "copilot/fix-pr5936-review-findings-20261218",
   "checkpoint": {
-    "checkpoint_id": null,
-    "path": null
+    "checkpoint_id": "cp_20261218_1c5c543d",
+    "path": "/tmp/codex-fix-pr5936-review/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261218_1c5c543d.json.gz"
   },
   "completed_tasks": [
     "PR 5933 merged by squash at 43eee7ff8157ed2f23d7514556a1d2e5d99815f0",
@@ -21,28 +21,21 @@
     "Restored local Node/npx and native Chromium",
     "Restored keepalive and verified GitHub MCP",
     "Fixed PR 5935 heredoc credential and MCP structural review findings",
-    "Corrected nested snapshot patch hashes"
+    "Corrected nested snapshot patch hashes",
+    "Published PR 5940 follow-up fix at c0af60cf03",
+    "Validated MCP and setup review findings locally"
   ],
   "files": {
     "created": [],
     "deleted": [],
     "modified": [
-      ".codex/aftermath/pda_iterations.jsonl",
-      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063859Z.snapshot/.codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.manifest.json",
-      ".devcontainer/devcontainer.json",
-      ".devcontainer/scripts/post-create.sh",
-      ".vscode/settings.json",
-      "CHANGELOG.md",
-      "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md",
-      "scripts/autonomous/codespace_runtime_setup.py",
-      "tests/autonomous/test_codespace_runtime_setup.py",
-      "tests/autonomous/test_user_installers.py"
+      ".codex/session_startup_packet.json"
     ]
   },
-  "generated_at": "2026-12-18T21:36:00Z",
-  "head": "fa8b8542d149a63b5e037157c37616d02d94d896",
+  "generated_at": "2026-12-18T21:54:22Z",
+  "head": "c0af60cf03f5db26365ec8a6691a876a37fe8a98",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
-  "objective": "Complete PR 5936 promotion to main after live-main ancestry and review findings are resolved.",
+  "objective": "Complete PR 5940 exact-SHA review, required checks, and merge into 0D_base_",
   "origin_refs": {
     "0D_base_": "fa8b8542d149a63b5e037157c37616d02d94d896",
     "main": "9f1a06ab4864f9bdad4467f8f1144a5e3bd1a71e"
@@ -52,7 +45,9 @@
     "Resolve PR 5936 live-head review threads and exact-SHA gate",
     "Clear any remaining setup/CI failures for PR 5936",
     "Merge PR 5936 promotion from 0D_base_ into main after exact-SHA AI approval and required checks",
-    "Stop keepalive only after the exact clean-session-closeout phrase is provided"
+    "Stop keepalive only after the exact clean-session-closeout phrase is provided",
+    "Resolve live PR 5940 review threads and exact-SHA AI gate",
+    "Complete PR 5940 required checks and merge into 0D_base_"
   ],
   "preservation_bundle": {
     "path": null,
@@ -74,29 +69,38 @@
     "finding lacks reproducible evidence"
   ],
   "validation": {
-    "blockers": [],
-    "generated_at": "2026-12-18T21:36:00Z",
+    "blockers": [
+      {
+        "code": "dirty_worktree",
+        "path": "/tmp/codex-fix-pr5936-review"
+      },
+      {
+        "code": "upstream_divergence",
+        "path": "/tmp/codex-fix-pr5936-review"
+      }
+    ],
+    "generated_at": "2026-12-18T21:54:22Z",
     "keepalive": {
       "active": true,
       "codespace": "glorious-dollop-qgg97744x5whxrx4",
       "connection": {
         "active": true,
         "mode": "codespace_ssh",
-        "pid": 6895
+        "pid": 2609
       },
-      "elapsed_seconds": 725,
-      "heartbeat_at": "2026-12-18T18:29:02Z",
+      "elapsed_seconds": 10522,
+      "heartbeat_at": "2026-12-18T21:53:41Z",
       "marker": "/home/vscode/.codex/runtime/agent-session.active",
       "marker_ttl_seconds": 43200,
       "max_duration_seconds": 43200,
       "overrides_platform_idle_policy": false,
-      "pid": 6236,
+      "pid": 2597,
       "platform_idle_timeout_minutes": 30,
-      "platform_last_used_at": "2026-12-18T11:42:41-06:00",
+      "platform_last_used_at": "2026-12-18T12:54:44-06:00",
       "platform_note": "Forced-TTY terminal output refreshes inactivity; no platform policy is overridden.",
       "platform_policy_observed": true,
       "platform_state": "Available",
-      "remaining_seconds": 42475,
+      "remaining_seconds": 32678,
       "running": true,
       "schema_version": 1,
       "service": {
@@ -104,24 +108,24 @@
         "http_status": null,
         "reachable": false
       },
-      "started_at": "2026-12-18T18:16:57Z"
+      "started_at": "2026-12-18T18:58:19Z"
     },
-    "ready": true,
+    "ready": false,
     "repository_processes": [],
     "schema_version": 1,
     "stashes": 0,
     "worktrees": [
       {
-        "branch": "0D_base_",
-        "dirty": false,
+        "branch": "copilot/fix-pr5936-review-findings-20261218",
+        "dirty": true,
         "divergence": {
-          "ahead": 0,
+          "ahead": 3,
           "behind": 0
         },
-        "head": "fa8b8542d149a63b5e037157c37616d02d94d896",
+        "head": "c0af60cf03f5db26365ec8a6691a876a37fe8a98",
         "operation_state": "none",
-        "path": null,
-        "status_entries": 0,
+        "path": "/tmp/codex-fix-pr5936-review",
+        "status_entries": 1,
         "upstream": "origin/0D_base_"
       }
     ]
