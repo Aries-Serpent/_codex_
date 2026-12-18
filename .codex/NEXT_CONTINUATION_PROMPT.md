@@ -1,33 +1,39 @@
 ## Next Continuation Prompt
 
 ```text
-Continue Aries-Serpent/_codex_ from No active issue and PR #5910.
+Continue Aries-Serpent/_codex_ from No active issue and PR #5935.
 
 Objective:
-Close active PR 5910 continuation after clean 0D_base publication
+Align 0D_base_ with main and complete PR 5935 exact-SHA closeout.
 
 Verified handoff state:
-- Branch: 0D_base_
-- HEAD: 0ab93d0fe195250a5822512f4c400ecb88d3f7c7
-- origin/main: 4fe7fd21c316f27a20ddb08114e9eb7379cf2059
-- origin/0D_base_: 0ab93d0fe195250a5822512f4c400ecb88d3f7c7
-- Checkpoint: cp_20261206_8a8fdaf3
+- Branch: copilot/align-0d-base-with-main-20261218
+- HEAD: 1b8f8b115d57d29ad976e92d32717dd1bff4dcc6
+- origin/main: 9f1a06ab4864f9bdad4467f8f1144a5e3bd1a71e
+- origin/0D_base_: 7ac4350905be08daacc36943297311f2e7e0f20d
+- Checkpoint: cp_20261218_5b938252
 - Bundle: none
 
 Completed:
-- [x] PR 5909 merged and 0D_base_/main aligned; Node/npm, MCP, keepalive, CLI API, and Cognitive App restarted; session reindexed
-- [x] Fast-forwarded 0D_base_ to manifest-refresh commit 1bce3af4c2; verified Node/npm/MCP/CLI/Cognitive App/keepalive; reindexed and created relaunch checkpoint
-- [x] Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_
-- [x] Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live head c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56 and initial gate
-- [x] Verified 41/42 initial required checks passing, one Cognitive Pre-flight failure, no unresolved review threads, mergeable branch, and no exact-SHA AI approval yet
-- [x] Verified clean worktree; live 0D_base_/main sync; PR 5910 remains active; MCP/keepalive available
+- [x] PR 5933 merged by squash at 43eee7ff8157ed2f23d7514556a1d2e5d99815f0
+- [x] Original dirty main worktree reconciled without reset, stash, clean, rebase, or discard
+- [x] External dirty-work patch, archive, and status snapshots preserved and SHA-256 verified
+- [x] Local main fast-forwarded to live origin/main
+- [x] No stale replay-only source implementation delta remains
+- [x] Canonical MCP credential, remoteEnv, discovery, and runtime configuration retained
+- [x] Keepalive remains active at PID 6236
+- [x] Created signed reconciliation closeout commit 5bd0b21ec0b2dc9b7f6a6c65ccaf4c1e9c36d2d8
+- [x] Restored local Node/npx and native Chromium
+- [x] Restored keepalive and verified GitHub MCP
+- [x] Fixed PR 5935 heredoc credential and MCP structural review findings
+- [x] Corrected nested snapshot patch hashes
 
 Pending:
-- [ ] Preserve audit_run_manifest.json and closeout/audit dirty state
-- [ ] Leave GitHub write routes at approved protected controls
-- [ ] Observe one Copilot Cloud Agent session on PR 5910 using MAI Code 2 or MAI Code 2 Flash only
-- [ ] Resolve the Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls
-- [ ] Wait for PR 5910 Copilot Cloud Agent activity; resolve exact-SHA CI/review; preserve protected controls
+- [ ] Prepare a minimal Agent Token Delegation session-release fix for actions_variables=read, but do not patch setup workflows or dispatch runs without explicit authorization
+- [ ] Stop keepalive only after the exact clean-session-closeout phrase is provided
+- [ ] Resolve the remaining PR 5935 review threads and rerun exact-SHA CI gate
+- [ ] Push the alignment branch and merge PR 5935 into 0D_base_
+- [ ] Open 0D_base_ to main promotion PR and merge through live controls
 
 First checks:
 1. Fetch origin and verify live branch, issue, PR, SHA, review, and check state.
