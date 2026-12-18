@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed (live-head reconciliation closeout — PR #5934)
+- Reconciled the preexisting dirty `main` worktree to merge commit `43eee7ff8157ed2f23d7514556a1d2e5d99815f0` and published signed closeout commit `9a49da78b760b45d8d5f8f833f7e043be8b70d90`.
+- Preserved external SHA-256-verified dirty-work patch, archive, and status snapshots and refreshed postmerge handoff/startup/PDA evidence.
+
 ### Fixed (postmerge dirty-main reconciliation — PR #5933)
 - Published reconciliation closeout commit `5bd0b21ec0b2dc9b7f6a6c65ccaf4c1e9c36d2d8` on branch `copilot/reconcile-dirty-main-20261218`.
 - Verified PR #5933 merged as `43eee7ff8157ed2f23d7514556a1d2e5d99815f0` and fast-forwarded local `main` to live `origin/main`.

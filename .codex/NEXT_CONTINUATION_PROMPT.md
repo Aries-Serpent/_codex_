@@ -1,16 +1,17 @@
 ## Next Continuation Prompt
 
 ```text
-Continue Aries-Serpent/_codex_ from the reconciled post-merge main state.
+Continue Aries-Serpent/_codex_ from live PR 5934 reconciliation closeout state.
 
 Objective:
-Complete final closeout after PR 5933 was merged and the original dirty main worktree was reconciled.
+Complete final closeout after PR 5933 was merged and PR 5934 reconciles the original dirty main worktree.
 
 Verified handoff state:
 - Branch: copilot/reconcile-dirty-main-20261218
-- HEAD: 5bd0b21ec0b2dc9b7f6a6c65ccaf4c1e9c36d2d8
+- HEAD: 9a49da78b760b45d8d5f8f833f7e043be8b70d90
 - origin/main: 43eee7ff8157ed2f23d7514556a1d2e5d99815f0
 - origin/0D_base_: 7ac4350905be08daacc36943297311f2e7e0f20d
+- PR 5934: OPEN, exact-SHA reconciliation closeout
 - PR 5933: MERGED
 - Merge commit: 43eee7ff8157ed2f23d7514556a1d2e5d99815f0
 - Keepalive: PID 39307 active
