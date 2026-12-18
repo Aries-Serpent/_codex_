@@ -41,6 +41,8 @@ def mcp_config_report() -> dict[str, Any]:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         return {"ok": False, "path": str(path), "error": type(exc).__name__}
+    if not isinstance(payload, dict):
+        return {"ok": False, "path": str(path), "error": "payload_not_object"}
     servers = payload.get("servers")
     if not isinstance(servers, dict):
         return {"ok": False, "path": str(path), "error": "servers_not_object"}
@@ -55,6 +57,16 @@ def mcp_config_report() -> dict[str, Any]:
             authorization = headers.get("Authorization") if isinstance(headers, dict) else None
             if authorization != "Bearer ${env:CODEX_GITHUB_MCP_TOKEN}":
                 misconfigured.append("github_authorization")
+    for name in ("codex-cognitive-brain", "playwright"):
+        if name not in servers:
+            continue
+        server = servers.get(name)
+        if not isinstance(server, dict):
+            misconfigured.append(f"{name}_not_object")
+            continue
+        command = server.get("command")
+        if not isinstance(command, str) or not command.strip():
+            misconfigured.append(f"{name}_missing_command")
     return {
         "ok": not missing and not misconfigured,
         "path": str(path),

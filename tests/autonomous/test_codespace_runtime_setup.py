@@ -92,6 +92,34 @@ def test_mcp_config_rejects_non_object_github_entry(monkeypatch, tmp_path) -> No
         assert report["misconfigured"] == ["github_not_object"]
 
 
+def test_mcp_config_rejects_non_object_payload_or_servers(monkeypatch, tmp_path) -> None:
+    root = tmp_path
+    config_dir = root / ".vscode"
+    config_dir.mkdir()
+    monkeypatch.setattr(codespace_runtime_setup, "ROOT", root)
+
+    invalid_payloads = (
+        [],
+        {"servers": []},
+        {
+            "servers": {
+                "github": {
+                    "type": "http",
+                    "url": "https://example.invalid/mcp/",
+                    "headers": {"Authorization": "Bearer ${env:CODEX_GITHUB_MCP_TOKEN}"},
+                },
+                "codex-cognitive-brain": None,
+                "playwright": {"type": "stdio"},
+            }
+        },
+    )
+
+    for payload in invalid_payloads:
+        (config_dir / "mcp.json").write_text(json.dumps(payload), encoding="utf-8")
+        report = codespace_runtime_setup.mcp_config_report()
+        assert report["ok"] is False
+
+
 def test_decode_mcp_json_handles_sse() -> None:
     payload = codespace_runtime_setup.decode_mcp_json(
         b'event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{"ok":true}}\n\n'

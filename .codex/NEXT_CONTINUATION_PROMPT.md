@@ -1,17 +1,17 @@
 ## Next Continuation Prompt
 
 ```text
-Continue Aries-Serpent/_codex_ from active PR #5938.
+Continue Aries-Serpent/_codex_ from active promotion PR #5936.
 
 Objective:
-Finish PR 5938, fold its live-main ancestry merge into 0D_base_, refresh PR 5936, clear its conflict and review threads, and promote 0D_base_ to main.
+Complete PR 5936 live-head review, exact-SHA checks, and promotion from 0D_base_ to main.
 
 Verified handoff state:
-- Branch: copilot/align-live-main-into-0d-20261218
-- HEAD: 5cda9b09cd46b8557d5d284e38ddba8e0d6378f9
+- Branch: 0D_base_
+- HEAD: fa8b8542d149a63b5e037157c37616d02d94d896
 - origin/main: 9f1a06ab4864f9bdad4467f8f1144a5e3bd1a71e
-- origin/0D_base_: 6fccdd45bf0541f5353998c95565810ccf973494
-- Active PR: 5938
+- origin/0D_base_: fa8b8542d149a63b5e037157c37616d02d94d896
+- Active PR: 5936
 - Promotion PR: 5936
 - Checkpoint: none (temporary worktree paths are not durable)
 - Bundle: none
@@ -31,9 +31,7 @@ Completed:
 - [x] Corrected nested snapshot patch hashes
 
 Pending:
-- [ ] Finish PR 5938 exact-SHA review and checks, then merge it into 0D_base_
-- [ ] Refresh and resolve PR 5936 review threads after 0D_base_ ancestry is updated
-- [ ] Clear PR 5936 merge conflicts and exact-SHA gate
+- [ ] Resolve PR 5936 live review threads and exact-SHA gate
 - [ ] Merge PR 5936 from 0D_base_ into main after exact-SHA AI approval and required checks
 - [ ] Stop keepalive only after the exact clean-session-closeout phrase is provided
 

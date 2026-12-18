@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T21:01:21Z",
+  "generated_at": "2026-12-18T21:36:00Z",
   "branch_drift_severity": "UNKNOWN",
   "main_commits_ahead": 0,
   "ci_failure_rate": 7.3,
@@ -12,12 +12,12 @@
   "session_context": {
     "schema_version": 1,
     "entry_contract_ack_required": true,
-    "manifest_generated_at": "2026-12-18T21:00:55.701879+00:00",
+    "manifest_generated_at": "2026-12-18T21:36:00.000000+00:00",
     "repository": "Aries-Serpent/_codex_",
     "branch": "0D_base_",
     "active_task_id": null,
-    "active_pr_number": null,
-    "head_sha": "c95b7f89172461134194f6ef88bd630c6fd7f037",
+    "active_pr_number": 5936,
+    "head_sha": "fa8b8542d149a63b5e037157c37616d02d94d896",
     "authority": {
       "observed_at": "2026-12-18T21:00:55Z",
       "freshness_ttl_seconds": 300,
