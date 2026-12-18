@@ -28218,3 +28218,16 @@ and the CI gate requirement.
 - No merge, promotion, workflow dispatch, or deployment was performed.
 
 ---
+
+## SESSION SUMMARY — 2026-12-18T22:30Z DIRECT EXECUTION (CI Live-Head Changelog — PR #5940)
+
+### Work Completed
+- Added live-head changelog evidence for merge head `130ce812b966f22db24e9f8c54ac96702b41310f`.
+- Verified the cognitive pre-flight failure was isolated to the `[Unreleased]` changelog live-head assertion.
+- Preserved accountability and PDA evidence for PR #5940.
+
+### Impact
+- The amended docs commit touches both required closeout files so the pre-push guard can pass.
+- No merge or deployment was performed while CI remains under exact-SHA controls.
+
+---
