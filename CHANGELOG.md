@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (current-head review remediation — PR #5940)
+- Refreshed live merge ancestry, exact-SHA review, startup/handoff state, and CI closeout evidence for merge head `130ce812b966f22db24e9f8c54ac96702b41310f` at 2026-12-18T22:28Z [direct-execution]
+
 ### Fixed (current-head review remediation — PR #5936)
 - Restored full Git history for Copilot setup ancestry checks and made unavailable `rev-list` / `merge-base` results fail instead of becoming zero.
 - Captured `git merge-tree` status separately so command failures cannot be counted as a clean merge.
