@@ -29,6 +29,18 @@ def test_startup_packet_prefers_runtime_snapshot(
     assert route.startup_packet_path() == runtime_packet
 
 
+def test_mutation_authority_rejects_historical_tracked_packet(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    monkeypatch.setattr(route, "ROOT", tmp_path)
+    monkeypatch.setenv("SESSION_AUTHORITY_ACKNOWLEDGED", "true")
+    packet = tmp_path / ".codex" / "session_startup_packet.json"
+    packet.parent.mkdir(parents=True)
+    packet.write_text(json.dumps({"artifact_state": "historical"}), encoding="utf-8")
+
+    assert route.mutation_authority_error(pr_number=5936) == "session_authority_packet_historical"
+
+
 def test_refresh_authority_targets_runtime_packet(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:

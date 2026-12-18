@@ -1,7 +1,8 @@
 {
   "active_issue": null,
-  "active_pr": 5938,
-  "branch": "copilot/align-live-main-into-0d-20261218",
+  "active_pr": null,
+  "artifact_state": "historical",
+  "branch": null,
   "checkpoint": {
     "checkpoint_id": null,
     "path": null
@@ -39,22 +40,16 @@
       "tests/autonomous/test_user_installers.py"
     ]
   },
-  "generated_at": "2026-12-18T20:30:00Z",
-  "head": "5cda9b09cd46b8557d5d284e38ddba8e0d6378f9",
+  "generated_at": "2026-12-18T21:45:30Z",
+  "head": null,
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
-  "objective": "Complete PR 5938, fold the live-main ancestry update into 0D_base_, and close PR 5936 promotion readiness.",
+  "objective": "Historical continuity snapshot only; verify live branch, PR, SHA, review, and check state before resuming.",
   "origin_refs": {
     "0D_base_": "6fccdd45bf0541f5353998c95565810ccf973494",
     "main": "9f1a06ab4864f9bdad4467f8f1144a5e3bd1a71e"
   },
   "owner": "mbaetiong",
-  "pending_tasks": [
-    "Wait for PR 5938 exact-SHA review and 0 failed/pending required checks, then merge it into 0D_base_",
-    "Resolve PR 5936 remaining review threads after its head is refreshed",
-    "Clear PR 5936 merge conflicts and exact-SHA gate",
-    "Merge PR 5936 promotion from 0D_base_ into main after exact-SHA AI approval and required checks",
-    "Stop keepalive only after the exact clean-session-closeout phrase is provided"
-  ],
+  "pending_tasks": [],
   "preservation_bundle": {
     "path": null,
     "sha256": null

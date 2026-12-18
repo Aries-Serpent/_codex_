@@ -17,11 +17,11 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from scripts.autonomous.copilot_cloud_route import mutation_authority_error  # noqa: E402
 from scripts.ci._token_resolver import (  # noqa: E402
     resolve_credential,
     run_gh,
 )
-from scripts.autonomous.copilot_cloud_route import mutation_authority_error  # noqa: E402
 
 DESIRED_IDLE_TIMEOUT_MINUTES = 240
 DESIRED_RETENTION_PERIOD_MINUTES = 43200
@@ -41,11 +41,28 @@ def mcp_config_report() -> dict[str, Any]:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         return {"ok": False, "path": str(path), "error": type(exc).__name__}
+    if not isinstance(payload, dict):
+        return {"ok": False, "path": str(path), "error": "root_not_object"}
     servers = payload.get("servers")
     if not isinstance(servers, dict):
         return {"ok": False, "path": str(path), "error": "servers_not_object"}
     missing = [name for name in REQUIRED_MCP_SERVERS if name not in servers]
     misconfigured: list[str] = []
+    for name in REQUIRED_MCP_SERVERS:
+        if name in missing:
+            continue
+        server = servers[name]
+        if not isinstance(server, dict):
+            if name != "github":
+                misconfigured.append(f"{name}_not_object")
+            continue
+        expected_type = "http" if name == "github" else "stdio"
+        if server.get("type") != expected_type:
+            misconfigured.append(f"{name}_type")
+        transport_field = "url" if name == "github" else "command"
+        transport = server.get(transport_field)
+        if not isinstance(transport, str) or not transport.strip():
+            misconfigured.append(f"{name}_{transport_field}")
     github = servers.get("github")
     if "github" in servers:
         if not isinstance(github, dict):
@@ -330,13 +347,15 @@ def build_report(apply_limits: bool) -> dict[str, Any]:
         "github_mcp": github_mcp_report(),
         "playwright": playwright_report(),
         "keepalive": keepalive_report(),
-        "platform_limits": apply_platform_limits()
-        if apply_limits
-        else {
-            "ok": True,
-            "applied": False,
-            "reason": "not_requested",
-        },
+        "platform_limits": (
+            apply_platform_limits()
+            if apply_limits
+            else {
+                "ok": True,
+                "applied": False,
+                "reason": "not_requested",
+            }
+        ),
     }
 
 

@@ -106,6 +106,8 @@ def mutation_authority_error(*, pr_number: int | None = None) -> str | None:
         packet = json.loads(packet_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, ValueError, KeyError):
         return "session_authority_packet_missing_or_stale"
+    if packet.get("artifact_state") == "historical":
+        return "session_authority_packet_historical"
 
     session_context = packet.get("session_context")
     if not isinstance(session_context, dict):
