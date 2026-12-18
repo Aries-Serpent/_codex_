@@ -27694,6 +27694,19 @@ and the CI gate requirement.
 
 ---
 
+## SESSION SUMMARY — 2026-12-18T10:47Z REPLAY-HANDOFF-CLOSEOUT-5933 (PR #5933)
+
+### Work Completed
+1. Sanitized continuity replay patches to keep MCP discovery disabled.
+2. Replaced pending PDA SHAs and refreshed startup/handoff state to the live merge head.
+3. Rebuilt patch gzip/checksum and manifest data for deterministic relaunch replay.
+
+### Merge Controls
+- PR #5933 remains open until exact-SHA checks, AI review, and unresolved-thread evidence are terminal.
+- No reset, stash, clean, rebase, force-push, direct protected-branch push, or merge bypass was used.
+
+---
+
 ## SESSION SUMMARY — 2026-12-18T07:53:15Z SESSION AUTO [auto-generated] (CI Auto-Fix — PR #5933)
 
 ### Pre-flight Checklist (§0 CODEBASE_AGENCY_POLICY.md)

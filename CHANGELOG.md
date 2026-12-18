@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed (replay and handoff closeout — PR #5933)
+- Sanitized continuity replay patches and regenerated startup/handoff state for the live merge head.
+- Updated PDA, account, and patch/manifests after the final Fast Validation false-positive remediation.
+
 ### Fixed (Fast Validation secret baseline — PR #5933)
 - Baselined exact SHA false positives in session handoff and startup packet artifacts; no credential material or live secret changed.
 
