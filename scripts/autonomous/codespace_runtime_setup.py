@@ -6,22 +6,24 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from scripts.autonomous.copilot_cloud_route import mutation_authority_error  # noqa: E402
 from scripts.ci._token_resolver import (  # noqa: E402
     resolve_credential,
     run_gh,
 )
-from scripts.autonomous.copilot_cloud_route import mutation_authority_error  # noqa: E402
 
 DESIRED_IDLE_TIMEOUT_MINUTES = 240
 DESIRED_RETENTION_PERIOD_MINUTES = 43200
@@ -33,6 +35,26 @@ def utc_timestamp() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _valid_http_url(value: str) -> bool:
+    if any(character.isspace() for character in value):
+        return False
+    try:
+        parsed = urlsplit(value)
+    except ValueError:
+        return False
+    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+
+
+def _command_available(value: str) -> bool:
+    expanded = value.replace("${workspaceFolder}", str(ROOT))
+    if "${" in expanded:
+        return False
+    path = Path(expanded).expanduser()
+    if path.is_absolute() or "/" in expanded:
+        return path.is_file() and os.access(path, os.X_OK)
+    return shutil.which(expanded) is not None
+
+
 def mcp_config_report() -> dict[str, Any]:
     path = ROOT / ".vscode" / "mcp.json"
     if not path.is_file():
@@ -41,17 +63,49 @@ def mcp_config_report() -> dict[str, Any]:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         return {"ok": False, "path": str(path), "error": type(exc).__name__}
+    if not isinstance(payload, dict):
+        return {"ok": False, "path": str(path), "error": "root_not_object"}
     servers = payload.get("servers")
     if not isinstance(servers, dict):
         return {"ok": False, "path": str(path), "error": "servers_not_object"}
     missing = [name for name in REQUIRED_MCP_SERVERS if name not in servers]
     misconfigured: list[str] = []
+    for name in REQUIRED_MCP_SERVERS:
+        if name in missing:
+            continue
+        server = servers[name]
+        if not isinstance(server, dict):
+            if name != "github":
+                misconfigured.append(f"{name}_not_object")
+            continue
+        expected_type = "http" if name == "github" else "stdio"
+        if server.get("type") != expected_type:
+            misconfigured.append(f"{name}_type")
+        transport_field = "url" if name == "github" else "command"
+        transport = server.get(transport_field)
+        if not isinstance(transport, str) or not transport.strip():
+            misconfigured.append(f"{name}_{transport_field}")
+        elif name == "github" and not _valid_http_url(transport):
+            misconfigured.append("github_url")
+        elif name != "github":
+            args = server.get("args")
+            if (
+                not isinstance(args, list)
+                or not args
+                or not all(isinstance(argument, str) and argument.strip() for argument in args)
+            ):
+                misconfigured.append(f"{name}_args")
+            if not _command_available(transport):
+                misconfigured.append(f"{name}_command")
     github = servers.get("github")
-    if isinstance(github, dict):
-        headers = github.get("headers")
-        authorization = headers.get("Authorization") if isinstance(headers, dict) else None
-        if authorization != "Bearer ${env:CODEX_GITHUB_MCP_TOKEN}":
-            misconfigured.append("github_authorization")
+    if "github" in servers:
+        if not isinstance(github, dict):
+            misconfigured.append("github_not_object")
+        else:
+            headers = github.get("headers")
+            authorization = headers.get("Authorization") if isinstance(headers, dict) else None
+            if authorization != "Bearer ${env:CODEX_GITHUB_MCP_TOKEN}":
+                misconfigured.append("github_authorization")
     return {
         "ok": not missing and not misconfigured,
         "path": str(path),
@@ -327,13 +381,15 @@ def build_report(apply_limits: bool) -> dict[str, Any]:
         "github_mcp": github_mcp_report(),
         "playwright": playwright_report(),
         "keepalive": keepalive_report(),
-        "platform_limits": apply_platform_limits()
-        if apply_limits
-        else {
-            "ok": True,
-            "applied": False,
-            "reason": "not_requested",
-        },
+        "platform_limits": (
+            apply_platform_limits()
+            if apply_limits
+            else {
+                "ok": True,
+                "applied": False,
+                "reason": "not_requested",
+            }
+        ),
     }
 
 

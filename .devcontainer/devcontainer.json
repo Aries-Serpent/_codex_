@@ -27,7 +27,9 @@
     "context": "..",
     "cacheFrom": "ghcr.io/aries-serpent/_codex_/preview-dev:latest"
   },
-  // Apply only the MCP-specific GitHub credential to the VS Code extension host.
+  // Preserve the dedicated MCP credential in the VS Code extension host.
+  // GITHUB_TOKEN is used only by shell/bootstrap fallback when the dedicated
+  // CODEX_GITHUB_MCP_TOKEN secret is absent.
   "remoteEnv": {
     "CODEX_GITHUB_MCP_TOKEN": "${containerEnv:CODEX_GITHUB_MCP_TOKEN}"
   },

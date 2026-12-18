@@ -189,8 +189,9 @@ def test_vscode_mcp_discovery_is_restricted() -> None:
     settings = (ROOT / ".vscode" / "settings.json").read_text(encoding="utf-8")
 
     assert '"chat.mcp.autostart": "newAndOutdated"' in settings
-    assert '"chat.mcp.discovery.enabled": false' in settings
-    assert '"cursor-workspace"' not in settings
+    assert '"chat.mcp.discovery.enabled": {' in settings
+    assert '"claude-desktop": false' in settings
+    assert '"cursor-workspace": false' in settings
 
 
 def test_devcontainer_mcp_discovery_and_token_scope() -> None:
@@ -204,9 +205,10 @@ def test_devcontainer_mcp_discovery_and_token_scope() -> None:
         encoding="utf-8"
     )
     post_start = (ROOT / ".devcontainer" / "scripts" / "post-start.sh").read_text(encoding="utf-8")
-    fallback = 'export CODEX_GITHUB_MCP_TOKEN="${CODEX_GITHUB_MCP_TOKEN:-${GITHUB_TOKEN:-}}"'
-    assert fallback in post_create
-    assert fallback in post_start
+    escaped_fallback = r'export CODEX_GITHUB_MCP_TOKEN="\${CODEX_GITHUB_MCP_TOKEN:-\${GITHUB_TOKEN:-}}"'
+    runtime_fallback = 'export CODEX_GITHUB_MCP_TOKEN="${CODEX_GITHUB_MCP_TOKEN:-${GITHUB_TOKEN:-}}"'
+    assert escaped_fallback in post_create
+    assert runtime_fallback in post_start
 
 
 def test_post_create_reports_copilot_cli_and_oauth_status() -> None:
