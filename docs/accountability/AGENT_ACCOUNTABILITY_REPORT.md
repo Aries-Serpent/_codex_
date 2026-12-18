@@ -15426,6 +15426,7 @@ and the CI gate requirement.
 - Added MCP URL syntax, executable-command, and required `args` list validation with a discriminating invalid-launch configuration regression.
 - Marked `.codex/session_handoff.json` and `.codex/session_startup_packet.json` as historical; the continuation now requires live GitHub and runtime-state rebinding.
 - Refreshed `.secrets.baseline` for the restored packet identifiers after detect-secrets confirmed they are generated commit/fingerprint values, while gitleaks and the runtime secret scan found no secret exposure.
+- Removed the runtime-generated packet from the published tree after the progress tool captured it, while preserving the original dirty runtime bytes outside the commit.
 
 ### Validation
 - Focused pytest suite: PASS (60 tests in the second pass).
