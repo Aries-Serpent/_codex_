@@ -27713,9 +27713,9 @@ and the CI gate requirement.
 ### Work Completed
 1. Verified live PR #5933 merge commit `43eee7ff8157ed2f23d7514556a1d2e5d99815f0` and exact `origin/main` alignment.
 2. Created reconciliation closeout commit `5bd0b21ec0b2dc9b7f6a6c65ccaf4c1e9c36d2d8` on `copilot/reconcile-dirty-main-20261218`.
-2. Preserved the original dirty worktree through a SHA-256-verified external patch, archive, and status snapshot.
-3. Restored canonical `origin/main` content and fast-forwarded local `main` without reset, stash, clean, rebase, or force-push.
-4. Removed stale replay-only local state and refreshed the continuation/handoff records to the postmerge state.
+3. Preserved the original dirty worktree through a SHA-256-verified external patch, archive, and status snapshot.
+4. Restored canonical `origin/main` content and fast-forwarded local `main` without reset, stash, clean, rebase, or force-push.
+5. Removed stale replay-only local state and refreshed the continuation/handoff records to the postmerge state.
 
 ### Merge Controls
 - PR #5933 is merged; no second merge or protected-branch bypass was performed.

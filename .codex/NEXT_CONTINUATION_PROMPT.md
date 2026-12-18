@@ -8,7 +8,7 @@ Complete final closeout after PR 5933 was merged and PR 5934 reconciles the orig
 
 Verified handoff state:
 - Branch: copilot/reconcile-dirty-main-20261218
-- HEAD: 9a49da78b760b45d8d5f8f833f7e043be8b70d90
+- HEAD: acbed8e91be5e88ee6bd15ccca4b1d9af78eb4f0
 - origin/main: 43eee7ff8157ed2f23d7514556a1d2e5d99815f0
 - origin/0D_base_: 7ac4350905be08daacc36943297311f2e7e0f20d
 - PR 5934: OPEN, exact-SHA reconciliation closeout
@@ -27,7 +27,7 @@ Completed:
 - [x] Created signed reconciliation closeout commit 5bd0b21ec0b2dc9b7f6a6c65ccaf4c1e9c36d2d8
 
 Remaining:
-- [ ] Push the reconciliation branch and open a follow-up PR through live exact-SHA controls
+- [ ] Wait for exact-SHA CI and AI review, resolve any remaining threads, then merge PR 5934 through live controls
 - [ ] Preserve the external dirty-work snapshots; do not delete or lose their SHA-256 evidence
 - [ ] Investigate Agent Token Delegation “Release session lock” 403: actions_variables=read is unavailable to the github-script token
 - [ ] Prepare a minimal workflow fix for the 403, but do not patch setup workflows or dispatch runs without explicit setup-workflow authorization
