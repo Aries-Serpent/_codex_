@@ -27682,6 +27682,18 @@ and the CI gate requirement.
 
 ---
 
+## SESSION SUMMARY — 2026-12-18T10:45Z FAST-VALIDATION-BASELINE-5933 (PR #5933)
+
+### Work Completed
+1. Fast Validation identified exact SHA false positives in session handoff and startup packet JSON.
+2. Added only those exact findings to `.secrets.baseline`; no credential or secret value was introduced or changed.
+3. Re-ran secret and diff validation before the corrective commit.
+
+### Merge Controls
+- PR #5933 remains open until exact-SHA checks, review, and unresolved-thread evidence are terminal.
+
+---
+
 ## SESSION SUMMARY — 2026-12-18T07:53:15Z SESSION AUTO [auto-generated] (CI Auto-Fix — PR #5933)
 
 ### Pre-flight Checklist (§0 CODEBASE_AGENCY_POLICY.md)

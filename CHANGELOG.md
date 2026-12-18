@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (Fast Validation secret baseline — PR #5933)
+- Baselined exact SHA false positives in session handoff and startup packet artifacts; no credential material or live secret changed.
+
 ### Fixed (final review-fix closeout — PR #5933)
 - Sanitized continuity patch replay so it cannot re-enable external MCP discovery.
 - Kept GitHub credentials scoped to `CODEX_GITHUB_MCP_TOKEN` in MCP and devcontainer configuration.
