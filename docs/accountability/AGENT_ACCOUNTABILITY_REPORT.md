@@ -27694,6 +27694,36 @@ and the CI gate requirement.
 
 ---
 
+## SESSION SUMMARY — 2026-12-18T16:24Z LIVE-HEAD-DIRTY-MAIN-CLOSEOUT-5934 (PR #5934)
+
+### Work Completed
+1. Bound reconciliation closeout commit `9a49da78b760b45d8d5f8f833f7e043be8b70d90` to PR #5934.
+2. Verified PR #5933 merge commit `43eee7ff8157ed2f23d7514556a1d2e5d99815f0` and live `origin/main` ancestry.
+3. Preserved SHA-256-checked external dirty-work snapshots and removed stale replay-only work without reset, stash, clean, rebase, or discard.
+4. Updated prompt, handoff, startup packet, PDA, changelog, and accountability evidence for the live reconciliation head.
+
+### Merge Controls
+- PR #5934 remains open until exact-SHA checks, AI review, unresolved-thread evidence, and protected controls are terminal.
+- No workflow setup patch or workflow dispatch was added; the session-release 403 remains a separately authorized follow-up finding.
+
+---
+
+## SESSION SUMMARY — 2026-12-18T16:06Z DIRTY-MAIN-POSTMERGE-RECONCILIATION-5933 (PR #5933)
+
+### Work Completed
+1. Verified live PR #5933 merge commit `43eee7ff8157ed2f23d7514556a1d2e5d99815f0` and exact `origin/main` alignment.
+2. Created reconciliation closeout commit `5bd0b21ec0b2dc9b7f6a6c65ccaf4c1e9c36d2d8` on `copilot/reconcile-dirty-main-20261218`.
+3. Preserved the original dirty worktree through a SHA-256-verified external patch, archive, and status snapshot.
+4. Restored canonical `origin/main` content and fast-forwarded local `main` without reset, stash, clean, rebase, or force-push.
+5. Removed stale replay-only local state and refreshed the continuation/handoff records to the postmerge state.
+
+### Merge Controls
+- PR #5933 is merged; no second merge or protected-branch bypass was performed.
+- Keepalive remains active until the exact clean-session-closeout phrase is provided.
+- The Agent Token Delegation session-release 403 remains documented as a workflow follow-up, not as repository source work or setup-workflow publication.
+
+---
+
 ## SESSION SUMMARY — 2026-12-18T11:35Z MCP-CREDENTIAL-IMPLEMENTATION-5933 (PR #5933)
 
 ### Work Completed
