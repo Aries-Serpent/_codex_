@@ -1,41 +1,58 @@
 {
   "active_issue": null,
-  "active_pr": 5910,
-  "branch": "0D_base_",
+  "active_pr": 5933,
+  "branch": "copilot/codespace-closeout-20261216",
   "checkpoint": {
-    "checkpoint_id": "cp_20261206_8a8fdaf3",
-    "path": "/workspaces/_codex_/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261206_8a8fdaf3.json.gz"
+    "checkpoint_id": "cp_20261218_68a2556c",
+    "path": "/tmp/codex-closeout-implementation/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261218_68a2556c.json.gz"
   },
   "completed_tasks": [
-    "PR 5909 merged and 0D_base_/main aligned; Node/npm, MCP, keepalive, CLI API, and Cognitive App restarted; session reindexed",
-    "Fast-forwarded 0D_base_ to manifest-refresh commit 1bce3af4c2; verified Node/npm/MCP/CLI/Cognitive App/keepalive; reindexed and created relaunch checkpoint",
-    "Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_",
-    "Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live head c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56 and initial gate",
-    "Verified 41/42 initial required checks passing, one Cognitive Pre-flight failure, no unresolved review threads, mergeable branch, and no exact-SHA AI approval yet",
-    "Verified clean worktree; live 0D_base_/main sync; PR 5910 remains active; MCP/keepalive available"
+    "Live GitHub auth, branch, open-PR, and review preflight complete",
+    "Preservation branch reconciled with live main and implementation pushed",
+    "Runtime and in-repo continuity checkpoints created",
+    "Chronicle session index reindexed",
+    "PDA and closeout record integrity validated",
+    "Sandbox closeout bundle verified by the repository helper",
+    "Signed MCP credential implementation commit b11daacfa6119b9b91d0d9029855ab02f300fd04 created for PR 5933",
+    "GitHub MCP 50-tool probe, CLI API 8765, Vite 5173, Node/npx, Chromium, uvx, and keepalive verified",
+    "Focused MCP, runtime, installer, auth, and token resolver tests passed",
+    "Sanitized continuity patch replay for external MCP discovery",
+    "Corrected PDA branch/SHA records and regenerated startup/handoff state",
+    "Sanitized continuity patch replay and startup/handoff state for PR 5933"
   ],
   "files": {
     "created": [],
     "deleted": [],
     "modified": [
-      ".codex/campaign_metrics.jsonl"
+      ".codex/NEXT_CONTINUATION_PROMPT.md",
+      ".codex/aftermath/pda_iterations.jsonl",
+      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.manifest.json",
+      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.patch",
+      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.patch.gz",
+      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063859Z.snapshot/.codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.patch",
+      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063859Z.snapshot/.codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.patch.gz",
+      ".codex/session_handoff.json",
+      ".codex/session_startup_packet.json"
     ]
   },
-  "generated_at": "2026-12-06T12:47:41Z",
-  "head": "0ab93d0fe195250a5822512f4c400ecb88d3f7c7",
+  "generated_at": "2026-12-18T11:35Z",
+  "head": "b11daacfa6119b9b91d0d9029855ab02f300fd04",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
-  "objective": "Close active PR 5910 continuation after clean 0D_base publication",
+  "objective": "Complete final PR 5933 MCP, handoff, and merge readiness closeout",
   "origin_refs": {
-    "0D_base_": "0ab93d0fe195250a5822512f4c400ecb88d3f7c7",
-    "main": "4fe7fd21c316f27a20ddb08114e9eb7379cf2059"
+    "0D_base_": "7ac4350905be08daacc36943297311f2e7e0f20d",
+    "main": "eda73e3c0c71af80b9dfe33953484c50d9f0fa41"
   },
   "owner": "mbaetiong",
   "pending_tasks": [
-    "Preserve audit_run_manifest.json and closeout/audit dirty state",
-    "Leave GitHub write routes at approved protected controls",
-    "Observe one Copilot Cloud Agent session on PR 5910 using MAI Code 2 or MAI Code 2 Flash only",
-    "Resolve the Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls",
-    "Wait for PR 5910 Copilot Cloud Agent activity; resolve exact-SHA CI/review; preserve protected controls"
+    "Merge PR 5933 only after exact-SHA checks, AI review, branch protection, and unresolved-thread evidence pass",
+    "Reconcile the pre-existing dirty local main worktree without reset, stash, clean, rebase, or discard",
+    "Remove only reconciled/generated local artifacts after commit and stop keepalive only after the final remote handoff commit",
+    "Stop the Codespace only after the user states the specified clean-session-closeout phrase",
+    "Rerun exact-SHA CI and Copilot review after final corrective commit",
+    "Merge PR 5933 only after all required checks and review evidence are terminal",
+    "Rerun exact-SHA checks and Copilot review after final corrective commit",
+    "Merge PR 5933 only after exact-SHA CI and AI review evidence are terminal"
   ],
   "preservation_bundle": {
     "path": null,
@@ -64,79 +81,56 @@
     "blockers": [
       {
         "code": "dirty_worktree",
-        "path": "/workspaces/_codex_"
-      },
-      {
-        "code": "repository_process_running",
-        "path": "/workspaces/_codex_"
-      },
-      {
-        "code": "repository_process_running",
-        "path": "/workspaces/_codex_"
+        "path": "/tmp/codex-closeout-implementation"
       }
     ],
-    "generated_at": "2026-12-06T12:47:42Z",
+    "generated_at": "2026-12-18T11:01:48Z",
     "keepalive": {
       "active": true,
       "codespace": "glorious-dollop-qgg97744x5whxrx4",
       "connection": {
-        "active": false,
+        "active": true,
         "mode": "codespace_ssh",
-        "pid": null
+        "pid": 68566
       },
-      "elapsed_seconds": 4173,
-      "heartbeat_at": "2026-12-06T12:46:41Z",
+      "elapsed_seconds": 12337,
+      "heartbeat_at": "2026-12-18T11:01:12Z",
       "marker": "/home/vscode/.codex/runtime/agent-session.active",
-      "marker_ttl_seconds": 28800,
-      "max_duration_seconds": 28800,
+      "marker_ttl_seconds": 43200,
+      "max_duration_seconds": 43200,
       "overrides_platform_idle_policy": false,
-      "pid": 3655,
+      "pid": 39307,
       "platform_idle_timeout_minutes": 30,
-      "platform_last_used_at": "2026-12-06T05:30:29-06:00",
+      "platform_last_used_at": "2026-12-18T00:49:49-06:00",
       "platform_note": "Forced-TTY terminal output refreshes inactivity; no platform policy is overridden.",
       "platform_policy_observed": true,
       "platform_state": "Available",
-      "remaining_seconds": 24627,
+      "remaining_seconds": 30863,
       "running": true,
       "schema_version": 1,
       "service": {
         "http_status": 200,
         "reachable": true
       },
-      "started_at": "2026-12-06T11:37:08Z"
+      "started_at": "2026-12-18T07:35:35Z"
     },
     "ready": false,
-    "repository_processes": [
-      {
-        "cwd": "/workspaces/_codex_",
-        "kind": "cognitive_app.src.server.cli_api_server:app",
-        "pid": 3605,
-        "ports": [
-          8765
-        ]
-      },
-      {
-        "cwd": "/workspaces/_codex_",
-        "kind": "scripts/autonomous/codespace_keepalive.py",
-        "pid": 3655,
-        "ports": []
-      }
-    ],
+    "repository_processes": [],
     "schema_version": 1,
     "stashes": 0,
     "worktrees": [
       {
-        "branch": "0D_base_",
+        "branch": "copilot/codespace-closeout-20261216",
         "dirty": true,
         "divergence": {
           "ahead": 0,
           "behind": 0
         },
-        "head": "0ab93d0fe195250a5822512f4c400ecb88d3f7c7",
+        "head": "af706109ef485c60ea900f8a5b6b99119ce941c3",
         "operation_state": "none",
-        "path": "/workspaces/_codex_",
-        "status_entries": 1,
-        "upstream": "origin/0D_base_"
+        "path": "/tmp/codex-closeout-implementation",
+        "status_entries": 9,
+        "upstream": "origin/copilot/codespace-closeout-20261216"
       }
     ]
   }

@@ -1,0 +1,31 @@
+{
+  "bundle_name": "codespace-session-continuity",
+  "bundle_prefix": "codespace-session-continuity-20261216T063711Z",
+  "generated_utc": "2026-12-16T06:37:11Z",
+  "repo_root": "/workspaces/_codex_",
+  "patch_file": "codespace-session-continuity-20261216T063711Z.patch",
+  "patch_sha256": "54aa322719b7af00e8c3dce1304f304088173a882b9a9f535e84a7edbbac587d",
+  "compressed_patch_file": "codespace-session-continuity-20261216T063711Z.patch.gz",
+  "compressed_patch_sha256": "a0b3ad5a770798c910d1d878656ddc3b37ff3fa196f639e3d5f7e18538298cbe",
+  "git_status_file": "codespace-session-continuity-20261216T063711Z.git-status.txt",
+  "snapshot_dir": "codespace-session-continuity-20261216T063711Z.snapshot",
+  "snapshot_files": [],
+  "deleted_files": [],
+  "head_sha": "3c2489546c2e11e60d4f08aaa3b19052835cd029",
+  "status_lines": [
+    " M .codex/aftermath/pda_iterations.jsonl",
+    " M .devcontainer/scripts/on-create.sh",
+    " M .devcontainer/scripts/post-create.sh",
+    " M .devcontainer/scripts/post-start.sh",
+    " M .devcontainer/scripts/update-content.sh",
+    " M .vscode/settings.json",
+    " M docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md",
+    " M requirements/agent.txt",
+    " M scripts/autonomous/copilot_cloud_route.py",
+    " M scripts/ci/session_access_probe.py",
+    " M scripts/ci/startup_health.py",
+    " M tests/autonomous/test_copilot_cloud_route.py",
+    " M tests/autonomous/test_user_installers.py",
+    " M tests/ci/test_session_access_authority.py"
+  ]
+}

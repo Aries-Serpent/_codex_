@@ -27,6 +27,10 @@
     "context": "..",
     "cacheFrom": "ghcr.io/aries-serpent/_codex_/preview-dev:latest"
   },
+  // Apply only the MCP-specific GitHub credential to the VS Code extension host.
+  "remoteEnv": {
+    "CODEX_GITHUB_MCP_TOKEN": "${containerEnv:CODEX_GITHUB_MCP_TOKEN}"
+  },
   // ── devcontainer Features ──────────────────────────────────────────────────
   // Each feature is a self-contained setup script published to GHCR.
   "features": {
@@ -146,6 +150,9 @@
   // They are injected as environment variables matching the name exactly.
   // This mirrors the "Export Auth Tokens" step in copilot-setup-steps.yml.
   "secrets": {
+    "CODEX_GITHUB_MCP_TOKEN": {
+      "description": "Dedicated GitHub MCP bearer token for the VS Code GitHub MCP HTTP server."
+    },
     "CODEX_MASTER_KEY": {
       "description": "Primary full-scope GitHub PAT (classic, repo scope). Required for the Actions Variables API, Secrets API, and Webhooks API. Token priority: CODEX_MASTER_KEY → CODEX_BACKUP_KEY → GITHUB_TOKEN.",
       "documentationUrl": "https://github.com/Aries-Serpent/_codex_/blob/main/docs/agent/COPILOT_TOKEN_GUIDE.md"
@@ -233,7 +240,7 @@
       "settings": {
         // MCP and Copilot chat launch state
         "chat.mcp.autostart": "newAndOutdated",
-        "chat.mcp.discovery.enabled": true,
+        "chat.mcp.discovery.enabled": false,
         // Python interpreter
         "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
         "python.analysis.typeCheckingMode": "basic",

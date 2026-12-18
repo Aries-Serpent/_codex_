@@ -1,33 +1,42 @@
 ## Next Continuation Prompt
 
 ```text
-Continue Aries-Serpent/_codex_ from No active issue and PR #5910.
+Continue Aries-Serpent/_codex_ from No active issue and PR #5933.
 
 Objective:
-Close active PR 5910 continuation after clean 0D_base publication
+Complete final PR 5933 MCP, handoff, and merge readiness closeout
 
 Verified handoff state:
-- Branch: 0D_base_
-- HEAD: 0ab93d0fe195250a5822512f4c400ecb88d3f7c7
-- origin/main: 4fe7fd21c316f27a20ddb08114e9eb7379cf2059
-- origin/0D_base_: 0ab93d0fe195250a5822512f4c400ecb88d3f7c7
-- Checkpoint: cp_20261206_8a8fdaf3
+- Branch: copilot/codespace-closeout-20261216
+- HEAD: af706109ef485c60ea900f8a5b6b99119ce941c3
+- origin/main: eda73e3c0c71af80b9dfe33953484c50d9f0fa41
+- origin/0D_base_: 7ac4350905be08daacc36943297311f2e7e0f20d
+- Checkpoint: cp_20261218_68a2556c
 - Bundle: none
 
 Completed:
-- [x] PR 5909 merged and 0D_base_/main aligned; Node/npm, MCP, keepalive, CLI API, and Cognitive App restarted; session reindexed
-- [x] Fast-forwarded 0D_base_ to manifest-refresh commit 1bce3af4c2; verified Node/npm/MCP/CLI/Cognitive App/keepalive; reindexed and created relaunch checkpoint
-- [x] Published continuation handoff, prompt, metrics, and preservation bundle to live 0D_base_
-- [x] Opened PR 5910 and posted exactly one MAI Code 2/MAI Code 2 Flash @copilot trigger; verified live head c6f7d01eddf26e9b16cbc2ec6aea8bb5ac8d4a56 and initial gate
-- [x] Verified 41/42 initial required checks passing, one Cognitive Pre-flight failure, no unresolved review threads, mergeable branch, and no exact-SHA AI approval yet
-- [x] Verified clean worktree; live 0D_base_/main sync; PR 5910 remains active; MCP/keepalive available
+- [x] Live GitHub auth, branch, open-PR, and review preflight complete
+- [x] Preservation branch reconciled with live main and implementation pushed
+- [x] Runtime and in-repo continuity checkpoints created
+- [x] Chronicle session index reindexed
+- [x] PDA and closeout record integrity validated
+- [x] Sandbox closeout bundle verified by the repository helper
+- [x] Signed implementation commit 32dd403fae pushed and PR 5933 opened
+- [x] GitHub MCP 50-tool probe, CLI API 8765, Vite 5173, Node/npx, Chromium, uvx, and keepalive verified
+- [x] Focused MCP, runtime, installer, auth, and token resolver tests passed
+- [x] Sanitized continuity patch replay for external MCP discovery
+- [x] Corrected PDA branch/SHA records and regenerated startup/handoff state
+- [x] Sanitized continuity patch replay and startup/handoff state for PR 5933
 
 Pending:
-- [ ] Preserve audit_run_manifest.json and closeout/audit dirty state
-- [ ] Leave GitHub write routes at approved protected controls
-- [ ] Observe one Copilot Cloud Agent session on PR 5910 using MAI Code 2 or MAI Code 2 Flash only
-- [ ] Resolve the Cognitive Pre-flight and remaining exact-SHA checks/review without bypassing protected controls
-- [ ] Wait for PR 5910 Copilot Cloud Agent activity; resolve exact-SHA CI/review; preserve protected controls
+- [ ] Merge PR 5933 only after exact-SHA checks, AI review, branch protection, and unresolved-thread evidence pass
+- [ ] Reconcile the pre-existing dirty local main worktree without reset, stash, clean, rebase, or discard
+- [ ] Remove only reconciled/generated local artifacts after commit and stop keepalive only after the final remote handoff commit
+- [ ] Stop the Codespace only after the user states the specified clean-session-closeout phrase
+- [ ] Rerun exact-SHA CI and Copilot review after final corrective commit
+- [ ] Merge PR 5933 only after all required checks and review evidence are terminal
+- [ ] Rerun exact-SHA checks and Copilot review after final corrective commit
+- [ ] Merge PR 5933 only after exact-SHA CI and AI review evidence are terminal
 
 First checks:
 1. Fetch origin and verify live branch, issue, PR, SHA, review, and check state.

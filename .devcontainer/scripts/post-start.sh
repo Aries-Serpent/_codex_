@@ -39,7 +39,7 @@ fi
 # Source env profile so exported vars are available
 # shellcheck source=/dev/null
 [ -f "$HOME/.codex_env" ] && source "$HOME/.codex_env"
-export CODEX_GITHUB_MCP_TOKEN="${GITHUB_TOKEN:-}"
+export CODEX_GITHUB_MCP_TOKEN="${CODEX_GITHUB_MCP_TOKEN:-${GITHUB_TOKEN:-}}"
 
 # Reconcile repository continuity state without mutating the worktree.
 mkdir -p "${CODEX_RUNTIME_DIR:-${CODEX_STATE_DIR:-${HOME}/.codex}/runtime}" "${CODEX_STATE_DIR:-${HOME}/.codex}/sessions"

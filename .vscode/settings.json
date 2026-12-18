@@ -4,7 +4,7 @@
     "${workspaceFolder}/src"
   ],
   "github.copilot.chat.localIndex.enabled": true,
-  "chat.mcp.autostart": "never",
+  "chat.mcp.autostart": "newAndOutdated",
   "chat.mcp.discovery.enabled": false,
   "python.analysis.typeCheckingMode": "basic",
   "ruff.lint.args": [

@@ -17,7 +17,11 @@ def test_mcp_config_requires_github_brain_and_playwright(monkeypatch, tmp_path) 
         json.dumps(
             {
                 "servers": {
-                    "github": {"type": "http", "url": "https://example.invalid/mcp/"},
+                    "github": {
+                        "type": "http",
+                        "url": "https://example.invalid/mcp/",
+                        "headers": {"Authorization": "Bearer ${env:CODEX_GITHUB_MCP_TOKEN}"},
+                    },
                     "codex-cognitive-brain": {"type": "stdio", "command": "python"},
                     "playwright": {"type": "stdio", "command": "python"},
                 }
@@ -31,6 +35,35 @@ def test_mcp_config_requires_github_brain_and_playwright(monkeypatch, tmp_path) 
 
     assert report["ok"] is True
     assert report["missing"] == []
+    assert report["misconfigured"] == []
+
+
+def test_mcp_config_rejects_wrong_github_authorization(monkeypatch, tmp_path) -> None:
+    root = tmp_path
+    config_dir = root / ".vscode"
+    config_dir.mkdir()
+    (config_dir / "mcp.json").write_text(
+        json.dumps(
+            {
+                "servers": {
+                    "github": {
+                        "type": "http",
+                        "url": "https://example.invalid/mcp/",
+                        "headers": {"Authorization": "Bearer ${env:GITHUB_TOKEN}"},
+                    },
+                    "codex-cognitive-brain": {"type": "stdio", "command": "python"},
+                    "playwright": {"type": "stdio", "command": "python"},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(codespace_runtime_setup, "ROOT", root)
+
+    report = codespace_runtime_setup.mcp_config_report()
+
+    assert report["ok"] is False
+    assert report["misconfigured"] == ["github_authorization"]
 
 
 def test_decode_mcp_json_handles_sse() -> None:
