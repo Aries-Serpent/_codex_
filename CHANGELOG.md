@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5933)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5933 (SHA `32dd403faeae8ca6bcb910689cc70fbc0b965e55`) at 2026-12-18T07:53:15Z [auto-generated]
+
 ### Fixed (Codespace closeout preservation — 2026-12-16)
 - Published signed preservation commits `b160a0c9800d3ad8f0089c1286c2c5769190094e` and `3c88478a53d7249932c4fc07861bd54bf3943480` on `copilot/codespace-closeout-20261216`.
 - Verified the sandbox bundle SHA256 `af30959df0f5600693b8ffaea913f784a3d102d8cffe8a9063365acb646762df` and retained the in-repo closeout checkpoint.
