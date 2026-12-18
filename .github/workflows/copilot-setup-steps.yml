@@ -509,8 +509,10 @@ jobs:
         \ >> \"$GITHUB_ENV\"\n  fi\nfi\n\nif [ -n \"$BASE\" ] && git rev-parse \"\
         origin/${BASE}\" >/dev/null 2>&1; then\n  MERGE_BASE=$(git merge-base HEAD\
         \ \"origin/${BASE}\" 2>/dev/null)\n  if [ -n \"$MERGE_BASE\" ]; then\n  \
-        \  CONFLICT_FILES=$(git merge-tree \"$MERGE_BASE\" HEAD \"origin/${BASE}\"\
-        \ 2>/dev/null | grep -c '<<<<<<< ' || echo \"0\")\n    if [ \"$CONFLICT_FILES\"\
+        \  if MERGE_OUTPUT=$(git merge-tree \"$MERGE_BASE\" HEAD \"origin/${BASE}\" 2>/dev/null); then\n\
+        \      CONFLICT_FILES=$(printf '%s\\n' \"$MERGE_OUTPUT\" | grep -c '<<<<<<< ' || true)\n\
+        \    else\n      echo \"::error::\xA70.4 merge-tree failed for '${BASE}'\"\n\
+        \      exit 1\n    fi\n    if [ \"$CONFLICT_FILES\"\
         \ -gt 0 ]; then\n      echo \"::warning::\xA70.4 POTENTIAL CONFLICTS —\
         \ merge-tree detected ${CONFLICT_FILES} file(s) with conflicts against '${BASE}'\"\
         \n    else\n      echo \"\u2705 merge-tree: no file-level conflicts detected\"\

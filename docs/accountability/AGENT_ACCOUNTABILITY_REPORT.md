@@ -15421,12 +15421,14 @@ and the CI gate requirement.
 
 ### Work Completed
 - Restored full checkout/fetch history for the Copilot setup ancestry checks and removed zero-count fallbacks for unavailable `rev-list` or `merge-base` results.
+- Captured `git merge-tree` status separately; merge-tree command failures now fail the diagnostic step instead of entering the clean-conflict branch.
 - Added MCP root, server-object, transport-type, command, URL, and header validation coverage.
+- Added MCP URL syntax, executable-command, and required `args` list validation with a discriminating invalid-launch configuration regression.
 - Marked `.codex/session_handoff.json` and `.codex/session_startup_packet.json` as historical; the continuation now requires live GitHub and runtime-state rebinding.
 - Refreshed `.secrets.baseline` for the restored packet identifiers after detect-secrets confirmed they are generated commit/fingerprint values, while gitleaks and the runtime secret scan found no secret exposure.
 
 ### Validation
-- Focused pytest suite: PASS.
+- Focused pytest suite: PASS (60 tests in the second pass).
 - Ruff, Black, isort, isolated mypy, py_compile, yamllint, `git diff --check`, and `sync_tracked_files --check`: PASS.
 - `validate_copilot_setup_steps.py`: PASS (13/13).
 - `detect-secrets`: PASS on the staged changed-file set.

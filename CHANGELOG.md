@@ -4,7 +4,9 @@
 
 ### Fixed (current-head review remediation — PR #5936)
 - Restored full Git history for Copilot setup ancestry checks and made unavailable `rev-list` / `merge-base` results fail instead of becoming zero.
+- Captured `git merge-tree` status separately so command failures cannot be counted as a clean merge.
 - Hardened MCP configuration validation for non-object roots, malformed required servers, and missing transport fields.
+- Added MCP URL, launcher, executable, and `args` validation for configurations that cannot start.
 - Marked tracked continuity/startup artifacts historical, restored the tracked startup packet baseline, and refreshed the audited secret baseline.
 
 ### Fixed (auto-update — PR #5939)

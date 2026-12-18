@@ -6,12 +6,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -31,6 +33,26 @@ REQUIRED_MCP_SERVERS = ("github", "codex-cognitive-brain", "playwright")
 
 def utc_timestamp() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _valid_http_url(value: str) -> bool:
+    if any(character.isspace() for character in value):
+        return False
+    try:
+        parsed = urlsplit(value)
+    except ValueError:
+        return False
+    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+
+
+def _command_available(value: str) -> bool:
+    expanded = value.replace("${workspaceFolder}", str(ROOT))
+    if "${" in expanded:
+        return False
+    path = Path(expanded).expanduser()
+    if path.is_absolute() or "/" in expanded:
+        return path.is_file() and os.access(path, os.X_OK)
+    return shutil.which(expanded) is not None
 
 
 def mcp_config_report() -> dict[str, Any]:
@@ -63,6 +85,18 @@ def mcp_config_report() -> dict[str, Any]:
         transport = server.get(transport_field)
         if not isinstance(transport, str) or not transport.strip():
             misconfigured.append(f"{name}_{transport_field}")
+        elif name == "github" and not _valid_http_url(transport):
+            misconfigured.append("github_url")
+        elif name != "github":
+            args = server.get("args")
+            if (
+                not isinstance(args, list)
+                or not args
+                or not all(isinstance(argument, str) and argument.strip() for argument in args)
+            ):
+                misconfigured.append(f"{name}_args")
+            if not _command_available(transport):
+                misconfigured.append(f"{name}_command")
     github = servers.get("github")
     if "github" in servers:
         if not isinstance(github, dict):
