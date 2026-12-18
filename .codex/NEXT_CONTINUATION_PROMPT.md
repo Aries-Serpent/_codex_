@@ -1,17 +1,19 @@
 ## Next Continuation Prompt
 
 ```text
-Continue Aries-Serpent/_codex_ from No active issue and PR #5935.
+Continue Aries-Serpent/_codex_ from active PR #5938.
 
 Objective:
-Align 0D_base_ with main and complete PR 5935 exact-SHA closeout.
+Finish PR 5938, fold its live-main ancestry merge into 0D_base_, refresh PR 5936, clear its conflict and review threads, and promote 0D_base_ to main.
 
 Verified handoff state:
-- Branch: copilot/align-0d-base-with-main-20261218
-- HEAD: 1b8f8b115d57d29ad976e92d32717dd1bff4dcc6
+- Branch: copilot/align-live-main-into-0d-20261218
+- HEAD: 5cda9b09cd46b8557d5d284e38ddba8e0d6378f9
 - origin/main: 9f1a06ab4864f9bdad4467f8f1144a5e3bd1a71e
-- origin/0D_base_: 7ac4350905be08daacc36943297311f2e7e0f20d
-- Checkpoint: cp_20261218_5b938252
+- origin/0D_base_: 6fccdd45bf0541f5353998c95565810ccf973494
+- Active PR: 5938
+- Promotion PR: 5936
+- Checkpoint: none (temporary worktree paths are not durable)
 - Bundle: none
 
 Completed:
@@ -29,11 +31,11 @@ Completed:
 - [x] Corrected nested snapshot patch hashes
 
 Pending:
-- [ ] Prepare a minimal Agent Token Delegation session-release fix for actions_variables=read, but do not patch setup workflows or dispatch runs without explicit authorization
+- [ ] Finish PR 5938 exact-SHA review and checks, then merge it into 0D_base_
+- [ ] Refresh and resolve PR 5936 review threads after 0D_base_ ancestry is updated
+- [ ] Clear PR 5936 merge conflicts and exact-SHA gate
+- [ ] Merge PR 5936 from 0D_base_ into main after exact-SHA AI approval and required checks
 - [ ] Stop keepalive only after the exact clean-session-closeout phrase is provided
-- [ ] Resolve the remaining PR 5935 review threads and rerun exact-SHA CI gate
-- [ ] Push the alignment branch and merge PR 5935 into 0D_base_
-- [ ] Open 0D_base_ to main promotion PR and merge through live controls
 
 First checks:
 1. Fetch origin and verify live branch, issue, PR, SHA, review, and check state.

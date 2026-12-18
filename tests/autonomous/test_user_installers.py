@@ -197,7 +197,7 @@ def test_vscode_mcp_discovery_is_restricted() -> None:
 def test_devcontainer_mcp_discovery_and_token_scope() -> None:
     devcontainer = (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
     assert '"chat.mcp.discovery.enabled": false' in devcontainer
-    assert '"CODEX_GITHUB_MCP_TOKEN": "${containerEnv:GITHUB_TOKEN}"' in devcontainer
+    assert '"CODEX_GITHUB_MCP_TOKEN": "${containerEnv:CODEX_GITHUB_MCP_TOKEN}"' in devcontainer
     assert '"CODEX_GITHUB_MCP_TOKEN": {' in devcontainer
     assert '"GITHUB_TOKEN": "${containerEnv:GITHUB_TOKEN}"' not in devcontainer
 
