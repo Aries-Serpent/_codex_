@@ -508,13 +508,7 @@ index 4c13ef302dc2d7d6e7f0c1da375d66ea907ef7c0..533b7073641f7f177b5755fe5c5a421d
    "github.copilot.chat.localIndex.enabled": true,
    "chat.mcp.autostart": "newAndOutdated",
 -  "chat.mcp.discovery.enabled": true,
-+  "chat.mcp.discovery.enabled": {
-+    "claude-desktop": true,
-+    "copilot": true,
-+    "windsurf": true,
-+    "cursor-global": true,
-+    "cursor-workspace": true
-+  },
++  "chat.mcp.discovery.enabled": false,
    "python.analysis.typeCheckingMode": "basic",
    "ruff.lint.args": [
      "--config=${workspaceFolder}/pyproject.toml"

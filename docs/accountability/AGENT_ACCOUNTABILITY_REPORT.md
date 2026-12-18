@@ -27668,6 +27668,20 @@ and the CI gate requirement.
 
 ---
 
+## SESSION SUMMARY — 2026-12-18T10:32Z FINAL-REVIEW-FIX-CLOSEOUT-5933 (PR #5933)
+
+### Work Completed
+1. Sanitized continuity patch replay to keep external MCP discovery disabled.
+2. Scoped devcontainer remoteEnv credential exposure to `CODEX_GITHUB_MCP_TOKEN` and kept VS Code discovery false.
+3. Removed duplicate PDA rows and corrected branch/PR attribution in the audit trail.
+
+### Validation
+- Focused MCP/settings tests pass.
+- JSONC/JSON and runtime readiness pass.
+- PR merge remains gated by exact-SHA AI review and live required checks.
+
+---
+
 ## SESSION SUMMARY — 2026-12-18T07:53:15Z SESSION AUTO [auto-generated] (CI Auto-Fix — PR #5933)
 
 ### Pre-flight Checklist (§0 CODEBASE_AGENCY_POLICY.md)

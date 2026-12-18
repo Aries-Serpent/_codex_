@@ -4,9 +4,9 @@
   "generated_utc": "2026-12-16T06:38:59Z",
   "repo_root": "/workspaces/_codex_",
   "patch_file": "codespace-session-continuity-20261216T063859Z.patch",
-  "patch_sha256": "b447a0d31fee0c21f359fe0422cae98492004b706e27bea2a41b9077997dac38",
+  "patch_sha256": "00b2969567c89aa83e66021be67b39bbef51c6580d8101f69c8c57155c884fd1",
   "compressed_patch_file": "codespace-session-continuity-20261216T063859Z.patch.gz",
-  "compressed_patch_sha256": "af9dd70d7134ef0177f999538b7f658a2ee4753bdf1e5cfbce858915c559a311",
+  "compressed_patch_sha256": "48b30125ee00ec67ab9dce02d091685b1d4eb5d4287fd89e65e65caf444c5625",
   "git_status_file": "codespace-session-continuity-20261216T063859Z.git-status.txt",
   "snapshot_dir": "codespace-session-continuity-20261216T063859Z.snapshot",
   "snapshot_files": [

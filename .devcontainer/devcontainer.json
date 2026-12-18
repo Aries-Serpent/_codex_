@@ -27,9 +27,8 @@
     "context": "..",
     "cacheFrom": "ghcr.io/aries-serpent/_codex_/preview-dev:latest"
   },
-  // Apply GitHub credentials to the VS Code extension host as well as terminals.
+  // Apply only the MCP-specific GitHub credential to the VS Code extension host.
   "remoteEnv": {
-    "GITHUB_TOKEN": "${containerEnv:GITHUB_TOKEN}",
     "CODEX_GITHUB_MCP_TOKEN": "${containerEnv:GITHUB_TOKEN}"
   },
   // ── devcontainer Features ──────────────────────────────────────────────────
@@ -238,7 +237,7 @@
       "settings": {
         // MCP and Copilot chat launch state
         "chat.mcp.autostart": "newAndOutdated",
-        "chat.mcp.discovery.enabled": true,
+        "chat.mcp.discovery.enabled": false,
         // Python interpreter
         "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
         "python.analysis.typeCheckingMode": "basic",

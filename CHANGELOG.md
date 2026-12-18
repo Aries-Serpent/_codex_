@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed (final review-fix closeout — PR #5933)
+- Sanitized continuity patch replay so it cannot re-enable external MCP discovery.
+- Kept GitHub credentials scoped to `CODEX_GITHUB_MCP_TOKEN` in MCP and devcontainer configuration.
+- Removed duplicate PDA records and corrected branch/PR attribution in the audit trail.
+
 ### Fixed (final review remediation — PR #5933)
 - Corrected PR and branch attribution in the PDA, removed duplicate PDA records, and kept MCP credentials on the provisioned extension-host variable.
 - Disabled external MCP discovery and preserved the GitHub/Cognitive Brain/Playwright runtime inventory with validated JSONC and JSON.
