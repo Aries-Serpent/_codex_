@@ -157,12 +157,18 @@ def test_portable_playwright_launcher_resolves_user_runtime(tmp_path: Path) -> N
 def test_mcp_config_uses_vscode_environment_substitutions_and_inherited_path() -> None:
     config = json.loads((ROOT / ".vscode" / "mcp.json").read_text(encoding="utf-8"))
 
+    github = config["servers"]["github"]
+    assert github["headers"]["Authorization"] == "Bearer ${env:CODEX_GITHUB_MCP_TOKEN}"
+
     path = config["servers"]["playwright"]["env"]["PATH"]
     assert "${env:HOME}" in path
     assert "${env:PATH}" in path
     assert "${HOME}" not in path
 
     root_config = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))
+    root_github = root_config["mcpServers"]["github"]
+    assert root_github["headers"]["Authorization"] == "Bearer ${env:CODEX_GITHUB_MCP_TOKEN}"
+
     root_path = root_config["mcpServers"]["playwright"]["env"]["PATH"]
     assert "${env:HOME}" in root_path
     assert "${env:PATH}" in root_path
@@ -190,8 +196,17 @@ def test_vscode_mcp_discovery_is_restricted() -> None:
 def test_devcontainer_mcp_discovery_and_token_scope() -> None:
     devcontainer = (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
     assert '"chat.mcp.discovery.enabled": false' in devcontainer
-    assert '"CODEX_GITHUB_MCP_TOKEN": "${containerEnv:GITHUB_TOKEN}"' in devcontainer
+    assert '"CODEX_GITHUB_MCP_TOKEN": "${containerEnv:CODEX_GITHUB_MCP_TOKEN}"' in devcontainer
+    assert '"CODEX_GITHUB_MCP_TOKEN": {' in devcontainer
     assert '"GITHUB_TOKEN": "${containerEnv:GITHUB_TOKEN}"' not in devcontainer
+
+    post_create = (ROOT / ".devcontainer" / "scripts" / "post-create.sh").read_text(
+        encoding="utf-8"
+    )
+    post_start = (ROOT / ".devcontainer" / "scripts" / "post-start.sh").read_text(encoding="utf-8")
+    fallback = 'export CODEX_GITHUB_MCP_TOKEN="${CODEX_GITHUB_MCP_TOKEN:-${GITHUB_TOKEN:-}}"'
+    assert fallback in post_create
+    assert fallback in post_start
 
 
 def test_post_create_reports_copilot_cli_and_oauth_status() -> None:
