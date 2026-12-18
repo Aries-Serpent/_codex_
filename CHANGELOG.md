@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed (review remediation follow-up — PR #5933)
+- Disabled external MCP discovery and bridged `GITHUB_TOKEN`/`CODEX_GITHUB_MCP_TOKEN` into the VS Code extension host through devcontainer remote environment.
+- Corrected PR 5930 attribution in the PDA and accountability report for SHA `3c2489546c2e11e60d4f08aaa3b19052835cd029`.
+
 ### Fixed (dirty worktree and MCP reconciliation — PR #5933)
 - Reconciled the pre-existing dirty `main` worktree snapshot onto the preservation branch without reset, stash, clean, rebase, or discard.
 - Committed MCP GitHub auth, runtime setup, Codespace continuity bundles, closeout documentation, and the existing continuity patch artifacts.

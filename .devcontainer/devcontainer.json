@@ -27,6 +27,11 @@
     "context": "..",
     "cacheFrom": "ghcr.io/aries-serpent/_codex_/preview-dev:latest"
   },
+  // Apply GitHub credentials to the VS Code extension host as well as terminals.
+  "remoteEnv": {
+    "GITHUB_TOKEN": "${containerEnv:GITHUB_TOKEN}",
+    "CODEX_GITHUB_MCP_TOKEN": "${containerEnv:GITHUB_TOKEN}"
+  },
   // ── devcontainer Features ──────────────────────────────────────────────────
   // Each feature is a self-contained setup script published to GHCR.
   "features": {
