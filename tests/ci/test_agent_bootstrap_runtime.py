@@ -46,6 +46,8 @@ def test_setup_checkout_preserves_history_for_ancestry_checks() -> None:
     assert 'rev-list --count "HEAD..origin/${BASE}" 2>/dev/null ||' not in conflict_check["run"]
     assert 'rev-list --count "origin/${BASE}..HEAD" 2>/dev/null ||' not in conflict_check["run"]
     assert 'git merge-base HEAD "origin/${BASE}" 2>/dev/null ||' not in conflict_check["run"]
+    assert "grep -c '<<<<<<< ' || echo \"0\"" not in conflict_check["run"]
+    assert "MERGE_OUTPUT=$(git merge-tree" in conflict_check["run"]
 
 
 def test_retained_ordinary_workflow_schema():
