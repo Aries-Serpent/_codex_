@@ -467,12 +467,14 @@ jobs:
         \ false\necho \"\u2705 git configured: core.editor=true, advice.mergeConflict=false\"\n"
     - name: "🔄 Fetch remote branch refs for PR diff support"
       if: always()
+      env:
+        BASE_REF: ${{ github.base_ref }}
       run: "git fetch origin '+refs/heads/*:refs/remotes/origin/*' 2>/dev/null\
         \ \\\n  && echo \"\u2705 Remote branch refs fetched (as origin/*)\" \\\n \
         \ || echo \"\u26A0\uFE0F Remote ref fetch failed (non-blocking)\"\ngit branch\
         \ -f main origin/main 2>/dev/null \\\n  && echo \"\u2705 main available as\
         \ local branch ref\" \\\n  || echo \"\u26A0\uFE0F Could not create local main\
-        \ ref (non-blocking)\"\nBASE=\"${{ github.base_ref }}\"\nif [ -n \"$BASE\"\
+        \ ref (non-blocking)\"\nBASE=\"${BASE_REF}\"\nif [ -n \"$BASE\"\
         \ ] && [ \"$BASE\" != \"main\" ]; then\n  git branch -f \"$BASE\" \"origin/$BASE\"\
         \ 2>/dev/null \\\n    && echo \"\u2705 $BASE available as local branch ref\"\
         \ \\\n    || echo \"\u26A0\uFE0F Could not create local $BASE ref (non-blocking)\"\
