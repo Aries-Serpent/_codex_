@@ -8,10 +8,10 @@ Complete PR 5940 exact-SHA review, required checks, and merge into 0D_base_
 
 Verified handoff state:
 - Branch: copilot/fix-pr5936-review-findings-20261218
-- HEAD: 983b030d5f0700c385e7e5939422c614a6b5f553
+- HEAD: fc151fa30a02572c078d58844efe4414bafd58dd
 - origin/main: 9f1a06ab4864f9bdad4467f8f1144a5e3bd1a71e
 - origin/0D_base_: fa8b8542d149a63b5e037157c37616d02d94d896
-- Checkpoint: cp_20261218_784e1c9b
+- Checkpoint: cp_20261218_7722c368
 - Bundle: none
 
 Completed:
@@ -34,6 +34,8 @@ Completed:
 - [x] Validated MCP and setup review findings locally
 - [x] Refreshed live PR 5940 startup authority at 983b030d5f
 - [x] Regenerated continuity handoff through the canonical session guard
+- [x] Refreshed live PR 5940 startup authority at fc151fa30a
+- [x] Regenerated the handoff and startup packet through canonical guards
 
 Pending:
 - [ ] Resolve PR 5936 live-head review threads and exact-SHA gate

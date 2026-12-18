@@ -3,8 +3,8 @@
   "active_pr": 5940,
   "branch": "copilot/fix-pr5936-review-findings-20261218",
   "checkpoint": {
-    "checkpoint_id": "cp_20261218_784e1c9b",
-    "path": "/tmp/codex-fix-pr5936-review/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261218_784e1c9b.json.gz"
+    "checkpoint_id": "cp_20261218_7722c368",
+    "path": "/tmp/codex-fix-pr5936-review/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261218_7722c368.json.gz"
   },
   "completed_tasks": [
     "PR 5933 merged by squash at 43eee7ff8157ed2f23d7514556a1d2e5d99815f0",
@@ -25,7 +25,9 @@
     "Published PR 5940 follow-up fix at c0af60cf03",
     "Validated MCP and setup review findings locally",
     "Refreshed live PR 5940 startup authority at 983b030d5f",
-    "Regenerated continuity handoff through the canonical session guard"
+    "Regenerated continuity handoff through the canonical session guard",
+    "Refreshed live PR 5940 startup authority at fc151fa30a",
+    "Regenerated the handoff and startup packet through canonical guards"
   ],
   "files": {
     "created": [],
@@ -34,8 +36,8 @@
       ".codex/session_startup_packet.json"
     ]
   },
-  "generated_at": "2026-12-18T22:01:13Z",
-  "head": "983b030d5f0700c385e7e5939422c614a6b5f553",
+  "generated_at": "2026-12-18T22:03:54Z",
+  "head": "fc151fa30a02572c078d58844efe4414bafd58dd",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
   "objective": "Complete PR 5940 exact-SHA review, required checks, and merge into 0D_base_",
   "origin_refs": {
@@ -81,7 +83,7 @@
         "path": "/tmp/codex-fix-pr5936-review"
       }
     ],
-    "generated_at": "2026-12-18T22:01:13Z",
+    "generated_at": "2026-12-18T22:03:54Z",
     "keepalive": {
       "active": true,
       "codespace": "glorious-dollop-qgg97744x5whxrx4",
@@ -90,8 +92,8 @@
         "mode": "codespace_ssh",
         "pid": 2609
       },
-      "elapsed_seconds": 10945,
-      "heartbeat_at": "2026-12-18T22:00:44Z",
+      "elapsed_seconds": 11126,
+      "heartbeat_at": "2026-12-18T22:03:45Z",
       "marker": "/home/vscode/.codex/runtime/agent-session.active",
       "marker_ttl_seconds": 43200,
       "max_duration_seconds": 43200,
@@ -102,7 +104,7 @@
       "platform_note": "Forced-TTY terminal output refreshes inactivity; no platform policy is overridden.",
       "platform_policy_observed": true,
       "platform_state": "Available",
-      "remaining_seconds": 32255,
+      "remaining_seconds": 32074,
       "running": true,
       "schema_version": 1,
       "service": {
@@ -121,10 +123,10 @@
         "branch": "copilot/fix-pr5936-review-findings-20261218",
         "dirty": true,
         "divergence": {
-          "ahead": 4,
+          "ahead": 5,
           "behind": 0
         },
-        "head": "983b030d5f0700c385e7e5939422c614a6b5f553",
+        "head": "fc151fa30a02572c078d58844efe4414bafd58dd",
         "operation_state": "none",
         "path": "/tmp/codex-fix-pr5936-review",
         "status_entries": 1,
