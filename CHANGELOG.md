@@ -6,7 +6,7 @@
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5942 (SHA `96a779b6815f249c4a1806200b0522e242c9dd52`) at 2026-12-19T00:09:58Z [auto-generated]
 
 ### Fixed (direct closeout — PR #5942)
-- Integrated live `main` ancestry into the final closeout branch, regenerated PR-bound continuity state, and recorded merge commit `b2dab67502cebc47ad522dd7e7ce4ca6876594fd` plus follow-up head `c6bcd9ea62bf72f84fc9e7cac72f6f2ca8b09ab4` at 2026-12-19T00:20Z [direct-execution]
+- Integrated live `main` ancestry into the final closeout branch, regenerated PR-bound continuity state, and recorded merge commit `b2dab67502cebc47ad522dd7e7ce4ca6876594fd`, follow-up head `c6bcd9ea62bf72f84fc9e7cac72f6f2ca8b09ab4`, and docs-publication head `4e20197b5516f427485d6c8d934efc42a7c8cc32` at 2026-12-19T00:20Z [direct-execution]
 
 ### Fixed (auto-update — PR #5941)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5941 (SHA `f58351c10b4bb9bc75350b7af4aec3729d873c43`) at 2026-12-18T23:00:34Z [auto-generated]
