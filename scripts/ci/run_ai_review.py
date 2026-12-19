@@ -303,16 +303,16 @@ def _closeout_evidence_pass(
         f"/repos/{repo}/pulls/{pr_number}/commits?per_page=100",
         review_token,
     )
-    pr_commit_shas: set[str] = set()
-    if status == 200 and isinstance(pr_commits, list):
-        pr_commit_shas = {
-            str(item.get("sha", "")).strip().lower()
-            for item in pr_commits
-            if isinstance(item, dict)
-            and re.fullmatch(r"[0-9a-fA-F]{40}", str(item.get("sha", "")).strip())
-        }
-        if normalized_head not in pr_commit_shas:
-            return False
+    if status != 200 or not isinstance(pr_commits, list):
+        return False
+    pr_commit_shas = {
+        str(item.get("sha", "")).strip().lower()
+        for item in pr_commits
+        if isinstance(item, dict)
+        and re.fullmatch(r"[0-9a-fA-F]{40}", str(item.get("sha", "")).strip())
+    }
+    if normalized_head not in pr_commit_shas:
+        return False
 
     sha_pattern = re.compile(r"\b[0-9a-fA-F]{40}\b")
 

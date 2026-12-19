@@ -489,6 +489,8 @@ def test_closeout_evidence_accepts_parent_sha(monkeypatch: Any) -> None:
     def fake_github_request(_method: str, path: str, _token: str):
         if path.endswith(f"/commits/{head_sha}"):
             return 200, {"sha": head_sha, "parents": [{"sha": parent_sha}]}
+        if "/pulls/5945/commits" in path:
+            return 200, [{"sha": head_sha}, {"sha": parent_sha}]
         return 404, {}
 
     monkeypatch.setattr(run_ai_review, "github_request", fake_github_request)
@@ -531,6 +533,40 @@ def test_closeout_evidence_rejects_unrelated_historical_sha(monkeypatch: Any) ->
         "Aries-Serpent/_codex_",
         5945,
         head_sha,
+        "review-token",
+    )
+
+
+def test_closeout_evidence_rejects_unavailable_pr_commit_inventory(monkeypatch: Any) -> None:
+    commit_sha = "043c3b6a76d545857ca30172f702388d80f8394b"
+
+    monkeypatch.setattr(
+        run_ai_review,
+        "_github_file_at_sha",
+        lambda _repo, path, _head_sha, _token: {
+            "CHANGELOG.md": f"## [Unreleased]\nPR #5942\nSHA {commit_sha}\n",
+            "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md": (
+                f"## SESSION SUMMARY — 2026-12-19T05:20Z — PR #5942\nSHA {commit_sha}\n"
+            ),
+            ".codex/aftermath/pda_iterations.jsonl": (
+                f'{{"pr_number": 5942, "git_sha": "{commit_sha}"}}\n'
+            ),
+        }[path],
+    )
+
+    def fake_github_request(_method: str, path: str, _token: str):
+        if path.endswith(f"/commits/{commit_sha}"):
+            return 200, {"sha": commit_sha, "parents": []}
+        if "/pulls/5942/commits" in path:
+            return 503, {"message": "unavailable"}
+        return 404, {}
+
+    monkeypatch.setattr(run_ai_review, "github_request", fake_github_request)
+
+    assert not run_ai_review._closeout_evidence_pass(
+        "Aries-Serpent/_codex_",
+        5942,
+        commit_sha,
         "review-token",
     )
 

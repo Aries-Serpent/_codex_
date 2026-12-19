@@ -28796,6 +28796,7 @@ and the CI gate requirement.
 - Converted unavailable base-ref rev-list results to explicit `unknown` branch state.
 - Preserved merge-tree conflict diagnostics and numeric 0D/main divergence behavior.
 - Verified the setup workflow as YAML-valid and 13/13 in the setup validator.
+- Closed the setup/P1/P2/P3 live-review follow-up at PR #5949 [direct-execution]
 
 ### Root-Cause Note
 The recurring "accountability report not updated" failure (Cognitive Pre-flight REQ-4)

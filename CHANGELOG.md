@@ -4,6 +4,7 @@
 
 ### Fixed (auto-update — PR #5949)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5949 (SHA `6015ee609545f483c58a07e14b539279a8f814c1`) at 2026-12-19T08:34:13Z [auto-generated]
+- Fixed setup branch-status unknown handling and preserved merge-tree diagnostics in PR #5949 [direct-execution]
 - Fixed setup branch-status comparison to fail closed on unavailable refs and preserve the merge-tree conflict pre-check [direct-execution]
 
 ### Fixed (auto-update — PR #5948)
