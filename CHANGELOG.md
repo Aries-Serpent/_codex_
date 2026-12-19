@@ -10,6 +10,7 @@
 - Updated exact startup-packet hashes for workflow-trigger head `a9092991c92c4cb1e569cd7caf09edc06c9fca76` [direct-execution]
 - Cleared the startup-packet detect-secrets recurrence for PR5942 head `3b6f9502b1b1e969686fbbb03d5f517b77fc3f58` [direct-execution]
 - Triggered exact-SHA PR5942 CI reattachment for live startup commit `633d245e2b9d66b0983ba4120a1d608efa5d3d75` [direct-execution]
+- Stabilized startup-packet baseline hashes at live head `84f8af4870e8f40167a32eba892fa76021c62b9c` [direct-execution]
 
 ### Fixed (auto-update — PR #5941)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5941 (SHA `f58351c10b4bb9bc75350b7af4aec3729d873c43`) at 2026-12-18T23:00:34Z [auto-generated]

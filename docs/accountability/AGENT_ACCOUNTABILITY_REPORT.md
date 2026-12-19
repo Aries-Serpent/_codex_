@@ -28368,6 +28368,7 @@ and the CI gate requirement.
 - Fixed exact-head closeout reads for large accountability files by falling back to the GitHub Git Blob API.
 - Refreshed startup-packet secret-baseline hashes after the reconciled live-0D merge for PR #5942.
 - Added exact-SHA CI-reattachment evidence for live startup commit `633d245e2b9d66b0983ba4120a1d608efa5d3d75`.
+- Stabilized startup-packet baseline hashes at live head `84f8af4870e8f40167a32eba892fa76021c62b9c`.
 - Cleared the startup-packet detect-secrets recurrence for PR5942 head `3b6f9502b1b1e969686fbbb03d5f517b77fc3f58`.
 - Updated exact startup-packet hashes for workflow-trigger head `a9092991c92c4cb1e569cd7caf09edc06c9fca76` so fast validation does not replay the same false-positive gate.
 - Added a PR5942 closeout-trigger commit for exact head `16350b1071f008b9a14136e178f866862ad15833` to ensure required workflows attach to the live branch.
