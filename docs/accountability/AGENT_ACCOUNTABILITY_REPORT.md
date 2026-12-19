@@ -1,3 +1,31 @@
+## SESSION SUMMARY — 2026-12-18T17:55Z FINAL POSTMERGE CLOSEOUT REFRESH (PR #5933/#5934)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+- MAI Code 2 Flash / Effort Level Max / Context 1M review mandate integrated for future exact-SHA review work.
+
+### Work Completed
+1. Refreshed the final closeout state to live `main` HEAD `9f1a06ab4864f9bdad4467f8f1144a5e3bd1a71e`.
+2. Recorded PR #5933 and PR #5934 as merged; live origin refs remain aligned for `main` and divergent for `0D_base_`.
+3. Verified GitHub MCP initializes with HTTP 200 and 50 tools, Playwright/npx and Chromium resolve, and keepalive/CLI/Cognitive Brain processes are healthy.
+4. Retained external MCP discovery as disabled, the scalar MCP setting, and the dedicated runtime recheck task.
+5. Added azimuthal/rubber-duck/adversarial review language to the exact-SHA reviewer and focused integrity test.
+6. Preserved setup-workflow boundaries: no workflow edit, dispatch, secret rotation, deployment, or protected-branch mutation was authorized or performed.
+
+### Residual Work
+- Align `0D_base_` with `main` by normal exact-SHA PR controls.
+- Delete only locally retained branches proved redundant or squash-equivalent to merged PRs.
+- Resolve the Agent Token Delegation `session-release` `actions_variables=read` 403 only after explicit setup-workflow authorization.
+- Recheck and reload VS Code MCP relay state if the extension-host notification remains stale.
+- Stop keepalive only after the exact clean-session-closeout phrase is provided.
+
+### Validation Evidence
+- Runtime report: GitHub MCP initialize 200/tool list 200/50 tools; Cognitive Brain/CLI/Vite/keepalive and Playwright/Chromium checks pass.
+- Closeout branch tree-equivalence: `copilot/codespace-closeout-20261216` tip matches PR #5933 merge commit `43eee7ff8157ed2f23d7514556a1d2e5d99815f0`.
+- No setup-workflow authorization or live write scope is claimed.
+
+---
+
 ## Session: PR #5917 merge readiness and cognitive-preflight repair — 2026-12-13
 
 ### Agents Used

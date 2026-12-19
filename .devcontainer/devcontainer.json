@@ -27,9 +27,11 @@
     "context": "..",
     "cacheFrom": "ghcr.io/aries-serpent/_codex_/preview-dev:latest"
   },
-  // Apply only the MCP-specific GitHub credential to the VS Code extension host.
+  // Apply the MCP-specific GitHub credential to the VS Code extension host.
+  // GITHUB_TOKEN is the Codespaces-provisioned fallback when the dedicated
+  // CODEX_GITHUB_MCP_TOKEN secret has not been configured yet.
   "remoteEnv": {
-    "CODEX_GITHUB_MCP_TOKEN": "${containerEnv:CODEX_GITHUB_MCP_TOKEN}"
+    "CODEX_GITHUB_MCP_TOKEN": "${containerEnv:GITHUB_TOKEN}"
   },
   // ── devcontainer Features ──────────────────────────────────────────────────
   // Each feature is a self-contained setup script published to GHCR.

@@ -299,6 +299,17 @@ def test_security_scan_ignores_nonexecutable_fixture_patterns(monkeypatch: Any) 
     assert findings == []
 
 
+def test_review_body_contains_azimuthal_mandate() -> None:
+    reviewer = CodexQuantumReviewer()
+    body = reviewer._format_review_body(clean_result())
+
+    assert "Azimuthal Rubber-Duck Adversarial Review" in body
+    assert "MAI Code 2 Flash" in body
+    assert "Effort Level Max" in body
+    assert "Context 1M" in body
+    assert "strongest-falsifying hypotheses" in body
+
+
 def test_github_client_posts_commit_id(monkeypatch: Any) -> None:
     client = GitHubAPIClient(token="token")
     captured: dict[str, Any] = {}

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed (final postmerge closeout refresh)
+- Refreshed active-PR, 0D alignment, MCP recheck, branch-cleanup, and session-lock residual state for live main.
+- Added azimuthal/rubber-duck/adversarial review guidance to the exact-SHA reviewer contract.
+- Preserved setup-workflow authorization boundaries and did not mutate workflow dispatch or secrets.
+
 ### Fixed (live-head reconciliation closeout — PR #5934)
 - Addressed the five reconciliation review threads covering active PR state, exact handoff/head evidence, readiness divergence, startup freshness, and accountability numbering.
 - Reconciled the preexisting dirty `main` worktree to merge commit `43eee7ff8157ed2f23d7514556a1d2e5d99815f0` and published signed closeout commit `9a49da78b760b45d8d5f8f833f7e043be8b70d90`.
@@ -17,7 +22,7 @@
 - Added a dedicated `CODEX_GITHUB_MCP_TOKEN` Codespaces secret and extension-host `remoteEnv` mapping in `.devcontainer/devcontainer.json`.
 - Updated post-create/post-start bootstrap scripts to preserve the dedicated credential and use `GITHUB_TOKEN` only as a fallback.
 - Replaced the MCP runtime report's name-only check with GitHub bearer-header validation and added focused MCP/devcontainer tests.
-- Created signed implementation commit `b11daacfa6119b9b91d0d9029855ab02f300fd04`; PR merge remains blocked until fresh exact-SHA CI and AI review evidence pass.
+- Created signed implementation commit `b11daacfa6119b9b91d0d9029855ab02f300fd04`; PR #5933 subsequently merged through exact-SHA controls.
 
 ### Fixed (replay and handoff closeout — PR #5933)
 - Sanitized continuity replay patches and regenerated startup/handoff state for the live merge head.
@@ -42,7 +47,7 @@
 ### Fixed (dirty worktree and MCP reconciliation — PR #5933)
 - Reconciled the pre-existing dirty `main` worktree snapshot onto the preservation branch without reset, stash, clean, rebase, or discard.
 - Committed MCP GitHub auth, runtime setup, Codespace continuity bundles, closeout documentation, and the existing continuity patch artifacts.
-- Preserved the live PR merge gate until exact-SHA checks, review, and unresolved-thread evidence are terminal.
+- Preserved the exact-SHA merge gate during reconciliation; PR #5933 subsequently merged after the required evidence became terminal.
 
 ### Fixed (review remediation — PR #5933)
 - Published the continuity patch and gzip artifacts referenced by the 063711Z/063859Z bundle manifests and corrected their recorded SHA-256 values.
