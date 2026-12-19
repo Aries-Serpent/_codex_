@@ -28548,6 +28548,19 @@ and the CI gate requirement.
 
 ---
 
+## SESSION SUMMARY — 2026-12-19T05:35Z DIRECT EXECUTION (PR5945 P1-P2-P3 Test Follow-Up)
+
+### Work Completed
+- Added a non-dict live azimuthal recheck regression test.
+- Added parent-SHA closeout acceptance and unrelated-SHA rejection tests.
+- Bounded evidence to PR5945 parent `2121fc34009cbc93ab0b25b4912be48b246da64c` and its live recheck contract.
+
+### Impact
+- No protected branch, workflow dispatch, deployment, or secret mutation was performed.
+- The P1/P2/P3 sub-PR retains exact closeout evidence and focused test coverage.
+
+---
+
 ## SESSION SUMMARY — 2026-12-19T05:28:49Z SESSION AUTO [auto-generated] (CI Auto-Fix — PR #5945)
 
 ### Pre-flight Checklist (§0 CODEBASE_AGENCY_POLICY.md)

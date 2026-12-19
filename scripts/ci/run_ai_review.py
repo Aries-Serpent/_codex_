@@ -300,19 +300,46 @@ def _closeout_evidence_pass(
 
     sha_pattern = re.compile(r"\b[0-9a-fA-F]{40}\b")
 
-    def has_exact_closeout_sha(text: str) -> bool:
-        return any(match.group(0).lower() in allowed_shas for match in sha_pattern.finditer(text))
+    def sha_in_record(record: str) -> bool:
+        return any(match.group(0).lower() in allowed_shas for match in sha_pattern.finditer(record))
 
-    return bool(
-        "## [Unreleased]" in changelog
-        and re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", changelog, re.IGNORECASE)
-        and has_exact_closeout_sha(changelog)
-        and "SESSION SUMMARY" in accountability
-        and re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", accountability, re.IGNORECASE)
-        and has_exact_closeout_sha(accountability)
-        and re.search(rf'"pr_number"\s*:\s*{re.escape(pr_token)}\b', pda)
-        and has_exact_closeout_sha(pda)
-    )
+    changelog_pass = False
+    if "## [Unreleased]" in changelog:
+        after = changelog[changelog.index("## [Unreleased]") + len("## [Unreleased]"):]
+        next_version = re.search(r"\n##\s+", after)
+        unreleased = after if next_version is None else after[:next_version.start()]
+        for paragraph in re.split(r"\n(?=###\s)", unreleased):
+            if re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", paragraph, re.IGNORECASE) and sha_in_record(paragraph):
+                changelog_pass = True
+                break
+
+    accountability_pass = False
+    accountability_lines = accountability.splitlines()
+    heading_indexes = [
+        index
+        for index, line in enumerate(accountability_lines)
+        if re.match(r"^\s*#{1,6}\s+(?:SESSION SUMMARY\b|Session\b)", line, re.IGNORECASE)
+    ]
+    for position, start in enumerate(heading_indexes):
+        end = heading_indexes[position + 1] if position + 1 < len(heading_indexes) else len(accountability_lines)
+        record = "\n".join(accountability_lines[start:end])
+        if re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", record, re.IGNORECASE) and sha_in_record(record):
+            accountability_pass = True
+            break
+
+    pda_pass = False
+    for line in pda.splitlines():
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        if str(entry.get("pr_number", "")) == pr_token and sha_in_record(line):
+            pda_pass = True
+            break
+
+    return bool(changelog_pass and accountability_pass and pda_pass)
 
 
 def _build_azimuthal_gate(

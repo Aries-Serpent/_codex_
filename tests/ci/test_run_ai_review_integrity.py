@@ -402,6 +402,20 @@ def test_github_file_at_sha_reads_large_blob(monkeypatch: Any) -> None:
     )
 
 
+def test_post_review_recheck_blocks_non_dict_gate(monkeypatch: Any) -> None:
+    reviewer = CodexQuantumReviewer()
+    review_context = context()
+    review_context.azimuthal_gate_recheck = lambda: None
+
+    async def unexpected(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("non-dict live recheck must not publish")
+
+    monkeypatch.setattr(reviewer, "_github_api_post_review", unexpected)
+
+    with pytest.raises(RuntimeError, match="live azimuthal recheck returned non-dict output"):
+        asyncio.run(reviewer._post_review(review_context, clean_result()))
+
+
 def test_post_review_recheck_blocks_stale_gate(monkeypatch: Any) -> None:
     reviewer = CodexQuantumReviewer()
     review_context = context()
@@ -429,7 +443,7 @@ def test_closeout_evidence_requires_pr_commit_sha(monkeypatch: Any) -> None:
         lambda _repo, path, _head_sha, _token: {
             "CHANGELOG.md": f"## [Unreleased]\nPR #5942\nSHA {commit_sha}\n",
             "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md": (
-                f"SESSION SUMMARY\nPR #5942\nSHA {commit_sha}\n"
+                f"## SESSION SUMMARY — 2026-12-19T05:20Z — PR #5942\nSHA {commit_sha}\n"
             ),
             ".codex/aftermath/pda_iterations.jsonl": (
                 f'{{"pr_number": 5942, "git_sha": "{commit_sha}"}}\n'
@@ -450,6 +464,73 @@ def test_closeout_evidence_requires_pr_commit_sha(monkeypatch: Any) -> None:
         "Aries-Serpent/_codex_",
         5942,
         commit_sha,
+        "review-token",
+    )
+
+
+def test_closeout_evidence_accepts_parent_sha(monkeypatch: Any) -> None:
+    head_sha = "106a09a55ed3000bc9dd68b612e898652b1fb1cd"
+    parent_sha = "2121fc34009cbc93ab0b25b4912be48b246da64c"
+
+    monkeypatch.setattr(
+        run_ai_review,
+        "_github_file_at_sha",
+        lambda _repo, path, _head_sha, _token: {
+            "CHANGELOG.md": f"## [Unreleased]\n### Fixed — PR #5945\nSHA {parent_sha}\n",
+            "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md": (
+                f"## SESSION SUMMARY — 2026-12-19T05:20Z — PR #5945\nSHA {parent_sha}\n"
+            ),
+            ".codex/aftermath/pda_iterations.jsonl": (
+                f'{{"pr_number": 5945, "git_sha": "{parent_sha}"}}\n'
+            ),
+        }[path],
+    )
+
+    def fake_github_request(_method: str, path: str, _token: str):
+        if path.endswith(f"/commits/{head_sha}"):
+            return 200, {"sha": head_sha, "parents": [{"sha": parent_sha}]}
+        return 404, {}
+
+    monkeypatch.setattr(run_ai_review, "github_request", fake_github_request)
+
+    assert run_ai_review._closeout_evidence_pass(
+        "Aries-Serpent/_codex_",
+        5945,
+        head_sha,
+        "review-token",
+    )
+
+
+def test_closeout_evidence_rejects_unrelated_historical_sha(monkeypatch: Any) -> None:
+    head_sha = "106a09a55ed3000bc9dd68b612e898652b1fb1cd"
+    parent_sha = "2121fc34009cbc93ab0b25b4912be48b246da64c"
+    unrelated_sha = "85811d235404209784fa623bba3038a40a26b5f2"
+
+    monkeypatch.setattr(
+        run_ai_review,
+        "_github_file_at_sha",
+        lambda _repo, path, _head_sha, _token: {
+            "CHANGELOG.md": f"## [Unreleased]\n### Fixed — PR #5945\nSHA {unrelated_sha}\n",
+            "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md": (
+                f"## SESSION SUMMARY — 2026-12-19T05:20Z — PR #5945\nSHA {unrelated_sha}\n"
+            ),
+            ".codex/aftermath/pda_iterations.jsonl": (
+                f'{{"pr_number": 5945, "git_sha": "{unrelated_sha}"}}\n'
+            ),
+        }[path],
+    )
+
+    def fake_github_request(_method: str, path: str, _token: str):
+        if path.endswith(f"/commits/{head_sha}"):
+            return 200, {"sha": head_sha, "parents": [{"sha": parent_sha}]}
+        return 404, {}
+
+    monkeypatch.setattr(run_ai_review, "github_request", fake_github_request)
+
+    assert not run_ai_review._closeout_evidence_pass(
+        "Aries-Serpent/_codex_",
+        5945,
+        head_sha,
         "review-token",
     )
 
