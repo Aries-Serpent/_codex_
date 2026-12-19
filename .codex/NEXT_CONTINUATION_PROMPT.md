@@ -4,24 +4,28 @@
 Continue Aries-Serpent/_codex_ from No active issue and PR #5942.
 
 Objective:
-Complete PR 5942 closeout, exact-SHA merge to main, and final branch cleanup
+Complete PR5942 closeout, exact-SHA merge to main, and remove proven stale worktrees/branches
 
 Verified handoff state:
 - Branch: copilot/final-closeout-refresh-20261218
-- HEAD: 96a779b6815f249c4a1806200b0522e242c9dd52
+- HEAD: b2dab67502cebc47ad522dd7e7ce4ca6876594fd
 - origin/main: 4fa81d9ce6265dee0b820ee98031d9d46605b286
 - origin/0D_base_: 6e20081ae763cc1fa4c5447c11bb44cced6a76d7
-- Checkpoint: cp_20261219_58534925
+- Checkpoint: cp_20261219_d6c0a056
 - Bundle: none
 
 Completed:
 - [x] Refreshed live authority and MCP/azimuthal implementation state
 - [x] Merged live main into PR5942 and resolved conflict state
+- [x] Refreshed live authority and PR5942 merge-head continuity state
+- [x] Merged live main into PR5942 and preserved the azimuthal/MCP closeout implementation
 
 Pending:
 - [ ] Run PR5942 closeout guard and exact-SHA checks
 - [ ] Merge PR5942 into main after exact-SHA AI and CI controls
 - [ ] Align 0D_base_ with main and delete proven redundant iteration branches
+- [ ] Run PR5942 exact-SHA AI/CI gate and merge into main
+- [ ] Align 0D_base_ with main and delete proven redundant branches/worktrees
 
 First checks:
 1. Fetch origin and verify live branch, issue, PR, SHA, review, and check state.

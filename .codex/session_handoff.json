@@ -3,42 +3,26 @@
   "active_pr": 5942,
   "branch": "copilot/final-closeout-refresh-20261218",
   "checkpoint": {
-    "checkpoint_id": "cp_20261219_58534925",
-    "path": "/workspaces/_codex_/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261219_58534925.json.gz"
+    "checkpoint_id": "cp_20261219_d6c0a056",
+    "path": "/workspaces/_codex_/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261219_d6c0a056.json.gz"
   },
   "completed_tasks": [
     "Refreshed live authority and MCP/azimuthal implementation state",
-    "Merged live main into PR5942 and resolved conflict state"
+    "Merged live main into PR5942 and resolved conflict state",
+    "Refreshed live authority and PR5942 merge-head continuity state",
+    "Merged live main into PR5942 and preserved the azimuthal/MCP closeout implementation"
   ],
   "files": {
     "created": [],
     "deleted": [],
     "modified": [
-      ".codex/NEXT_CONTINUATION_PROMPT.md",
-      ".codex/aftermath/pda_iterations.jsonl",
-      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063859Z.snapshot/.codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.manifest.json",
-      ".codex/session_handoff.json",
-      ".codex/session_startup_packet.json",
-      ".devcontainer/devcontainer.json",
-      ".devcontainer/scripts/post-create.sh",
-      ".github/workflows/copilot-setup-steps.yml",
-      ".github/workflows/ml-tests.yml",
-      ".secrets.baseline",
-      "CHANGELOG.md",
-      "CODEX_MANIFEST.json",
-      "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md",
-      "scripts/autonomous/codespace_runtime_setup.py",
-      "scripts/autonomous/copilot_cloud_route.py",
-      "tests/autonomous/test_codespace_runtime_setup.py",
-      "tests/autonomous/test_copilot_cloud_route.py",
-      "tests/autonomous/test_user_installers.py",
-      "tests/ci/test_agent_bootstrap_runtime.py"
+      ".codex/session_startup_packet.json"
     ]
   },
-  "generated_at": "2026-12-19T00:09:59Z",
-  "head": "96a779b6815f249c4a1806200b0522e242c9dd52",
+  "generated_at": "2026-12-19T00:13:55Z",
+  "head": "b2dab67502cebc47ad522dd7e7ce4ca6876594fd",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
-  "objective": "Complete PR 5942 closeout, exact-SHA merge to main, and final branch cleanup",
+  "objective": "Complete PR5942 closeout, exact-SHA merge to main, and remove proven stale worktrees/branches",
   "origin_refs": {
     "0D_base_": "6e20081ae763cc1fa4c5447c11bb44cced6a76d7",
     "main": "4fa81d9ce6265dee0b820ee98031d9d46605b286"
@@ -47,7 +31,9 @@
   "pending_tasks": [
     "Run PR5942 closeout guard and exact-SHA checks",
     "Merge PR5942 into main after exact-SHA AI and CI controls",
-    "Align 0D_base_ with main and delete proven redundant iteration branches"
+    "Align 0D_base_ with main and delete proven redundant iteration branches",
+    "Run PR5942 exact-SHA AI/CI gate and merge into main",
+    "Align 0D_base_ with main and delete proven redundant branches/worktrees"
   ],
   "preservation_bundle": {
     "path": null,
@@ -75,15 +61,11 @@
         "path": "/workspaces/_codex_"
       },
       {
-        "code": "git_operation_active",
-        "path": "/workspaces/_codex_"
-      },
-      {
         "code": "repository_process_running",
         "path": "/workspaces/_codex_"
       }
     ],
-    "generated_at": "2026-12-19T00:09:59Z",
+    "generated_at": "2026-12-19T00:13:55Z",
     "keepalive": {
       "active": true,
       "codespace": "glorious-dollop-qgg97744x5whxrx4",
@@ -92,8 +74,8 @@
         "mode": "codespace_ssh",
         "pid": 2609
       },
-      "elapsed_seconds": 18682,
-      "heartbeat_at": "2026-12-19T00:09:41Z",
+      "elapsed_seconds": 18924,
+      "heartbeat_at": "2026-12-19T00:13:43Z",
       "marker": "/home/vscode/.codex/runtime/agent-session.active",
       "marker_ttl_seconds": 43200,
       "max_duration_seconds": 43200,
@@ -104,7 +86,7 @@
       "platform_note": "Forced-TTY terminal output refreshes inactivity; no platform policy is overridden.",
       "platform_policy_observed": true,
       "platform_state": "Available",
-      "remaining_seconds": 24518,
+      "remaining_seconds": 24276,
       "running": true,
       "schema_version": 1,
       "service": {
@@ -130,10 +112,10 @@
         "branch": "copilot/final-closeout-refresh-20261218",
         "dirty": true,
         "divergence": null,
-        "head": "96a779b6815f249c4a1806200b0522e242c9dd52",
-        "operation_state": "merge",
+        "head": "b2dab67502cebc47ad522dd7e7ce4ca6876594fd",
+        "operation_state": "none",
         "path": "/workspaces/_codex_",
-        "status_entries": 19,
+        "status_entries": 1,
         "upstream": null
       }
     ]
