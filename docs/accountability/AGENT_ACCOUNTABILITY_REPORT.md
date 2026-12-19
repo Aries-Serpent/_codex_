@@ -28623,6 +28623,12 @@ and the CI gate requirement.
 
 ## SESSION SUMMARY — 2026-12-19T06:17:32Z SESSION AUTO [auto-generated] (CI Auto-Fix — PR #5946)
 
+### P1-P2-P3 Rebind Remediation
+- Removed the duplicate mismatched PR5939 PDA row and synchronized its structured git_SHA with the canonical SHA.
+- Recorded exact rebind head `3952e25e418c9670cc35d0adebc1c6cf5d72cb35` in the PR5946 closeout context.
+- Refreshed the secret baseline after the PDA line shift.
+
+
 ### Pre-flight Checklist (§0 CODEBASE_AGENCY_POLICY.md)
 - [x] **0a.** Bot-posted comments reviewed (REQ per §0) — auto-fix session; no open threads at trigger time ✅
 - [x] **0b.** Failing CI checks reviewed — REQ-4/REQ-5 detected missing doc updates; auto-fix applied ✅
