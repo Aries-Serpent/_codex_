@@ -787,6 +787,11 @@ class CodexQuantumReviewer:
                     "passed": False,
                     "blockers": [f"live azimuthal recheck failed: {exc}"],
                 }
+            if not isinstance(live_gate, dict):
+                live_gate = {
+                    "passed": False,
+                    "blockers": ["live azimuthal recheck returned non-dict output"],
+                }
             if isinstance(live_gate, dict):
                 context.azimuthal_gate = live_gate
                 result.analysis_summary["azimuthal_reconciliation"] = {
