@@ -5,8 +5,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import json
 import re
+import urllib.error
+import urllib.parse
+import urllib.request
 import shlex
 import sys
 from pathlib import Path
@@ -186,6 +190,165 @@ def mint_review_token(repo: str) -> tuple[str, int]:
         raise
 
 
+def _github_blob_at_sha(repo: str, blob_sha: str, review_token: str) -> str:
+    """Read a Git blob directly, bypassing the size-limited REST wrapper."""
+    encoded_blob_sha = urllib.parse.quote(blob_sha, safe="")
+    url = f"https://api.github.com/repos/{repo}/git/blobs/{encoded_blob_sha}"
+    request_obj = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {review_token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "codex-ai-review/1.1",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request_obj, timeout=30) as response:
+            payload = json.load(response)
+    except (
+        urllib.error.HTTPError,
+        urllib.error.URLError,
+        TimeoutError,
+        json.JSONDecodeError,
+        OSError,
+    ):
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    content = payload.get("content")
+    if not isinstance(content, str):
+        return ""
+    try:
+        decoded = base64.b64decode(content)
+        return decoded.decode("utf-8", errors="replace")
+    except (ValueError, UnicodeDecodeError):
+        return ""
+
+
+def _github_file_at_sha(
+    repo: str,
+    path: str,
+    head_sha: str,
+    review_token: str,
+) -> str:
+    """Return a text file at the exact PR head SHA, or an empty string."""
+    encoded_path = urllib.parse.quote(path, safe="/")
+    encoded_sha = urllib.parse.quote(head_sha, safe="")
+    status, payload = github_request(
+        "GET",
+        f"/repos/{repo}/contents/{encoded_path}?ref={encoded_sha}",
+        review_token,
+    )
+    if status != 200 or not isinstance(payload, dict):
+        return ""
+    content = payload.get("content")
+    if isinstance(content, str) and content:
+        try:
+            decoded = base64.b64decode(content)
+            return decoded.decode("utf-8", errors="replace")
+        except (ValueError, UnicodeDecodeError):
+            return ""
+
+    blob_sha = payload.get("sha")
+    if not isinstance(blob_sha, str) or not blob_sha:
+        return ""
+    return _github_blob_at_sha(repo, blob_sha, review_token)
+
+
+def _closeout_evidence_pass(
+    repo: str,
+    pr_number: int,
+    head_sha: str,
+    review_token: str,
+) -> bool:
+    """Require live PR-bound closeout evidence with exact commit SHA binding."""
+    changelog = _github_file_at_sha(repo, "CHANGELOG.md", head_sha, review_token)
+    accountability = _github_file_at_sha(
+        repo,
+        "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md",
+        head_sha,
+        review_token,
+    )
+    pda = _github_file_at_sha(
+        repo,
+        ".codex/aftermath/pda_iterations.jsonl",
+        head_sha,
+        review_token,
+    )
+    pr_token = str(pr_number)
+
+    status, commits = github_request(
+        "GET",
+        f"/repos/{repo}/pulls/{pr_number}/commits?per_page=100",
+        review_token,
+    )
+    if status != 200 or not isinstance(commits, list):
+        return False
+    pr_commit_shas = {
+        str(commit.get("sha", "")).strip().lower()
+        for commit in commits
+        if isinstance(commit, dict) and str(commit.get("sha", "")).strip()
+    }
+
+    sha_pattern = re.compile(r"\b[0-9a-fA-F]{40}\b")
+
+    def has_pr_commit_sha(text: str) -> bool:
+        return any(match.group(0).lower() in pr_commit_shas for match in sha_pattern.finditer(text))
+
+    return bool(
+        "## [Unreleased]" in changelog
+        and re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", changelog, re.IGNORECASE)
+        and has_pr_commit_sha(changelog)
+        and "SESSION SUMMARY" in accountability
+        and re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", accountability, re.IGNORECASE)
+        and has_pr_commit_sha(accountability)
+        and re.search(rf'"pr_number"\s*:\s*{re.escape(pr_token)}\b', pda)
+        and has_pr_commit_sha(pda)
+    )
+
+
+def _build_azimuthal_gate(
+    repo: str,
+    pr_number: int,
+    pull_request: dict[str, Any],
+    head_sha: str,
+    review_token: str,
+) -> dict[str, Any]:
+    """Build the exact-SHA evidence gate enforced before APPROVE publication."""
+    from scripts.ci.mission_preflight import preflight
+
+    base_ref = str((pull_request.get("base") or {}).get("ref") or "")
+    report = preflight(repo, pr_number, base_ref or "main", head_sha)
+    gate = report.get("gate") or {}
+    required = gate.get("required_check") or {}
+    blockers: list[str] = []
+
+    unresolved = int(report.get("unresolved_threads", 0) or 0)
+    if unresolved > 0:
+        blockers.append(f"unresolved review threads: {unresolved}")
+    if not gate.get("branch_freshness", {}).get("pass", False):
+        blockers.append("branch is not fresh against base")
+    if not gate.get("mergeability", {}).get("mergeable", False):
+        blockers.append("pull request mergeability is not true")
+    if not required.get("pass", False):
+        blockers.append(str(required.get("reason") or "required checks not terminal-green"))
+    if not report.get("auth", {}).get("write_eligible", False):
+        blockers.append("review authority is not write-eligible")
+    if not _closeout_evidence_pass(repo, pr_number, head_sha, review_token):
+        blockers.append("missing exact-SHA PR closeout evidence")
+
+    return {
+        "passed": not blockers,
+        "blockers": blockers,
+        "head_sha": head_sha,
+        "unresolved_threads": unresolved,
+        "required_checks_pass": bool(required.get("pass", False)),
+        "branch_fresh": bool(gate.get("branch_freshness", {}).get("pass", False)),
+        "mergeability": bool(gate.get("mergeability", {}).get("mergeable", False)),
+    }
+
+
 def revoke_token(token: str) -> bool:
     status, _ = github_request("DELETE", "/installation/token", token)
     if status != 204:
@@ -221,12 +384,24 @@ async def execute_review(
         },
         head_verifier=head_is_current,
     )
+    def azimuthal_gate_recheck() -> dict[str, Any]:
+        return _build_azimuthal_gate(
+            repo,
+            pr_number,
+            pull_request,
+            head_sha,
+            review_token,
+        )
+
+    azimuthal_gate = azimuthal_gate_recheck()
     event = {
         "action": "initial_review",
         "repository": {"full_name": repo},
         "pull_request": pull_request,
         "files_changed": file_names,
         "diff": diff,
+        "azimuthal_gate": azimuthal_gate,
+        "azimuthal_gate_recheck": azimuthal_gate_recheck,
     }
     return await reviewer.handle_event(event)
 

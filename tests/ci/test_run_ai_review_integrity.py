@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import sys
 from pathlib import Path
@@ -299,6 +300,17 @@ def test_security_scan_ignores_nonexecutable_fixture_patterns(monkeypatch: Any) 
     assert findings == []
 
 
+def test_review_body_contains_azimuthal_mandate() -> None:
+    reviewer = CodexQuantumReviewer()
+    body = reviewer._format_review_body(clean_result())
+
+    assert "Azimuthal Rubber-Duck Adversarial Review" in body
+    assert "MAI Code 2 Flash" in body
+    assert "Effort Level Max" in body
+    assert "Context 1M" in body
+    assert "strongest-falsifying hypotheses" in body
+
+
 def test_github_client_posts_commit_id(monkeypatch: Any) -> None:
     client = GitHubAPIClient(token="token")
     captured: dict[str, Any] = {}
@@ -325,6 +337,156 @@ def test_head_drift_is_rejected_before_publication(monkeypatch: Any) -> None:
 
     with pytest.raises(RuntimeError, match="head changed"):
         asyncio.run(reviewer._post_review(context(), clean_result()))
+
+
+def test_azimuthal_gate_blocks_approval_before_publication(monkeypatch: Any) -> None:
+    reviewer = CodexQuantumReviewer()
+    review_context = context()
+    review_context.azimuthal_gate = {
+        "passed": False,
+        "blockers": ["unresolved review threads: 1", "required checks pending"],
+    }
+
+    async def unexpected(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("blocked review must not be published")
+
+    monkeypatch.setattr(reviewer, "_github_api_post_review", unexpected)
+
+    with pytest.raises(RuntimeError, match="azimuthal gate blocked approval"):
+        asyncio.run(reviewer._post_review(review_context, clean_result()))
+
+
+def test_github_file_at_sha_reads_large_blob(monkeypatch: Any) -> None:
+    marker = "## [Unreleased]\n### Fixed (direct closeout — PR #5942)\n"
+    encoded = base64.b64encode(marker.encode("utf-8")).decode("ascii")
+
+    def fake_github_request(_method: str, path: str, _token: str):
+        if "/contents/CHANGELOG.md" in path:
+            return 200, {"encoding": "none", "content": "", "sha": "blob123"}
+        if "/git/blobs/blob123" in path:
+            return 200, {"encoding": "base64", "content": encoded}
+        return 404, {}
+
+    monkeypatch.setattr(run_ai_review, "github_request", fake_github_request)
+    monkeypatch.setattr(run_ai_review, "_github_blob_at_sha", lambda *_args: marker)
+
+    assert (
+        run_ai_review._github_file_at_sha(
+            "Aries-Serpent/_codex_",
+            "CHANGELOG.md",
+            SHA,
+            "review-token",
+        )
+        == marker
+    )
+
+
+def test_post_review_recheck_blocks_stale_gate(monkeypatch: Any) -> None:
+    reviewer = CodexQuantumReviewer()
+    review_context = context()
+    review_context.azimuthal_gate = {"passed": True, "blockers": []}
+    review_context.azimuthal_gate_recheck = lambda: {
+        "passed": False,
+        "blockers": ["live required check changed to failure"],
+    }
+
+    async def unexpected(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("live-rechecked review must not be published")
+
+    monkeypatch.setattr(reviewer, "_github_api_post_review", unexpected)
+
+    with pytest.raises(RuntimeError, match="azimuthal gate blocked approval"):
+        asyncio.run(reviewer._post_review(review_context, clean_result()))
+
+
+def test_closeout_evidence_requires_pr_commit_sha(monkeypatch: Any) -> None:
+    commit_sha = "043c3b6a76d545857ca30172f702388d80f8394b"
+
+    monkeypatch.setattr(
+        run_ai_review,
+        "_github_file_at_sha",
+        lambda _repo, path, _head_sha, _token: {
+            "CHANGELOG.md": f"## [Unreleased]\nPR #5942\nSHA {commit_sha}\n",
+            "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md": (
+                f"SESSION SUMMARY\nPR #5942\nSHA {commit_sha}\n"
+            ),
+            ".codex/aftermath/pda_iterations.jsonl": (
+                f'{{"pr_number": 5942, "git_sha": "{commit_sha}"}}\n'
+            ),
+        }[path],
+    )
+    monkeypatch.setattr(
+        run_ai_review,
+        "github_request",
+        lambda _method, path, _token: (
+            (200, [{"sha": commit_sha}])
+            if "/pulls/5942/commits" in path
+            else (404, {})
+        ),
+    )
+
+    assert run_ai_review._closeout_evidence_pass(
+        "Aries-Serpent/_codex_",
+        5942,
+        commit_sha,
+        "review-token",
+    )
+
+
+def test_closeout_evidence_rejects_no_commit_sha(monkeypatch: Any) -> None:
+    monkeypatch.setattr(
+        run_ai_review,
+        "_github_file_at_sha",
+        lambda _repo, path, _head_sha, _token: {
+            "CHANGELOG.md": "## [Unreleased]\nPR #5942\n",
+            "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md": (
+                "SESSION SUMMARY\nPR #5942\n"
+            ),
+            ".codex/aftermath/pda_iterations.jsonl": '{"pr_number": 5942}\n',
+        }[path],
+    )
+    monkeypatch.setattr(
+        run_ai_review,
+        "github_request",
+        lambda _method, _path, _token: (200, [{"sha": "043c3b6a76d545857ca30172f702388d80f8394b"}]),
+    )
+
+    assert not run_ai_review._closeout_evidence_pass(
+        "Aries-Serpent/_codex_",
+        5942,
+        "043c3b6a76d545857ca30172f702388d80f8394b",
+        "review-token",
+    )
+
+
+def test_azimuthal_gate_helper_requires_closeout(monkeypatch: Any) -> None:
+    from scripts.ci import mission_preflight
+
+    monkeypatch.setattr(
+        mission_preflight,
+        "preflight",
+        lambda *_args, **_kwargs: {
+            "gate": {
+                "branch_freshness": {"pass": True},
+                "mergeability": {"mergeable": True},
+                "required_check": {"pass": True, "reason": "all required checks pass"},
+            },
+            "unresolved_threads": 0,
+            "auth": {"write_eligible": True},
+        },
+    )
+    monkeypatch.setattr(run_ai_review, "_closeout_evidence_pass", lambda *_args: False)
+
+    gate = run_ai_review._build_azimuthal_gate(
+        "Aries-Serpent/_codex_",
+        5942,
+        pull_request(),
+        SHA,
+        "review-token",
+    )
+
+    assert gate["passed"] is False
+    assert "missing exact-SHA PR closeout evidence" in gate["blockers"]
 
 
 def test_publication_failure_reaches_driver(monkeypatch: Any) -> None:

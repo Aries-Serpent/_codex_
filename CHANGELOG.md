@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### Fixed (azimuthal live recheck and exact-SHA binding — PR #5942)
+- Bound live `_post_review` publication to a fresh azimuthal recheck and required exact PR-commit SHA evidence in closeout/PDA data for `043c3b6a76d545857ca30172f702388d80f8394b` [direct-execution]
+
+### Fixed (azimuthal closeout empty-content fallback — PR #5942)
+- Fixed the live large-file closeout reader to treat empty Contents API content as a blob fallback signal, validated against exact PR5942 evidence and 22/22 reviewer integrity tests [direct-execution]
+
+### Fixed (azimuthal closeout blob fallback — PR #5942)
+- Fixed exact-head Git Blob reads for large accountability files, added a focused regression test, and retained 22/22 reviewer-integrity tests passing [direct-execution]
+
+### Fixed (resumed exact closeout — PR #5942)
+- Resumed PR #5942 from exact head `7cb5be89cdc4c5517835d0c579f747c1c4a98c1c`, refreshed live authority/startup context, and left 53/53 required checks green with no unresolved threads [direct-execution]
+
+### Fixed (direct closeout — PR #5942)
+- Refreshed final closeout state and enforced azimuthal/rubber-duck/adversarial exact-SHA approval gates for PR #5942 [direct-execution]
+- Fixed exact-head closeout reads for files over the GitHub contents inline-content limit by falling back to the Git Blob API [direct-execution]
+- Refreshed startup-packet secret-baseline evidence for exact head `16350b1071f008b9a14136e178f866862ad15833` [direct-execution]
+- Refreshed the startup-packet secret baseline after the reconciled 0D/live-main merge for PR #5942 [direct-execution]
+- Updated exact startup-packet hashes for workflow-trigger head `a9092991c92c4cb1e569cd7caf09edc06c9fca76` [direct-execution]
+- Cleared the startup-packet detect-secrets recurrence for PR5942 head `3b6f9502b1b1e969686fbbb03d5f517b77fc3f58` [direct-execution]
+- Triggered exact-SHA PR5942 CI reattachment for live startup commit `633d245e2b9d66b0983ba4120a1d608efa5d3d75` [direct-execution]
+- Stabilized startup-packet baseline hashes at live head `84f8af4870e8f40167a32eba892fa76021c62b9c` [direct-execution]
+
 ### Fixed (auto-update — PR #5941)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5941 (SHA `f58351c10b4bb9bc75350b7af4aec3729d873c43`) at 2026-12-18T23:00:34Z [auto-generated]
 
