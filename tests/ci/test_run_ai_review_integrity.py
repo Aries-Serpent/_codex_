@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import sys
 from pathlib import Path
@@ -353,6 +354,30 @@ def test_azimuthal_gate_blocks_approval_before_publication(monkeypatch: Any) -> 
 
     with pytest.raises(RuntimeError, match="azimuthal gate blocked approval"):
         asyncio.run(reviewer._post_review(review_context, clean_result()))
+
+
+def test_github_file_at_sha_reads_large_blob(monkeypatch: Any) -> None:
+    marker = "## [Unreleased]\n### Fixed (direct closeout — PR #5942)\n"
+    encoded = base64.b64encode(marker.encode("utf-8")).decode("ascii")
+
+    def fake_github_request(_method: str, path: str, _token: str):
+        if "/contents/CHANGELOG.md" in path:
+            return 200, {"encoding": "none", "sha": "blob123"}
+        if "/git/blobs/blob123" in path:
+            return 200, {"encoding": "base64", "content": encoded}
+        return 404, {}
+
+    monkeypatch.setattr(run_ai_review, "github_request", fake_github_request)
+
+    assert (
+        run_ai_review._github_file_at_sha(
+            "Aries-Serpent/_codex_",
+            "CHANGELOG.md",
+            SHA,
+            "review-token",
+        )
+        == marker
+    )
 
 
 def test_azimuthal_gate_helper_requires_closeout(monkeypatch: Any) -> None:

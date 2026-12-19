@@ -206,6 +206,19 @@ def _github_file_at_sha(
         return ""
     content = payload.get("content")
     if not isinstance(content, str):
+        blob_sha = payload.get("sha")
+        if not isinstance(blob_sha, str) or not blob_sha:
+            return ""
+        encoded_blob_sha = urllib.parse.quote(blob_sha, safe="")
+        blob_status, blob_payload = github_request(
+            "GET",
+            f"/repos/{repo}/git/blobs/{encoded_blob_sha}",
+            review_token,
+        )
+        if blob_status != 200 or not isinstance(blob_payload, dict):
+            return ""
+        content = blob_payload.get("content")
+    if not isinstance(content, str):
         return ""
     try:
         decoded = base64.b64decode(content)
