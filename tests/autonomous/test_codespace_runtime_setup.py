@@ -191,6 +191,46 @@ def test_mcp_config_rejects_missing_transport_fields(monkeypatch, tmp_path) -> N
     ]
 
 
+def test_setup_workflow_reports_unknown_branch_status() -> None:
+    workflow = (
+        codespace_runtime_setup.ROOT
+        / ".github"
+        / "workflows"
+        / "copilot-setup-steps.yml"
+    ).read_text(encoding="utf-8")
+
+    assert "COPILOT_BRANCH_BEHIND=unknown" in workflow
+    assert "BEHIND=$(git" in workflow
+
+
+def test_mcp_config_rejects_http_github_url(monkeypatch, tmp_path) -> None:
+    root = tmp_path
+    config_dir = root / ".vscode"
+    config_dir.mkdir()
+    (config_dir / "mcp.json").write_text(
+        json.dumps(
+            {
+                "servers": {
+                    "github": {
+                        "type": "http",
+                        "url": "http://example.invalid/mcp/",
+                        "headers": {"Authorization": "Bearer " + "${env:CODEX_GITHUB_MCP_TOKEN}"},
+                    },
+                    "codex-cognitive-brain": {"type": "stdio", "command": "python"},
+                    "playwright": {"type": "stdio", "command": "python"},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(codespace_runtime_setup, "ROOT", root)
+
+    report = codespace_runtime_setup.mcp_config_report()
+
+    assert report["ok"] is False
+    assert "github_url" in report["misconfigured"]
+
+
 def test_mcp_config_rejects_invalid_url_args_and_command(monkeypatch, tmp_path) -> None:
     root = tmp_path
     config_dir = root / ".vscode"
