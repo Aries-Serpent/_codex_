@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5945)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5945 (SHA `2121fc34009cbc93ab0b25b4912be48b246da64c`) at 2026-12-19T05:28:49Z [auto-generated]
+
 ### Fixed (PR5943 P1/P2/P3 reviewer remediation)
 - Bound live azimuthal recheck publication to valid dict-only output and exact live-or-parent closeout SHA evidence; added direct Git Blob response coverage for `ba331fcb029382080e3acc22770614f190c7042d` [direct-execution]
 
