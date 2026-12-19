@@ -28792,6 +28792,11 @@ and the CI gate requirement.
 4. **§0 compliance** — Per CODEBASE_AGENCY_POLICY.md §0, this auto-fix session began by
    reviewing all bot-posted comments and failing CI checks before applying changes.
 
+### Setup P2 Remediation
+- Converted unavailable base-ref rev-list results to explicit `unknown` branch state.
+- Preserved merge-tree conflict diagnostics and numeric 0D/main divergence behavior.
+- Verified the setup workflow as YAML-valid and 13/13 in the setup validator.
+
 ### Root-Cause Note
 The recurring "accountability report not updated" failure (Cognitive Pre-flight REQ-4)
 occurs when a commit is pushed that does not include an update to this file.  The

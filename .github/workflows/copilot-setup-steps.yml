@@ -479,32 +479,70 @@ jobs:
         \ 2>/dev/null \\\n    && echo \"\u2705 $BASE available as local branch ref\"\
         \ \\\n    || echo \"\u26A0\uFE0F Could not create local $BASE ref (non-blocking)\"\
         \nfi\n"
-    # Preserve the existing encoded run scalar; wrap changes would alter its workflow contract.
+    # Preserve a clear, readable shell block for merge-conflict diagnostics.
     # yamllint disable rule:line-length
     - name: "🔄 Merge Conflict Pre-Check (session start)"
       continue-on-error: true
       env:
-        GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY || github.token
-          }}
+        GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY || github.token }}
         HEAD_REF: ${{ github.head_ref }}
         BASE_REF: ${{ github.base_ref }}
         PR_NUMBER: ${{ github.event.pull_request.number || '' }}
-      run: "echo \"\u2500\u2500 \xA70.4: Inspecting PR for merge conflicts \u2500\u2500\
-        \"\nBASE=\"${BASE_REF}\"\n\nif [ -n \"$PR_NUMBER\" ]; then\n  MERGEABLE=$(gh\
-        \ pr view \"$PR_NUMBER\" --json mergeable -q .mergeable 2>/dev/null || echo\
-        \ \"UNKNOWN\")\n  echo \"PR  #${PR_NUMBER} mergeable status: ${MERGEABLE}\"\
-        \n  if [ \"$MERGEABLE\" = \"CONFLICTING\" ]; then\n    echo \"::warning::\xA7\
-        0.4 MERGE CONFLICT DETECTED — PR  #${PR_NUMBER}\"\n    echo \"  has merge\
-        \ conflicts with base branch '${BASE}'.\"\n    echo \"  Agent MUST resolve\
-        \ these before any other work.\"\n    echo \"COPILOT_MERGE_CONFLICT=true\"\
-        \ >> \"$GITHUB_ENV\"\n  elif [ \"$MERGEABLE\" = \"MERGEABLE\" ]; then\n  \
-        \  echo \"\u2705 No merge conflicts detected\"\n    echo \"COPILOT_MERGE_CONFLICT=false\"\
-        \ >> \"$GITHUB_ENV\"\n  else\n    echo \"\u2139\uFE0F Mergeable status: ${MERGEABLE}\
-        \ (GitHub may still be computing)\"\n    echo \"COPILOT_MERGE_CONFLICT=unknown\"\
-        \ >> \"$GITHUB_ENV\"\n  fi\nfi\n\nif [ -n \"$BASE\" ]; then\n  BEHIND=$(git\
-  BEHIND=$(git rev-list --count \"HEAD..origin/${BASE}\" 2>/dev/null || echo unknown)\n AHEAD=$(git rev-list --count \"origin/${BASE}..HEAD\" 2>/dev/null || echo unknown)\n  echo \"Branch status: ${BEHIND} behind, ${AHEAD} ahead of ${BASE}\"\n  if [ \"$BEHIND\" = unknown ] || [ \"$AHEAD\" = unknown ]; then echo \"Branch status unknown for $BASE\"; echo \"COPILOT_BRANCH_BEHIND=unknown\" >> \"$GITHUB_ENV\"; elif [ \"$BEHIND\" -gt 0 ]; then echo \"Branch diverged: $BEHIND commits behind $BASE\"; echo \"COPILOT_BRANCH_BEHIND=$BEHIND\" >> \"$GITHUB_ENV\"; else echo \"Branch up-to-date with $BASE\"; echo \"COPILOT_BRANCH_BEHIND=0\" >> \"$GITHUB_ENV\"; fi
-        \n    fi\n  fi\nfi\n\necho \"\u2500\u2500 \xA70.4 merge conflict pre-check\
-        \ complete \u2500\u2500\"\n"
+      run: |
+        echo "── 0.4: Inspecting PR for merge conflicts ──"
+        BASE="${BASE_REF}"
+
+        if [ -n "$PR_NUMBER" ]; then
+          MERGEABLE=$(gh pr view "$PR_NUMBER" --json mergeable -q .mergeable 2>/dev/null || echo "UNKNOWN")
+          echo "PR #${PR_NUMBER} mergeable status: ${MERGEABLE}"
+          if [ "$MERGEABLE" = "CONFLICTING" ]; then
+            echo "::warning::0.4 MERGE CONFLICT DETECTED — PR #${PR_NUMBER}"
+            echo "has merge conflicts with base branch '${BASE}'"
+            echo "COPILOT_MERGE_CONFLICT=true" >> "$GITHUB_ENV"
+          elif [ "$MERGEABLE" = "MERGEABLE" ]; then
+            echo "No merge conflicts detected"
+            echo "COPILOT_MERGE_CONFLICT=false" >> "$GITHUB_ENV"
+          else
+            echo "Mergeable status: ${MERGEABLE} (GitHub may still be computing)"
+            echo "COPILOT_MERGE_CONFLICT=unknown" >> "$GITHUB_ENV"
+          fi
+        fi
+
+        if [ -n "$BASE" ]; then
+          if BEHIND=$(git rev-list --count "HEAD..origin/${BASE}" 2>/dev/null) && AHEAD=$(git rev-list --count "origin/${BASE}..HEAD" 2>/dev/null); then
+            echo "Branch status: ${BEHIND} behind, ${AHEAD} ahead of ${BASE}"
+            if [ "$BEHIND" -gt 0 ]; then
+              echo "::warning::0.4 BRANCH DIVERGED — Branch is ${BEHIND}"
+              echo "Agent should rebase or merge base before starting work."
+              echo "COPILOT_BRANCH_BEHIND=${BEHIND}" >> "$GITHUB_ENV"
+            else
+              echo "Branch is up-to-date with ${BASE}"
+              echo "COPILOT_BRANCH_BEHIND=0" >> "$GITHUB_ENV"
+            fi
+          else
+            echo "::warning::0.4 BRANCH STATUS UNKNOWN — could not compare '${BASE}'"
+            echo "COPILOT_BRANCH_BEHIND=unknown" >> "$GITHUB_ENV"
+          fi
+        fi
+
+        if [ -n "$BASE" ] && git rev-parse "origin/${BASE}" >/dev/null 2>&1; then
+          MERGE_BASE=$(git merge-base HEAD "origin/${BASE}" 2>/dev/null || true)
+          if [ -n "$MERGE_BASE" ]; then
+            if MERGE_OUTPUT=$(git merge-tree "$MERGE_BASE" HEAD "origin/${BASE}" 2>/dev/null); then
+              CONFLICT_FILES=$(printf '%s\n' "$MERGE_OUTPUT" | grep -c '<<<<<<< ' || true)
+              if [ "$CONFLICT_FILES" -gt 0 ]; then
+                echo "::warning::0.4 POTENTIAL CONFLICTS — merge-tree detected ${CONFLICT_FILES} file(s)"
+              else
+                echo "merge-tree: no file-level conflicts detected"
+              fi
+            else
+              echo "::error::0.4 merge-tree failed for '${BASE}'"
+              exit 1
+            fi
+          fi
+        fi
+
+        echo "── 0.4 merge conflict pre-check complete ──"
     # yamllint enable rule:line-length
     - name: "🚨 CI Failure Issue Check (session start)"
       continue-on-error: true
