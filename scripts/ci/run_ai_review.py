@@ -7,8 +7,10 @@ import argparse
 import asyncio
 import base64
 import json
-import urllib.parse
 import re
+import urllib.error
+import urllib.parse
+import urllib.request
 import shlex
 import sys
 from pathlib import Path
@@ -188,6 +190,42 @@ def mint_review_token(repo: str) -> tuple[str, int]:
         raise
 
 
+def _github_blob_at_sha(repo: str, blob_sha: str, review_token: str) -> str:
+    """Read a Git blob directly, bypassing the size-limited REST wrapper."""
+    encoded_blob_sha = urllib.parse.quote(blob_sha, safe="")
+    url = f"https://api.github.com/repos/{repo}/git/blobs/{encoded_blob_sha}"
+    request_obj = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {review_token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "codex-ai-review/1.1",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request_obj, timeout=30) as response:
+            payload = json.load(response)
+    except (
+        urllib.error.HTTPError,
+        urllib.error.URLError,
+        TimeoutError,
+        json.JSONDecodeError,
+        OSError,
+    ):
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    content = payload.get("content")
+    if not isinstance(content, str):
+        return ""
+    try:
+        decoded = base64.b64decode(content)
+        return decoded.decode("utf-8", errors="replace")
+    except (ValueError, UnicodeDecodeError):
+        return ""
+
+
 def _github_file_at_sha(
     repo: str,
     path: str,
@@ -205,26 +243,17 @@ def _github_file_at_sha(
     if status != 200 or not isinstance(payload, dict):
         return ""
     content = payload.get("content")
-    if not isinstance(content, str):
-        blob_sha = payload.get("sha")
-        if not isinstance(blob_sha, str) or not blob_sha:
+    if isinstance(content, str):
+        try:
+            decoded = base64.b64decode(content)
+            return decoded.decode("utf-8", errors="replace")
+        except (ValueError, UnicodeDecodeError):
             return ""
-        encoded_blob_sha = urllib.parse.quote(blob_sha, safe="")
-        blob_status, blob_payload = github_request(
-            "GET",
-            f"/repos/{repo}/git/blobs/{encoded_blob_sha}",
-            review_token,
-        )
-        if blob_status != 200 or not isinstance(blob_payload, dict):
-            return ""
-        content = blob_payload.get("content")
-    if not isinstance(content, str):
+
+    blob_sha = payload.get("sha")
+    if not isinstance(blob_sha, str) or not blob_sha:
         return ""
-    try:
-        decoded = base64.b64decode(content)
-        return decoded.decode("utf-8", errors="replace")
-    except (ValueError, UnicodeDecodeError):
-        return ""
+    return _github_blob_at_sha(repo, blob_sha, review_token)
 
 
 def _closeout_evidence_pass(

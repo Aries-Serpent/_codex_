@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (azimuthal closeout blob fallback — PR #5942)
+- Fixed exact-head Git Blob reads for large accountability files, added a focused regression test, and retained 22/22 reviewer-integrity tests passing [direct-execution]
+
 ### Fixed (resumed exact closeout — PR #5942)
 - Resumed PR #5942 from exact head `7cb5be89cdc4c5517835d0c579f747c1c4a98c1c`, refreshed live authority/startup context, and left 53/53 required checks green with no unresolved threads [direct-execution]
 

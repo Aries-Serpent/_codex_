@@ -28398,3 +28398,17 @@ and the CI gate requirement.
 - Final PR5942 exact-SHA merge controls remain the authorization gate for main.
 
 ---
+
+## SESSION SUMMARY — 2026-12-19T03:35Z DIRECT EXECUTION (Azimuthal Blob Fallback — PR #5942)
+
+### Work Completed
+- Fixed the PR5942 azimuthal closeout reader to retrieve large exact-head accountability files through the Git Blob API instead of the size-limited repository wrapper.
+- Added and passed a focused large-blob unit test plus the reviewer integrity suite.
+- Verified 22/22 reviewer integrity tests pass; Ruff and compile checks pass for the touched Python modules.
+- Confirmed PR5942 has 53/53 required checks green, no unresolved threads, mergeability true, and exact-SHA approval not yet posted.
+
+### Impact
+- The azimuthal gate can now read large closeout evidence and publish approval only after exact-SHA evidence is complete.
+- No protected branch, workflow dispatch, deployment, or secret mutation was performed.
+
+---

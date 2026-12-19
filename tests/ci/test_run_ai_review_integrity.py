@@ -368,6 +368,7 @@ def test_github_file_at_sha_reads_large_blob(monkeypatch: Any) -> None:
         return 404, {}
 
     monkeypatch.setattr(run_ai_review, "github_request", fake_github_request)
+    monkeypatch.setattr(run_ai_review, "_github_blob_at_sha", lambda *_args: marker)
 
     assert (
         run_ai_review._github_file_at_sha(
