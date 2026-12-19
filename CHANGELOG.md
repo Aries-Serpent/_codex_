@@ -5,6 +5,7 @@
 ### Fixed (direct closeout — PR #5942)
 - Refreshed final closeout state and enforced azimuthal/rubber-duck/adversarial exact-SHA approval gates for PR #5942 [direct-execution]
 - Fixed exact-head closeout reads for files over the GitHub contents inline-content limit by falling back to the Git Blob API [direct-execution]
+- Refreshed startup-packet secret-baseline evidence for exact head `16350b1071f008b9a14136e178f866862ad15833` [direct-execution]
 - Refreshed the startup-packet secret baseline after the reconciled 0D/live-main merge for PR #5942 [direct-execution]
 
 ### Fixed (auto-update — PR #5941)

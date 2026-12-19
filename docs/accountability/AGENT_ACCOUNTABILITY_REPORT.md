@@ -28367,6 +28367,7 @@ and the CI gate requirement.
 - Enforced azimuthal/rubber-duck/adversarial reconciliation before exact-SHA `APPROVE` publication with unresolved-thread, required-check, closeout, mergeability, and authority blockers.
 - Fixed exact-head closeout reads for large accountability files by falling back to the GitHub Git Blob API.
 - Refreshed startup-packet secret-baseline hashes after the reconciled live-0D merge for PR #5942.
+- Added a PR5942 closeout-trigger commit for exact head `16350b1071f008b9a14136e178f866862ad15833` to ensure required workflows attach to the live branch.
 
 ### Validation
 - Focused MCP/devcontainer/reviewer tests passed.
