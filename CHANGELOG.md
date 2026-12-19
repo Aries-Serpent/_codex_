@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5949)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5949 (SHA `6015ee609545f483c58a07e14b539279a8f814c1`) at 2026-12-19T08:34:13Z [auto-generated]
+
 ### Fixed (auto-update — PR #5948)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5948 (SHA `eb98d4bb179243a79a59aadb24506a4babe1b743`) at 2026-12-19T07:49:31Z [auto-generated]
 
@@ -24,7 +27,7 @@
 - Added direct live-recheck non-dict coverage, PR-specific parent-SHA closeout tests, and unrelated-SHA rejection for PR5945 parent `2121fc34009cbc93ab0b25b4912be48b246da64c` [direct-execution]
 
 ### Fixed (PR5943 P1/P2/P3 reviewer remediation)
-- Bound live azimuthal recheck publication to valid dict-only output and exact live-or-parent closeout SHA evidence; added direct Git Blob response coverage for `ba331fcb029382080e3acc22770614f190c7042d` [direct-execution]
+- Bound live azimuthal recheck publication to valid dict-only output and exact live-or-parent closeout SHA evidence; added direct Git Blob response coverage for `6015ee609545f483c58a07e14b539279a8f814c1` [direct-execution]
 
 ### Fixed (auto-update — PR #5944)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5944 (SHA `9296c731af124164ad8665f82048c2cc093ceb52`) at 2026-12-19T04:55:15Z [auto-generated]

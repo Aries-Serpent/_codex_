@@ -561,6 +561,55 @@ def test_closeout_evidence_rejects_no_commit_sha(monkeypatch: Any) -> None:
     )
 
 
+def test_azimuthal_gate_rejects_sha_mismatch(monkeypatch: Any) -> None:
+    from scripts.ci import mission_preflight
+
+    monkeypatch.setattr(
+        mission_preflight,
+        "preflight",
+        lambda *_args, **_kwargs: {
+            "gate": {
+                "branch_freshness": {"pass": True},
+                "mergeability": {"mergeable": True},
+                "required_check": {"pass": True, "reason": "all required checks pass"},
+            },
+            "head_sha": "1111111111111111111111111111111111111111",
+            "sha_match": False,
+            "unresolved_threads": 0,
+            "auth": {"write_eligible": True},
+        },
+    )
+    monkeypatch.setattr(run_ai_review, "_closeout_evidence_pass", lambda *_args: True)
+
+    gate = run_ai_review._build_azimuthal_gate(
+        "Aries-Serpent/_codex_",
+        5943,
+        pull_request(),
+        SHA,
+        "review-token",
+    )
+
+    assert gate["passed"] is False
+    assert any("SHA mismatch" in blocker or "sha mismatch" in blocker for blocker in gate["blockers"])
+
+
+def test_post_review_revalidates_head_after_recheck(monkeypatch: Any) -> None:
+    reviewer = CodexQuantumReviewer()
+    review_context = context()
+    review_context.azimuthal_gate = {"passed": True, "blockers": []}
+    review_context.azimuthal_gate_recheck = lambda: {"passed": True, "blockers": []}
+    review_context_head_checks = iter((True, False))
+    reviewer.head_verifier = lambda _context: next(review_context_head_checks)
+
+    async def unexpected(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("head-changed review must not be published")
+
+    monkeypatch.setattr(reviewer, "_github_api_post_review", unexpected)
+
+    with pytest.raises(RuntimeError, match="head changed after azimuthal recheck"):
+        asyncio.run(reviewer._post_review(review_context, clean_result()))
+
+
 def test_azimuthal_gate_helper_requires_closeout(monkeypatch: Any) -> None:
     from scripts.ci import mission_preflight
 
@@ -573,6 +622,8 @@ def test_azimuthal_gate_helper_requires_closeout(monkeypatch: Any) -> None:
                 "mergeability": {"mergeable": True},
                 "required_check": {"pass": True, "reason": "all required checks pass"},
             },
+            "head_sha": SHA,
+            "sha_match": True,
             "unresolved_threads": 0,
             "auth": {"write_eligible": True},
         },
