@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed (PR5946 live rebind PDA remediation)
+- Removed the duplicate mismatched PR5939 PDA row and synchronized final main→0D rebind evidence for exact SHA `3952e25e418c9670cc35d0adebc1c6cf5d72cb35` [direct-execution]
+
+### Fixed (auto-update — PR #5946)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5946 (SHA `8b1bacde270d81406549f5f2510c53ab0c8b8cd0`) at 2026-12-19T06:17:32Z [auto-generated]
+
 ### Fixed (PR5945 exact-head closeout — live manifest update)
 - Bound PR5945 exact closeout evidence to live head `5d499b0da5397ddc777901a43bd2ef90c9a2c900` after the manifest-only `[skip ci]` commit, preserving P1/P2/P3 remediation ancestry [direct-execution]
 
