@@ -2,10 +2,37 @@
 
 ## [Unreleased]
 
-### Fixed (final postmerge closeout refresh)
-- Refreshed active-PR, 0D alignment, MCP recheck, branch-cleanup, and session-lock residual state for live main.
-- Added azimuthal/rubber-duck/adversarial review guidance to the exact-SHA reviewer contract.
-- Preserved setup-workflow authorization boundaries and did not mutate workflow dispatch or secrets.
+### Fixed (auto-update — PR #5942)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5942 (SHA `96a779b6815f249c4a1806200b0522e242c9dd52`) at 2026-12-19T00:09:58Z [auto-generated]
+
+### Fixed (auto-update — PR #5941)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5941 (SHA `f58351c10b4bb9bc75350b7af4aec3729d873c43`) at 2026-12-18T23:00:34Z [auto-generated]
+
+### Fixed (current-head review remediation — PR #5940)
+- Refreshed live merge ancestry, exact-SHA review, startup/handoff state, and CI closeout evidence for merge head `130ce812b966f22db24e9f8c54ac96702b41310f` at 2026-12-18T22:28Z [direct-execution]
+
+### Fixed (current-head review remediation — PR #5936)
+- Restored full Git history for Copilot setup ancestry checks and made unavailable `rev-list` / `merge-base` results fail instead of becoming zero.
+- Captured `git merge-tree` status separately so command failures cannot be counted as a clean merge.
+- Hardened MCP configuration validation for non-object roots, malformed required servers, and missing transport fields.
+- Added MCP URL, launcher, executable, and `args` validation for configurations that cannot start.
+- Marked tracked continuity/startup artifacts historical, restored the tracked startup packet baseline, and refreshed the audited secret baseline.
+- Removed the runtime-generated startup packet captured by the follow-up progress push and retained it only as preserved dirty worktree state.
+
+### Fixed (auto-update — PR #5939)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5939 (SHA `85811d235404209784fa623bba3038a40a26b5f2`) at 2026-12-18T21:05:41Z [auto-generated]
+
+### Fixed (auto-update — PR #5936)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5936 (SHA `c95b7f89172461134194f6ef88bd630c6fd7f037`) at 2026-12-18T20:59:58Z [auto-generated]
+
+### Fixed (auto-update — PR #5938)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5938 (SHA `8c3446d03c1459d32701200fb809057bf535bb28`) at 2026-12-18T19:54:27Z [auto-generated]
+
+### Fixed (auto-update — PR #5937)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5937 (SHA `8938734833c836485393c69fb7a95bfe66428dde`) at 2026-12-18T19:27:13Z [auto-generated]
+
+### Fixed (auto-update — PR #5935)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5935 (SHA `1b8f8b115d57d29ad976e92d32717dd1bff4dcc6`) at 2026-12-18T18:30:01Z [auto-generated]
 
 ### Fixed (live-head reconciliation closeout — PR #5934)
 - Addressed the five reconciliation review threads covering active PR state, exact handoff/head evidence, readiness divergence, startup freshness, and accountability numbering.
@@ -22,7 +49,7 @@
 - Added a dedicated `CODEX_GITHUB_MCP_TOKEN` Codespaces secret and extension-host `remoteEnv` mapping in `.devcontainer/devcontainer.json`.
 - Updated post-create/post-start bootstrap scripts to preserve the dedicated credential and use `GITHUB_TOKEN` only as a fallback.
 - Replaced the MCP runtime report's name-only check with GitHub bearer-header validation and added focused MCP/devcontainer tests.
-- Created signed implementation commit `b11daacfa6119b9b91d0d9029855ab02f300fd04`; PR #5933 subsequently merged through exact-SHA controls.
+- Created signed implementation commit `b11daacfa6119b9b91d0d9029855ab02f300fd04`; PR merge remains blocked until fresh exact-SHA CI and AI review evidence pass.
 
 ### Fixed (replay and handoff closeout — PR #5933)
 - Sanitized continuity replay patches and regenerated startup/handoff state for the live merge head.
@@ -47,7 +74,7 @@
 ### Fixed (dirty worktree and MCP reconciliation — PR #5933)
 - Reconciled the pre-existing dirty `main` worktree snapshot onto the preservation branch without reset, stash, clean, rebase, or discard.
 - Committed MCP GitHub auth, runtime setup, Codespace continuity bundles, closeout documentation, and the existing continuity patch artifacts.
-- Preserved the exact-SHA merge gate during reconciliation; PR #5933 subsequently merged after the required evidence became terminal.
+- Preserved the live PR merge gate until exact-SHA checks, review, and unresolved-thread evidence are terminal.
 
 ### Fixed (review remediation — PR #5933)
 - Published the continuity patch and gzip artifacts referenced by the 063711Z/063859Z bundle manifests and corrected their recorded SHA-256 values.

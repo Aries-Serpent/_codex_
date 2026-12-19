@@ -199,17 +199,17 @@ def test_vscode_mcp_discovery_is_restricted() -> None:
 
 def test_devcontainer_mcp_discovery_and_token_scope() -> None:
     devcontainer = (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
-    assert '"CODEX_GITHUB_MCP_TOKEN": "${containerEnv:GITHUB_TOKEN}"' in devcontainer
-    assert '"CODEX_GITHUB_MCP_TOKEN": {' in devcontainer
+    assert '"CODEX_GITHUB_MCP_TOKEN": "${containerEnv:CODEX_GITHUB_MCP_TOKEN}"' in devcontainer
     assert '"GITHUB_TOKEN": "${containerEnv:GITHUB_TOKEN}"' not in devcontainer
 
     post_create = (ROOT / ".devcontainer" / "scripts" / "post-create.sh").read_text(
         encoding="utf-8"
     )
     post_start = (ROOT / ".devcontainer" / "scripts" / "post-start.sh").read_text(encoding="utf-8")
-    fallback = 'export CODEX_GITHUB_MCP_TOKEN="${CODEX_GITHUB_MCP_TOKEN:-${GITHUB_TOKEN:-}}"'
-    assert fallback in post_create
-    assert fallback in post_start
+    escaped_fallback = r'export CODEX_GITHUB_MCP_TOKEN="\${CODEX_GITHUB_MCP_TOKEN:-\${GITHUB_TOKEN:-}}"'
+    runtime_fallback = 'export CODEX_GITHUB_MCP_TOKEN="${CODEX_GITHUB_MCP_TOKEN:-${GITHUB_TOKEN:-}}"'
+    assert escaped_fallback in post_create
+    assert runtime_fallback in post_start
 
 
 def test_post_create_reports_copilot_cli_and_oauth_status() -> None:

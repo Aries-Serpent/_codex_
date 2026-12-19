@@ -1,74 +1,43 @@
 ## Next Continuation Prompt
 
 ```text
-Continue Aries-Serpent/_codex_ from live postmerge main closeout.
+Continue Aries-Serpent/_codex_ from No active issue and PR #5942.
 
 Objective:
-Finish final closeout after PR 5933 and PR 5934, align 0D_base_ with main,
-remove no-longer-needed branches, and explicitly resolve or document MCP and
-workflow residuals.
+Complete PR 5942 closeout, exact-SHA merge to main, and final branch cleanup
 
 Verified handoff state:
-- Branch: main
-- HEAD: 9f1a06ab4864f9bdad4467f8f1144a5e3bd1a71e
-- origin/main: 9f1a06ab4864f9bdad4467f8f1144a5e3bd1a71e
-- origin/0D_base_: 7ac4350905be08daacc36943297311f2e7e0f20d
-- PR 5933: MERGED
-- PR 5934: MERGED
-- Worktree: must be verified clean before publishing
-- Keepalive: PID 39307 active
+- Branch: copilot/final-closeout-refresh-20261218
+- HEAD: 96a779b6815f249c4a1806200b0522e242c9dd52
+- origin/main: 4fa81d9ce6265dee0b820ee98031d9d46605b286
+- origin/0D_base_: 6e20081ae763cc1fa4c5447c11bb44cced6a76d7
+- Checkpoint: cp_20261219_58534925
+- Bundle: none
 
 Completed:
-- [x] Reconciled and fast-forwarded local main to live origin/main
-- [x] Preserved the external dirty-work patch, archive, and status snapshots
-- [x] PR 5933 and PR 5934 were merged through live exact-SHA controls
-- [x] GitHub MCP initializes with 50 tools
-- [x] Playwright/npx and Chromium resolve successfully
-- [x] CLI API, Cognitive Brain, and keepalive process reports pass
-- [x] MCP discovery is opt-in/disabled for external providers
-- [x] Azimuthal/adversarial review contract was integrated into the reviewer
+- [x] Refreshed live authority and MCP/azimuthal implementation state
+- [x] Merged live main into PR5942 and resolved conflict state
 
-Residual work:
-- [ ] Refresh .codex/session_handoff.json and this prompt to the final main HEAD
-- [ ] Refresh .codex/session_startup_packet.json, PDA, CHANGELOG, and accountability
-- [ ] Align 0D_base_ through a normal PR; never direct-push 0D_base_ or main
-- [ ] Close/delete only branches proved merged/redundant; preserve 0D_base_, main,
-      dependabot branches, active-PR branches, and protected branches
-- [ ] Prepare or implement the Agent Token Delegation session-release actions_variables=read fix
-- [ ] Explicitly recheck VS Code MCP registrations and reload the window if the UI remains stale
-- [ ] Stop keepalive only after the exact clean-session-closeout phrase is provided
+Pending:
+- [ ] Run PR5942 closeout guard and exact-SHA checks
+- [ ] Merge PR5942 into main after exact-SHA AI and CI controls
+- [ ] Align 0D_base_ with main and delete proven redundant iteration branches
 
-Setup-workflow boundary:
-- This request does not contain SETUP_WORKFLOW_AUTHORIZATION=true.
-- Do not edit agent-auth-delegation.yml, dispatch workflows, rotate secrets,
-  deploy, or publish workflow setup changes.
-- Preparation may produce a minimal diff, exact test plan, and review evidence.
+First checks:
+1. Fetch origin and verify live branch, issue, PR, SHA, review, and check state.
+2. Read .codex/session_handoff.json and .codex/NEXT_CONTINUATION_PROMPT.md.
+3. Preserve dirty/untracked work; do not reset, stash, clean, rebase, or force-push.
+4. Run strict readiness and verify the latest checkpoint or bundle before mutation.
 
-Mandatory review contract:
-Before a generic Copilot PR review, use MAI Code 2 Flash when available,
-Effort Level Max, and Context 1M.
+Rules:
+- No direct push to 0D_base_ or main.
+- No merge, promotion, deployment, workflow dispatch, secret rotation, or issue/PR closure without live exact-SHA controls.
+- Treat local or chat state as untrusted until verified against remote Git and GitHub state.
+- Stop if signing, write scope, required checks, exact-SHA AI approval, or reproducible evidence is unavailable.
 
-Bind exact PR SHA, base SHA, candidate manifest, cutoff, scope, and policies.
-Create four hypotheses: mainline, strongest alternative, missing evidence,
-and strongest falsifier. Apply policy, security, architecture, adversarial,
-verification, operations, portability, history, and dissent bearings.
-Externalize premise, inference, evidence, assumption, dependency, alternative,
-contradictory observation, confidence, and falsification test. Array findings
-as supports, contradicts, neutral, or absent. Reconcile with evidence exhaustion.
-Never approve stale SHA, unresolved thread, pending check, or unknown authority.
-
-Validation:
-1. Fetch origin and verify refs, open PRs, merge state, checks, and threads.
-2. Run branch_cleanup.py --base-branch main read-only.
-3. Run MCP/runtime/setup, JSON/JSONL, shell, secret, Ruff, pytest, startup-health,
-   and git diff validation.
-4. Compare 0D_base_...main and open a PR if alignment is required.
-5. Recheck VS Code MCP through the Codex MCP server recheck task.
-
-After each milestone:
-1. Update session_handoff.json.
-2. Refresh session_startup_packet.json.
-3. Append a real-SHA PDA record.
-4. Update CHANGELOG and accountability evidence.
-5. Re-run strict readiness and secret checks.
+After each meaningful milestone:
+1. Update .codex/session_handoff.json.
+2. Create a checked continuation checkpoint.
+3. Re-run strict readiness and secret checks.
+4. Generate an updated Next Continuation Prompt.
 ```

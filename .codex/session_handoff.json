@@ -1,104 +1,140 @@
 {
   "active_issue": null,
-  "active_pr": null,
-  "pr_state": null,
-  "merge_commit": "9f1a06ab4864f9bdad4467f8f1144a5e3bd1a71e",
-  "branch": "main",
+  "active_pr": 5942,
+  "branch": "copilot/final-closeout-refresh-20261218",
   "checkpoint": {
-    "checkpoint_id": null,
-    "path": null
+    "checkpoint_id": "cp_20261219_58534925",
+    "path": "/workspaces/_codex_/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261219_58534925.json.gz"
   },
   "completed_tasks": [
-    "PR 5933 merged by squash at 43eee7ff8157ed2f23d7514556a1d2e5d99815f0",
-    "Original dirty main worktree reconciled without reset, stash, clean, rebase, or discard",
-    "External dirty-work patch, archive, and status snapshots preserved and SHA-256 verified",
-    "Local main fast-forwarded to live origin/main",
-    "No stale replay-only source implementation delta remains",
-    "Canonical MCP credential, remoteEnv, discovery, and runtime configuration retained",
-    "Keepalive remains active at PID 39307",
-    "Created signed reconciliation closeout commit 5bd0b21ec0b2dc9b7f6a6c65ccaf4c1e9c36d2d8"
+    "Refreshed live authority and MCP/azimuthal implementation state",
+    "Merged live main into PR5942 and resolved conflict state"
   ],
   "files": {
-    "created": [
-      ".codex/NEXT_CONTINUATION_PROMPT.md",
-      ".codex/session_handoff.json"
-    ],
+    "created": [],
     "deleted": [],
     "modified": [
+      ".codex/NEXT_CONTINUATION_PROMPT.md",
       ".codex/aftermath/pda_iterations.jsonl",
+      ".codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063859Z.snapshot/.codex/sandbox-bundles/codespace-session/codespace-session-continuity-20261216T063711Z.manifest.json",
+      ".codex/session_handoff.json",
+      ".codex/session_startup_packet.json",
+      ".devcontainer/devcontainer.json",
+      ".devcontainer/scripts/post-create.sh",
+      ".github/workflows/copilot-setup-steps.yml",
+      ".github/workflows/ml-tests.yml",
+      ".secrets.baseline",
       "CHANGELOG.md",
+      "CODEX_MANIFEST.json",
       "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md",
-      ".codex/session_startup_packet.json"
+      "scripts/autonomous/codespace_runtime_setup.py",
+      "scripts/autonomous/copilot_cloud_route.py",
+      "tests/autonomous/test_codespace_runtime_setup.py",
+      "tests/autonomous/test_copilot_cloud_route.py",
+      "tests/autonomous/test_user_installers.py",
+      "tests/ci/test_agent_bootstrap_runtime.py"
     ]
   },
-  "generated_at": "2026-12-18T17:38Z",
-  "head": "9f1a06ab4864f9bdad4467f8f1144a5e3bd1a71e",
+  "generated_at": "2026-12-19T00:09:59Z",
+  "head": "96a779b6815f249c4a1806200b0522e242c9dd52",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
-  "objective": "Complete final postmerge closeout, align 0D_base_ with main, and resolve MCP/session residuals",
+  "objective": "Complete PR 5942 closeout, exact-SHA merge to main, and final branch cleanup",
   "origin_refs": {
-    "0D_base_": "7ac4350905be08daacc36943297311f2e7e0f20d",
-    "main": "9f1a06ab4864f9bdad4467f8f1144a5e3bd1a71e"
+    "0D_base_": "6e20081ae763cc1fa4c5447c11bb44cced6a76d7",
+    "main": "4fa81d9ce6265dee0b820ee98031d9d46605b286"
   },
   "owner": "mbaetiong",
   "pending_tasks": [
-    "Align 0D_base_ with main through an exact-SHA PR and normal merge controls",
-    "Delete only branches proved merged/redundant; preserve protected and active-PR branches",
-    "Refresh stale postmerge handoff/startup/PDA/accountability/changelog and closeout prompt",
-    "Prepare a minimal Agent Token Delegation session-release fix for actions_variables=read; do not patch setup workflows or dispatch runs without explicit authorization",
-    "Recheck and refresh all VS Code MCP servers until the Unable to start state is eliminated",
-    "Stop keepalive only after the exact clean-session-closeout phrase is provided"
+    "Run PR5942 closeout guard and exact-SHA checks",
+    "Merge PR5942 into main after exact-SHA AI and CI controls",
+    "Align 0D_base_ with main and delete proven redundant iteration branches"
   ],
   "preservation_bundle": {
-    "patch": "/tmp/codex-main-dirty-preservation.patch",
-    "patch_sha256": "23a25b1f1ec444c9c810471dafa29cbcf7aaf556c5cd3d36282fc5b96066e3f2",
-    "untracked_archive": "/tmp/codex-main-dirty-untracked.tar.gz",
-    "untracked_sha256": "b81e4cacdc5edda941674788e59cb36b67be5230fafe8d3e73e2b29920670b90",
-    "status_inventory": "/tmp/codex-main-dirty-status.txt",
-    "status_sha256": "4bb5ccaa32eb1ad6939c61b4aa966bb52b6f5bcff474939b7f21a47e78ebfad5"
+    "path": null,
+    "sha256": null
   },
   "reindex": {
-    "database": "/home/vscode/.vscode-remote/data/User/globalStorage/github.copilot-chat/session-store.db",
-    "output": "/home/vscode/.codex/runtime/chronicle_search_index.json",
-    "reindexed": false,
-    "reason": "Refresh after final closeout commit"
+    "reason": "disabled",
+    "reindexed": false
   },
   "remote": "https://github.com/Aries-Serpent/_codex_",
   "repository": "Aries-Serpent/_codex_",
   "schema_version": 2,
   "stop_conditions": [
-    "exact clean-session-closeout phrase not provided",
+    "kill switch enabled",
+    "budget or rate limit exhausted",
     "live write scope unverified",
     "required checks failed or pending",
     "exact-SHA AI approval absent",
     "finding lacks reproducible evidence"
   ],
   "validation": {
-    "blockers": [],
-    "generated_at": "2026-12-18T17:55Z",
-    "dirty_worktree": false,
-    "untracked_files": 0,
-    "head_matches_origin_main": true,
-    "stashes": 0,
+    "blockers": [
+      {
+        "code": "dirty_worktree",
+        "path": "/workspaces/_codex_"
+      },
+      {
+        "code": "git_operation_active",
+        "path": "/workspaces/_codex_"
+      },
+      {
+        "code": "repository_process_running",
+        "path": "/workspaces/_codex_"
+      }
+    ],
+    "generated_at": "2026-12-19T00:09:59Z",
     "keepalive": {
       "active": true,
-      "pid": 39307
+      "codespace": "glorious-dollop-qgg97744x5whxrx4",
+      "connection": {
+        "active": true,
+        "mode": "codespace_ssh",
+        "pid": 2609
+      },
+      "elapsed_seconds": 18682,
+      "heartbeat_at": "2026-12-19T00:09:41Z",
+      "marker": "/home/vscode/.codex/runtime/agent-session.active",
+      "marker_ttl_seconds": 43200,
+      "max_duration_seconds": 43200,
+      "overrides_platform_idle_policy": false,
+      "pid": 2597,
+      "platform_idle_timeout_minutes": 30,
+      "platform_last_used_at": "2026-12-18T12:54:44-06:00",
+      "platform_note": "Forced-TTY terminal output refreshes inactivity; no platform policy is overridden.",
+      "platform_policy_observed": true,
+      "platform_state": "Available",
+      "remaining_seconds": 24518,
+      "running": true,
+      "schema_version": 1,
+      "service": {
+        "error_type": "url_error",
+        "http_status": null,
+        "reachable": false
+      },
+      "started_at": "2026-12-18T18:58:19Z"
     },
-    "ready": true,
-    "repository_processes": [],
+    "ready": false,
+    "repository_processes": [
+      {
+        "cwd": "/workspaces/_codex_",
+        "kind": "scripts/autonomous/codespace_keepalive.py",
+        "pid": 2597,
+        "ports": []
+      }
+    ],
     "schema_version": 1,
+    "stashes": 0,
     "worktrees": [
       {
-        "branch": "main",
-        "dirty": false,
-        "divergence": {
-          "ahead": 0,
-          "behind": 0
-        },
-        "head": "9f1a06ab4864f9bdad4467f8f1144a5e3bd1a71e",
-        "operation_state": "none",
+        "branch": "copilot/final-closeout-refresh-20261218",
+        "dirty": true,
+        "divergence": null,
+        "head": "96a779b6815f249c4a1806200b0522e242c9dd52",
+        "operation_state": "merge",
         "path": "/workspaces/_codex_",
-        "status_entries": 0,
-        "upstream": "origin/main"
+        "status_entries": 19,
+        "upstream": null
       }
     ]
   }
