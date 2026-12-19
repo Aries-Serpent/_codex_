@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (resumed exact closeout — PR #5942)
+- Resumed PR #5942 from exact head `7cb5be89cdc4c5517835d0c579f747c1c4a98c1c`, refreshed live authority/startup context, and left 53/53 required checks green with no unresolved threads [direct-execution]
+
 ### Fixed (direct closeout — PR #5942)
 - Refreshed final closeout state and enforced azimuthal/rubber-duck/adversarial exact-SHA approval gates for PR #5942 [direct-execution]
 - Fixed exact-head closeout reads for files over the GitHub contents inline-content limit by falling back to the Git Blob API [direct-execution]
