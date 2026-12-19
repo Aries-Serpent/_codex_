@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import io
 import json
 import sys
 from pathlib import Path
@@ -354,6 +355,26 @@ def test_azimuthal_gate_blocks_approval_before_publication(monkeypatch: Any) -> 
 
     with pytest.raises(RuntimeError, match="azimuthal gate blocked approval"):
         asyncio.run(reviewer._post_review(review_context, clean_result()))
+
+
+def test_github_blob_at_sha_uses_direct_urlopen(monkeypatch: Any) -> None:
+    marker = "## [Unreleased]\nblob fallback live check\n"
+    encoded = base64.b64encode(marker.encode("utf-8")).decode("ascii")
+
+    def fake_urlopen(_request: Any, timeout: int) -> io.BytesIO:
+        assert timeout == 30
+        return io.BytesIO(json.dumps({"encoding": "base64", "content": encoded}).encode("utf-8"))
+
+    monkeypatch.setattr(run_ai_review.urllib.request, "urlopen", fake_urlopen)
+
+    assert (
+        run_ai_review._github_blob_at_sha(
+            "Aries-Serpent/_codex_",
+            "blob123",
+            "review-token",
+        )
+        == marker
+    )
 
 
 def test_github_file_at_sha_reads_large_blob(monkeypatch: Any) -> None:

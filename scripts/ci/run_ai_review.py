@@ -278,33 +278,40 @@ def _closeout_evidence_pass(
     )
     pr_token = str(pr_number)
 
-    status, commits = github_request(
+    normalized_head = str(head_sha).strip().lower()
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", normalized_head):
+        return False
+
+    allowed_shas = {normalized_head}
+    status, commit_payload = github_request(
         "GET",
-        f"/repos/{repo}/pulls/{pr_number}/commits?per_page=100",
+        f"/repos/{repo}/commits/{normalized_head}",
         review_token,
     )
-    if status != 200 or not isinstance(commits, list):
-        return False
-    pr_commit_shas = {
-        str(commit.get("sha", "")).strip().lower()
-        for commit in commits
-        if isinstance(commit, dict) and str(commit.get("sha", "")).strip()
-    }
+    if status == 200 and isinstance(commit_payload, dict):
+        parents = commit_payload.get("parents")
+        if isinstance(parents, list):
+            for parent in parents:
+                if not isinstance(parent, dict):
+                    continue
+                parent_sha = str(parent.get("sha", "")).strip().lower()
+                if re.fullmatch(r"[0-9a-fA-F]{40}", parent_sha):
+                    allowed_shas.add(parent_sha)
 
     sha_pattern = re.compile(r"\b[0-9a-fA-F]{40}\b")
 
-    def has_pr_commit_sha(text: str) -> bool:
-        return any(match.group(0).lower() in pr_commit_shas for match in sha_pattern.finditer(text))
+    def has_exact_closeout_sha(text: str) -> bool:
+        return any(match.group(0).lower() in allowed_shas for match in sha_pattern.finditer(text))
 
     return bool(
         "## [Unreleased]" in changelog
         and re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", changelog, re.IGNORECASE)
-        and has_pr_commit_sha(changelog)
+        and has_exact_closeout_sha(changelog)
         and "SESSION SUMMARY" in accountability
         and re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", accountability, re.IGNORECASE)
-        and has_pr_commit_sha(accountability)
+        and has_exact_closeout_sha(accountability)
         and re.search(rf'"pr_number"\s*:\s*{re.escape(pr_token)}\b', pda)
-        and has_pr_commit_sha(pda)
+        and has_exact_closeout_sha(pda)
     )
 
 
