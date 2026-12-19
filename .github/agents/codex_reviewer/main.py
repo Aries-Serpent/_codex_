@@ -42,6 +42,7 @@ class ReviewContext:
     reviewers: list[str] = field(default_factory=list)
     timestamp: datetime = field(default_factory=lambda: datetime.utcnow())
     azimuthal_gate: Optional[dict[str, Any]] = None
+    azimuthal_gate_recheck: Optional[Callable[[], dict[str, Any]]] = None
 
 
 @dataclass
@@ -361,6 +362,7 @@ class CodexQuantumReviewer:
             description=pr.get("body", ""),
             head_sha=pr.get("head", {}).get("sha", ""),
             azimuthal_gate=event.get("azimuthal_gate"),
+            azimuthal_gate_recheck=event.get("azimuthal_gate_recheck"),
             labels=[label.get("name", "") for label in pr.get("labels", [])],
             reviewers=[r.get("login", "") for r in pr.get("requested_reviewers", [])],
         )
@@ -776,6 +778,24 @@ class CodexQuantumReviewer:
         )  # codeql[py/clear-text-logging-sensitive-data]
         if self.head_verifier is not None and not self.head_verifier(context):
             raise RuntimeError("Pull request head changed during review analysis")
+
+        if context.azimuthal_gate_recheck is not None:
+            try:
+                live_gate = context.azimuthal_gate_recheck()
+            except Exception as exc:
+                live_gate = {
+                    "passed": False,
+                    "blockers": [f"live azimuthal recheck failed: {exc}"],
+                }
+            if isinstance(live_gate, dict):
+                context.azimuthal_gate = live_gate
+                result.analysis_summary["azimuthal_reconciliation"] = {
+                    "lanes": {},
+                    "gate": {
+                        "passed": bool(live_gate.get("passed", False)),
+                        "blockers": list(live_gate.get("blockers", []) or []),
+                    },
+                }
 
         gate = context.azimuthal_gate
         if gate is not None:

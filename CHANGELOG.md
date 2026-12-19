@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (azimuthal live recheck and exact-SHA binding — PR #5942)
+- Bound live `_post_review` publication to a fresh azimuthal recheck and required exact PR-commit SHA evidence in closeout/PDA data for `043c3b6a76d545857ca30172f702388d80f8394b` [direct-execution]
+
 ### Fixed (azimuthal closeout empty-content fallback — PR #5942)
 - Fixed the live large-file closeout reader to treat empty Contents API content as a blob fallback signal, validated against exact PR5942 evidence and 22/22 reviewer integrity tests [direct-execution]
 

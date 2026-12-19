@@ -262,7 +262,7 @@ def _closeout_evidence_pass(
     head_sha: str,
     review_token: str,
 ) -> bool:
-    """Require live PR-bound closeout evidence at the exact head."""
+    """Require live PR-bound closeout evidence with exact commit SHA binding."""
     changelog = _github_file_at_sha(repo, "CHANGELOG.md", head_sha, review_token)
     accountability = _github_file_at_sha(
         repo,
@@ -277,12 +277,34 @@ def _closeout_evidence_pass(
         review_token,
     )
     pr_token = str(pr_number)
+
+    status, commits = github_request(
+        "GET",
+        f"/repos/{repo}/pulls/{pr_number}/commits?per_page=100",
+        review_token,
+    )
+    if status != 200 or not isinstance(commits, list):
+        return False
+    pr_commit_shas = {
+        str(commit.get("sha", "")).strip().lower()
+        for commit in commits
+        if isinstance(commit, dict) and str(commit.get("sha", "")).strip()
+    }
+
+    sha_pattern = re.compile(r"\b[0-9a-fA-F]{40}\b")
+
+    def has_pr_commit_sha(text: str) -> bool:
+        return any(match.group(0).lower() in pr_commit_shas for match in sha_pattern.finditer(text))
+
     return bool(
         "## [Unreleased]" in changelog
         and re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", changelog, re.IGNORECASE)
+        and has_pr_commit_sha(changelog)
         and "SESSION SUMMARY" in accountability
         and re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", accountability, re.IGNORECASE)
+        and has_pr_commit_sha(accountability)
         and re.search(rf'"pr_number"\s*:\s*{re.escape(pr_token)}\b', pda)
+        and has_pr_commit_sha(pda)
     )
 
 
@@ -362,13 +384,16 @@ async def execute_review(
         },
         head_verifier=head_is_current,
     )
-    azimuthal_gate = _build_azimuthal_gate(
-        repo,
-        pr_number,
-        pull_request,
-        head_sha,
-        review_token,
-    )
+    def azimuthal_gate_recheck() -> dict[str, Any]:
+        return _build_azimuthal_gate(
+            repo,
+            pr_number,
+            pull_request,
+            head_sha,
+            review_token,
+        )
+
+    azimuthal_gate = azimuthal_gate_recheck()
     event = {
         "action": "initial_review",
         "repository": {"full_name": repo},
@@ -376,6 +401,7 @@ async def execute_review(
         "files_changed": file_names,
         "diff": diff,
         "azimuthal_gate": azimuthal_gate,
+        "azimuthal_gate_recheck": azimuthal_gate_recheck,
     }
     return await reviewer.handle_event(event)
 

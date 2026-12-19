@@ -28425,3 +28425,17 @@ and the CI gate requirement.
 - No protected branch, workflow dispatch, deployment, or secret mutation was performed.
 
 ---
+
+## SESSION SUMMARY — 2026-12-19T04:20Z DIRECT EXECUTION (Azimuthal Live Recheck — PR #5942)
+
+### Work Completed
+- Bound `_post_review` publication to an immediate live azimuthal recheck for exact head `043c3b6a76d545857ca30172f702388d80f8394b`.
+- Replaced PR-number-only closeout evidence with exact 40-character PR commit SHA binding across changelog, accountability, and PDA evidence.
+- Added focused tests for live recheck blocking and exact PR commit SHA closeout evidence.
+- Verified 22/22 reviewer integrity tests pass; the live PR5942 gate is mergeable with zero unresolved threads and 53/53 checks green before the approval rebind.
+
+### Impact
+- A stale gate snapshot, stale review thread, pending check, missing closeout evidence, or unknown authority cannot publish an exact-SHA approval.
+- No protected branch, workflow dispatch, deployment, or secret mutation was performed.
+
+---

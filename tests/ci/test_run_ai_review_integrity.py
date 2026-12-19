@@ -381,6 +381,84 @@ def test_github_file_at_sha_reads_large_blob(monkeypatch: Any) -> None:
     )
 
 
+def test_post_review_recheck_blocks_stale_gate(monkeypatch: Any) -> None:
+    reviewer = CodexQuantumReviewer()
+    review_context = context()
+    review_context.azimuthal_gate = {"passed": True, "blockers": []}
+    review_context.azimuthal_gate_recheck = lambda: {
+        "passed": False,
+        "blockers": ["live required check changed to failure"],
+    }
+
+    async def unexpected(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("live-rechecked review must not be published")
+
+    monkeypatch.setattr(reviewer, "_github_api_post_review", unexpected)
+
+    with pytest.raises(RuntimeError, match="azimuthal gate blocked approval"):
+        asyncio.run(reviewer._post_review(review_context, clean_result()))
+
+
+def test_closeout_evidence_requires_pr_commit_sha(monkeypatch: Any) -> None:
+    commit_sha = "043c3b6a76d545857ca30172f702388d80f8394b"
+
+    monkeypatch.setattr(
+        run_ai_review,
+        "_github_file_at_sha",
+        lambda _repo, path, _head_sha, _token: {
+            "CHANGELOG.md": f"## [Unreleased]\nPR #5942\nSHA {commit_sha}\n",
+            "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md": (
+                f"SESSION SUMMARY\nPR #5942\nSHA {commit_sha}\n"
+            ),
+            ".codex/aftermath/pda_iterations.jsonl": (
+                f'{{"pr_number": 5942, "git_sha": "{commit_sha}"}}\n'
+            ),
+        }[path],
+    )
+    monkeypatch.setattr(
+        run_ai_review,
+        "github_request",
+        lambda _method, path, _token: (
+            (200, [{"sha": commit_sha}])
+            if "/pulls/5942/commits" in path
+            else (404, {})
+        ),
+    )
+
+    assert run_ai_review._closeout_evidence_pass(
+        "Aries-Serpent/_codex_",
+        5942,
+        commit_sha,
+        "review-token",
+    )
+
+
+def test_closeout_evidence_rejects_no_commit_sha(monkeypatch: Any) -> None:
+    monkeypatch.setattr(
+        run_ai_review,
+        "_github_file_at_sha",
+        lambda _repo, path, _head_sha, _token: {
+            "CHANGELOG.md": "## [Unreleased]\nPR #5942\n",
+            "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md": (
+                "SESSION SUMMARY\nPR #5942\n"
+            ),
+            ".codex/aftermath/pda_iterations.jsonl": '{"pr_number": 5942}\n',
+        }[path],
+    )
+    monkeypatch.setattr(
+        run_ai_review,
+        "github_request",
+        lambda _method, _path, _token: (200, [{"sha": "043c3b6a76d545857ca30172f702388d80f8394b"}]),
+    )
+
+    assert not run_ai_review._closeout_evidence_pass(
+        "Aries-Serpent/_codex_",
+        5942,
+        "043c3b6a76d545857ca30172f702388d80f8394b",
+        "review-token",
+    )
+
+
 def test_azimuthal_gate_helper_requires_closeout(monkeypatch: Any) -> None:
     from scripts.ci import mission_preflight
 
