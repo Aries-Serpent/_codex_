@@ -1,5 +1,6 @@
 {
-  "generated_at": "2026-12-19T00:21:17Z",
+  "artifact_state": "historical",
+  "generated_at": "2026-12-18T16:34:40Z",
   "branch_drift_severity": "LOW",
   "main_commits_ahead": 0,
   "ci_failure_rate": 7.3,
@@ -7,19 +8,21 @@
   "ci_failure_rate_raw": "7.3:ok",
   "token_contract": "pass",
   "bootstrap_health_score": 100,
-  "status": "GREEN",
-  "must_fix_before_editing": [],
+  "status": "HISTORICAL",
+  "must_fix_before_editing": [
+    "Regenerate the runtime startup packet from live session authority before mutation."
+  ],
   "session_context": {
     "schema_version": 1,
     "entry_contract_ack_required": true,
-    "manifest_generated_at": "2026-12-19T00:20:32.164296+00:00",
+    "manifest_generated_at": "2026-12-18T16:34:08.319276+00:00",
     "repository": "Aries-Serpent/_codex_",
-    "branch": "copilot/final-closeout-refresh-20261218",
+    "branch": "copilot/reconcile-dirty-main-20261218",
     "active_task_id": null,
-    "active_pr_number": 5942,
-    "head_sha": "4e20197b5516f427485d6c8d934efc42a7c8cc32",
+    "active_pr_number": null,
+    "head_sha": "acbed8e91be5e88ee6bd15ccca4b1d9af78eb4f0",
     "authority": {
-      "observed_at": "2026-12-19T00:20:32Z",
+      "observed_at": "2026-12-18T16:34:08Z",
       "freshness_ttl_seconds": 300,
       "freshness": "fresh",
       "selected_actor": "mbaetiong",
@@ -124,6 +127,18 @@
             "triage": true,
             "pull": true
           }
+        },
+        {
+          "source": "GITHUB_TOKEN",
+          "actor": "mbaetiong",
+          "state": "verified",
+          "repository_permissions": {
+            "admin": true,
+            "maintain": true,
+            "push": true,
+            "triage": true,
+            "pull": true
+          }
         }
       ]
     },
@@ -136,7 +151,7 @@
     }
   },
   "authority": {
-    "observed_at": "2026-12-19T00:20:32Z",
+    "observed_at": "2026-12-18T16:34:08Z",
     "freshness_ttl_seconds": 300,
     "freshness": "fresh",
     "selected_actor": "mbaetiong",
@@ -241,10 +256,22 @@
           "triage": true,
           "pull": true
         }
+      },
+      {
+        "source": "GITHUB_TOKEN",
+        "actor": "mbaetiong",
+        "state": "verified",
+        "repository_permissions": {
+          "admin": true,
+          "maintain": true,
+          "push": true,
+          "triage": true,
+          "pull": true
+        }
       }
     ]
   },
-  "session_context_fingerprint": "68b938910b5ab11d42a4a43e5802f59fdd44d16e56a47c1e6e9c10ab458f531b",
+  "session_context_fingerprint": "1acb10f28b859e0eca5762f8c9f1b5d36572ce894909fc4a9e5a8707352be87c",
   "skills_registry": {
     "schema_version": 1,
     "discovery": "offline_explicit_paths_no_network",
