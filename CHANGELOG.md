@@ -8,6 +8,7 @@
 - Refreshed startup-packet secret-baseline evidence for exact head `16350b1071f008b9a14136e178f866862ad15833` [direct-execution]
 - Refreshed the startup-packet secret baseline after the reconciled 0D/live-main merge for PR #5942 [direct-execution]
 - Updated exact startup-packet hashes for workflow-trigger head `a9092991c92c4cb1e569cd7caf09edc06c9fca76` [direct-execution]
+- Cleared the startup-packet detect-secrets recurrence for PR5942 head `3b6f9502b1b1e969686fbbb03d5f517b77fc3f58` [direct-execution]
 - Triggered exact-SHA PR5942 CI reattachment for live startup commit `633d245e2b9d66b0983ba4120a1d608efa5d3d75` [direct-execution]
 
 ### Fixed (auto-update — PR #5941)
