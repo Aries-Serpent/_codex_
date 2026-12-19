@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5947)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5947 (SHA `de8bd375c5e875d2a3f8d5ac6ca46de44b6d76f6`) at 2026-12-19T07:21:30Z [auto-generated]
+
 ### Fixed (PR5946 live rebind PDA remediation)
 - Removed the duplicate mismatched PR5939 PDA row and synchronized final main→0D rebind evidence for exact SHA `3952e25e418c9670cc35d0adebc1c6cf5d72cb35` [direct-execution]
 
