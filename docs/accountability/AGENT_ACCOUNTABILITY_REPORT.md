@@ -28366,6 +28366,7 @@ and the CI gate requirement.
 - Preserved MCP credential fallback, VS Code MCP discovery restrictions, and closeout documentation.
 - Enforced azimuthal/rubber-duck/adversarial reconciliation before exact-SHA `APPROVE` publication with unresolved-thread, required-check, closeout, mergeability, and authority blockers.
 - Fixed exact-head closeout reads for large accountability files by falling back to the GitHub Git Blob API.
+- Refreshed startup-packet secret-baseline hashes after the reconciled live-0D merge for PR #5942.
 
 ### Validation
 - Focused MCP/devcontainer/reviewer tests passed.
