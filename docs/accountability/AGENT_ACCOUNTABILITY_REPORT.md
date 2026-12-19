@@ -28412,3 +28412,16 @@ and the CI gate requirement.
 - No protected branch, workflow dispatch, deployment, or secret mutation was performed.
 
 ---
+
+## SESSION SUMMARY — 2026-12-19T03:58Z DIRECT EXECUTION (Azimuthal Empty-Content Fix — PR #5942)
+
+### Work Completed
+- Fixed the live `_github_file_at_sha` path when GitHub returns `content: ""` plus `encoding: "none"` for large accountability files.
+- Added and passed a regression test for the real Contents API empty-content response.
+- Verified `_closeout_evidence_pass` now returns true for PR5942 at exact head `e61863d1a082a8734672d0bbe2858621405432bc` across changelog, accountability, and PDA evidence.
+
+### Impact
+- The azimuthal gate can now complete exact-SHA closeout evidence checks for large files.
+- No protected branch, workflow dispatch, deployment, or secret mutation was performed.
+
+---

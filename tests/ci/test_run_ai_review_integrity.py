@@ -362,7 +362,7 @@ def test_github_file_at_sha_reads_large_blob(monkeypatch: Any) -> None:
 
     def fake_github_request(_method: str, path: str, _token: str):
         if "/contents/CHANGELOG.md" in path:
-            return 200, {"encoding": "none", "sha": "blob123"}
+            return 200, {"encoding": "none", "content": "", "sha": "blob123"}
         if "/git/blobs/blob123" in path:
             return 200, {"encoding": "base64", "content": encoded}
         return 404, {}

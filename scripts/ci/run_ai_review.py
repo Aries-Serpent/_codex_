@@ -243,7 +243,7 @@ def _github_file_at_sha(
     if status != 200 or not isinstance(payload, dict):
         return ""
     content = payload.get("content")
-    if isinstance(content, str):
+    if isinstance(content, str) and content:
         try:
             decoded = base64.b64decode(content)
             return decoded.decode("utf-8", errors="replace")

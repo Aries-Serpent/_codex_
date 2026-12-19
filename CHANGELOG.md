@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (azimuthal closeout empty-content fallback — PR #5942)
+- Fixed the live large-file closeout reader to treat empty Contents API content as a blob fallback signal, validated against exact PR5942 evidence and 22/22 reviewer integrity tests [direct-execution]
+
 ### Fixed (azimuthal closeout blob fallback — PR #5942)
 - Fixed exact-head Git Blob reads for large accountability files, added a focused regression test, and retained 22/22 reviewer-integrity tests passing [direct-execution]
 
