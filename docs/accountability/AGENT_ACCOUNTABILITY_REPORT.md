@@ -28797,6 +28797,7 @@ and the CI gate requirement.
 - Preserved merge-tree conflict diagnostics and numeric 0D/main divergence behavior.
 - Verified the setup workflow as YAML-valid and 13/13 in the setup validator.
 - Closed the setup/P1/P2/P3 live-review follow-up at PR #5949 [direct-execution]
+- Bound live closeout evidence to merge head `7d5e52034dd1df76af5a14251387ed534a08a5c6` [direct-execution]
 
 ### Root-Cause Note
 The recurring "accountability report not updated" failure (Cognitive Pre-flight REQ-4)
