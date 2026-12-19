@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (PR5945 exact-head closeout — live manifest update)
+- Bound PR5945 exact closeout evidence to live head `5d499b0da5397ddc777901a43bd2ef90c9a2c900` after the manifest-only `[skip ci]` commit, preserving P1/P2/P3 remediation ancestry [direct-execution]
+
 ### Fixed (auto-update — PR #5945)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5945 (SHA `2121fc34009cbc93ab0b25b4912be48b246da64c`) at 2026-12-19T05:28:49Z [auto-generated]
 
