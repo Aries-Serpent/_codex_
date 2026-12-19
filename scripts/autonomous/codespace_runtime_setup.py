@@ -42,7 +42,7 @@ def _valid_http_url(value: str) -> bool:
         parsed = urlsplit(value)
     except ValueError:
         return False
-    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+    return parsed.scheme == "https" and bool(parsed.netloc)
 
 
 def _command_available(value: str) -> bool:

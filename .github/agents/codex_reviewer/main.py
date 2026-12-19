@@ -812,6 +812,10 @@ class CodexQuantumReviewer:
         # Format review comment
         review_body = self._format_review_body(result)
 
+        # Revalidate head immediately before publication, after the live recheck.
+        if self.head_verifier is not None and not self.head_verifier(context):
+            raise RuntimeError("pull request head changed after azimuthal recheck")
+
         # Determine review action
         if result.status == "approved":
             action = "APPROVE"

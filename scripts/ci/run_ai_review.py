@@ -298,6 +298,22 @@ def _closeout_evidence_pass(
                 if re.fullmatch(r"[0-9a-fA-F]{40}", parent_sha):
                     allowed_shas.add(parent_sha)
 
+    status, pr_commits = github_request(
+        "GET",
+        f"/repos/{repo}/pulls/{pr_number}/commits?per_page=100",
+        review_token,
+    )
+    if status != 200 or not isinstance(pr_commits, list):
+        return False
+    pr_commit_shas = {
+        str(item.get("sha", "")).strip().lower()
+        for item in pr_commits
+        if isinstance(item, dict)
+        and re.fullmatch(r"[0-9a-fA-F]{40}", str(item.get("sha", "")).strip())
+    }
+    if normalized_head not in pr_commit_shas:
+        return False
+
     sha_pattern = re.compile(r"\b[0-9a-fA-F]{40}\b")
 
     def sha_in_record(record: str) -> bool:
@@ -357,6 +373,11 @@ def _build_azimuthal_gate(
     gate = report.get("gate") or {}
     required = gate.get("required_check") or {}
     blockers: list[str] = []
+
+    if report.get("sha_match") is not True:
+        blockers.append("preflight head SHA does not match exact requested SHA")
+    if str(report.get("head_sha") or "").lower() != str(head_sha).lower():
+        blockers.append("preflight head SHA mismatch")
 
     unresolved = int(report.get("unresolved_threads", 0) or 0)
     if unresolved > 0:
