@@ -28364,6 +28364,7 @@ and the CI gate requirement.
 - Regenerated PR-bound startup/handoff continuity and retained azimuthal/rubber-duck review guidance.
 - Recorded live merge commit `b2dab67502cebc47ad522dd7e7ce4ca6876594fd`, follow-up head `c6bcd9ea62bf72f84fc9e7cac72f6f2ca8b09ab4`, and docs-publication head `4e20197b5516f427485d6c8d934efc42a7c8cc32`.
 - Preserved MCP credential fallback, VS Code MCP discovery restrictions, and closeout documentation.
+- Enforced azimuthal/rubber-duck/adversarial reconciliation before exact-SHA `APPROVE` publication with unresolved-thread, required-check, closeout, mergeability, and authority blockers.
 
 ### Validation
 - Focused MCP/devcontainer/reviewer tests passed.

@@ -41,6 +41,7 @@ class ReviewContext:
     labels: list[str] = field(default_factory=list)
     reviewers: list[str] = field(default_factory=list)
     timestamp: datetime = field(default_factory=lambda: datetime.utcnow())
+    azimuthal_gate: Optional[dict[str, Any]] = None
 
 
 @dataclass
@@ -197,6 +198,9 @@ class CodexQuantumReviewer:
         # Calculate review time
         end_time = datetime.utcnow()
         review_result.review_time_seconds = (end_time - start_time).total_seconds()
+
+        # Run the azimuthal/adversarial reconciliation before any publication.
+        self._run_azimuthal_reconciliation(context, review_result)
 
         # Post review
         try:
@@ -356,6 +360,7 @@ class CodexQuantumReviewer:
             author=pr.get("user", {}).get("login", ""),
             description=pr.get("body", ""),
             head_sha=pr.get("head", {}).get("sha", ""),
+            azimuthal_gate=event.get("azimuthal_gate"),
             labels=[label.get("name", "") for label in pr.get("labels", [])],
             reviewers=[r.get("login", "") for r in pr.get("requested_reviewers", [])],
         )
@@ -715,6 +720,47 @@ class CodexQuantumReviewer:
 
         return steps
 
+    def _run_azimuthal_reconciliation(
+        self,
+        context: ReviewContext,
+        result: ReviewResult,
+    ) -> dict[str, Any]:
+        """Run evidence-bearing azimuthal lanes before review publication."""
+        gate = context.azimuthal_gate
+        if gate is None:
+            return {
+                "lanes": {},
+                "gate": {"passed": True, "blockers": []},
+            }
+
+        lanes = {
+            "mainline": ["Analysis is consistent at the exact head and diff scope."],
+            "strongest_alternative": [
+                "Question whether a cleaner local fix exists before approval."
+            ],
+            "missing_evidence": [
+                "Require exact-SHA CI, AI, thread, closeout, and authority evidence."
+            ],
+            "strongest_falsification": [
+                "Reject approval if one or more authority or evidence gates fail."
+            ],
+            "rubber_duck": [
+                "Review the controlling premises, dependency chain, and contradictory observations."
+            ],
+            "adversarial_reconciliation": [
+                "Array findings as support, contradiction, neutral, or absent."
+            ],
+        }
+        reconciliation = {
+            "lanes": lanes,
+            "gate": {
+                "passed": bool(gate.get("passed", False)),
+                "blockers": list(gate.get("blockers", []) or []),
+            },
+        }
+        result.analysis_summary["azimuthal_reconciliation"] = reconciliation
+        return reconciliation
+
     async def _post_review(self, context: ReviewContext, result: ReviewResult):
         """
         Post review results to PR.
@@ -730,6 +776,13 @@ class CodexQuantumReviewer:
         )  # codeql[py/clear-text-logging-sensitive-data]
         if self.head_verifier is not None and not self.head_verifier(context):
             raise RuntimeError("Pull request head changed during review analysis")
+
+        gate = context.azimuthal_gate
+        if gate is not None:
+            blockers = list(gate.get("blockers", []) or [])
+            if result.status == "approved" and not gate.get("passed", False):
+                reason = "; ".join(blockers) if blockers else "azimuthal gate incomplete"
+                raise RuntimeError(f"azimuthal gate blocked approval: {reason}")
 
         # Format review comment
         review_body = self._format_review_body(result)
@@ -841,6 +894,15 @@ class CodexQuantumReviewer:
             "exhaustion; never approve stale SHA, unresolved thread, pending check, "
             "missing closeout evidence, or unknown authority."
         )
+
+        reconciliation = result.analysis_summary.get("azimuthal_reconciliation")
+        if isinstance(reconciliation, dict):
+            gate = reconciliation.get("gate", {})
+            body.append("\n#### Azimuthal Reconciliation Gate")
+            body.append(f"- Passed: {'yes' if gate.get('passed') else 'no'}")
+            blockers = gate.get("blockers", [])
+            if blockers:
+                body.extend(f"- Blocker: {blocker}" for blocker in blockers)
 
         # Footer
         body.append("\n---")

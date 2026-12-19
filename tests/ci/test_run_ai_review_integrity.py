@@ -338,6 +338,53 @@ def test_head_drift_is_rejected_before_publication(monkeypatch: Any) -> None:
         asyncio.run(reviewer._post_review(context(), clean_result()))
 
 
+def test_azimuthal_gate_blocks_approval_before_publication(monkeypatch: Any) -> None:
+    reviewer = CodexQuantumReviewer()
+    review_context = context()
+    review_context.azimuthal_gate = {
+        "passed": False,
+        "blockers": ["unresolved review threads: 1", "required checks pending"],
+    }
+
+    async def unexpected(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("blocked review must not be published")
+
+    monkeypatch.setattr(reviewer, "_github_api_post_review", unexpected)
+
+    with pytest.raises(RuntimeError, match="azimuthal gate blocked approval"):
+        asyncio.run(reviewer._post_review(review_context, clean_result()))
+
+
+def test_azimuthal_gate_helper_requires_closeout(monkeypatch: Any) -> None:
+    from scripts.ci import mission_preflight
+
+    monkeypatch.setattr(
+        mission_preflight,
+        "preflight",
+        lambda *_args, **_kwargs: {
+            "gate": {
+                "branch_freshness": {"pass": True},
+                "mergeability": {"mergeable": True},
+                "required_check": {"pass": True, "reason": "all required checks pass"},
+            },
+            "unresolved_threads": 0,
+            "auth": {"write_eligible": True},
+        },
+    )
+    monkeypatch.setattr(run_ai_review, "_closeout_evidence_pass", lambda *_args: False)
+
+    gate = run_ai_review._build_azimuthal_gate(
+        "Aries-Serpent/_codex_",
+        5942,
+        pull_request(),
+        SHA,
+        "review-token",
+    )
+
+    assert gate["passed"] is False
+    assert "missing exact-SHA PR closeout evidence" in gate["blockers"]
+
+
 def test_publication_failure_reaches_driver(monkeypatch: Any) -> None:
     reviewer = CodexQuantumReviewer()
 
