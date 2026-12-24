@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (Fast Validation baseline closeout — PR #5965)
+- Baselined the exact `.codex/aftermath/pda_iterations.jsonl` false-positive row for line 545 at final head `a48fa95d1b37f611231b4ded3c5451e8fb8b492a` [direct-execution]
+
 ### Fixed (PDA entropy normalization — PR #5965)
 - Normalized PR5965 live-PDA entropy fields at head `384ede11d74669ba31db35ec42256eafbee554f3` [direct-execution]
 
