@@ -12,7 +12,7 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Iterable, Mapping, Any
+from typing import Mapping, Any
 from datetime import datetime, timezone
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -183,6 +183,7 @@ def seal_event(
         try:
             event_path.unlink(missing_ok=True)
         except OSError:
+            # Rollback cleanup is best-effort; preserve the original write/fsync exception.
             pass
         raise
     return event, True

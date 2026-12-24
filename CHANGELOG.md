@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (Code Quality thread remediation — PR #5958)
+- Removed unused `Iterable` imports and documented best-effort rollback cleanup for the live 0D head `f1280fa8e5a1ddefebb7ac8cc2fcf5c783d22ab0` [direct-execution]
+
 ### Fixed (baseline reindex closeout — PR #5964)
 - Applied the exact detect-secrets baseline cleanup at branch head `72d72e2c4e47cbc7e5ab17d2fb3e614fe9895284` [direct-execution]
 
