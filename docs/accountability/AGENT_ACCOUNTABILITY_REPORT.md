@@ -1,3 +1,18 @@
+## SESSION SUMMARY — 2026-12-24T14:30Z LIVE EXACT-SHA CLOSEOUT (PR #5965)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Bound live PR #5965 closeout evidence to exact head `a5b1b6eab3c79f8ef199d456a9500e176ec4518b`.
+- Preserved terminal CI evidence and the resolved review-thread state.
+
+### Validation Evidence
+- Exact-CI snapshot at the live head was terminal-green:53 passed,0 pending,0 failed.
+- AI review publication is the remaining exact-SHA gate.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T14:00Z STARTUP/PDA NORMALIZATION (PR #5965)
 
 ### Agents Used

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (live exact-SHA closeout — PR #5965)
+- Bound live PR5965 closeout evidence to exact head `a5b1b6eab3c79f8ef199d456a9500e176ec4518b` [direct-execution]
+
 ### Fixed (startup/PDA normalization — PR #5965)
 - Normalized startup/PDA entropy fields and preserved full closeout evidence for normalization head `cadbffd529` [direct-execution]
 
