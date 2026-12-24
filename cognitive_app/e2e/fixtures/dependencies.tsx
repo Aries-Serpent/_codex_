@@ -11,7 +11,7 @@ import {
 import '../../src/index.css';
 
 export default function Fixture() {
-  const [chart, setChart] = useState('graph TD; Alpha-->Beta');
+  const [chart, setChart] = useState('graph TD; Alpha[Alpha<br/>Beta]-->Gamma');
   const [animate, setAnimate] = useState(false);
   const markdown = [
     '# Synthetic documentation',
@@ -44,7 +44,7 @@ export default function Fixture() {
       ))}
       <DocumentationContent markdown={markdown} />
       <section aria-label="Mermaid fixture">
-        <button onClick={() => setChart('graph TD; Gamma-->Delta')}>Change chart</button>
+        <button onClick={() => setChart('graph TD; Gamma[Gamma<br/>Delta]-->Epsilon')}>Change chart</button>
         <button onClick={() => setChart('not a valid diagram')}>Invalid chart</button>
         <MermaidDiagram chart={chart} />
       </section>
