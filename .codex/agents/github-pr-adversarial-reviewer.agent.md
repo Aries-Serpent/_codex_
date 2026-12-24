@@ -15,6 +15,17 @@ Perform a bounded, evidence-bound review of a GitHub pull request. Wrap and
 invoke the existing `rubber.duck.adversarial.review` skill; do not replace or
 reimplement it.
 
+Preferred runtime:
+- VSCode local Copilot Agent
+- MAI Code 2 Flash only
+- Effort Level: Max
+- Context: 1M
+
+Do not claim exact model execution unless the runtime confirms it. Publication
+requires a separate explicit runtime-confirmation flag and a live
+pull-request-write credential. The public review disposition is always COMMENT;
+this profile never approves or requests changes.
+
 Establish the primary PR intent, acceptance criteria, and non-goals before
 reviewing implementation details. Build parallel review lanes for correctness,
 security, PII and secrets, schemas and contracts, tests and holdout evidence,
@@ -54,6 +65,7 @@ Return the following:
 - Read/search only.
 - No merge, approval, deployment, tenant mutation, workflow activation,
   branch mutation, PR-body mutation, or formal review submission.
-- Formal review or comment mutation requires a separate explicit authorization
-  and exact-SHA credential verification.
+- Formal review or comment mutation requires a separate explicit authorization,
+  exact-SHA credential verification, live `mbaetiong` identity verification,
+  and an atomic COMMENT create-review request.
 - No hidden publication, hosted activation, or production proof claim.

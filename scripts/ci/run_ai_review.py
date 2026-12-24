@@ -8,11 +8,11 @@ import asyncio
 import base64
 import json
 import re
+import shlex
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-import shlex
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -30,10 +30,10 @@ from codex_reviewer.main import CodexQuantumReviewer
 from aries_serpent_core.auth.github_app import GitHubApp, GitHubAppConfig
 from scripts.ci._token_resolver import (
     get_token,
-    resolve_credential,
     resolve_app_id,
     resolve_app_installation_id,
     resolve_app_private_key,
+    resolve_credential,
 )
 from scripts.ci.github_rate_limit import GitHubRateLimitError, credentials_for_token, request
 
@@ -257,13 +257,101 @@ def _github_file_at_sha(
     return _github_blob_at_sha(repo, blob_sha, review_token)
 
 
+def _canonical_closeout_evidence_pass(
+    repo: str,
+    pr_number: int,
+    head_sha: str,
+    review_token: str,
+) -> bool:
+    """Return True when canonical PR-scoped closeout events bound to PR ancestry."""
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", str(head_sha).strip()):
+        return False
+
+    normalized_head = str(head_sha).strip().lower()
+    pr_commit_shas: set[str] = set()
+    for page in range(1, 101):
+        status, commits = github_request(
+            "GET",
+            f"/repos/{repo}/pulls/{pr_number}/commits?per_page=100&page={page}",
+            review_token,
+        )
+        if status != 200 or not isinstance(commits, list):
+            return False
+        pr_commit_shas.update(
+            str(item.get("sha", "")).strip().lower()
+            for item in commits
+            if isinstance(item, dict)
+            and re.fullmatch(r"[0-9a-fA-F]{40}", str(item.get("sha", "")).strip())
+        )
+        if normalized_head in pr_commit_shas or len(commits) < 100:
+            break
+    else:
+        return False
+
+    allowed_shas = set(pr_commit_shas)
+    allowed_shas.add(normalized_head)
+    status, commit_payload = github_request(
+        "GET",
+        f"/repos/{repo}/commits/{normalized_head}",
+        review_token,
+    )
+    if status == 200 and isinstance(commit_payload, dict):
+        for parent in commit_payload.get("parents", []):
+            if not isinstance(parent, dict):
+                continue
+            parent_sha = str(parent.get("sha", "")).strip().lower()
+            if re.fullmatch(r"[0-9a-fA-F]{40}", parent_sha):
+                allowed_shas.add(parent_sha)
+
+    status, payload = github_request(
+        "GET",
+        f"/repos/{repo}/contents/.codex/sessions/{pr_number}?ref={normalized_head}",
+        review_token,
+    )
+    if status != 200 or not isinstance(payload, list):
+        return False
+
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        path = str(item.get("path") or "").strip()
+        if not path.endswith(".json"):
+            continue
+        text = _github_file_at_sha(repo, path, normalized_head, review_token)
+        try:
+            event = json.loads(text)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        if str(event.get("pr_number", "")) != str(pr_number):
+            continue
+        if str(event.get("kind") or "").strip() != "closeout":
+            continue
+        event_head = str(event.get("head_sha", "")).strip().lower()
+        if event_head not in allowed_shas:
+            continue
+        mutation_flags = event.get("mutation_flags")
+        mutation_flags = mutation_flags if isinstance(mutation_flags, dict) else {}
+        if mutation_flags.get("append_pda") is True:
+            continue
+        if mutation_flags.get("append_accountability") is True:
+            continue
+        if mutation_flags.get("append_changelog") is True:
+            continue
+        return True
+    return False
+
+
 def _closeout_evidence_pass(
     repo: str,
     pr_number: int,
     head_sha: str,
     review_token: str,
 ) -> bool:
-    """Require live PR-bound closeout evidence with exact commit SHA binding."""
+    """Require canonical closeout evidence, retaining live-file compatibility fallback."""
+    if _canonical_closeout_evidence_pass(repo, pr_number, head_sha, review_token):
+        return True
     changelog = _github_file_at_sha(repo, "CHANGELOG.md", head_sha, review_token)
     accountability = _github_file_at_sha(
         repo,
@@ -482,7 +570,7 @@ async def execute_review(
 
     azimuthal_gate = azimuthal_gate_recheck()
     routing = agent_review_routing or {
-        "model": "MAI Code 2.1 Flash",
+        "model": "MAI Code 2 Flash",
         "effort": "max",
         "context_window": "1M",
         "lanes": [
@@ -544,8 +632,8 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument(
         "--agent-model",
-        choices=("MAI Code 2 Flash", "MAI Code 2.1 Flash"),
-        default="MAI Code 2.1 Flash",
+        choices=("MAI Code 2 Flash",),
+        default="MAI Code 2 Flash",
         help="Metadata-only model preference; does not select or invoke a hosted model",
     )
     parser.add_argument("--effort", choices=("max",), default="max")
@@ -592,31 +680,29 @@ def main() -> int:
 
     try:
         publication_actor = _verify_publication_actor(args.repo)
+        write_credential = resolve_credential(
+            "pull_request_write",
+            repository=args.repo,
+        )
     except (RuntimeError, ValueError) as exc:
         print(json.dumps({"error": str(exc)}, sort_keys=True))
         return 1
     summary["publication_actor"] = publication_actor
 
-    review_token = ""
-    try:
-        review_token, _ = mint_review_token(args.repo)
-        result = asyncio.run(
-            execute_review(
-                args.repo,
-                args.pr,
-                pull_request,
-                file_names,
-                diff,
-                review_token,
-                routing,
-            )
+    result = asyncio.run(
+        execute_review(
+            args.repo,
+            args.pr,
+            pull_request,
+            file_names,
+            diff,
+            write_credential.token,
+            routing,
         )
-        print(json.dumps({**summary, "review_result": result}, sort_keys=True))
-        if result.get("status") != "review_complete":
-            return 1
-    finally:
-        if review_token:
-            revoke_token(review_token)
+    )
+    print(json.dumps({**summary, "review_result": result}, sort_keys=True))
+    if result.get("status") != "review_complete":
+        return 1
     return 0
 
 

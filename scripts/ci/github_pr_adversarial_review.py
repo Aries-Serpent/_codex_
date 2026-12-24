@@ -9,7 +9,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Iterable, Mapping
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -34,13 +34,11 @@ SAFE_CONVERGENCES = {
     "stop_safely",
     "irreducible_uncertainty",
 }
-AGENT_REVIEW_MODEL_ALLOWLIST = (
-    "MAI Code 2 Flash",
-    "MAI Code 2.1 Flash",
-)
-AGENT_REVIEW_DEFAULT_MODEL = "MAI Code 2.1 Flash"
+AGENT_REVIEW_MODEL_ALLOWLIST = ("MAI Code 2 Flash",)
+AGENT_REVIEW_DEFAULT_MODEL = "MAI Code 2 Flash"
 AGENT_REVIEW_EFFORT = "max"
 AGENT_REVIEW_CONTEXT_WINDOW = "1M"
+AGENT_REVIEW_RUNTIME = "VSCode local Copilot Agent"
 AGENT_REVIEW_LANES = (
     "intent-and-ordinary-path",
     "adversarial-boundaries",
@@ -252,6 +250,188 @@ def _post_json(url: str, token: str, payload: Mapping[str, Any]) -> Any:
     )
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.loads(response.read().decode("utf-8"))
+
+
+def _verify_publication_actor(
+    repository: str,
+    credential: Any | None = None,
+) -> dict[str, str]:
+    """Fail closed unless the live PR-write credential resolves as @mbaetiong."""
+    resolved = credential or resolve_credential(
+        "pull_request_write",
+        repository=repository,
+    )
+    status = _get_json(f"{GITHUB_API}/user", resolved.token)
+    actor = str(status.get("login") or "").strip() if isinstance(status, dict) else ""
+    if actor != "mbaetiong":
+        raise RuntimeError(
+            f"Refusing GitHub publication: authenticated actor is {actor or 'unknown'}, expected mbaetiong"
+        )
+    return {"actor": actor, "source": str(resolved.source)}
+
+
+def build_comment_review_payload(
+    *,
+    repository: str,
+    pr_number: int,
+    base_sha: str,
+    head_sha: str,
+    body: str,
+    inline_comments: Iterable[Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Build exactly one COMMENT-only create-review payload."""
+    validate_identity(repository, pr_number, base_sha, head_sha)
+    comments: list[dict[str, Any]] = []
+    seen: set[tuple[str, int, str]] = set()
+    for item in inline_comments or ():
+        if not isinstance(item, Mapping):
+            continue
+        path = str(item.get("path") or "").strip().replace("\\", "/")
+        line = item.get("line")
+        side = str(item.get("side") or "RIGHT").strip()
+        comment_body = str(item.get("body") or "").strip()
+        if (
+            not path
+            or path.startswith("/")
+            or ".." in PurePosixPath(path).parts
+            or type(line) is not int
+            or line < 1
+            or side != "RIGHT"
+            or not comment_body
+        ):
+            raise ValueError("invalid inline review comment")
+        key = (path, line, comment_body)
+        if key in seen:
+            continue
+        seen.add(key)
+        comments.append({"path": path, "line": line, "side": "RIGHT", "body": comment_body})
+    return {
+        "commit_id": head_sha.lower(),
+        "event": "COMMENT",
+        "body": body,
+        "comments": comments,
+    }
+
+
+def publish_comment_review(
+    *,
+    repository: str,
+    pr_number: int,
+    base_sha: str,
+    head_sha: str,
+    body: str,
+    inline_comments: Iterable[Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Rebind live PR state and submit exactly one COMMENT create-review request."""
+    credential = resolve_credential("pull_request_write", repository=repository)
+    actor = _verify_publication_actor(repository, credential)
+
+    live = _get_json(
+        f"{GITHUB_API}/repos/{repository}/pulls/{pr_number}",
+        credential.token,
+    )
+    if not isinstance(live, dict) or live.get("state") != "open":
+        raise RuntimeError("pull request is not open")
+
+    live_head = str((live.get("head") or {}).get("sha") or "")
+    live_base = str((live.get("base") or {}).get("sha") or "")
+    if live_head.casefold() != head_sha.casefold():
+        raise RuntimeError("Pull request head changed during review publication")
+    if live_base and base_sha and live_base.casefold() != base_sha.casefold():
+        raise RuntimeError("Pull request base changed during review publication")
+
+    # Re-fetch immediately before publication so stale payloads cannot be posted.
+    live_again = _get_json(
+        f"{GITHUB_API}/repos/{repository}/pulls/{pr_number}",
+        credential.token,
+    )
+    if not isinstance(live_again, dict):
+        raise RuntimeError("live pull request rebind failed")
+    rebind_head = str((live_again.get("head") or {}).get("sha") or "")
+    rebind_base = str((live_again.get("base") or {}).get("sha") or "")
+    if rebind_head.casefold() != head_sha.casefold():
+        raise RuntimeError("Pull request head changed during review publication")
+    if rebind_base and base_sha and rebind_base.casefold() != base_sha.casefold():
+        raise RuntimeError("Pull request base changed during review publication")
+
+    validated_inline_comments = _validate_inline_comments(
+        repository,
+        pr_number,
+        credential,
+        inline_comments or (),
+    )
+    payload = build_comment_review_payload(
+        repository=repository,
+        pr_number=pr_number,
+        base_sha=rebind_base or base_sha,
+        head_sha=rebind_head,
+        body=body,
+        inline_comments=validated_inline_comments,
+    )
+    response = _post_json(
+        f"{GITHUB_API}/repos/{repository}/pulls/{pr_number}/reviews",
+        credential.token,
+        payload,
+    )
+    if not isinstance(response, dict):
+        raise RuntimeError("GitHub create-review response was malformed")
+    return {
+        "published": True,
+        "review_id": response.get("id"),
+        "event": "COMMENT",
+        "base_sha": rebind_base or base_sha,
+        "head_sha": rebind_head,
+        "actor": actor["actor"],
+    }
+
+
+def collect_open_pr_numbers(repository: str, credential: Any | None = None) -> list[int]:
+    """Paginate open PR numbers with a bounded 100-page inventory limit."""
+    resolved = credential or resolve_credential("read", repository=repository)
+    numbers: list[int] = []
+    for page in range(1, 101):
+        payload = _get_json(
+            f"{GITHUB_API}/repos/{repository}/pulls?state=open&per_page=100&page={page}",
+            resolved.token,
+        )
+        if not isinstance(payload, list):
+            raise RuntimeError("open PR inventory was malformed")
+        for pull_request in payload:
+            if not isinstance(pull_request, dict):
+                continue
+            number = pull_request.get("number")
+            if type(number) is int and number > 0:
+                numbers.append(number)
+        if len(payload) < 100:
+            break
+    else:
+        raise RuntimeError("open PR pagination exceeded 100 pages")
+    return sorted(set(numbers))
+
+
+def publish_all_open_comment_reviews(repository: str) -> list[dict[str, Any]]:
+    """Review and publish one COMMENT for each live open PR."""
+    read_credential = resolve_credential("read", repository=repository)
+    pr_numbers = collect_open_pr_numbers(repository, read_credential)
+    publications: list[dict[str, Any]] = []
+    for pr_number in pr_numbers:
+        context = collect_live_pr_context(repository, pr_number)
+        review = run_adversarial_pr_review(context)
+        summary = review.get("payload_summary")
+        if not isinstance(summary, dict):
+            continue
+        inline_comments = review.get("inline_comments")
+        publications.append(
+            publish_comment_review(
+                repository=repository,
+                pr_number=pr_number,
+                base_sha=str(summary["base_sha"]),
+                head_sha=str(summary["head_sha"]),
+                body=str(review["review_markdown"]),
+                inline_comments=inline_comments if isinstance(inline_comments, list) else [],
+            )
+        )
+    return publications
 
 
 def _paginate(url: str, token: str) -> list[Any]:
@@ -954,6 +1134,105 @@ def _dedupe_findings(
     return sorted(result, key=lambda item: severity_order[str(item["severity"])])
 
 
+def _build_inline_comments(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Build deduplicated P1-P3 inline comments for diff-addressable findings."""
+    raw_findings = payload.get("findings")
+    if not isinstance(raw_findings, list):
+        return []
+    threads = payload.get("review_threads")
+    unresolved = (
+        threads.get("unresolved_comments")
+        if isinstance(threads, dict) and isinstance(threads.get("unresolved_comments"), list)
+        else []
+    )
+    comments: list[dict[str, Any]] = []
+    seen: set[tuple[str, int, str]] = set()
+    for finding in _dedupe_findings(raw_findings, unresolved):
+        severity = str(finding.get("severity") or "P3").upper()
+        if severity not in {"P1", "P2", "P3"}:
+            continue
+        path = str(finding.get("file") or "").strip()
+        line = finding.get("line")
+        if not path or type(line) is not int or line < 1:
+            continue
+        observed = str(finding.get("observed") or finding.get("statement") or "").strip()
+        impact = str(finding.get("impact") or "").strip()
+        remediation = str(
+            finding.get("minimal_remediation") or finding.get("remediation") or ""
+        ).strip()
+        body = f"**{severity} evidence-bound finding**"
+        if observed:
+            body += f"\nObserved: {observed}"
+        if impact:
+            body += f"\nImpact: {impact}"
+        if remediation:
+            body += f"\nMinimal remediation: {remediation}"
+        key = (path, line, body)
+        if key in seen:
+            continue
+        seen.add(key)
+        comments.append({"path": path, "line": line, "side": "RIGHT", "body": body})
+    return comments
+
+
+def _right_side_changed_lines(files: Iterable[Mapping[str, Any]]) -> dict[str, set[int]]:
+    """Return RIGHT-side changed/context line addresses from PR patch hunks."""
+    result: dict[str, set[int]] = {}
+    hunk = re.compile(r"^@@ -[^ ]+ \+(\d+)(?:,(\d+))? @@")
+    for item in files:
+        if not isinstance(item, Mapping):
+            continue
+        path = str(item.get("filename") or "").strip()
+        patch = item.get("patch")
+        if not path or not isinstance(patch, str):
+            continue
+        lines = result.setdefault(path, set())
+        new_line: int | None = None
+        for raw_line in patch.splitlines():
+            match = hunk.match(raw_line)
+            if match:
+                new_line = int(match.group(1))
+                continue
+            if new_line is None:
+                continue
+            if raw_line.startswith("+"):
+                lines.add(new_line)
+                new_line += 1
+            elif raw_line.startswith("-"):
+                continue
+            elif raw_line.startswith(" "):
+                lines.add(new_line)
+                new_line += 1
+    return result
+
+
+def _validate_inline_comments(
+    repository: str,
+    pr_number: int,
+    credential: Any,
+    inline_comments: Iterable[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Reject inline comments outside the live RIGHT-side diff."""
+    comments = list(inline_comments)
+    if not comments:
+        return []
+    files = _paginate(
+        f"{GITHUB_API}/repos/{repository}/pulls/{pr_number}/files",
+        credential.token,
+    )
+    changed_lines = _right_side_changed_lines(files)
+    validated: list[dict[str, Any]] = []
+    for comment in comments:
+        path = str(comment.get("path") or "")
+        line = comment.get("line")
+        if type(line) is not int or line not in changed_lines.get(path, set()):
+            raise RuntimeError(
+                f"stale or unavailable inline review line: {path}:{line if isinstance(line, int) else 'unknown'}"
+            )
+        validated.append(dict(comment))
+    return validated
+
+
 def render_adversarial_pr_review(
     payload: Mapping[str, Any],
     reconciler: Mapping[str, Any] | None = None,
@@ -1054,7 +1333,7 @@ def render_adversarial_pr_review(
             f"| Repository / PR | `{repository}` / `#{pr_number}` |",
             f"| Base SHA | `{base_sha}` |",
             f"| Reviewed head SHA | `{head_sha}` |",
-            f"| Agent review routing metadata (no hosted-model invocation) | `{payload.get('agent_review_routing', {}).get('model', 'MAI Code 2.1 Flash')}` / effort=`max` / context=`1M` / lanes=`parallel-and-sequential` / state=`metadata-only` |",
+            f"| Agent review routing metadata (VSCode local Copilot Agent; runtime confirmation required) | `{payload.get('agent_review_routing', {}).get('model', 'MAI Code 2 Flash')}` / effort=`max` / context=`1M` / lanes=`parallel-and-sequential` / state=`metadata-only` |",
             f"| Changed files | {_safe_int(payload.get('changed_files'))} |",
             f"| Commits | {_safe_int(payload.get('commits'))} |",
             f"| Open unresolved / resolved / outdated review threads | {open_threads} / {resolved_threads} / {outdated_threads} |",
@@ -1214,7 +1493,7 @@ def build_skill_payload(
         routing = {}
     model = str(routing.get("model") or AGENT_REVIEW_DEFAULT_MODEL).strip()
     if model not in AGENT_REVIEW_MODEL_ALLOWLIST:
-        raise ValueError("Agent Review model must be MAI Code 2 Flash or MAI Code 2.1 Flash")
+        raise ValueError("Agent Review model must be MAI Code 2 Flash")
     effort = str(routing.get("effort") or AGENT_REVIEW_EFFORT).strip().lower()
     if effort != "max":
         raise ValueError("Agent Review effort must be max")
@@ -1225,6 +1504,8 @@ def build_skill_payload(
         "model": model,
         "effort": "max",
         "context_window": "1M",
+        "runtime": AGENT_REVIEW_RUNTIME,
+        "model_confirmation": str(routing.get("model_confirmation") or "unconfirmed"),
         "lanes": list(AGENT_REVIEW_LANES),
         "execution": "parallel-and-sequential",
         "execution_state": "metadata-only",
@@ -1353,6 +1634,7 @@ def run_adversarial_pr_review(
         },
         "reconciler": reconciler,
         "review_markdown": review_markdown,
+        "inline_comments": _build_inline_comments(payload),
         "adversarial_review": {
             "passed": reconciliation_passed,
             "base_sha": str(payload["base_sha"]),
@@ -1385,9 +1667,40 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--payload-file", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--publish-comment",
+        action="store_true",
+        help="Publish exactly one COMMENT-only review after exact-SHA rebind",
+    )
+    parser.add_argument(
+        "--confirm-mai-code-2-flash",
+        action="store_true",
+        help="Explicit confirmation that VSCode runtime selected MAI Code 2 Flash",
+    )
+    parser.add_argument(
+        "--all-open-prs",
+        action="store_true",
+        help="Review and COMMENT-publish for every live open PR",
+    )
     args = parser.parse_args(argv)
 
     try:
+        if args.all_open_prs:
+            if args.fixture or args.payload_file:
+                raise ValueError("--all-open-prs cannot use fixtures or payload files")
+            if not args.confirm_mai_code_2_flash:
+                raise ValueError(
+                    "--all-open-prs requires explicit MAI Code 2 Flash runtime confirmation"
+                )
+            publications = publish_all_open_comment_reviews(args.repo)
+            if args.output:
+                args.output.write_text(
+                    json.dumps({"publications": publications}, indent=2, sort_keys=True) + "\n",
+                    encoding="utf-8",
+                )
+            print(json.dumps({"publications": publications}, sort_keys=True))
+            return 0
+
         supplied: dict[str, Any] | None = None
         if args.payload_file:
             supplied = json.loads(args.payload_file.read_text(encoding="utf-8"))
@@ -1404,7 +1717,41 @@ def main(argv: list[str] | None = None) -> int:
             context = collect_live_pr_context(args.repo, args.pr, sha=args.sha)
             result = run_adversarial_pr_review(context, supplied)
 
+        if args.publish_comment:
+            if args.fixture:
+                raise ValueError("--publish-comment cannot use --fixture")
+            if not args.confirm_mai_code_2_flash:
+                raise ValueError(
+                    "--publish-comment requires explicit MAI Code 2 Flash runtime confirmation"
+                )
+            payload_summary = result.get("payload_summary")
+            if not isinstance(payload_summary, dict):
+                raise RuntimeError("review payload summary unavailable")
+            inline_comments = result.get("inline_comments")
+            if not isinstance(inline_comments, list):
+                inline_comments = []
+            base_sha = str(payload_summary["base_sha"])
+            head_sha = str(payload_summary["head_sha"])
+            publication = publish_comment_review(
+                repository=args.repo,
+                pr_number=int(payload_summary["pr_number"]),
+                base_sha=base_sha,
+                head_sha=head_sha,
+                body=str(result["review_markdown"]),
+                inline_comments=inline_comments,
+            )
+            result["publication"] = publication
+
         safe_output = build_safe_cli_output(result)
+        publication = result.get("publication")
+        if isinstance(publication, dict) and publication.get("published") is True:
+            safe_output["publication"] = {
+                "formal_review_authorized": True,
+                "comment_mutation_authorized": True,
+                "merge_authorized": False,
+                "deployment_authorized": False,
+                "tenant_mutation_authorized": False,
+            }
         if args.output:
             args.output.write_text(
                 (
