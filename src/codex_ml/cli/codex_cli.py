@@ -26,7 +26,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -157,31 +157,37 @@ def _training_config_from_container(container: Mapping[str, object] | object) ->
             setattr(
                 cfg,
                 key,
-                OptimizerSettings(**{
-                    item_key: item_value
-                    for item_key, item_value in value.items()
-                    if hasattr(OptimizerSettings(), item_key)
-                }),
+                OptimizerSettings(
+                    **{
+                        item_key: item_value
+                        for item_key, item_value in value.items()
+                        if hasattr(OptimizerSettings(), item_key)
+                    }
+                ),
             )
         elif key == "scheduler" and isinstance(value, Mapping):
             setattr(
                 cfg,
                 key,
-                SchedulerSettings(**{
-                    item_key: item_value
-                    for item_key, item_value in value.items()
-                    if hasattr(SchedulerSettings(), item_key)
-                }),
+                SchedulerSettings(
+                    **{
+                        item_key: item_value
+                        for item_key, item_value in value.items()
+                        if hasattr(SchedulerSettings(), item_key)
+                    }
+                ),
             )
         elif key == "safety" and isinstance(value, Mapping):
             setattr(
                 cfg,
                 key,
-                SafetySettings(**{
-                    item_key: item_value
-                    for item_key, item_value in value.items()
-                    if hasattr(SafetySettings(), item_key)
-                }),
+                SafetySettings(
+                    **{
+                        item_key: item_value
+                        for item_key, item_value in value.items()
+                        if hasattr(SafetySettings(), item_key)
+                    }
+                ),
             )
         else:
             setattr(cfg, key, value)
@@ -637,7 +643,7 @@ def train(
 
     try:
         with metrics_logger if metrics_logger else nullcontext():
-            run_functional_training(config=cfg_obj.training, resume=resume)
+            run_functional_training(config=effective_training, resume=resume)
         provenance_dir = Path(cfg_obj.training.output_dir) / "provenance"
         _emit_provenance_summary(provenance_dir)
         click.echo("Training complete")
@@ -740,6 +746,7 @@ def resume(
                 mlflow_experiment,
                 allow_structured_override=True,
             )
+
     try:
         run_functional_training(config=cfg_obj.training, resume=True)
         provenance_dir = Path(cfg_obj.training.output_dir) / "provenance"
