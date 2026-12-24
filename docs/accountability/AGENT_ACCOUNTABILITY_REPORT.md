@@ -1,3 +1,20 @@
+## SESSION SUMMARY — 2026-12-24T12:47Z EXACT-SHA FEATURE CLOSEOUT (PR #5958)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+- Agent Review flow integrated for MAI Code 2.1 Flash / Effort Level Max / Context 1M; multi-lane parallel-and-sequential evidence routing.
+
+### Work Completed
+1. Sealed canonical closeout event `evt-7d740fa608ef0e6017ce5ade` for PR #5958 at feature head `efd05544914b`.
+2. Integrated exact-SHA adversarial review collection into the PR review and merge-gate paths.
+3. Replaced closeout monolith appends with canonical immutable session event storage and compatibility rendering.
+
+### Validation Evidence
+- Focused Agent Review, merge gate, mission preflight, and closeout tests passed.
+- The exact-SHA pre-push guard is bound to the current feature head and no merge or deployment claim is made.
+
+---
+
 ## SESSION SUMMARY — 2026-12-18T17:55Z FINAL POSTMERGE CLOSEOUT REFRESH (PR #5933/#5934)
 
 ### Agents Used
