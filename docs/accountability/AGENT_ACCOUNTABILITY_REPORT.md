@@ -1,3 +1,13 @@
+## SESSION SUMMARY — 2026-12-24T15:10Z LIVE EXACT-SHA CLOSEOUT (PR #5965)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Bound live PR5965 closeout evidence to exact head `c1a51e3e86ece4da0fa7547fb6f7191c2c2452a1`.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T14:58Z LIVE PDA ENTROPY FOLLOW-UP (PR #5965)
 
 ### Agents Used
