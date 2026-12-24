@@ -1,3 +1,16 @@
+## SESSION SUMMARY — 2026-12-24T14:35Z LIVE PDA NORMALIZATION (PR #5965)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Normalized the PR5965 live PDA row at head `384ede11d74669ba31db35ec42256eafbee554f3` to remove detect-secrets entropy while preserving canonical closeout evidence.
+
+### Validation Evidence
+- Focused PDA JSONL validation passed; terminal Fast Validation will verify the normalized state.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T14:30Z LIVE EXACT-SHA CLOSEOUT (PR #5965)
 
 ### Agents Used

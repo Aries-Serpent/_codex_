@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (PDA entropy normalization — PR #5965)
+- Normalized PR5965 live-PDA entropy fields at head `384ede11d74669ba31db35ec42256eafbee554f3` [direct-execution]
+
 ### Fixed (live exact-SHA closeout — PR #5965)
 - Bound live PR5965 closeout evidence to exact head `a5b1b6eab3c79f8ef199d456a9500e176ec4518b` [direct-execution]
 
