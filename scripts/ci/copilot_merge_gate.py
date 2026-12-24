@@ -237,6 +237,8 @@ def check_adversarial_review(
             str(routing.get("model") or "") in {"MAI Code 2 Flash", "MAI Code 2.1 Flash"}
             and str(routing.get("effort") or "") == "max"
             and str(routing.get("context_window") or "") == "1M"
+            and str(routing.get("execution_state") or "metadata-only") == "metadata-only"
+            and str(routing.get("model_invocation") or "not-selected") == "not-selected"
             and isinstance(routing.get("lanes"), list)
             and len(routing.get("lanes") or []) >= 4
         )

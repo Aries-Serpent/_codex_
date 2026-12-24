@@ -1054,7 +1054,7 @@ def render_adversarial_pr_review(
             f"| Repository / PR | `{repository}` / `#{pr_number}` |",
             f"| Base SHA | `{base_sha}` |",
             f"| Reviewed head SHA | `{head_sha}` |",
-            f"| Agent review routing | `{payload.get('agent_review_routing', {}).get('model', 'MAI Code 2.1 Flash')}` / effort=`max` / context=`1M` / lanes=`parallel-and-sequential` |",
+            f"| Agent review routing metadata (no hosted-model invocation) | `{payload.get('agent_review_routing', {}).get('model', 'MAI Code 2.1 Flash')}` / effort=`max` / context=`1M` / lanes=`parallel-and-sequential` / state=`metadata-only` |",
             f"| Changed files | {_safe_int(payload.get('changed_files'))} |",
             f"| Commits | {_safe_int(payload.get('commits'))} |",
             f"| Open unresolved / resolved / outdated review threads | {open_threads} / {resolved_threads} / {outdated_threads} |",
@@ -1227,6 +1227,8 @@ def build_skill_payload(
         "context_window": "1M",
         "lanes": list(AGENT_REVIEW_LANES),
         "execution": "parallel-and-sequential",
+        "execution_state": "metadata-only",
+        "model_invocation": "not-selected",
         "review_mode": "adversarial-current-sha-comment",
     }
     payload["validation"] = {
@@ -1312,8 +1314,18 @@ def run_adversarial_pr_review(
         if isinstance(finding, Mapping)
         and (finding.get("severity") in {"P0", "P1"} or finding.get("blocking") is True)
     )
+    reconciler_status = str(reconciler.get("status") or "unknown").strip().lower()
+    reconciler_convergence = str(reconciler.get("convergence") or "continue").strip().lower()
+    reconciliation_passed = (
+        reconciler_status == "pass"
+        and reconciler_convergence
+        in {"converged_for_authorized_decision", "irreducible_uncertainty"}
+        and blocking_findings == 0
+        and bool(str(payload["base_sha"]))
+        and bool(str(payload["head_sha"]))
+    )
     return {
-        "status": reconciler.get("status", "unknown"),
+        "status": reconciler_status,
         "convergence": reconciler.get("convergence", "continue"),
         "payload_summary": {
             "repository": str(payload["repository"]),
@@ -1324,7 +1336,7 @@ def run_adversarial_pr_review(
         "reconciler": reconciler,
         "review_markdown": review_markdown,
         "adversarial_review": {
-            "passed": blocking_findings == 0,
+            "passed": reconciliation_passed,
             "base_sha": str(payload["base_sha"]),
             "head_sha": str(payload["head_sha"]),
             "blocking_findings": blocking_findings,

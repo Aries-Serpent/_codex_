@@ -19,7 +19,7 @@
 - Agent Review flow integrated for MAI Code 2.1 Flash / Effort Level Max / Context 1M; multi-lane parallel-and-sequential evidence routing.
 
 ### Work Completed
-1. Sealed canonical closeout event `evt-7d740fa608ef0e6017ce5ade` for PR #5958 at feature head `efd05544914b`.
+1. Sealed canonical closeout event `evt-7d740fa608ef0e6017ce5ade` for PR #5958 at feature head `efd05544914b8ea6311cd931733de198534e2ee3`.
 2. Integrated exact-SHA adversarial review collection into the PR review and merge-gate paths.
 3. Replaced closeout monolith appends with canonical immutable session event storage and compatibility rendering.
 

@@ -491,6 +491,8 @@ async def execute_review(
             "publication-safety",
         ],
         "execution": "parallel-and-sequential",
+        "execution_state": "metadata-only",
+        "model_invocation": "not-selected",
         "review_mode": "adversarial-current-sha-comment",
     }
     adversarial_review: dict[str, Any] = {
@@ -543,6 +545,7 @@ def main() -> int:
         "--agent-model",
         choices=("MAI Code 2 Flash", "MAI Code 2.1 Flash"),
         default="MAI Code 2.1 Flash",
+        help="Metadata-only model preference; does not select or invoke a hosted model",
     )
     parser.add_argument("--effort", choices=("max",), default="max")
     parser.add_argument("--context-window", choices=("1M",), default="1M")
@@ -577,6 +580,8 @@ def main() -> int:
             "publication-safety",
         ],
         "execution": "parallel-and-sequential",
+        "execution_state": "metadata-only",
+        "model_invocation": "not-selected",
         "review_mode": "adversarial-current-sha-comment",
     }
     summary["agent_review_routing"] = routing

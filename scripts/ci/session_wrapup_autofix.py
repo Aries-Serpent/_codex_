@@ -1008,14 +1008,24 @@ def _read_evidence_file(relative_path: Path, head_sha: str = "") -> str:
 
 
 def _accountability_report_is_current(pr_number: str = "", head_sha: str = "") -> bool:
-    """Return True for recent report evidence bound to the evaluated PR/head."""
+    """Return True for recent REQ-4 evidence bound to the evaluated PR/head."""
     pr_token = str(pr_number or "").strip()
     if pr_token:
         today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
         for event in load_events(pr_token):
             timestamp = str(event.get("timestamp", ""))
-            if event.get("kind") in {"closeout", "document", "seal"} and today in timestamp:
-                if not head_sha or str(event.get("head_sha", "")) in {"unknown", str(head_sha)}:
+            validation = event.get("validation")
+            validation = validation if isinstance(validation, dict) else {}
+            event_head = str(event.get("head_sha", "")).strip().lower()
+            if (
+                validation.get("req4") is True
+                and event.get("kind") in {"closeout", "document", "seal"}
+                and today in timestamp
+            ):
+                if head_sha:
+                    if event_head == str(head_sha).strip().lower():
+                        return True
+                else:
                     return True
 
     text = _read_evidence_file(ACCOUNTABILITY_REPORT, head_sha)
@@ -1054,14 +1064,24 @@ def _accountability_report_is_current(pr_number: str = "", head_sha: str = "") -
 
 
 def _changelog_is_current(pr_number: str = "", head_sha: str = "") -> bool:
-    """Return True for current [Unreleased] evidence bound to the PR/head."""
+    """Return True for current REQ-5 evidence bound to the PR/head."""
     pr_token = str(pr_number or "").strip()
     if pr_token:
         today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
         for event in load_events(pr_token):
             timestamp = str(event.get("timestamp", ""))
-            if event.get("kind") in {"closeout", "document", "seal"} and today in timestamp:
-                if not head_sha or str(event.get("head_sha", "")) in {"unknown", str(head_sha)}:
+            validation = event.get("validation")
+            validation = validation if isinstance(validation, dict) else {}
+            event_head = str(event.get("head_sha", "")).strip().lower()
+            if (
+                validation.get("req5") is True
+                and event.get("kind") in {"closeout", "document", "seal"}
+                and today in timestamp
+            ):
+                if head_sha:
+                    if event_head == str(head_sha).strip().lower():
+                        return True
+                else:
                     return True
 
     text = _read_evidence_file(CHANGELOG, head_sha)

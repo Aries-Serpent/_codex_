@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 from typing import Iterable, Mapping, Any
@@ -56,6 +57,11 @@ def event_id_for(
     head_sha: str,
     kind: str,
     summary: str,
+    outcome: str = "",
+    actor: str = "",
+    session_id: str = "",
+    validation: Mapping[str, Any] | None = None,
+    mutation_flags: Mapping[str, Any] | None = None,
 ) -> str:
     payload = {
         "repository": repository,
@@ -65,6 +71,11 @@ def event_id_for(
         "head_sha": head_sha,
         "kind": kind,
         "summary": summary,
+        "outcome": outcome,
+        "actor": actor,
+        "session_id": session_id,
+        "validation": dict(validation or {}),
+        "mutation_flags": dict(mutation_flags or {}),
     }
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return "evt-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:24]
@@ -102,6 +113,11 @@ def seal_event(
         head_sha=head_sha,
         kind=kind,
         summary=summary,
+        outcome=outcome,
+        actor=actor,
+        session_id=session_id,
+        validation=dict(validation or {}),
+        mutation_flags=dict(mutation_flags or {}),
     )
     event = {
         "schema_version": EVENT_SCHEMA_VERSION,
@@ -124,22 +140,51 @@ def seal_event(
     event_dir = SESSIONS_DIR / pr
     event_dir.mkdir(parents=True, exist_ok=True)
     event_path = event_dir / f"{event_id}.json"
-    if event_path.exists():
-        existing = json.loads(event_path.read_text(encoding="utf-8"))
+
+    def semantically_equal(existing: Mapping[str, Any]) -> bool:
         identity_fields = (
+            "schema_version",
             "repository",
             "pr_number",
             "branch",
             "base_sha",
             "head_sha",
+            "actor",
+            "session_id",
             "kind",
+            "outcome",
             "summary",
+            "validation",
+            "mutation_flags",
         )
-        if any(existing.get(field) != event.get(field) for field in identity_fields):
+        return all(existing.get(field) == event.get(field) for field in identity_fields)
+
+    if event_path.exists():
+        existing = json.loads(event_path.read_text(encoding="utf-8"))
+        if not semantically_equal(existing):
             raise ValueError(f"Event ID collision for {event_id}: existing identity differs")
         return existing, False
 
-    event_path.write_text(json.dumps(event, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    encoded = json.dumps(event, indent=2, sort_keys=True) + "\n"
+    try:
+        descriptor = os.open(event_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        existing = json.loads(event_path.read_text(encoding="utf-8"))
+        if not semantically_equal(existing):
+            raise ValueError(f"Event ID collision for {event_id}: existing identity differs")
+        return existing, False
+
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(encoded)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except Exception:
+        try:
+            event_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
     return event, True
 
 

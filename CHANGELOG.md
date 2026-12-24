@@ -6,7 +6,7 @@
 - Bound sub-PR5964 closeout evidence to merge head `d8d62c559c7b78fbb7b5f05b390a323671438b01` [direct-execution]
 
 ### Fixed (canonical closeout — PR #5958)
-- Canonical Agent Review/immutable closeout follow-up sealed at feature head `efd05544914b` as event `evt-7d740fa608ef0e6017ce5ade` [direct-execution]
+- Canonical Agent Review/immutable closeout follow-up sealed at feature head `efd05544914b8ea6311cd931733de198534e2ee3` as event `evt-7d740fa608ef0e6017ce5ade` [direct-execution]
 
 ### Fixed (auto-update — PR #5963)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5963 (SHA `bbb9dd3e030d79a895c1ef4014bbc41fab04888d`) at 2026-12-24T10:55:44Z [auto-generated]
