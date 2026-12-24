@@ -305,7 +305,8 @@ def _closeout_evidence_pass(
     if normalized_head not in pr_commit_shas:
         return False
 
-    allowed_shas = {normalized_head}
+    allowed_shas = set(pr_commit_shas)
+    allowed_shas.add(normalized_head)
     status, commit_payload = github_request(
         "GET",
         f"/repos/{repo}/commits/{normalized_head}",

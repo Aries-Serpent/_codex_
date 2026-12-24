@@ -34,6 +34,19 @@
 
 ---
 
+## SESSION SUMMARY — 2026-12-24T15:20Z CLOSEOUT SHA EVIDENCE FIX (PR #5964)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Updated closeout evidence matching to accept every PR commit SHA and parent, not only the current head.
+
+### Validation Evidence
+- Exact-SHA closeout unit suite passed; terminal CI remains the external gate.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T13:45Z RECONCILED MERGE CLOSEOUT (PR #5964)
 
 ### Agents Used
