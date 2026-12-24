@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (startup/PDA normalization — PR #5965)
+- Normalized startup/PDA entropy fields and preserved full closeout evidence for normalization head `cadbffd529` [direct-execution]
+
 ### Fixed (review-fix exact-SHA closeout — PR #5965)
 - Bound review remediation evidence to exact head `06ec66d0b397382ad89e1ae1bc896a817f4286b6` [direct-execution]
 
