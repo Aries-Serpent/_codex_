@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-### Fixed (systematic closeout and exact-SHA PR review)
+### Fixed (systematic closeout and exact-SHA PR review — PR #5966)
 - Added immutable PR-scoped closeout events, compatibility rendering, and COMMENT-only exact-SHA review publication for VSCode local Copilot Agent sessions.
 
 ### Fixed (Code Quality thread remediation — PR #5958)
