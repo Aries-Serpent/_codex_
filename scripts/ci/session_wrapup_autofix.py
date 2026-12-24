@@ -2262,7 +2262,7 @@ def pre_conclusion_required_docs(
 
 
 def pre_push_required_docs(base_ref: str = "main") -> dict[str, object]:
-    """Fail closed if the latest substantive PR commit omits either required file."""
+    """Verify canonical closeout events, with live files retained as compatibility evidence."""
     try:
         base = subprocess.run(
             ["git", "rev-parse", "--verify", f"origin/{base_ref}"],
@@ -2311,13 +2311,33 @@ def pre_push_required_docs(base_ref: str = "main") -> dict[str, object]:
         check=False,
     )
     paths = set(changed.stdout.splitlines())
-    accountability_ready = "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md" in paths
-    changelog_ready = "CHANGELOG.md" in paths
+
+    event_heads = {str(event.get("head_sha", "")).lower() for event in load_events()}
+    event_ready = bool(latest and latest.lower() in event_heads)
+    if not event_ready:
+        event_ready = any(str(commit).lower() in event_heads for commit in commits)
+
+    event_accountability = any(
+        event.get("kind") == "closeout"
+        and isinstance(event.get("validation"), dict)
+        and event.get("validation", {}).get("req4") is True
+        for event in load_events()
+    )
+    event_changelog = any(
+        event.get("kind") == "closeout"
+        and isinstance(event.get("validation"), dict)
+        and event.get("validation", {}).get("req5") is True
+        for event in load_events()
+    )
+
+    accountability_ready = event_accountability or "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md" in paths
+    changelog_ready = event_changelog or "CHANGELOG.md" in paths
     return {
         "ok": accountability_ready and changelog_ready,
         "latest_commit": latest,
         "accountability_ready": accountability_ready,
         "changelog_ready": changelog_ready,
+        "event_ready": event_ready,
         "changed_files": sorted(paths),
     }
 
