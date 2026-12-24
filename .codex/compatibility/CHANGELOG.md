@@ -7,3 +7,5 @@
 - PR #5966 — `4a06675cc1d56bff1f519f2a640cbaef2e487662` — Accountability closeout evidence for PR #5966 at SHA 4a06675cc1d56bff1f519f2a640cbaef2e487662. Run: N/A. (evt-ce5e1ebc1d63ffd0cf56f7ee)
 - PR #5966 — `900e05628b312b17cef59030445cd82812aface3` — PDA closeout evidence for 2026-12-24, PR #5966, SHA 900e05628b312b17cef59030445cd82812aface3. Run: N/A. (evt-6302b33c72038162918c9d75)
 - PR #5966 — `900e05628b312b17cef59030445cd82812aface3` — Accountability closeout evidence for PR #5966 at SHA 900e05628b312b17cef59030445cd82812aface3. Run: N/A. (evt-e438d61e18777585924086ba)
+- PR #5966 — `d4df3544b4a438d16d0f3ec160251a1216cc1d7f` — Accountability closeout evidence for PR #5966 at SHA d4df3544b4a438d16d0f3ec160251a1216cc1d7f. Run: N/A. (evt-670057d89d06aaef8a1a4566)
+- PR #5966 — `d4df3544b4a438d16d0f3ec160251a1216cc1d7f` — PDA closeout evidence for 2026-12-24, PR #5966, SHA d4df3544b4a438d16d0f3ec160251a1216cc1d7f. Run: N/A. (evt-8a467137ccbfc6cf2f220596)
