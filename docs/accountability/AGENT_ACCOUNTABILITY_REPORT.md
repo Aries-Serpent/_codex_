@@ -1,3 +1,16 @@
+## SESSION SUMMARY — 2026-12-24T14:10Z BASELINE NORMALIZATION (PR #5964)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Normalized the secrets baseline for startup/PDA line-number entropy updates without treating closeout SHAs as credentials.
+
+### Validation Evidence
+- Baseline diff is source-oriented and limited to startup/PDA line reindexing.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T14:00Z STARTUP/PDA NORMALIZATION (PR #5964)
 
 ### Agents Used

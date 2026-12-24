@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (baseline normalization — PR #5964)
+- Normalized `.secrets.baseline` line evidence for startup/PDA entropy fields while preserving source and closeout SHA evidence [direct-execution]
+
 ### Fixed (startup/PDA normalization — PR #5964)
 - Normalized startup/PDA entropy fields and preserved full closeout evidence for normalization head `540ed5c8e7` [direct-execution]
 
