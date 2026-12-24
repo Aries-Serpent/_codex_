@@ -154,8 +154,10 @@ agents:
   subcategory: adversarial_pr_review
   purpose: Perform bounded, exact-SHA, read-only adversarial review of GitHub pull requests.
   description: >-
-    Wraps rubber.duck.adversarial.review, challenges evidence, preserves dissent
-    and uncertainty, and emits copyable exact-SHA continuation output.
+    Runs in the VSCode local Copilot Agent with MAI Code 2 Flash, Effort Level Max,
+    and Context 1M. Wraps rubber.duck.adversarial.review, challenges evidence,
+    preserves dissent and uncertainty, and emits copyable exact-SHA continuation
+    output. Separate pull-request-write publication is COMMENT-only.
   capabilities:
   - current_sha_pr_inventory
   - parallel_hypothesis_review
@@ -165,6 +167,7 @@ agents:
   - review_markdown_formatting
   - copyable_continuation_generation
   - irreducible_uncertainty_reporting
+  - comment_only_review_publication
   capability_tags:
   - github
   - pull-request

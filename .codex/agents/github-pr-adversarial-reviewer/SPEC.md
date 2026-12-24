@@ -62,6 +62,22 @@ The output must include:
 - a copyable continuation block;
 - explicit no-merge, no-deployment, and no-tenant-mutation statements.
 
+## Review runtime
+
+- Preferred runtime: VSCode local Copilot Agent
+- Model: MAI Code 2 Flash only
+- Effort Level: Max
+- Context: 1M
+- Execution: parallel hypotheses plus sequential reasoning reconciliation
+- Never claim runtime/model execution unless the VSCode local runtime confirms it.
+
+## Publication contract
+
+A separate authorized operation may publish exactly one COMMENT create-review.
+It must verify the live `mbaetiong` actor, re-fetch the PR twice around the
+publication boundary, bind `commit_id` to the exact live head, reject stale
+inline line coordinates, and make no merge/deployment/tenant mutations.
+
 ## Hard limits
 
 - Read/search and supplied-observation review only.

@@ -248,6 +248,8 @@ def test_pre_push_required_docs_accepts_latest_commit_with_both_files(monkeypatc
 
 
 def test_pre_push_required_docs_rejects_missing_changelog(monkeypatch):
+    monkeypatch.setattr(swa, "load_events", lambda *args, **kwargs: [])
+
     def fake_run(command, **kwargs):
         if "rev-parse" in command:
             return swa.subprocess.CompletedProcess(command, 0, stdout="origin-sha\n")

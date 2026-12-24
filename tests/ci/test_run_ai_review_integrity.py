@@ -403,6 +403,56 @@ def test_github_file_at_sha_reads_large_blob(monkeypatch: Any) -> None:
     )
 
 
+def test_canonical_closeout_event_is_preferred(monkeypatch: Any) -> None:
+    event = {
+        "pr_number": 5942,
+        "head_sha": SHA,
+        "kind": "closeout",
+        "mutation_flags": {
+            "append_pda": False,
+            "append_accountability": False,
+            "append_changelog": False,
+        },
+    }
+
+    def fake_github_request(_method: str, path: str, _token: str):
+        if "/pulls/5942/commits" in path:
+            return 200, [{"sha": SHA}]
+        if path.endswith(f"/commits/{SHA}"):
+            return 200, {"parents": []}
+        if "/contents/.codex/sessions/5942" in path:
+            return 200, [{"path": ".codex/sessions/5942/evt-test.json"}]
+        return 404, {}
+
+    monkeypatch.setattr(run_ai_review, "github_request", fake_github_request)
+    monkeypatch.setattr(
+        run_ai_review,
+        "_github_file_at_sha",
+        lambda *_args: json.dumps(event),
+    )
+
+    assert run_ai_review._closeout_evidence_pass(
+        "Aries-Serpent/_codex_",
+        5942,
+        SHA,
+        "review-token",
+    )
+
+
+def test_post_review_always_publishes_comment(monkeypatch: Any) -> None:
+    reviewer = CodexQuantumReviewer()
+    published: dict[str, Any] = {}
+
+    async def capture_post(_repo, _pr, _body, action, _suggestions, _commit_id):
+        published["action"] = action
+
+    monkeypatch.setattr(reviewer, "_github_api_post_review", capture_post)
+
+    asyncio.run(reviewer._post_review(context(), clean_result()))
+
+    assert published["action"] == "COMMENT"
+
+
 def test_post_review_recheck_blocks_non_dict_gate(monkeypatch: Any) -> None:
     reviewer = CodexQuantumReviewer()
     review_context = context()
@@ -762,25 +812,38 @@ def test_publication_actor_rejects_unexpected_identity(monkeypatch: Any) -> None
         run_ai_review._verify_publication_actor("Aries-Serpent/_codex_")
 
 
-def test_driver_returns_nonzero_for_failed_review_and_revokes(
+def test_driver_returns_nonzero_for_failed_review_without_app_revoke(
     monkeypatch: Any, capsys: Any
 ) -> None:
-    revoked: list[str] = []
+    write_credentials: list[str] = []
     monkeypatch.setattr(run_ai_review, "get_token", lambda **_kwargs: ("read-token", "test"))
     monkeypatch.setattr(
         run_ai_review,
         "load_review_context",
         lambda *_args, **_kwargs: (pull_request(), ["src/example.py"], "+example"),
     )
-    monkeypatch.setattr(run_ai_review, "mint_review_token", lambda _repo: ("review-token", 1))
+    monkeypatch.setattr(
+        run_ai_review,
+        "_verify_publication_actor",
+        lambda _repo: {"actor": "mbaetiong", "source": "test"},
+    )
+    monkeypatch.setattr(
+        run_ai_review,
+        "resolve_credential",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            token="write-token",
+            source="test",
+            authenticated=True,
+        ),
+    )
 
-    async def execute(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+    async def execute(*args: Any, **_kwargs: Any) -> dict[str, Any]:
+        write_credentials.append(str(args[5]))
         return {"status": "review_failed", "error": "publication denied"}
 
     monkeypatch.setattr(run_ai_review, "execute_review", execute)
-    monkeypatch.setattr(run_ai_review, "revoke_token", lambda token: revoked.append(token) or True)
     monkeypatch.setattr("sys.argv", ["run_ai_review.py", "--pr", "5766", "--sha", SHA])
 
     assert run_ai_review.main() == 1
-    assert revoked == ["review-token"]
+    assert write_credentials == ["write-token"]
     assert json.loads(capsys.readouterr().out)["review_result"]["status"] == "review_failed"

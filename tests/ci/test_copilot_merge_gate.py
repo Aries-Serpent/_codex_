@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib
+import subprocess
+import sys
 
 from scripts.ci import copilot_merge_gate as gate
 
@@ -39,6 +41,17 @@ def _passing_checks() -> list[dict]:
             "conclusion": "success",
         },
     ]
+
+
+def test_direct_merge_gate_help_does_not_require_installed_package_path() -> None:
+    completed = subprocess.run(
+        [sys.executable, "scripts/ci/copilot_merge_gate.py", "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0
 
 
 def test_exact_sha_ai_review_accepts_only_bound_copilot_approval() -> None:

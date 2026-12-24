@@ -60,10 +60,12 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from scripts.ci.session_event_store import (
+    closeout_status,
     load_events,
     migrate_legacy_pda,
     render_compatibility_views,
     seal_event,
+    verify_closeout,
 )
 from scripts.ci.wec_workflow_registry import (
     wec_autonomous_auto_check,
@@ -334,25 +336,10 @@ def _log_human_grants_to_accountability(
     pr_number: str,
     human_grants: dict[str, dict],
 ) -> None:
-    """Append a one-line note to AGENT_ACCOUNTABILITY_REPORT for each new human grant."""
-    active = {k: v for k, v in human_grants.items() if v.get("status") == "active"}
-    if not active:
-        return
-    note_lines = [
-        "\n<!-- WEC human-grant log — auto-appended by session_wrapup_autofix -->\n",
-    ]
-    for fname, info in active.items():
-        note_lines.append(
-            f"- **WEC human grant** `{fname}` — detected {info.get('granted_at', '?')} "
-            f"@ {info.get('granted_sha', '?')} — sticky [x] maintained by all future agent sessions\n"
-        )
-    try:
-        with open(ACCOUNTABILITY_REPORT, "a", encoding="utf-8") as fh:
-            fh.writelines(note_lines)
-    except OSError:
-        logger.debug(
-            "Could not append human-grant note to accountability report", exc_info=True
-        )  # codeql[py/clear-text-logging-sensitive-data]
+    """Compatibility no-op; WEC human grants live in .codex/wec_state.json only."""
+    # Human-grant state is authoritative in _WEC_STATE_FILE. The live
+    # accountability report remains a compatibility view, not an append target.
+    return
 
 
 def _preserve_agent_attestation(block: str, existing_body: str) -> str:
@@ -2209,7 +2196,7 @@ def pre_conclusion_required_docs(
     run_url: str = "",
     direct_execution: bool = True,
 ) -> dict[str, bool]:
-    """Fail closed on missing accountability, changelog, PDA, and agent evidence."""
+    """Fail closed on missing canonical closeout evidence, compatibility, or agent evidence."""
     sha = sha or _short_sha()
     accountability_changed = False
     changelog_changed = False
@@ -2262,7 +2249,7 @@ def pre_conclusion_required_docs(
 
 
 def pre_push_required_docs(base_ref: str = "main") -> dict[str, object]:
-    """Fail closed if the latest substantive PR commit omits either required file."""
+    """Verify canonical closeout events, with live files retained as compatibility evidence."""
     try:
         base = subprocess.run(
             ["git", "rev-parse", "--verify", f"origin/{base_ref}"],
@@ -2311,13 +2298,35 @@ def pre_push_required_docs(base_ref: str = "main") -> dict[str, object]:
         check=False,
     )
     paths = set(changed.stdout.splitlines())
-    accountability_ready = "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md" in paths
-    changelog_ready = "CHANGELOG.md" in paths
+
+    event_heads = {str(event.get("head_sha", "")).lower() for event in load_events()}
+    event_ready = bool(latest and latest.lower() in event_heads)
+    if not event_ready:
+        event_ready = any(str(commit).lower() in event_heads for commit in commits)
+
+    event_accountability = any(
+        event.get("kind") == "closeout"
+        and isinstance(event.get("validation"), dict)
+        and event.get("validation", {}).get("req4") is True
+        for event in load_events()
+    )
+    event_changelog = any(
+        event.get("kind") == "closeout"
+        and isinstance(event.get("validation"), dict)
+        and event.get("validation", {}).get("req5") is True
+        for event in load_events()
+    )
+
+    accountability_ready = (
+        event_accountability or "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md" in paths
+    )
+    changelog_ready = event_changelog or "CHANGELOG.md" in paths
     return {
         "ok": accountability_ready and changelog_ready,
         "latest_commit": latest,
         "accountability_ready": accountability_ready,
         "changelog_ready": changelog_ready,
+        "event_ready": event_ready,
         "changed_files": sorted(paths),
     }
 
@@ -2789,6 +2798,18 @@ def main(argv: list[str] | None = None) -> int:
         help="Render PDA/accountability/changelog compatibility views from sealed events",
     )
     parser.add_argument(
+        "--closeout-status",
+        action="store_true",
+        default=False,
+        help="Report canonical closeout event readiness for a PR",
+    )
+    parser.add_argument(
+        "--verify-closeout-event",
+        action="store_true",
+        default=False,
+        help="Fail closed unless canonical closeout events verify for PR and SHA",
+    )
+    parser.add_argument(
         "--seal-session-event",
         action="store_true",
         default=False,
@@ -3018,6 +3039,20 @@ def main(argv: list[str] | None = None) -> int:
         result = render_compatibility_views(pr_filter)
         print(json.dumps(result, sort_keys=True))
         return 0
+
+    if getattr(args, "closeout_status", False):
+        pr_filter = None if args.pr_number in {"", "unknown"} else args.pr_number
+        result = closeout_status(pr_filter)
+        print(json.dumps(result, sort_keys=True))
+        return 0 if result["ok"] else 1
+
+    if getattr(args, "verify_closeout_event", False):
+        if args.pr_number in {"", "unknown"}:
+            print("[closeout] --verify-closeout-event requires --pr-number", file=sys.stderr)
+            return 1
+        result = verify_closeout(args.pr_number, sha)
+        print(json.dumps(result, sort_keys=True))
+        return 0 if result["ok"] else 1
 
     if getattr(args, "seal_session_event", False):
         if not args.event_summary:
