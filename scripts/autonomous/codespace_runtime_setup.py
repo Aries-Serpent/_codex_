@@ -29,6 +29,7 @@ DESIRED_IDLE_TIMEOUT_MINUTES = 240
 DESIRED_RETENTION_PERIOD_MINUTES = 43200
 DESIRED_KEEPALIVE_SECONDS = 43200
 REQUIRED_MCP_SERVERS = ("github", "codex-cognitive-brain", "playwright")
+APPROVED_GITHUB_MCP_URL = "https://api.githubcopilot.com/mcp/"
 
 
 def utc_timestamp() -> str:
@@ -36,13 +37,7 @@ def utc_timestamp() -> str:
 
 
 def _valid_http_url(value: str) -> bool:
-    if any(character.isspace() for character in value):
-        return False
-    try:
-        parsed = urlsplit(value)
-    except ValueError:
-        return False
-    return parsed.scheme == "https" and bool(parsed.netloc)
+    return value == APPROVED_GITHUB_MCP_URL
 
 
 def _command_available(value: str) -> bool:

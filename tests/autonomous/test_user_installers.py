@@ -187,9 +187,10 @@ def test_update_content_installs_copilot_cli() -> None:
 
 def test_vscode_mcp_discovery_is_restricted() -> None:
     settings = (ROOT / ".vscode" / "settings.json").read_text(encoding="utf-8")
+    devcontainer = (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
 
     assert '"chat.mcp.autostart": "newAndOutdated"' in settings
-    assert '"chat.mcp.discovery.enabled": {' in settings
+    assert '"chat.mcp.discovery.enabled": false' in devcontainer
     assert '"claude-desktop": false' in settings
     assert '"copilot": false' in settings
     assert '"windsurf": false' in settings
