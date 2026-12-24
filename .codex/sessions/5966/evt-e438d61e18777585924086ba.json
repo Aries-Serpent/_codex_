@@ -1,0 +1,23 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "unknown",
+  "branch": "0D_base_",
+  "event_id": "evt-e438d61e18777585924086ba",
+  "head_sha": "900e05628b312b17cef59030445cd82812aface3",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_accountability": false,
+    "append_changelog": false
+  },
+  "outcome": "completed",
+  "pr_number": 5966,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "",
+  "summary": "Accountability closeout evidence for PR #5966 at SHA 900e05628b312b17cef59030445cd82812aface3. Run: N/A.",
+  "timestamp": "2026-12-24T20:11:38Z",
+  "validation": {
+    "compatibility_view": true,
+    "req4": true
+  }
+}
