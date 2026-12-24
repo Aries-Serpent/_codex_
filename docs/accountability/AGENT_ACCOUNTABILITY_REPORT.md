@@ -26,6 +26,19 @@
 
 ---
 
+## SESSION SUMMARY — 2026-12-24T14:45Z LIVE PDA ENTROPY FIX (PR #5965)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Normalized PR5965 live PDA entropy row at fix head `98a9cbddb8` and preserved closeout evidence in CHANGLE/accountability and canonical events.
+
+### Validation Evidence
+- PDA JSONL remains valid; exact-CI recheck is pending or will rerun.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T14:00Z STARTUP/PDA NORMALIZATION (PR #5965)
 
 ### Agents Used
