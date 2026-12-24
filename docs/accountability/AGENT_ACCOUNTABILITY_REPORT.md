@@ -1,3 +1,18 @@
+## SESSION SUMMARY — 2026-12-24T13:40Z REVIEW-FINDING REMEDIATION (PR #5964)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Remediated PR #5964 event identity, closeout evidence, schema, reconciliation, routing, and active-file gate findings.
+- Bound review-remediation evidence to exact head `c262b1830b76b153504896ddf5b4ff33ac996afd`.
+
+### Validation Evidence
+- Atomic event-store and focused review/closeout suites passed after remediation.
+- Required CI checks remain pending or terminal; no merge claim is made.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T13:05Z EXACT-SHA SUB-PR CLOSEOUT (PR #5964)
 
 ### Agents Used

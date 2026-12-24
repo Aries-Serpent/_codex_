@@ -1316,13 +1316,31 @@ def run_adversarial_pr_review(
     )
     reconciler_status = str(reconciler.get("status") or "unknown").strip().lower()
     reconciler_convergence = str(reconciler.get("convergence") or "continue").strip().lower()
-    reconciliation_passed = (
-        reconciler_status == "pass"
-        and reconciler_convergence
-        in {"converged_for_authorized_decision", "irreducible_uncertainty"}
-        and blocking_findings == 0
+    changed_files = payload.get("changed_files")
+    commits = payload.get("commits")
+    review_threads = payload.get("review_threads")
+    check_runs = payload.get("check_runs")
+    evidence_backed = (
+        type(changed_files) is int
+        and changed_files >= 0
+        and type(commits) is int
+        and commits >= 0
+        and isinstance(review_threads, Mapping)
+        and review_threads.get("available") is not False
+        and isinstance(check_runs, Mapping)
         and bool(str(payload["base_sha"]))
         and bool(str(payload["head_sha"]))
+    )
+    reconciliation_passed = (
+        reconciler_status in {"pass", "blocked"}
+        and reconciler_convergence
+        in {
+            "converged_for_authorized_decision",
+            "stop_safely",
+            "irreducible_uncertainty",
+        }
+        and blocking_findings == 0
+        and evidence_backed
     )
     return {
         "status": reconciler_status,

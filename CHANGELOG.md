@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (review-remediation exact-SHA closeout — PR #5964)
+- Bound reconciliation remediation evidence to exact head `c262b1830b76b153504896ddf5b4ff33ac996afd` [direct-execution]
+
 ### Fixed (exact-SHA closeout — PR #5964)
 - Bound sub-PR5964 closeout evidence to merge head `d8d62c559c7b78fbb7b5f05b390a323671438b01` [direct-execution]
 
