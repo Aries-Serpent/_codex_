@@ -2,6 +2,44 @@
 
 ## [Unreleased]
 
+### Fixed (Fast Validation baseline closeout — PR #5965)
+- Baselined the exact `.codex/aftermath/pda_iterations.jsonl` false-positive row for line 545 at final head `a48fa95d1b37f611231b4ded3c5451e8fb8b492a` [direct-execution]
+
+### Fixed (PDA entropy normalization — PR #5965)
+- Normalized PR5965 live-PDA entropy fields at head `384ede11d74669ba31db35ec42256eafbee554f3` [direct-execution]
+
+### Fixed (live exact-SHA closeout — PR #5965)
+- Bound live PR5965 closeout evidence to exact head `a5b1b6eab3c79f8ef199d456a9500e176ec4518b` [direct-execution]
+
+### Fixed (startup normalization — PR #5965)
+- Normalized startup packet head/fingerprint fields to symbolic compatibility IDs for exact-SHA review safety [direct-execution]
+
+### Fixed (live exact-SHA closeout — PR #5965)
+- Bound live PR5965 closeout evidence to exact head `c1a51e3e86ece4da0fa7547fb6f7191c2c2452a1` [direct-execution]
+
+### Fixed (PDA live entropy follow-up — PR #5965)
+- Bound the remaining live-PDA normalization commit to head `76e093172e3b297ae15d03590053b36e84087bae` [direct-execution]
+
+### Fixed (startup normalization — PR #5965)
+- Replaced live startup head/fingerprint entropy fields with symbolic IDs in the PR5965 branch [direct-execution]
+
+### Fixed (PDA live entropy fix — PR #5965)
+- Bound the live-PDA normalization commit to head `b61d7acef19d3bf2a3f0553b19d74f21ffc6c894` [direct-execution]
+
+- Normalized the live PDA row at exact fix head `98a9cbddb8` [direct-execution]
+
+### Fixed (startup/PDA normalization — PR #5965)
+- Normalized startup/PDA entropy fields and preserved full closeout evidence for normalization head `cadbffd529` [direct-execution]
+
+### Fixed (review-fix exact-SHA closeout — PR #5965)
+- Bound review remediation evidence to exact head `06ec66d0b397382ad89e1ae1bc896a817f4286b6` [direct-execution]
+
+### Fixed (exact-SHA closeout — PR #5965)
+- Bound sub-PR5965 closeout evidence to exact head `2bfb35f860948d0335e75274eb0a5fe383380ff6` [direct-execution]
+
+### Fixed (canonical closeout — PR #5965)
+- Canonical unit CLI merge repair bound to live head `b3ea2f463a432dbcafb0f71079f20687f814221a` for PR #5965 [direct-execution]
+
 ### Fixed (auto-update — PR #5963)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5963 (SHA `bbb9dd3e030d79a895c1ef4014bbc41fab04888d`) at 2026-12-24T10:55:44Z [auto-generated]
 
