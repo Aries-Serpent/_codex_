@@ -1,9 +1,51 @@
+## SESSION SUMMARY — 2026-12-24T16:24Z BASELINE REINDEX CLOSEOUT (PR #5964)
 ## SESSION SUMMARY — 2026-12-24T16:02Z FAST VALIDATION BASELINE CLOSEOUT (PR #5965)
 
 ### Agents Used
 - None — direct execution (no delegated agents).
 
 ### Work Completed
+- Reproduced the exact Fast Validation baseline cleanup and removed stale test findings/filter metadata from `.secrets.baseline` at branch head `72d72e2c4e47cbc7e5ab17d2fb3e614fe9895284`.
+
+### Validation Evidence
+- Baseline JSON parsing and focused/full-file detect-secrets hooks pass locally; Fast Validation rerun remains authoritative.
+
+---
+
+## SESSION SUMMARY — 2026-12-24T16:17Z STARTUP PACKET ENTROPY NORMALIZATION (PR #5964)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Replaced the live startup packet SHA/fingerprint values with symbolic PR5964 IDs `pr5964-live-merge-head-40ad` and `session-context-pr5964-40ad`.
+
+### Validation Evidence
+- JSON parsing and focused startup-packet detect-secrets validation pass locally; Fast Validation rerun remains authoritative.
+
+---
+
+## SESSION SUMMARY — 2026-12-24T16:07Z LIVE BOT HEAD MERGE RECONCILIATION (PR #5964)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Normal-merging reconciled live bot head `71a056a72e1a858d4c8cdb0cf4d453f5cc74cc4f` into merge head `0416b82d8bbf095c7b618967ffc2644d26352be5`.
+- Resolved the baseline conflict by preserving the bot's `is_secret:false` metadata for PDA line 546 and retaining the exact line 547 false-positive entry.
+
+### Validation Evidence
+- JSONL parsing and the focused detect-secrets hook pass locally; live terminal CI/AI-review remain the external gate.
+
+---
+
+## SESSION SUMMARY — 2026-12-24T16:02Z FAST VALIDATION BASELINE CLOSEOUT (PR #5964)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Baselined the exact detect-secrets false-positive row for PDA line 546 and published final branch head `b6b4bc1f3035fb7eb78bd72a606af860bcad965e`.
 - Baselined the exact detect-secrets false-positive row for PDA line 545 and published final branch head `a48fa95d1b37f611231b4ded3c5451e8fb8b492a`.
 
 ### Validation Evidence
@@ -11,12 +53,18 @@
 
 ---
 
+## SESSION SUMMARY — 2026-12-24T14:55Z STARTUP NORMALIZATION (PR #5964)
 ## SESSION SUMMARY — 2026-12-24T15:10Z LIVE EXACT-SHA CLOSEOUT (PR #5965)
 
 ### Agents Used
 - None — direct execution (no delegated agents).
 
 ### Work Completed
+- Replaced live startup packet head/fingerprint entropy fields with symbolic compatibility IDs for PR5964 closeout automation.
+
+---
+
+## SESSION SUMMARY — 2026-12-24T14:10Z BASELINE NORMALIZATION (PR #5964)
 - Bound live PR5965 closeout evidence to exact head `c1a51e3e86ece4da0fa7547fb6f7191c2c2452a1`.
 
 ---
@@ -27,6 +75,14 @@
 - None — direct execution (no delegated agents).
 
 ### Work Completed
+- Normalized the secrets baseline for startup/PDA line-number entropy updates without treating closeout SHAs as credentials.
+
+### Validation Evidence
+- Baseline diff is source-oriented and limited to startup/PDA line reindexing.
+
+---
+
+## SESSION SUMMARY — 2026-12-24T14:00Z STARTUP/PDA NORMALIZATION (PR #5964)
 - Bound the remaining live-PDA normalization commit to head `76e093172e3b297ae15d03590053b36e84087bae` and preserved canonical closeout evidence.
 
 ### Validation Evidence
@@ -40,6 +96,14 @@
 - None — direct execution (no delegated agents).
 
 ### Work Completed
+- Normalized startup/PDA compatibility fields for normalization head `540ed5c8e7` and preserved full evidence in canonical event views.
+
+### Validation Evidence
+- Fast Validation was reproduced locally; detect-secrets was isolated to startup/PDA entropy and normalized.
+
+---
+
+## SESSION SUMMARY — 2026-12-24T15:20Z CLOSEOUT SHA EVIDENCE FIX (PR #5964)
 - Fixed the live PR5965 PDA entropy row and normalized startup/PDA compatibility fields.
 - Preserved full closeout evidence in CHANGLE/accountability and canonical event storage.
 
@@ -54,6 +118,14 @@
 - None — direct execution (no delegated agents).
 
 ### Work Completed
+- Updated closeout evidence matching to accept every PR commit SHA and parent, not only the current head.
+
+### Validation Evidence
+- Exact-SHA closeout unit suite passed; terminal CI remains the external gate.
+
+---
+
+## SESSION SUMMARY — 2026-12-24T13:45Z RECONCILED MERGE CLOSEOUT (PR #5964)
 - Replaced live startup head/fingerprint fields with symbolic compatibility IDs and retained full closeout evidence in canonical views.
 
 ---
@@ -64,6 +136,16 @@
 - None — direct execution (no delegated agents).
 
 ### Work Completed
+- Merged the live PR5964 bot head into local reconciliation history and bound evidence to merge head `df757afd20de34a51d04edd788c4209456847315`.
+- Preserved the reconciliation commit and exact-SHA review-finding remediation in the 0D promotion lane.
+
+### Validation Evidence
+- Normal merge strategy completed without conflicts; focused reconciliation tests pass locally.
+- Remaining status is terminal CI/AI-review evidence, not local code failure.
+
+---
+
+## SESSION SUMMARY — 2026-12-24T13:40Z REVIEW-FINDING REMEDIATION (PR #5964)
 - Normalized the PR5965 live PDA row at head `384ede11d74669ba31db35ec42256eafbee554f3` to remove detect-secrets entropy while preserving canonical closeout evidence.
 
 ### Validation Evidence
@@ -77,6 +159,16 @@
 - None — direct execution (no delegated agents).
 
 ### Work Completed
+- Remediated PR #5964 event identity, closeout evidence, schema, reconciliation, routing, and active-file gate findings.
+- Bound review-remediation evidence to exact head `c262b1830b76b153504896ddf5b4ff33ac996afd`.
+
+### Validation Evidence
+- Atomic event-store and focused review/closeout suites passed after remediation.
+- Required CI checks remain pending or terminal; no merge claim is made.
+
+---
+
+## SESSION SUMMARY — 2026-12-24T13:05Z EXACT-SHA SUB-PR CLOSEOUT (PR #5964)
 - Bound live PR #5965 closeout evidence to exact head `a5b1b6eab3c79f8ef199d456a9500e176ec4518b`.
 - Preserved terminal CI evidence and the resolved review-thread state.
 
@@ -92,6 +184,28 @@
 - None — direct execution (no delegated agents).
 
 ### Work Completed
+- Bound sub-PR #5964 exact closeout evidence to merge head `d8d62c559c7b78fbb7b5f05b390a323671438b01`.
+- Preserved 0D integration freshness and the canonical Agent Review/merge-gate contract.
+
+### Validation Evidence
+- Exact-SHA adversarial review passed with zero P0/P1 blocking findings; current required checks remain pending.
+
+---
+
+## SESSION SUMMARY — 2026-12-24T12:47Z EXACT-SHA FEATURE CLOSEOUT (PR #5958)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+- Agent Review flow integrated for MAI Code 2.1 Flash / Effort Level Max / Context 1M; multi-lane parallel-and-sequential evidence routing.
+
+### Work Completed
+1. Sealed canonical closeout event `evt-7d740fa608ef0e6017ce5ade` for PR #5958 at feature head `efd05544914b8ea6311cd931733de198534e2ee3`.
+2. Integrated exact-SHA adversarial review collection into the PR review and merge-gate paths.
+3. Replaced closeout monolith appends with canonical immutable session event storage and compatibility rendering.
+
+### Validation Evidence
+- Focused Agent Review, merge gate, mission preflight, and closeout tests passed.
+- The exact-SHA pre-push guard is bound to the current feature head and no merge or deployment claim is made.
 - Normalized PR5965 live PDA entropy row at fix head `98a9cbddb8` and preserved closeout evidence in CHANGLE/accountability and canonical events.
 
 ### Validation Evidence

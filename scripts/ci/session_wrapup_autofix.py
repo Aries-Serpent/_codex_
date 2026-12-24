@@ -55,6 +55,23 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.ci.session_event_store import (
+    load_events,
+    migrate_legacy_pda,
+    render_compatibility_views,
+    seal_event,
+)
+from scripts.ci.wec_workflow_registry import (
+    wec_autonomous_auto_check,
+    wec_items,
+    wec_merge_required,
+    wec_never_check,
+)
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -68,7 +85,7 @@ CODEX_MANIFEST = REPO_ROOT / "CODEX_MANIFEST.json"
 SECRETS_BASELINE = REPO_ROOT / ".secrets.baseline"
 PDA_FILE = REPO_ROOT / ".codex" / "aftermath" / "pda_iterations.jsonl"
 _OWNER = "Aries-Serpent"
-_REPO  = "_codex_"
+_REPO = "_codex_"
 _MAINTAINER_LOGIN = "mbaetiong"
 
 # Per-PR WEC state file — records exactly what the agent last wrote so the next
@@ -104,25 +121,8 @@ _WEC_MARKER_LEGACY = "**🔄 Workflow Execution Checklist**:"
 # runs that do not exist on the current SHA; otherwise GitHub leaves the required
 # checks in `action_required` with zero jobs even though the branch is otherwise
 # valid.
-_WEC_ITEMS: list[tuple[str, str, bool]] = [
-    # --- Always Required (active gate workflows only) ---
-    ("deferral-language-gate.yml",    "Deferral language guard (always required)",                  True),
-    ("agent-auth-delegation.yml",     "Agent token delegation (always required)",                   True),
-    ("workflow-execution-gate.yml",   "WEC gate — parse checklist & arm allowed workflows (always required)", True),
-    ("cost-gate.yml",                 "Cost governance gate (called by agent-auth-delegation)",      True),
-    # --- Auto-Approve ---
-    ("auto-approve-workflows",        "Auto-Approve workflow to run (approves all pending runs on last commit SHA)", True),
-    # --- Active opt-in workflows still present in the live .github/workflows baseline ---
-    ("auth-tests.yml",                "Authentication Tests",                                       False),
-    ("audit-qa-suite.yml",            "Audit & QA Suite (Unified)",                                 False),
-    ("data-quality-suite.yml",        "Data Quality & Determinism Suite",                           False),
-    ("docker-build-push.yml",         "Build & push Docker image (GHCR)",                          False),
-    ("nox_gates.yml",                 "Nox quality gates (ruff, mypy, coverage)",                   False),
-    ("security-scanning-suite.yml",   "Full security audit (bandit, pip-audit)",                    False),
-    ("test-rag.yml",                  "RAG Module Tests (coverage ≥95%)",                           False),
-    ("scheduled-archival.yml",        "Scheduled archival",                                         False),
-    ("scheduled-dependency-audit.yml", "Dependency audit",                                            False),
-]
+_WEC_ITEMS: list[tuple[str, str, bool]] = wec_items()
+
 
 # Derived from _WEC_ITEMS — workflows that are ALWAYS pre-checked (always required gates).
 # NOTE: defined AFTER _WEC_ITEMS because it is computed from _WEC_ITEMS; do not move above it.
@@ -135,28 +135,20 @@ _WEC_ALWAYS_REQUIRED: frozenset[str] = frozenset(
 # still-disabled workflow in the live baseline. The archived names from the old
 # pre-merge/comment-review era are no longer present in `.github/workflows`, and
 # leaving them here creates stale false-negative logic in the live WEC gate.
-_WEC_NEVER_CHECK: frozenset[str] = frozenset()
+_WEC_NEVER_CHECK: frozenset[str] = wec_never_check()
 
 # Workflows that are auto-checked when COPILOT_AGENT_AUTH_ENABLED=true.
 # These represent full-autonomy capabilities that the maintainer has explicitly
 # granted by setting the repo variable.  Unlike _WEC_ALWAYS_REQUIRED (which
 # cannot be overridden), a maintainer CAN explicitly uncheck these to withdraw
 # the autonomy grant; the agent will then respect the [ ] state.
-_WEC_AUTONOMOUS_AUTO_CHECK: frozenset[str] = frozenset({
-    "auto-approve-workflows",
-})
+_WEC_AUTONOMOUS_AUTO_CHECK: frozenset[str] = wec_autonomous_auto_check()
 
 # Workflows that MUST be activated for merge readiness on every Copilot session.
 # This set is intentionally limited to the always-required gate workflows; the
 # repo baseline opt-in workflows are preserved as maintainer-selected items and
 # must not be auto-checked by session startup logic.
-_MERGE_REQUIRED_WORKFLOWS: frozenset[str] = frozenset({
-    "deferral-language-gate.yml",
-    "agent-auth-delegation.yml",
-    "workflow-execution-gate.yml",
-    "cost-gate.yml",
-    "auto-approve-workflows",
-})
+_MERGE_REQUIRED_WORKFLOWS: frozenset[str] = wec_merge_required()
 
 # ── Module-load invariant (S178 hardening) ────────────────────────────────
 # A future edit that adds a never-check workflow to the merge-required set
@@ -195,20 +187,25 @@ def _extract_wec_state(pr_body: str) -> dict[str, bool]:
 # WEC agent-vs-human tracking
 # ---------------------------------------------------------------------------
 
+
 def _read_wec_state_file() -> dict:
     """Read .codex/wec_state.json; return empty structure if missing/corrupt."""
     import json as _json
+
     if _WEC_STATE_FILE.exists():
         try:
             return _json.loads(_WEC_STATE_FILE.read_text(encoding="utf-8"))
         except Exception:
-            logger.debug("wec_state.json corrupt — starting fresh", exc_info=True)  # codeql[py/clear-text-logging-sensitive-data]
+            logger.debug(
+                "wec_state.json corrupt — starting fresh", exc_info=True
+            )  # codeql[py/clear-text-logging-sensitive-data]
     return {"schema_version": "2", "pr_entries": {}}
 
 
 def _write_wec_state_file(data: dict) -> None:
     """Write data to .codex/wec_state.json (pretty-printed for readability)."""
     import json as _json
+
     _WEC_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     _WEC_STATE_FILE.write_text(
         _json.dumps(data, indent=2, sort_keys=True) + "\n",
@@ -252,8 +249,7 @@ def _detect_human_grants(
     triggering_actor = str(os.environ.get("GITHUB_TRIGGERING_ACTOR") or "").strip()
     actor_is_maintainer = resolved_actor.casefold() == _MAINTAINER_LOGIN
     triggering_actor_is_consistent = (
-        not triggering_actor
-        or triggering_actor.casefold() == resolved_actor.casefold()
+        not triggering_actor or triggering_actor.casefold() == resolved_actor.casefold()
     )
     if not actor_is_maintainer or not triggering_actor_is_consistent:
         return human_grants
@@ -275,16 +271,16 @@ def _detect_human_grants(
                         "— treated as human/maintainer grant"
                     ),
                 }
-                logger.info(
-                    "🔒 WEC human grant detected: [x] %s (agent had %s)", fname, agent_had
-                )
+                logger.info("🔒 WEC human grant detected: [x] %s (agent had %s)", fname, agent_had)
         elif not is_checked and fname in human_grants:
             # Human explicitly unchecked something they previously granted → revoke
             if human_grants[fname].get("status") == "active":
                 human_grants[fname]["status"] = "revoked"
                 human_grants[fname]["revoked_at"] = now_ts
                 human_grants[fname]["revoked_sha"] = head_sha
-                logger.info("🔓 WEC human grant revoked: [ ] %s", fname)  # codeql[py/clear-text-logging-sensitive-data]
+                logger.info(
+                    "🔓 WEC human grant revoked: [ ] %s", fname
+                )  # codeql[py/clear-text-logging-sensitive-data]
 
     return human_grants
 
@@ -354,7 +350,9 @@ def _log_human_grants_to_accountability(
         with open(ACCOUNTABILITY_REPORT, "a", encoding="utf-8") as fh:
             fh.writelines(note_lines)
     except OSError:
-        logger.debug("Could not append human-grant note to accountability report", exc_info=True)  # codeql[py/clear-text-logging-sensitive-data]
+        logger.debug(
+            "Could not append human-grant note to accountability report", exc_info=True
+        )  # codeql[py/clear-text-logging-sensitive-data]
 
 
 def _preserve_agent_attestation(block: str, existing_body: str) -> str:
@@ -405,11 +403,15 @@ def build_wec_for_report_progress(pr_number: str) -> str:
     try:
         result = subprocess.run(
             ["gh", "pr", "view", pr_number, "--json", "body", "--jq", ".body"],
-            capture_output=True, text=True, check=True,
+            capture_output=True,
+            text=True,
+            check=True,
         )
         pr_body = result.stdout.strip()
     except (subprocess.CalledProcessError, FileNotFoundError, OSError):
-        logger.debug("build_wec_for_report_progress: gh fetch failed — using default", exc_info=True)  # codeql[py/clear-text-logging-sensitive-data]
+        logger.debug(
+            "build_wec_for_report_progress: gh fetch failed — using default", exc_info=True
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return _REQUIRED_PR_CHECKBOXES
 
     live_state = _extract_wec_state(pr_body)
@@ -433,10 +435,13 @@ def _auth_enabled_in_env() -> bool:
     if ctx_path.exists():
         try:
             import json as _json
+
             data = _json.loads(ctx_path.read_text())
             return str(data.get("COPILOT_AGENT_AUTH_ENABLED", "")).lower() == "true"
         except Exception:
-            logger.debug("Suppressed exception in handler", exc_info=True)  # codeql[py/clear-text-logging-sensitive-data]
+            logger.debug(
+                "Suppressed exception in handler", exc_info=True
+            )  # codeql[py/clear-text-logging-sensitive-data]
     return False
 
 
@@ -476,7 +481,8 @@ def _build_wec_block(
     auth_already_active = _auth_enabled_in_env()
     # Build a fast lookup: filename → True if human actively granted this item.
     active_human_grants: frozenset[str] = frozenset(
-        fname for fname, info in (human_grants or {}).items()
+        fname
+        for fname, info in (human_grants or {}).items()
         if isinstance(info, dict) and info.get("status") == "active"
     )
 
@@ -535,9 +541,11 @@ def _build_wec_block(
             raise RuntimeError(
                 f"WEC section boundary out of order in _WEC_ITEMS: {start_filename}..{end_filename}"
             )
-        return _WEC_ITEMS[start_idx:end_idx + 1]
+        return _WEC_ITEMS[start_idx : end_idx + 1]
 
-    always_required_items = _get_section_items("deferral-language-gate.yml", "auto-approve-workflows")
+    always_required_items = _get_section_items(
+        "deferral-language-gate.yml", "auto-approve-workflows"
+    )
     active_workflows_items = _get_section_items("auth-tests.yml", "scheduled-dependency-audit.yml")
 
     grouped_sections = [
@@ -592,13 +600,14 @@ _REQUIRED_PR_CHECKBOXES: str = _build_wec_block()
 
 # Markers used to detect / anchor dynamic PR body sections.
 _GENERIC_TEMPLATE_MARKER = "# Pull Request Template"
-_SCORECARD_MARKER        = "## 🎯 Merge-Readiness Scorecard"
-_FOLLOWUP_MARKER         = "## 🔄 Follow-Up Prompt"
+_SCORECARD_MARKER = "## 🎯 Merge-Readiness Scorecard"
+_FOLLOWUP_MARKER = "## 🔄 Follow-Up Prompt"
 
 
 # ---------------------------------------------------------------------------
 # Optional PR scorecard (local diagnostics, not platform authorization)
 # ---------------------------------------------------------------------------
+
 
 def _compute_merge_readiness_score() -> dict:
     """Compute the 10-dimension merge-readiness scorecard.
@@ -612,7 +621,9 @@ def _compute_merge_readiness_score() -> dict:
 
     dims: list[tuple[str, int, str, bool]] = []
 
-    def _run(cmd: list[str], timeout: int = 30, env: dict[str, str] | None = None) -> tuple[int, str]:
+    def _run(
+        cmd: list[str], timeout: int = 30, env: dict[str, str] | None = None
+    ) -> tuple[int, str]:
         try:
             merged_env = os.environ.copy()
             if env:
@@ -636,20 +647,21 @@ def _compute_merge_readiness_score() -> dict:
         env={"CODEX_SKIP_PATTERN_NUMS": "25,30"},
     )
     ok1 = rc == 0
-    dims.append(("auto_fix (0 auto-fixable)", 15,
-                 "✅ 0 auto-fixable" if ok1 else "❌ issues found", ok1))
+    dims.append(
+        ("auto_fix (0 auto-fixable)", 15, "✅ 0 auto-fixable" if ok1 else "❌ issues found", ok1)
+    )
 
     # 2 — sync_tracked_files
     rc2, _ = _run(["python3", "scripts/ci/sync_tracked_files.py", "--check"])
     ok2 = rc2 == 0
-    dims.append(("sync_tracked_files", 12,
-                 "✅ green" if ok2 else "❌ stale", ok2))
+    dims.append(("sync_tracked_files", 12, "✅ green" if ok2 else "❌ stale", ok2))
 
     # 3 — enforce_actions_versions
     rc3, _ = _run(["python3", "scripts/ci/enforce_actions_versions.py"])
     ok3 = rc3 == 0
-    dims.append(("action_versions (all approved)", 12,
-                 "✅ all approved" if ok3 else "❌ violations", ok3))
+    dims.append(
+        ("action_versions (all approved)", 12, "✅ all approved" if ok3 else "❌ violations", ok3)
+    )
 
     # 4 — ruff
     # First verify ruff is importable in the current Python environment.
@@ -663,61 +675,70 @@ def _compute_merge_readiness_score() -> dict:
     else:
         rc4, _ = _run(["python3", "-m", "ruff", "check", "src/", "--quiet"])
         ok4 = rc4 == 0
-    dims.append(("ruff (src/ clean)", 10,
-                 "✅ clean" if ok4 else "❌ lint violations", ok4))
+    dims.append(("ruff (src/ clean)", 10, "✅ clean" if ok4 else "❌ lint violations", ok4))
 
     # 5 — github-script ≥ v8
     _rc5, out5 = _run(["grep", "-r", "github-script@v[1-7]", ".github/workflows/"])
     ok5 = not out5.strip()
-    dims.append(("github-script ≥ v8", 8,
-                 "✅ all ≥ v8" if ok5 else "❌ old refs", ok5))
+    dims.append(("github-script ≥ v8", 8, "✅ all ≥ v8" if ok5 else "❌ old refs", ok5))
 
     # 6 — Pattern 27 registered
     script_text = (REPO_ROOT / "scripts" / "ci" / "auto_fix_common_issues.py").read_text()
     ok6 = "Secrets FP Scan" in script_text
-    dims.append(("Pattern 27 registered", 7,
-                 "✅ registered" if ok6 else "❌ missing", ok6))
+    dims.append(("Pattern 27 registered", 7, "✅ registered" if ok6 else "❌ missing", ok6))
 
     # 7 — download-artifact min v5
     ev = (REPO_ROOT / "scripts" / "ci" / "enforce_actions_versions.py").read_text()
     ok7 = '"actions/download-artifact": "v5"' in ev
-    dims.append(("download-artifact min v5", 7,
-                 "✅ v5" if ok7 else "❌ <v5", ok7))
+    dims.append(("download-artifact min v5", 7, "✅ v5" if ok7 else "❌ <v5", ok7))
 
     # 8 — PDA entry today
-    pda_file = REPO_ROOT / ".codex" / "aftermath" / "pda_iterations.jsonl"
     today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
-    ok8 = False
-    if pda_file.exists():
-        ok8 = any(today in ln for ln in pda_file.read_text().splitlines()[-30:])
-    dims.append(("PDA entry today", 8,
-                 "✅ entry today" if ok8 else "⚠️ no entry today", ok8))
+    ok8 = any(
+        today in str(event.get("timestamp", ""))
+        for event in load_events()
+        if event.get("kind") in {"closeout", "diagnose", "validate", "document", "gate", "seal"}
+    )
+    dims.append(("PDA entry today", 8, "✅ entry today" if ok8 else "⚠️ no entry today", ok8))
 
     # 9 — accountability report today
     # The active accountability report is the source of current-session evidence.
     acc_active_path = REPO_ROOT / "docs" / "accountability" / "AGENT_ACCOUNTABILITY_REPORT.md"
     acc_active = acc_active_path.read_text() if acc_active_path.exists() else ""
-    ok9 = today in acc_active
-    dims.append(("accountability report today", 8,
-                 "✅ today" if ok9 else "❌ stale", ok9))
+    ok9 = today in acc_active or any(
+        today in str(event.get("timestamp", ""))
+        for event in load_events()
+        if event.get("kind") in {"closeout", "document", "seal"}
+    )
+    dims.append(("accountability report today", 8, "✅ today" if ok9 else "❌ stale", ok9))
 
     # 10 — AAIS composite ≥ 80
     aais_score = 0.0
-    _rc10, out10 = _run(["python3", "scripts/ci/aais_v4_scorer.py", "--json"],
-                       timeout=60)
+    _rc10, out10 = _run(["python3", "scripts/ci/aais_v4_scorer.py", "--json"], timeout=60)
     try:
         aais_score = _json.loads(out10)["composite"]
     except Exception as exc:
         # Keep default fallback (0.0) if scorer output is unavailable/malformed.
-        print(f"[session_wrapup_autofix] warning: failed to parse AAIS scorer output: {exc}", file=sys.stderr)  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"[session_wrapup_autofix] warning: failed to parse AAIS scorer output: {exc}",
+            file=sys.stderr,
+        )  # codeql[py/clear-text-logging-sensitive-data]
     ok10 = aais_score >= 80.0
-    dims.append((f"AAIS composite {aais_score:.1f}/100", 13,
-                 f"✅ {aais_score:.1f}/100" if ok10 else f"❌ {aais_score:.1f}/100", ok10))
+    dims.append(
+        (
+            f"AAIS composite {aais_score:.1f}/100",
+            13,
+            f"✅ {aais_score:.1f}/100" if ok10 else f"❌ {aais_score:.1f}/100",
+            ok10,
+        )
+    )
 
     score = sum(d[1] for d in dims if d[3])
     total = sum(d[1] for d in dims)
     pct = score / total * 100
-    verdict = "🟢 MERGE-READY" if pct >= 98 else ("🟡 NEAR-READY (≥90%)" if pct >= 90 else "🔴 NOT READY")
+    verdict = (
+        "🟢 MERGE-READY" if pct >= 98 else ("🟡 NEAR-READY (≥90%)" if pct >= 90 else "🔴 NOT READY")
+    )
 
     return {
         "dimensions": dims,
@@ -750,7 +771,8 @@ def _build_followup_prompt_md(data: dict) -> str:
     """Render a bounded handoff without public pings or invented next tasks."""
     failing = [d[0] for d in data["dimensions"] if not d[3]]
     lines = [
-        _FOLLOWUP_MARKER, "",
+        _FOLLOWUP_MARKER,
+        "",
         "This handoff does not authorize new work, public retriggers, workflow "
         "activation, approvals, merges or deployment.",
         "",
@@ -777,12 +799,14 @@ def _build_recent_changes_md(n: int = 8) -> str:
     try:
         r = subprocess.run(
             ["git", "log", f"-{n * 3}", "--oneline", "--no-merges"],
-            capture_output=True, text=True, check=False,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         commits = [
-            ln for ln in r.stdout.strip().splitlines()
-            if "[skip ci]" not in ln and "chore(auth)" not in ln
-            and "chore(d00)" not in ln
+            ln
+            for ln in r.stdout.strip().splitlines()
+            if "[skip ci]" not in ln and "chore(auth)" not in ln and "chore(d00)" not in ln
         ][:n]
     except Exception:
         commits = []
@@ -808,9 +832,7 @@ def _build_meaningful_pr_body(
     changes_md = _build_recent_changes_md()
     scorecard_md = _build_scorecard_md(score_data)
     followup_md = _build_followup_prompt_md(score_data)
-    wec_block = _preserve_agent_attestation(
-        _build_wec_block(existing_wec_state), existing_pr_body
-    )
+    wec_block = _preserve_agent_attestation(_build_wec_block(existing_wec_state), existing_pr_body)
     sha = _short_sha()
     now = _now_iso()
 
@@ -986,7 +1008,26 @@ def _read_evidence_file(relative_path: Path, head_sha: str = "") -> str:
 
 
 def _accountability_report_is_current(pr_number: str = "", head_sha: str = "") -> bool:
-    """Return True for recent report evidence bound to the evaluated PR/head."""
+    """Return True for recent REQ-4 evidence bound to the evaluated PR/head."""
+    pr_token = str(pr_number or "").strip()
+    if pr_token:
+        today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
+        for event in load_events(pr_token):
+            timestamp = str(event.get("timestamp", ""))
+            validation = event.get("validation")
+            validation = validation if isinstance(validation, dict) else {}
+            event_head = str(event.get("head_sha", "")).strip().lower()
+            if (
+                validation.get("req4") is True
+                and event.get("kind") in {"closeout", "document", "seal"}
+                and today in timestamp
+            ):
+                if head_sha:
+                    if event_head == str(head_sha).strip().lower():
+                        return True
+                else:
+                    return True
+
     text = _read_evidence_file(ACCOUNTABILITY_REPORT, head_sha)
     if not text.strip():
         return False
@@ -1023,15 +1064,34 @@ def _accountability_report_is_current(pr_number: str = "", head_sha: str = "") -
 
 
 def _changelog_is_current(pr_number: str = "", head_sha: str = "") -> bool:
-    """Return True for current [Unreleased] evidence bound to the PR/head."""
+    """Return True for current REQ-5 evidence bound to the PR/head."""
+    pr_token = str(pr_number or "").strip()
+    if pr_token:
+        today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
+        for event in load_events(pr_token):
+            timestamp = str(event.get("timestamp", ""))
+            validation = event.get("validation")
+            validation = validation if isinstance(validation, dict) else {}
+            event_head = str(event.get("head_sha", "")).strip().lower()
+            if (
+                validation.get("req5") is True
+                and event.get("kind") in {"closeout", "document", "seal"}
+                and today in timestamp
+            ):
+                if head_sha:
+                    if event_head == str(head_sha).strip().lower():
+                        return True
+                else:
+                    return True
+
     text = _read_evidence_file(CHANGELOG, head_sha)
     if not _UNRELEASED_MARKER in text:
         return False
     marker_index = text.index(_UNRELEASED_MARKER)
-    after_unreleased = text[marker_index + len(_UNRELEASED_MARKER):]
+    after_unreleased = text[marker_index + len(_UNRELEASED_MARKER) :]
     next_version = re.search(r"\n##\s+", after_unreleased)
     unreleased_block = (
-        after_unreleased if next_version is None else after_unreleased[:next_version.start()]
+        after_unreleased if next_version is None else after_unreleased[: next_version.start()]
     )
     now_utc = datetime.now(tz=timezone.utc)
     acceptable_dates = {
@@ -1063,10 +1123,12 @@ def _report_already_has_auto_entry(pr_number: str) -> bool:
     # Match today's exact heading generated by fix_accountability_report():
     # "## SESSION SUMMARY — YYYY-MM-DD... SESSION AUTO [auto-generated] (CI Auto-Fix — PR #N)"
     today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
-    return bool(re.search(
-        rf"## SESSION SUMMARY.*{re.escape(today)}.*SESSION AUTO.*{re.escape(_AUTO_ENTRY_SENTINEL)}.*PR #{re.escape(pr_number)}",
-        content,
-    ))
+    return bool(
+        re.search(
+            rf"## SESSION SUMMARY.*{re.escape(today)}.*SESSION AUTO.*{re.escape(_AUTO_ENTRY_SENTINEL)}.*PR #{re.escape(pr_number)}",
+            content,
+        )
+    )
 
 
 def _changelog_has_unreleased() -> bool:
@@ -1086,97 +1148,34 @@ def fix_accountability_report(
     run_url: str,
     dry_run: bool = False,
 ) -> bool:
-    """Append an auto-generated session summary to the accountability report.
-
-    Returns True if the file was (or would be) modified, False if already up to date.
-    """
-    if _report_already_has_auto_entry(pr_number):
-        print(f"ℹ  Accountability report already has an auto-entry for PR #{pr_number}. Skipping.")  # codeql[py/clear-text-logging-sensitive-data]
-        return False
-
-    if not ACCOUNTABILITY_REPORT.exists():
-        print(f"⚠  {ACCOUNTABILITY_REPORT} does not exist — cannot auto-fix.", file=sys.stderr)  # codeql[py/clear-text-logging-sensitive-data]
-        return False
-
-    timestamp = _now_iso()
-    entry = f"""
----
-
-## SESSION SUMMARY — {timestamp} SESSION AUTO {_AUTO_ENTRY_SENTINEL} (CI Auto-Fix — PR #{pr_number})
-
-### Pre-flight Checklist (§0 CODEBASE_AGENCY_POLICY.md)
-- [x] **0a.** Bot-posted comments reviewed (REQ per §0) — auto-fix session; no open threads at trigger time ✅
-- [x] **0b.** Failing CI checks reviewed — REQ-4/REQ-5 detected missing doc updates; auto-fix applied ✅
-- [x] **1.** `docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md` — auto-updated by `session_wrapup_autofix.py` ✅
-- [x] **2.** CI failure patterns reviewed via cognitive-preflight gate ✅
-- [x] **3.** `.gitignore` — `!.codex/agent_auth_session.json` confirmed allowed ✅
-- [x] **4.** Priority: REQ-4/REQ-5 compliance — accountability report and CHANGELOG gates ✅
-- [x] **5.** Self-healing mechanism — auto-fix triggered by Agent Token Delegation gate ✅
-- [x] **6.** `.codex/CODEBASE_AGENCY_POLICY.md` followed ✅
-
-### Work Completed (Auto-generated)
-1. **REQ-4 compliance** — `docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md` was not
-   touched in the last commit of PR #{pr_number} (SHA: `{sha}`). This entry was
-   automatically generated by `scripts/ci/session_wrapup_autofix.py` to satisfy the
-   Cognitive Pre-flight REQ-4 gate.
-2. **Trigger** — Agent Token Delegation was enabled with `COPILOT_AGENT_AUTH_ENABLED`;
-   the cognitive-preflight gate detected a missing accountability report update and
-   invoked this self-healing script automatically.
-3. **Run URL** — {run_url or "N/A"}
-4. **§0 compliance** — Per CODEBASE_AGENCY_POLICY.md §0, this auto-fix session began by
-   reviewing all bot-posted comments and failing CI checks before applying changes.
-
-### Root-Cause Note
-The recurring "accountability report not updated" failure (Cognitive Pre-flight REQ-4)
-occurs when a commit is pushed that does not include an update to this file.  The
-self-healing mechanism in `agent-auth-delegation.yml` now catches this pattern and
-auto-commits a minimal session entry, closing the gap between agent session commits
-and the CI gate requirement.
-
-### Lessons Learned
-- EVERY commit pushed on a PR with Agent Token Delegation enabled MUST touch this file.
-- Per §0 of CODEBASE_AGENCY_POLICY.md: EVERY session MUST begin by reviewing ALL
-  bot-posted comments and ALL failing CI checks before making any file changes.
-- The `session_wrapup_autofix.py` script provides a safety net but the preferred
-  approach is for the agent session to update this file explicitly before committing.
-- Auto-entries are clearly tagged `{_AUTO_ENTRY_SENTINEL}` so they are distinguishable
-  from genuine session summaries written by the agent.
-
-### Impact Score
-- Files auto-fixed: up to 2 (`docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md`, `CHANGELOG.md`)
-- CI gates unblocked: REQ-4, REQ-5
-- Deferral Language Gate: 0 violations (auto-entry uses no deferral language)
-
----
-"""
-
+    """Seal accountability evidence and render compatibility views."""
     if dry_run:
-        print(f"[dry-run] Would append session entry to {ACCOUNTABILITY_REPORT}")  # codeql[py/clear-text-logging-sensitive-data]
+        print("[dry-run] Would seal accountability closeout event")
         return True
 
-    # Strip any trailing separator so we never produce double "---" lines.
-    # (RP-S257-003: entries that end with "---" combined with a file that
-    # already ends with "---" produce cosmetic double-separator noise.)
-    # Read only the last 20 bytes to detect the trailing separator efficiently.
-    file_size = ACCOUNTABILITY_REPORT.stat().st_size
-    tail_len = min(20, file_size)
-    with ACCOUNTABILITY_REPORT.open("rb") as fh:
-        fh.seek(-tail_len, 2)
-        tail = fh.read().decode("utf-8", errors="replace")
-    if tail.rstrip().endswith("---"):
-        # Rewrite without trailing separator then append.
-        existing = ACCOUNTABILITY_REPORT.read_text(encoding="utf-8")
-        stripped = existing.rstrip()
-        # Remove exactly one trailing "\n---" (the separator we're deduplicating).
-        if stripped.endswith("\n---"):
-            stripped = stripped[: -len("\n---")]
-        ACCOUNTABILITY_REPORT.write_text(stripped + entry, encoding="utf-8")
-    else:
-        with ACCOUNTABILITY_REPORT.open("a", encoding="utf-8") as fh:
-            fh.write(entry)
-
-    print(f"✅ Appended auto-fix session entry to {ACCOUNTABILITY_REPORT}")  # codeql[py/clear-text-logging-sensitive-data]
-    return True
+    summary = (
+        f"Accountability closeout evidence for PR #{pr_number} at SHA {sha}. "
+        f"Run: {run_url or 'N/A'}."
+    )
+    event, created = seal_event(
+        repository="Aries-Serpent/_codex_",
+        pr_number=pr_number,
+        branch="0D_base_",
+        base_sha="unknown",
+        head_sha=(sha if re.fullmatch(r"[0-9a-fA-F]{40}", str(sha or "")) else "unknown"),
+        kind="closeout",
+        outcome="completed",
+        summary=summary,
+        actor="direct-execution",
+        validation={"req4": True, "compatibility_view": True},
+        mutation_flags={"append_accountability": False, "append_changelog": False},
+    )
+    render_compatibility_views(pr_number)
+    if created:
+        print(f"Sealed accountability event {event['event_id']} for PR #{pr_number}")
+        return True
+    print(f"Accountability event already sealed for PR #{pr_number}; no change")
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -1186,16 +1185,18 @@ and the CI gate requirement.
 _AGENT_REGISTRY_PATH = REPO_ROOT / ".github" / "agents" / "AGENT_REGISTRY.yaml"
 
 # Placeholder values that must NOT appear as the sole agent entry.
-_AGENT_PLACEHOLDER_VALUES = frozenset({
-    "unknown-agent",
-    "unknown_agent",
-    "ci-auto-fix-fallback",
-    "auto-generated",
-    "placeholder",
-    "none",
-    "n/a",
-    "tbd",
-})
+_AGENT_PLACEHOLDER_VALUES = frozenset(
+    {
+        "unknown-agent",
+        "unknown_agent",
+        "ci-auto-fix-fallback",
+        "auto-generated",
+        "placeholder",
+        "none",
+        "n/a",
+        "tbd",
+    }
+)
 
 _DIRECT_EXECUTION_DECLARATION = "- None — direct execution (no delegated agents)."
 
@@ -1209,16 +1210,16 @@ def _load_registered_agent_ids() -> frozenset[str]:
         for m in re.finditer(r"^\s*-\s+id:\s+(\S+)", text, re.MULTILINE):
             ids.add(m.group(1).strip())
     except FileNotFoundError:
-        logger.warning("AGENT_REGISTRY.yaml not found — cannot validate claimed agent IDs")  # codeql[py/clear-text-logging-sensitive-data]
+        logger.warning(
+            "AGENT_REGISTRY.yaml not found — cannot validate claimed agent IDs"
+        )  # codeql[py/clear-text-logging-sensitive-data]
     return frozenset(ids)
 
 
 def _validate_agent_attestation(section: str) -> tuple[bool, str]:
     """Validate an explicit declaration, not an inference that an agent ran."""
     direct = _DIRECT_EXECUTION_DECLARATION in section.splitlines()
-    identifiers = re.findall(
-        r"^\s*-\s+(?:\[[xX]\]\s+)?`([^`]+)`", section, re.MULTILINE
-    )
+    identifiers = re.findall(r"^\s*-\s+(?:\[[xX]\]\s+)?`([^`]+)`", section, re.MULTILINE)
     if direct:
         if identifiers:
             return False, "Direct execution conflicts with listed delegated agents"
@@ -1247,9 +1248,7 @@ def check_req14_agents_used() -> bool:
         return False
     # Extract the block from that heading to the next same-or-higher heading.
     section_start = heading_match.start()
-    next_heading = re.search(
-        r"^#{1,4}\s+\S", content[heading_match.end():], re.MULTILINE
-    )
+    next_heading = re.search(r"^#{1,4}\s+\S", content[heading_match.end() :], re.MULTILINE)
     section = (
         content[section_start : heading_match.end() + next_heading.start()]
         if next_heading
@@ -1266,14 +1265,18 @@ def fix_req14_agents_used(
 ) -> bool:
     """Write only caller-supplied utilization; never invent fallback agents."""
     if not ACCOUNTABILITY_REPORT.exists():
-        print(f"⚠  {ACCOUNTABILITY_REPORT} does not exist — cannot auto-fix.", file=sys.stderr)  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"⚠  {ACCOUNTABILITY_REPORT} does not exist — cannot auto-fix.", file=sys.stderr
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return False
 
     if check_req14_agents_used():
         return False
 
     if not direct_execution and not agents_used:
-        print("Agent use is unrecorded; supply actual IDs or --direct-execution. No evidence invented.")
+        print(
+            "Agent use is unrecorded; supply actual IDs or --direct-execution. No evidence invented."
+        )
         return False
     declaration = (
         _DIRECT_EXECUTION_DECLARATION
@@ -1287,21 +1290,25 @@ def fix_req14_agents_used(
         raise ValueError(reason)
 
     if dry_run:
-        print(f"[dry-run] Would append/replace Agents Used in {ACCOUNTABILITY_REPORT}")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"[dry-run] Would append/replace Agents Used in {ACCOUNTABILITY_REPORT}"
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return True
 
     content = ACCOUNTABILITY_REPORT.read_text(encoding="utf-8")
     entry = f"### Agents Used\n{declaration}\n\n"
     heading = re.search(r"^#{1,4}\s+Agents Used[^\n]*", content, re.MULTILINE)
     if heading:
-        next_heading = re.search(r"^#{1,4}\s+\S", content[heading.end():], re.MULTILINE)
+        next_heading = re.search(r"^#{1,4}\s+\S", content[heading.end() :], re.MULTILINE)
         end = heading.end() + next_heading.start() if next_heading else len(content)
-        content = content[:heading.start()] + entry + content[end:]
+        content = content[: heading.start()] + entry + content[end:]
     else:
         content = content.rstrip() + "\n\n" + entry
     ACCOUNTABILITY_REPORT.write_text(content, encoding="utf-8")
 
-    print(f"✅ Appended Agents Used to {ACCOUNTABILITY_REPORT}")  # codeql[py/clear-text-logging-sensitive-data]
+    print(
+        f"✅ Appended Agents Used to {ACCOUNTABILITY_REPORT}"
+    )  # codeql[py/clear-text-logging-sensitive-data]
     return True
 
 
@@ -1310,7 +1317,7 @@ def check_pr_body_agents_used(pr_body: str) -> tuple[bool, str]:
     if "## 🤖 Agents Used" not in pr_body:
         return False, "PR body is missing the '## 🤖 Agents Used' section"
     section_start = pr_body.index("## 🤖 Agents Used")
-    next_h2 = re.search(r"\n## ", pr_body[section_start + 5:])
+    next_h2 = re.search(r"\n## ", pr_body[section_start + 5 :])
     section = (
         pr_body[section_start : section_start + 5 + next_h2.start()]
         if next_h2
@@ -1324,71 +1331,31 @@ def fix_changelog(
     sha: str,
     dry_run: bool = False,
 ) -> bool:
-    """Ensure CHANGELOG.md has an [Unreleased] section with an entry for this PR.
-
-    Returns True if the file was (or would be) modified, False if already up to date.
-    """
-    if not CHANGELOG.exists():
-        print(f"⚠  {CHANGELOG} does not exist — cannot auto-fix.", file=sys.stderr)  # codeql[py/clear-text-logging-sensitive-data]
-        return False
-
-    content = CHANGELOG.read_text(encoding="utf-8")
-    timestamp = _now_iso()
-
-    new_entry = (
-        f"- Auto-fix: `session_wrapup_autofix.py` updated accountability report and "
-        f"CHANGELOG for PR #{pr_number} (SHA `{sha}`) at {timestamp} "
-        f"{_AUTO_ENTRY_SENTINEL}"
-    )
-
-    if _UNRELEASED_MARKER not in content:
-        # No [Unreleased] section at all — prepend one after the first heading
-        lines = content.splitlines(keepends=True)
-        insert_idx = 0
-        for i, line in enumerate(lines):
-            if line.startswith("# "):
-                insert_idx = i + 1
-                break
-        unreleased_block = (
-            f"\n{_UNRELEASED_MARKER}\n\n### Fixed\n{new_entry}\n"
-        )
-        lines.insert(insert_idx, unreleased_block)
-        new_content = "".join(lines)
-    else:
-        # [Unreleased] exists — add our entry under a PR-specific ### Fixed heading.
-        # check_7 in ci_triage_repro.sh requires that every auto-generated bullet live
-        # in a ### Fixed section whose PR number matches the bullet's PR reference.
-        # To guarantee this we always create a dedicated subsection for the current PR.
-        # Scope the duplicate-check to lines within the [Unreleased] block only, so a
-        # matching PR # in an older versioned section doesn't suppress a new insertion.
-        idx = content.index(_UNRELEASED_MARKER)
-        after_unreleased = content[idx + len(_UNRELEASED_MARKER):]
-        next_version_section = after_unreleased.find("\n## ")
-        unreleased_block = (
-            after_unreleased if next_version_section == -1 else after_unreleased[:next_version_section]
-        )
-        if _AUTO_ENTRY_SENTINEL in unreleased_block and f"PR #{pr_number}" in unreleased_block:
-            print(f"ℹ  CHANGELOG already has an auto-entry for PR #{pr_number}. Skipping.")  # codeql[py/clear-text-logging-sensitive-data]
-            return False
-
-        # Position the new subsection right after the [Unreleased] heading line.
-        insert_pos = idx + len(_UNRELEASED_MARKER) + 1
-        pr_section_heading = f"### Fixed (auto-update — PR #{pr_number})\n"
-        new_content = (
-            content[:insert_pos]
-            + f"\n{pr_section_heading}{new_entry}\n"
-            + content[insert_pos:]
-        )
-
+    """Seal changelog evidence and render derived compatibility views."""
     if dry_run:
-        print(f"[dry-run] Would update {CHANGELOG}")  # codeql[py/clear-text-logging-sensitive-data]
+        print("[dry-run] Would seal changelog closeout event")
         return True
 
-    CHANGELOG.write_text(new_content, encoding="utf-8")
-    print(f"✅ Updated {CHANGELOG} with auto-fix entry")  # codeql[py/clear-text-logging-sensitive-data]
-    return True
-
-
+    summary = f"Changelog closeout evidence for PR #{pr_number} at SHA {sha}."
+    event, created = seal_event(
+        repository="Aries-Serpent/_codex_",
+        pr_number=pr_number,
+        branch="0D_base_",
+        base_sha="unknown",
+        head_sha=(sha if re.fullmatch(r"[0-9a-fA-F]{40}", str(sha or "")) else "unknown"),
+        kind="closeout",
+        outcome="completed",
+        summary=summary,
+        actor="direct-execution",
+        validation={"req5": True, "compatibility_view": True},
+        mutation_flags={"append_changelog": False},
+    )
+    render_compatibility_views(pr_number)
+    if created:
+        print(f"Sealed changelog event {event['event_id']} for PR #{pr_number}")
+        return True
+    print(f"Changelog event already sealed for PR #{pr_number}; no change")
+    return False
 
 
 def update_pr_description(
@@ -1416,15 +1383,19 @@ def update_pr_description(
     try:
         result = subprocess.run(
             view_command,
-            capture_output=True, text=True, check=True,
+            capture_output=True,
+            text=True,
+            check=True,
         )
         pr_body = result.stdout.strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
-        print(f"⚠  Could not fetch PR #{pr_number} body — skipping description update")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"⚠  Could not fetch PR #{pr_number} body — skipping description update"
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return False
 
     existing_state = _extract_wec_state(pr_body)
-    is_generic      = _GENERIC_TEMPLATE_MARKER in pr_body
+    is_generic = _GENERIC_TEMPLATE_MARKER in pr_body
     missing_scorecard = _SCORECARD_MARKER not in pr_body
 
     # Refresh the scorecard when this explicitly requested update mode is invoked.
@@ -1432,17 +1403,27 @@ def update_pr_description(
     # causing stale scores to persist across sessions.  The scorecard is cheap
     # to compute (<5 s) and must reflect the CURRENT state of the branch.
     if not is_generic and not missing_scorecard:
-        print(f"ℹ️  PR #{pr_number} already has scorecard — refreshing with current score...")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"ℹ️  PR #{pr_number} already has scorecard — refreshing with current score..."
+        )  # codeql[py/clear-text-logging-sensitive-data]
 
     reason = (
-        "generic template" if is_generic
-        else "scorecard section missing" if missing_scorecard
-        else "scorecard refresh (session close)"
+        "generic template"
+        if is_generic
+        else (
+            "scorecard section missing"
+            if missing_scorecard
+            else "scorecard refresh (session close)"
+        )
     )
-    print(f"⚠  PR #{pr_number} description rebuild ({reason}) — generating...")  # codeql[py/clear-text-logging-sensitive-data]
+    print(
+        f"⚠  PR #{pr_number} description rebuild ({reason}) — generating..."
+    )  # codeql[py/clear-text-logging-sensitive-data]
 
     if dry_run:
-        print(f"[dry-run] Would rebuild PR #{pr_number} description with scorecard + follow-up")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"[dry-run] Would rebuild PR #{pr_number} description with scorecard + follow-up"
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return True
 
     new_body = _build_meaningful_pr_body(pr_number, existing_state, pr_body)
@@ -1500,11 +1481,15 @@ def fix_pr_body_checkboxes(
     try:
         result = subprocess.run(
             ["gh", "pr", "view", pr_number, "--json", "body", "--jq", ".body"],
-            capture_output=True, text=True, check=True,
+            capture_output=True,
+            text=True,
+            check=True,
         )
         pr_body = result.stdout.strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
-        print(f"⚠  Could not fetch PR #{pr_number} body via gh CLI — skipping checkbox restore")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"⚠  Could not fetch PR #{pr_number} body via gh CLI — skipping checkbox restore"
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return False
 
     # ALWAYS extract existing maintainer selections (hardened — never skip this step)
@@ -1518,9 +1503,11 @@ def fix_pr_body_checkboxes(
     if has_wec:
         canonical_block = _build_wec_block(existing_state, human_grants=human_grants)
         if _WEC_MARKER not in canonical_block:  # pragma: no cover
-            print(f"⚠  PR #{pr_number} _build_wec_block() returned block without marker — forcing rebuild")  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                f"⚠  PR #{pr_number} _build_wec_block() returned block without marker — forcing rebuild"
+            )  # codeql[py/clear-text-logging-sensitive-data]
         else:
-            canon_from_marker = canonical_block[canonical_block.index(_WEC_MARKER):]
+            canon_from_marker = canonical_block[canonical_block.index(_WEC_MARKER) :]
             body_from_marker = pr_body[pr_body.index(_WEC_MARKER) :]
             next_section = re.search(r"\n## ", body_from_marker[len(_WEC_MARKER) :])
             if next_section:
@@ -1622,7 +1609,9 @@ def fix_pr_body_checkboxes(
         )
         return True
     except subprocess.CalledProcessError as exc:
-        print(f"⚠  Could not update PR #{pr_number} body: {exc.stderr or exc}", file=sys.stderr)  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"⚠  Could not update PR #{pr_number} body: {exc.stderr or exc}", file=sys.stderr
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return False
 
 
@@ -1630,88 +1619,44 @@ def fix_pr_body_checkboxes(
 # Manifest / secrets-baseline auto-fix (REQ-6 sync gate)
 # ---------------------------------------------------------------------------
 
+
 def fix_pda_entry_today(
     pr_number: str = "unknown",
     sha: str = "",
     run_url: str = "",
     dry_run: bool = False,
 ) -> bool:
-    """Append a minimal PDA entry for today to ``.codex/aftermath/pda_iterations.jsonl``.
-
-    This is the **auto-fix** for the Pattern 30 ``PDA entry today`` dimension.
-    Previously this dimension was marked ``pda_manual`` (instructions-only) which
-    caused ``pre-merge-validation`` to fail on every session where the agent forgot
-    to write a PDA entry.  This function is now called automatically from
-    ``auto_fix_all_missing()`` so the dimension is always green at session close.
-
-    Idempotency: if today's date already appears in the last 30 lines of the file,
-    the function returns False immediately without writing anything.
-
-    Returns True if an entry was (or would be) written, False if already present.
-    """
-    import json as _json
-
-    pda_file = PDA_FILE
+    """Seal one PDA closeout event and derive the JSONL compatibility view."""
+    sha = sha if re.fullmatch(r"[0-9a-fA-F]{40}", str(sha or "")) else "unknown"
     today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
-    timestamp = datetime.now(tz=timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
-    sha = sha or _short_sha()
-
-    existing_content = ""
-
-    # Idempotency: already have an entry for today?
-    if pda_file.exists():
-        existing_content = pda_file.read_text(encoding="utf-8")
-        recent_lines = existing_content.splitlines()[-30:]
-        pr_token = str(pr_number or "").strip()
-        for line in recent_lines:
-            if today not in line:
-                continue
-            if pr_token.lower() in {"", "unknown"}:
-                return False
-            if (
-                re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", line, re.IGNORECASE)
-                or f'"pr_number": {pr_token}' in line
-                or f'"pr_number":{pr_token}' in line
-            ):
-                print(f"✅ PDA entry for {today} and PR #{pr_token} already present — no change needed")  # codeql[py/clear-text-logging-sensitive-data]
-                return False
-
-    pda_file.parent.mkdir(parents=True, exist_ok=True)
-
-    entry = {
-        "type": "session",
-        "timestamp": timestamp,
-        "session": f"auto-pda-{today}",
-        "pr_number": (
-            int(pr_number)
-            if isinstance(pr_number, str) and pr_number.isdigit()
-            else (None if isinstance(pr_number, str) and pr_number.lower() == "unknown" else pr_number)
-        ),
-        "branch": "0D_base_",
-        "git_sha": sha,
-        "pattern_id": f"PDA-AUTO-{today.replace('-', '')}",
-        "summary": (
-            f"Auto-generated PDA entry for {today} by session_wrapup_autofix.py "
-            f"(Pattern 30 / REQ-PDA hardening). PR #{pr_number} · SHA {sha}. "
-            f"Run: {run_url or 'N/A'}. All previously-completed session work is "
-            "captured in CHANGELOG.md and docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md."
-        ),
-        "status": "success",
-        "outcome": "autonomous",
-    }
-
     if dry_run:
-        print(f"[dry-run] Would append PDA entry for {today} to {pda_file}")  # codeql[py/clear-text-logging-sensitive-data]
+        print(f"[dry-run] Would seal PDA closeout event for {today}")
         return True
 
-    # Re-use the content already read above for the idempotency check when the
-    # file exists; otherwise treat it as empty.  This avoids a second disk read.
-    separator = "\n" if existing_content and not existing_content.endswith("\n") else ""
-    with pda_file.open("a", encoding="utf-8") as fh:
-        fh.write(separator + _json.dumps(entry) + "\n")
-
-    print(f"✅ Appended auto PDA entry for {today} to {pda_file}")  # codeql[py/clear-text-logging-sensitive-data]
-    return True
+    summary = (
+        f"PDA closeout evidence for {today}, PR #{pr_number}, SHA {sha}. "
+        f"Run: {run_url or 'N/A'}."
+    )
+    event, created = seal_event(
+        repository="Aries-Serpent/_codex_",
+        pr_number=pr_number,
+        branch="0D_base_",
+        base_sha="unknown",
+        head_sha=sha or "unknown",
+        kind="closeout",
+        outcome="autonomous",
+        summary=summary,
+        actor="direct-execution",
+        session_id=f"auto-pda-{today}",
+        validation={"pda_date": today, "pattern_id": f"PDA-AUTO-{today.replace('-', '')}"},
+        mutation_flags={"append_pda": False},
+    )
+    render_compatibility_views(pr_number)
+    if created:
+        print(f"Sealed PDA event {event['event_id']} for PR #{pr_number}")
+        return True
+    print(f"PDA event already sealed for PR #{pr_number}; no change")
+    return False
 
 
 def fix_manifest_baseline(
@@ -1730,7 +1675,9 @@ def fix_manifest_baseline(
     """
     sync_script = REPO_ROOT / "scripts" / "ci" / "sync_tracked_files.py"
     if not sync_script.exists():
-        print(f"⚠  sync_tracked_files.py not found at {sync_script} — skipping manifest sync")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"⚠  sync_tracked_files.py not found at {sync_script} — skipping manifest sync"
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return False
 
     cmd = [sys.executable, str(sync_script), "--manifest-only"]
@@ -1747,12 +1694,17 @@ def fix_manifest_baseline(
         # Re-run in check mode to verify the sync is now clean.
         check = subprocess.run(
             [sys.executable, str(sync_script), "--check", "--manifest-only"],
-            capture_output=True, text=True,
+            capture_output=True,
+            text=True,
         )
         if check.returncode != 0:
-            print(f"⚠  sync_tracked_files --check still reports issues after fix (PR #{pr_number})")  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                f"⚠  sync_tracked_files --check still reports issues after fix (PR #{pr_number})"
+            )  # codeql[py/clear-text-logging-sensitive-data]
             return False
-        print(f"✅ .secrets.baseline synced via sync_tracked_files (PR #{pr_number})")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"✅ .secrets.baseline synced via sync_tracked_files (PR #{pr_number})"
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return True
     return changed
 
@@ -1760,6 +1712,7 @@ def fix_manifest_baseline(
 # ---------------------------------------------------------------------------
 # PLANSET-003: Pre-session health sweep
 # ---------------------------------------------------------------------------
+
 
 def approve_pending_workflow_runs(pr_number: str, repo: str = "") -> int:
     """Approve all action_required workflow runs for *pr_number*.
@@ -1775,54 +1728,70 @@ def approve_pending_workflow_runs(pr_number: str, repo: str = "") -> int:
         try:
             result = subprocess.run(
                 ["git", "remote", "get-url", "origin"],
-                capture_output=True, text=True,
+                capture_output=True,
+                text=True,
             )
             url = result.stdout.strip()
             # https://github.com/owner/repo.git  OR  git@github.com:owner/repo.git
             import re as _re
+
             m = _re.search(r"github\.com[:/]([^/]+/[^/.]+)", url)
             repo = m.group(1) if m else ""
         except Exception:
             repo = ""
 
     if not repo:
-        print("⚠  approve_pending_workflow_runs: could not determine repo — skipping")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            "⚠  approve_pending_workflow_runs: could not determine repo — skipping"
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return 0
 
     # 1. Get the HEAD SHA for this PR
     try:
         r = subprocess.run(
             ["gh", "pr", "view", pr_number, "--json", "headRefOid", "--jq", ".headRefOid"],
-            capture_output=True, text=True,
+            capture_output=True,
+            text=True,
         )
         head_sha = r.stdout.strip()
     except Exception:
         head_sha = ""
 
     if not head_sha:
-        print(f"⚠  approve_pending_workflow_runs: could not get HEAD SHA for PR #{pr_number}")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"⚠  approve_pending_workflow_runs: could not get HEAD SHA for PR #{pr_number}"
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return 0
 
     # 2. List action_required runs for this SHA
     try:
         r2 = subprocess.run(
             [
-                "gh", "api",
+                "gh",
+                "api",
                 f"repos/{repo}/actions/runs",
-                "--method", "GET",
-                "-f", f"head_sha={head_sha}",
-                "-f", "status=action_required",
-                "-f", "per_page=100",
-                "--jq", ".workflow_runs[].id",
+                "--method",
+                "GET",
+                "-f",
+                f"head_sha={head_sha}",
+                "-f",
+                "status=action_required",
+                "-f",
+                "per_page=100",
+                "--jq",
+                ".workflow_runs[].id",
             ],
-            capture_output=True, text=True,
+            capture_output=True,
+            text=True,
         )
         run_ids = [line.strip() for line in r2.stdout.splitlines() if line.strip()]
     except Exception:
         run_ids = []
 
     if not run_ids:
-        print(f"✅ No action_required runs for PR #{pr_number} @ {head_sha[:12]}")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"✅ No action_required runs for PR #{pr_number} @ {head_sha[:12]}"
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return 0
 
     approved = 0
@@ -1830,7 +1799,8 @@ def approve_pending_workflow_runs(pr_number: str, repo: str = "") -> int:
         try:
             r3 = subprocess.run(
                 ["gh", "api", f"repos/{repo}/actions/runs/{run_id}/approve", "--method", "POST"],
-                capture_output=True, text=True,
+                capture_output=True,
+                text=True,
             )
             if r3.returncode == 0:
                 print(f"✅ Approved run #{run_id}")  # codeql[py/clear-text-logging-sensitive-data]
@@ -1840,16 +1810,23 @@ def approve_pending_workflow_runs(pr_number: str, repo: str = "") -> int:
                 # Re-run the workflow instead so it transitions out of action_required.
                 subprocess.run(
                     ["gh", "run", "rerun", run_id, "--repo", repo],
-                    capture_output=True, text=True,
+                    capture_output=True,
+                    text=True,
                 )
-                print(f"🔄 Re-triggered run #{run_id} (same-repo PR — approve API N/A)")  # codeql[py/clear-text-logging-sensitive-data]
+                print(
+                    f"🔄 Re-triggered run #{run_id} (same-repo PR — approve API N/A)"
+                )  # codeql[py/clear-text-logging-sensitive-data]
                 approved += 1
             else:
-                print(f"⏭  Run #{run_id}: {r3.stderr.strip() or r3.stdout.strip()}")  # codeql[py/clear-text-logging-sensitive-data]
+                print(
+                    f"⏭  Run #{run_id}: {r3.stderr.strip() or r3.stdout.strip()}"
+                )  # codeql[py/clear-text-logging-sensitive-data]
         except Exception as exc:
             print(f"⚠  Run #{run_id}: {exc}")  # codeql[py/clear-text-logging-sensitive-data]
 
-    print(f"✅ approve_pending_workflow_runs: {approved}/{len(run_ids)} runs handled for PR #{pr_number}")  # codeql[py/clear-text-logging-sensitive-data]
+    print(
+        f"✅ approve_pending_workflow_runs: {approved}/{len(run_ids)} runs handled for PR #{pr_number}"
+    )  # codeql[py/clear-text-logging-sensitive-data]
     return approved
 
 
@@ -1869,7 +1846,7 @@ def _run_pre_session_health_sweep(dry_run: bool = False) -> bool:
     Returns True if any changes were made, False if the codebase was already clean.
     """
     sync_script = REPO_ROOT / "scripts" / "ci" / "sync_tracked_files.py"
-    fix_script  = REPO_ROOT / "scripts" / "ci" / "auto_fix_common_issues.py"
+    fix_script = REPO_ROOT / "scripts" / "ci" / "auto_fix_common_issues.py"
 
     changed = False
 
@@ -1879,9 +1856,13 @@ def _run_pre_session_health_sweep(dry_run: bool = False) -> bool:
         if dry_run:
             cmd = [sys.executable, str(sync_script), "--check", "--manifest-only"]
         result = subprocess.run(cmd, capture_output=False, text=True)
-        print(f"  sync_tracked_files exit={result.returncode}")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"  sync_tracked_files exit={result.returncode}"
+        )  # codeql[py/clear-text-logging-sensitive-data]
     else:
-        print(f"⚠  sync_tracked_files.py not found at {sync_script}")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"⚠  sync_tracked_files.py not found at {sync_script}"
+        )  # codeql[py/clear-text-logging-sensitive-data]
 
     # Step 2: Auto-fix all patterns
     if fix_script.exists():
@@ -1890,16 +1871,21 @@ def _run_pre_session_health_sweep(dry_run: bool = False) -> bool:
             cmd2.append("--check-only")
         result2 = subprocess.run(cmd2, capture_output=False, text=True)
         changed = result2.returncode == 0
-        print(f"  auto_fix_common_issues exit={result2.returncode}")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"  auto_fix_common_issues exit={result2.returncode}"
+        )  # codeql[py/clear-text-logging-sensitive-data]
     else:
-        print(f"⚠  auto_fix_common_issues.py not found at {fix_script}")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"⚠  auto_fix_common_issues.py not found at {fix_script}"
+        )  # codeql[py/clear-text-logging-sensitive-data]
 
     # Step 3: doc metrics date sync
     doc_sync = REPO_ROOT / "scripts" / "tools" / "doc_metrics_sync.py"
     if doc_sync.exists():
         subprocess.run(
             [sys.executable, str(doc_sync), "--fix"],
-            capture_output=True, text=True,
+            capture_output=True,
+            text=True,
         )
 
     # Step 4: enforce expected action versions (auto-fix silently)
@@ -1907,7 +1893,8 @@ def _run_pre_session_health_sweep(dry_run: bool = False) -> bool:
     if enforce_script.exists() and not dry_run:
         subprocess.run(
             [sys.executable, str(enforce_script), "--fix"],
-            capture_output=True, text=True,
+            capture_output=True,
+            text=True,
         )
 
     print("✅ Pre-session health sweep complete")  # codeql[py/clear-text-logging-sensitive-data]
@@ -1917,6 +1904,7 @@ def _run_pre_session_health_sweep(dry_run: bool = False) -> bool:
 # ---------------------------------------------------------------------------
 # Comprehensive auto-fix: run ALL missing-component checks in one call
 # ---------------------------------------------------------------------------
+
 
 def select_merge_required_workflows(
     pr_number: str,
@@ -1969,7 +1957,9 @@ def select_merge_required_workflows(
     try:
         result = subprocess.run(
             ["gh", "pr", "view", pr_number, "--json", "body", "--jq", ".body"],
-            capture_output=True, text=True, check=True,
+            capture_output=True,
+            text=True,
+            check=True,
         )
         pr_body = result.stdout.strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
@@ -2037,7 +2027,9 @@ def select_merge_required_workflows(
                         + "\n"
                     )
             except OSError:
-                logger.debug("Suppressed exception in handler", exc_info=True)  # codeql[py/clear-text-logging-sensitive-data]
+                logger.debug(
+                    "Suppressed exception in handler", exc_info=True
+                )  # codeql[py/clear-text-logging-sensitive-data]
     if not activated and _WEC_MARKER in pr_body:
         n_checked = sum(1 for v in updated_state.values() if v)
         print(
@@ -2052,9 +2044,13 @@ def select_merge_required_workflows(
 
     # Strip existing WEC block and replace with updated one
     stripped_body = pr_body
-    for marker in (_WEC_MARKER, _WEC_MARKER_LEGACY,
-                   "\n### 💰 Cost Governance", "\n### 🔐 Agent Token Delegation",
-                   "\n---\n\n**🔄 Workflow"):
+    for marker in (
+        _WEC_MARKER,
+        _WEC_MARKER_LEGACY,
+        "\n### 💰 Cost Governance",
+        "\n### 🔐 Agent Token Delegation",
+        "\n---\n\n**🔄 Workflow",
+    ):
         if marker in stripped_body:
             idx = stripped_body.index(marker)
             while idx > 0 and stripped_body[idx - 1] == "\n":
@@ -2126,24 +2122,34 @@ def auto_fix_all_missing(
     # REQ-4 — evaluate current report validity instead of last-commit diff heuristics.
     if not _accountability_report_is_current():
         results["accountability"] = fix_accountability_report(
-            pr_number=pr_number, sha=sha, run_url=run_url, dry_run=dry_run,
+            pr_number=pr_number,
+            sha=sha,
+            run_url=run_url,
+            dry_run=dry_run,
         )
     else:
         results["accountability"] = False
-        print("✅ REQ-4: docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md already has current session evidence")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            "✅ REQ-4: docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md already has current session evidence"
+        )  # codeql[py/clear-text-logging-sensitive-data]
 
     # REQ-5 — evaluate current changelog validity instead of stale last-commit heuristics.
     if not _changelog_is_current() or not _changelog_has_unreleased():
         results["changelog"] = fix_changelog(
-            pr_number=pr_number, sha=sha, dry_run=dry_run,
+            pr_number=pr_number,
+            sha=sha,
+            dry_run=dry_run,
         )
     else:
         results["changelog"] = False
-        print("✅ REQ-5: CHANGELOG.md already has current [Unreleased] evidence")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            "✅ REQ-5: CHANGELOG.md already has current [Unreleased] evidence"
+        )  # codeql[py/clear-text-logging-sensitive-data]
 
     # REQ-6
     results["manifest_baseline"] = fix_manifest_baseline(
-        pr_number=pr_number, dry_run=dry_run,
+        pr_number=pr_number,
+        dry_run=dry_run,
     )
 
     # REQ-14
@@ -2152,18 +2158,24 @@ def auto_fix_all_missing(
         results["req14"] = fix_req14_agents_used(dry_run=dry_run)
     else:
         results["req14"] = False
-        print("✅ REQ-14: docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md already has Agents Used")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            "✅ REQ-14: docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md already has Agents Used"
+        )  # codeql[py/clear-text-logging-sensitive-data]
 
     # REQ-PDA — ensure a PDA entry exists for today (Pattern 30 dimension)
     results["pda_today"] = fix_pda_entry_today(
-        pr_number=pr_number, sha=sha, run_url=run_url, dry_run=dry_run,
+        pr_number=pr_number,
+        sha=sha,
+        run_url=run_url,
+        dry_run=dry_run,
     )
 
     # PR-DESC — Replace generic template / inject scorecard + follow-up prompt
     # (mandatory session-close gate, S294)
     if pr_number != "unknown":
         results["pr_description"] = update_pr_description(
-            pr_number=pr_number, dry_run=dry_run,
+            pr_number=pr_number,
+            dry_run=dry_run,
         )
     else:
         results["pr_description"] = False
@@ -2171,11 +2183,13 @@ def auto_fix_all_missing(
     # WEC — basic canonical restore
     if pr_number != "unknown":
         results["pr_body_wec"] = fix_pr_body_checkboxes(
-            pr_number=pr_number, dry_run=dry_run,
+            pr_number=pr_number,
+            dry_run=dry_run,
         )
         # Merge-required workflow activation (Copilot Session Startup Protocol)
         results["wec_workflow_activation"] = select_merge_required_workflows(
-            pr_number=pr_number, dry_run=dry_run,
+            pr_number=pr_number,
+            dry_run=dry_run,
         )
     else:
         results["pr_body_wec"] = False
@@ -2206,7 +2220,10 @@ def pre_conclusion_required_docs(
             sha=sha,
             run_url=run_url,
         )
-    if not _changelog_is_current(pr_number=pr_number, head_sha=sha) or not _changelog_has_unreleased():
+    if (
+        not _changelog_is_current(pr_number=pr_number, head_sha=sha)
+        or not _changelog_has_unreleased()
+    ):
         changelog_changed = fix_changelog(
             pr_number=pr_number,
             sha=sha,
@@ -2222,28 +2239,23 @@ def pre_conclusion_required_docs(
     if not req14_ok and direct_execution:
         fix_req14_agents_used(direct_execution=True)
 
-    pda_ready = False
-    if PDA_FILE.exists():
-        today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
-        recent_lines = PDA_FILE.read_text(encoding="utf-8", errors="replace").splitlines()[-30:]
-        pr_token = str(pr_number or "").strip()
-        pda_ready = any(
-            today in line
-            and (
-                pr_token.lower() in {"", "unknown"}
-                or re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", line, re.IGNORECASE)
-                or f'"pr_number": {pr_token}' in line
-                or f'"pr_number":{pr_token}' in line
-            )
-            for line in recent_lines
-        )
+    today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
+    pr_token = str(pr_number or "").strip()
+    pda_ready = any(
+        today in str(event.get("timestamp", ""))
+        and (pr_token.lower() in {"", "unknown"} or str(event.get("pr_number", "")) == pr_token)
+        for event in load_events(pr_token if pr_token not in {"", "unknown"} else None)
+    )
 
     return {
         "accountability_updated": accountability_changed,
         "changelog_updated": changelog_changed,
         "pda_updated": pda_changed,
-        "accountability_ready": _accountability_report_is_current(pr_number=pr_number, head_sha=sha),
-        "changelog_ready": _changelog_is_current(pr_number=pr_number, head_sha=sha) and _changelog_has_unreleased(),
+        "accountability_ready": _accountability_report_is_current(
+            pr_number=pr_number, head_sha=sha
+        ),
+        "changelog_ready": _changelog_is_current(pr_number=pr_number, head_sha=sha)
+        and _changelog_has_unreleased(),
         "pda_ready": pda_ready,
         "req14_ready": check_req14_agents_used(),
     }
@@ -2262,7 +2274,12 @@ def pre_push_required_docs(base_ref: str = "main") -> dict[str, object]:
         if base.returncode != 0:
             base_ref = "HEAD~1"
         rev = subprocess.run(
-            ["git", "rev-list", "--no-merges", f"{base_ref if base.returncode == 0 else 'HEAD~1'}..HEAD"],
+            [
+                "git",
+                "rev-list",
+                "--no-merges",
+                f"{base_ref if base.returncode == 0 else 'HEAD~1'}..HEAD",
+            ],
             cwd=REPO_ROOT,
             capture_output=True,
             text=True,
@@ -2309,6 +2326,7 @@ def pre_push_required_docs(base_ref: str = "main") -> dict[str, object]:
 # WEC Compliance Validation (Phase 3.1)
 # ---------------------------------------------------------------------------
 
+
 def validate_wec_compliance(
     pr_number: str,
     merge_target: str = "main",
@@ -2347,7 +2365,9 @@ def validate_wec_compliance(
                 "--json",
                 "body",
             ],
-            capture_output=True, text=True, check=True,
+            capture_output=True,
+            text=True,
+            check=True,
         )
         pr_data = json.loads(result.stdout)
         pr_body = (pr_data.get("body") or "").strip()
@@ -2397,9 +2417,7 @@ def validate_wec_compliance(
 
     # Step 5: Validate REQ-5 using current changelog evidence rather than a stale git-touch heuristic.
     if not _changelog_is_current() or not _changelog_has_unreleased():
-        issues.append(
-            "❌ REQ-5 violation: CHANGELOG.md missing current [Unreleased] evidence"
-        )
+        issues.append("❌ REQ-5 violation: CHANGELOG.md missing current [Unreleased] evidence")
 
     is_compliant = len(issues) == 0
     return is_compliant, issues, is_error
@@ -2422,7 +2440,9 @@ def check_wec_compliance(
     """
     is_compliant, issues, is_error = validate_wec_compliance(pr_number, merge_target)
 
-    print(f"\n📋 WEC Compliance Check — PR #{pr_number} (target: {merge_target})")  # codeql[py/clear-text-logging-sensitive-data]
+    print(
+        f"\n📋 WEC Compliance Check — PR #{pr_number} (target: {merge_target})"
+    )  # codeql[py/clear-text-logging-sensitive-data]
     print("=" * 70)  # codeql[py/clear-text-logging-sensitive-data]
 
     if is_error:
@@ -2431,13 +2451,21 @@ def check_wec_compliance(
             print(f"   {issue}")  # codeql[py/clear-text-logging-sensitive-data]
         if verbose:
             print("\n📖 Troubleshooting:")  # codeql[py/clear-text-logging-sensitive-data]
-            print("   - Verify PR number is correct")  # codeql[py/clear-text-logging-sensitive-data]
-            print("   - Verify GitHub API access (gh pr view)")  # codeql[py/clear-text-logging-sensitive-data]
-            print("   - Check GitHub CLI configuration")  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                "   - Verify PR number is correct"
+            )  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                "   - Verify GitHub API access (gh pr view)"
+            )  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                "   - Check GitHub CLI configuration"
+            )  # codeql[py/clear-text-logging-sensitive-data]
         return 2
     elif is_compliant:
         print("✅ WEC COMPLIANCE: PASSED")  # codeql[py/clear-text-logging-sensitive-data]
-        print("   All required workflows are checked and configured correctly.")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            "   All required workflows are checked and configured correctly."
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return 0
     else:
         print("❌ WEC COMPLIANCE: FAILED")  # codeql[py/clear-text-logging-sensitive-data]
@@ -2446,10 +2474,18 @@ def check_wec_compliance(
 
         if verbose:
             print("\n📖 Remediation steps:")  # codeql[py/clear-text-logging-sensitive-data]
-            print("   1. Ensure all required workflows are selected in WEC")  # codeql[py/clear-text-logging-sensitive-data]
-            print(f"   2. Run: python session_wrapup_autofix.py --select-merge-required --pr-number {pr_number}")  # codeql[py/clear-text-logging-sensitive-data]
-            print("   3. Update docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md (REQ-4)")  # codeql[py/clear-text-logging-sensitive-data]
-            print("   4. Update CHANGELOG.md with [Unreleased] section (REQ-5)")  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                "   1. Ensure all required workflows are selected in WEC"
+            )  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                f"   2. Run: python session_wrapup_autofix.py --select-merge-required --pr-number {pr_number}"
+            )  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                "   3. Update docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md (REQ-4)"
+            )  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                "   4. Update CHANGELOG.md with [Unreleased] section (REQ-5)"
+            )  # codeql[py/clear-text-logging-sensitive-data]
 
         return 1
 
@@ -2457,6 +2493,7 @@ def check_wec_compliance(
 # ---------------------------------------------------------------------------
 # Issue resolution verification helper
 # ---------------------------------------------------------------------------
+
 
 def _run_verify_issues(
     items: list[str],
@@ -2477,7 +2514,9 @@ def _run_verify_issues(
 
     spec = importlib.util.spec_from_file_location("verify_issue_resolution", script)
     if spec is None or spec.loader is None:
-        print("❌ Could not load verify_issue_resolution module", file=sys.stderr)  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            "❌ Could not load verify_issue_resolution module", file=sys.stderr
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return 2
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -2498,14 +2537,20 @@ def _run_verify_issues(
             # https://... URLs for disambiguation.
             urls.append(mod.build_url(owner, repo_name, "issue", item))
         else:
-            print(f"⚠  Cannot interpret '{item}' as issue number or URL — skipping", file=sys.stderr)  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                f"⚠  Cannot interpret '{item}' as issue number or URL — skipping", file=sys.stderr
+            )  # codeql[py/clear-text-logging-sensitive-data]
 
     if not urls:
-        print("❌ No valid issue/PR references to verify", file=sys.stderr)  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            "❌ No valid issue/PR references to verify", file=sys.stderr
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return 3
 
     if dry_run:
-        print("DRY-RUN: would verify:", *urls, sep="\n  ")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            "DRY-RUN: would verify:", *urls, sep="\n  "
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return 0
 
     results = mod.verify_all(urls)
@@ -2528,13 +2573,15 @@ def _run_verify_issues(
 
 
 def _session_evidence_path() -> Path:
-    """Return the canonical append-only evidence path used for compact loop records."""
+    """Return the legacy PDA compatibility path for evidence export consumers."""
     return REPO_ROOT / ".codex" / "aftermath" / "pda_iterations.jsonl"
 
 
 def _append_session_evidence(
     phase: str,
     *,
+    pr_number: str = "unknown",
+    head_sha: str = "",
     issue_summary: str = "",
     root_cause: str = "",
     files_changed: list[str] | None = None,
@@ -2548,31 +2595,23 @@ def _append_session_evidence(
     follow_up_required: bool = False,
     exit_code: int | None = None,
 ) -> int:
-    """Append a compact structured record to the repo's existing evidence log.
-
-    The repository already persists session evidence via ``.codex/aftermath/pda_iterations.jsonl``.
-    This helper keeps the loop machine-readable while using that canonical sink instead of creating a
-    separate state system or report tree.
-    """
-    evidence_path = _session_evidence_path()
-    evidence_path.parent.mkdir(parents=True, exist_ok=True)
-    if not evidence_path.exists():
-        evidence_path.touch()
-
+    """Seal a compact diagnose/validate/document/gate event."""
     files = [str(f).strip() for f in (files_changed or []) if str(f).strip()]
     commands_list = [str(c).strip() for c in (commands or []) if str(c).strip()]
     refs = [str(r).strip() for r in (evidence_refs or []) if str(r).strip()]
-
-    entry = {
-        "type": "session_loop",
-        "session_id": os.environ.get("CODEX_SESSION_ID") or "session-auto",
-        "timestamp": _now_iso(),
-        "branch": subprocess.run(
+    branch = (
+        subprocess.run(
             ["git", "branch", "--show-current"],
             capture_output=True,
             text=True,
             check=False,
-        ).stdout.strip() or "unknown",
+        ).stdout.strip()
+        or "unknown"
+    )
+    payload = {
+        "type": "session_loop",
+        "session_id": os.environ.get("CODEX_SESSION_ID") or "session-auto",
+        "branch": branch,
         "target_base": os.environ.get("CODEX_TARGET_BASE", "0D_base_"),
         "phase": phase,
         "issue_summary": issue_summary,
@@ -2588,43 +2627,40 @@ def _append_session_evidence(
         "follow_up_required": follow_up_required,
     }
     if exit_code is not None:
-        entry["exit_code"] = exit_code
+        payload["exit_code"] = exit_code
 
-    encoded = json.dumps(entry, sort_keys=True)
-    previous_lines: list[str] = []
-    if evidence_path.exists():
-        with evidence_path.open("r", encoding="utf-8") as handle:
-            for line in handle:
-                stripped = line.strip()
-                if stripped:
-                    previous_lines.append(stripped)
-                if len(previous_lines) > 30:
-                    previous_lines.pop(0)
-    for line in previous_lines:
-        try:
-            previous_entry = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if (
-            previous_entry.get("phase") == phase
-            and previous_entry.get("issue_summary") == issue_summary
-            and previous_entry.get("root_cause") == root_cause
-            and tuple(previous_entry.get("affected_files") or []) == tuple(files)
-            and tuple(previous_entry.get("commands") or []) == tuple(commands_list)
-            and previous_entry.get("status") == status
-            and tuple(previous_entry.get("evidence_refs") or []) == tuple(refs)
-            and previous_entry.get("doc_summary") == doc_summary
-            and previous_entry.get("gate_status") == gate_status
-            and previous_entry.get("final_decision") == final_decision
-            and previous_entry.get("wec_state") == wec_state
-            and bool(previous_entry.get("follow_up_required")) == bool(follow_up_required)
-        ):
-            print(f"✅ Session evidence already recorded for phase '{phase}'")
-            return 0
-
-    with evidence_path.open("a", encoding="utf-8") as handle:
-        handle.write(encoded + "\n")
-    print(f"✅ Appended {phase} evidence record to {evidence_path}")
+    event, created = seal_event(
+        repository="Aries-Serpent/_codex_",
+        pr_number=pr_number,
+        branch=branch,
+        base_sha="unknown",
+        head_sha=(head_sha if re.fullmatch(r"[0-9a-fA-F]{40}", str(head_sha or "")) else "unknown"),
+        kind=(
+            phase
+            if phase in {"diagnose", "validate", "document", "gate", "seal", "publish"}
+            else "closeout"
+        ),
+        outcome=(
+            status if status in {"pass", "fail", "blocked", "completed", "ready"} else "unknown"
+        ),
+        summary=json.dumps(payload, sort_keys=True),
+        actor="direct-execution",
+        session_id=str(payload["session_id"]),
+        validation={"phase": phase, "gate_status": gate_status},
+        mutation_flags={
+            "append_pda": False,
+            "append_accountability": False,
+            "append_changelog": False,
+        },
+    )
+    if pr_number != "unknown":
+        render_compatibility_views(pr_number)
+    else:
+        render_compatibility_views()
+    if created:
+        print(f"Sealed {phase} evidence event {event['event_id']}")
+    else:
+        print(f"Session evidence already sealed for phase '{phase}'; no change")
     return 0
 
 
@@ -2741,6 +2777,36 @@ def main(argv: list[str] | None = None) -> int:
         help="Show what would be changed without writing files",
     )
     parser.add_argument(
+        "--migrate-legacy-pda",
+        action="store_true",
+        default=False,
+        help="Seal legacy PDA JSONL rows into immutable session events",
+    )
+    parser.add_argument(
+        "--render-compatibility-views",
+        action="store_true",
+        default=False,
+        help="Render PDA/accountability/changelog compatibility views from sealed events",
+    )
+    parser.add_argument(
+        "--seal-session-event",
+        action="store_true",
+        default=False,
+        help="Seal one explicit canonical session event",
+    )
+    parser.add_argument("--event-kind", default="closeout", help="Explicit session event kind")
+    parser.add_argument("--event-summary", default="", help="Explicit session event summary")
+    parser.add_argument(
+        "--event-outcome", default="completed", help="Explicit session event outcome"
+    )
+    parser.add_argument("--event-session-id", default="", help="Optional explicit session ID")
+    parser.add_argument(
+        "--event-base-sha", default="unknown", help="Base SHA for explicit session event"
+    )
+    parser.add_argument(
+        "--event-branch", default="0D_base_", help="Branch for explicit session event"
+    )
+    parser.add_argument(
         "--check",
         action="store_true",
         default=False,
@@ -2827,7 +2893,7 @@ def main(argv: list[str] | None = None) -> int:
         "--record-diagnosis",
         action="store_true",
         default=False,
-        help="Append a compact diagnose record to the repo's canonical .codex/aftermath/pda_iterations.jsonl evidence log.",
+        help="Seal a compact diagnose record in the canonical immutable session event store.",
     )
     parser.add_argument(
         "--diagnosis-summary",
@@ -2849,7 +2915,7 @@ def main(argv: list[str] | None = None) -> int:
         "--record-validation",
         action="store_true",
         default=False,
-        help="Append a compact validate record to the repo's canonical session evidence log.",
+        help="Seal a compact validate record in the canonical immutable session event store.",
     )
     parser.add_argument(
         "--validation-command",
@@ -2878,7 +2944,7 @@ def main(argv: list[str] | None = None) -> int:
         "--finalize-session-summary",
         action="store_true",
         default=False,
-        help="Append a compact document+gate record for the session and optionally validate WEC compliance.",
+        help="Seal compact document+gate records and optionally validate WEC compliance.",
     )
     parser.add_argument(
         "--document-summary",
@@ -2913,16 +2979,20 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional path to export the evidence log as JSON. Useful for human review or downstream tooling.",
     )
 
-
     args = parser.parse_args(argv)
     if args.no_pr and args.pr_number != "unknown":
         parser.error("--no-pr cannot be combined with --pr-number")
     if args.direct_execution and args.agents_used:
         parser.error("--direct-execution cannot be combined with --agents-used")
-    if args.no_pr and any((
-        args.fix_pr_body, args.fix_all, args.update_pr_description,
-        args.activate_workflows, args.approve_runs,
-    )):
+    if args.no_pr and any(
+        (
+            args.fix_pr_body,
+            args.fix_all,
+            args.update_pr_description,
+            args.activate_workflows,
+            args.approve_runs,
+        )
+    ):
         parser.error("--no-pr cannot request PR mutations or workflow execution")
 
     # --print-wec-block: one-shot WEC generator for agents before report_progress
@@ -2936,6 +3006,55 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     sha = args.sha or _short_sha()
+
+    if getattr(args, "migrate_legacy_pda", False):
+        pr_filter = None if args.pr_number in {"", "unknown"} else args.pr_number
+        result = migrate_legacy_pda(pr_filter)
+        print(json.dumps(result, sort_keys=True))
+        return 0
+
+    if getattr(args, "render_compatibility_views", False):
+        pr_filter = None if args.pr_number in {"", "unknown"} else args.pr_number
+        result = render_compatibility_views(pr_filter)
+        print(json.dumps(result, sort_keys=True))
+        return 0
+
+    if getattr(args, "seal_session_event", False):
+        if not args.event_summary:
+            print("❌ --seal-session-event requires --event-summary", file=sys.stderr)
+            return 1
+        if args.pr_number == "unknown" and args.event_kind != "legacy-pda-migration":
+            print("❌ --seal-session-event requires --pr-number", file=sys.stderr)
+            return 1
+        if args.dry_run:
+            print("[dry-run] Would seal explicit session event")
+            return 0
+        event, created = seal_event(
+            repository="Aries-Serpent/_codex_",
+            pr_number=args.pr_number,
+            branch=args.event_branch,
+            base_sha=(
+                args.event_base_sha
+                if re.fullmatch(r"[0-9a-fA-F]{40}", str(args.event_base_sha or ""))
+                else "unknown"
+            ),
+            head_sha=(sha if re.fullmatch(r"[0-9a-fA-F]{40}", str(sha or "")) else "unknown"),
+            kind=args.event_kind,
+            outcome=args.event_outcome,
+            summary=args.event_summary,
+            actor="direct-execution",
+            session_id=args.event_session_id,
+            validation={"explicit_cli": True},
+            mutation_flags={
+                "append_pda": False,
+                "append_accountability": False,
+                "append_changelog": False,
+            },
+        )
+        pr_filter = None if args.pr_number in {"", "unknown"} else args.pr_number
+        views = render_compatibility_views(pr_filter)
+        print(json.dumps({"created": created, "event": event, "views": views}, sort_keys=True))
+        return 0
 
     if getattr(args, "pre_conclusion", False):
         conclusion_guard = pre_conclusion_required_docs(
@@ -2961,6 +3080,8 @@ def main(argv: list[str] | None = None) -> int:
     if getattr(args, "record_diagnosis", False):
         _append_session_evidence(
             "diagnose",
+            pr_number=args.pr_number,
+            head_sha=sha,
             issue_summary=args.diagnosis_summary,
             root_cause=args.diagnosis_root_cause,
             files_changed=args.diagnosis_files,
@@ -2971,6 +3092,8 @@ def main(argv: list[str] | None = None) -> int:
     if getattr(args, "record_validation", False):
         _append_session_evidence(
             "validate",
+            pr_number=args.pr_number,
+            head_sha=sha,
             commands=args.validation_command,
             status=args.validation_status,
             evidence_refs=args.validation_evidence,
@@ -2981,6 +3104,8 @@ def main(argv: list[str] | None = None) -> int:
     if getattr(args, "finalize_session_summary", False):
         _append_session_evidence(
             "document",
+            pr_number=args.pr_number,
+            head_sha=sha,
             doc_summary=args.document_summary,
             files_changed=args.document_files,
             status="finalized",
@@ -2991,6 +3116,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         _append_session_evidence(
             "gate",
+            pr_number=args.pr_number,
+            head_sha=sha,
             issue_summary="session gate",
             status=args.gate_status,
             gate_status=args.gate_status,
@@ -3007,24 +3134,22 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.session_evidence_output:
-        records = []
-        if _session_evidence_path().exists():
-            for line in _session_evidence_path().read_text(encoding="utf-8").splitlines():
-                if line.strip():
-                    try:
-                        records.append(json.loads(line))
-                    except json.JSONDecodeError:
-                        continue
+        pr_filter = None if args.pr_number in {"", "unknown"} else args.pr_number
+        records = load_events(pr_filter)
         out_path = Path(args.session_evidence_output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(json.dumps({"records": records}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        out_path.write_text(
+            json.dumps({"records": records}, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
         print(f"✅ Exported session evidence JSON to {out_path}")
         return 0
 
     # --check-wec-compliance (Phase 3.1): Validate WEC compliance
     if getattr(args, "check_wec_compliance", False):
         if args.pr_number == "unknown":
-            print("❌ --check-wec-compliance requires --pr-number", file=sys.stderr)  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                "❌ --check-wec-compliance requires --pr-number", file=sys.stderr
+            )  # codeql[py/clear-text-logging-sensitive-data]
             return 1
         merge_target = getattr(args, "merge_target", "main")
         return check_wec_compliance(
@@ -3038,15 +3163,19 @@ def main(argv: list[str] | None = None) -> int:
     # This must be called EVERY session, independent of REQ-4/5 status.
     if getattr(args, "update_pr_description", False):
         if args.pr_number == "unknown":
-            print("❌ --update-pr-description requires --pr-number", file=sys.stderr)  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                "❌ --update-pr-description requires --pr-number", file=sys.stderr
+            )  # codeql[py/clear-text-logging-sensitive-data]
             return 1
-        ok = update_pr_description(
-            pr_number=args.pr_number, dry_run=args.dry_run
-        )
+        ok = update_pr_description(pr_number=args.pr_number, dry_run=args.dry_run)
         if ok:
-            print(f"✅ PR #{args.pr_number}: scorecard + follow-up + WEC refreshed")  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                f"✅ PR #{args.pr_number}: scorecard + follow-up + WEC refreshed"
+            )  # codeql[py/clear-text-logging-sensitive-data]
             return 0
-        print(f"❌ PR #{args.pr_number}: mandatory description update failed", file=sys.stderr)  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"❌ PR #{args.pr_number}: mandatory description update failed", file=sys.stderr
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return 1
 
     # --fix-all delegates to auto_fix_all_missing() which covers every requirement
@@ -3060,20 +3189,24 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     fix_acct = args.fix_accountability
-    fix_cl   = args.fix_changelog
+    fix_cl = args.fix_changelog
     fix_mfst = args.fix_manifest
     fix_body = args.fix_pr_body
-    fix_wf   = getattr(args, "activate_workflows", False)
+    fix_wf = getattr(args, "activate_workflows", False)
 
     # --activate-workflows: Copilot Session Startup Protocol (standalone)
     if fix_wf and not args.fix_all:
         if args.pr_number == "unknown":
-            print("❌ --activate-workflows requires --pr-number", file=sys.stderr)  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                "❌ --activate-workflows requires --pr-number", file=sys.stderr
+            )  # codeql[py/clear-text-logging-sensitive-data]
             return 1
         # PLANSET-003: Run a full pre-session health sweep before arming workflows.
         # This ensures every coding agent session starts on a clean baseline —
         # eliminates the most common root cause of recurring Fast Validation failures.
-        print("🔄 PLANSET-003: Running pre-session health sweep...")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            "🔄 PLANSET-003: Running pre-session health sweep..."
+        )  # codeql[py/clear-text-logging-sensitive-data]
         _run_pre_session_health_sweep(dry_run=args.dry_run)
         # Self-heal readiness artifacts (REQ-4/REQ-5/PDA/WEC/scorecard) so the
         # follow-up command can resolve stale scorecard dimensions on current HEAD.
@@ -3086,21 +3219,26 @@ def main(argv: list[str] | None = None) -> int:
         # ALWAYS-ON: approve all pending action_required runs immediately.
         approve_pending_workflow_runs(pr_number=args.pr_number)
         ok = select_merge_required_workflows(
-            pr_number=args.pr_number, dry_run=args.dry_run,
+            pr_number=args.pr_number,
+            dry_run=args.dry_run,
         )
         return 0 if ok else 1
 
     # --approve-runs: approve all action_required workflow runs immediately
     if getattr(args, "approve_runs", False):
         if args.pr_number == "unknown":
-            print("❌ --approve-runs requires --pr-number", file=sys.stderr)  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                "❌ --approve-runs requires --pr-number", file=sys.stderr
+            )  # codeql[py/clear-text-logging-sensitive-data]
             return 1
         approve_pending_workflow_runs(pr_number=args.pr_number)
         return 0
 
     # --update-baseline: full baseline re-sync + action-version enforcement
     if getattr(args, "update_baseline", False):
-        print("🔄 --update-baseline: running full baseline + action-versions sync...")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            "🔄 --update-baseline: running full baseline + action-versions sync..."
+        )  # codeql[py/clear-text-logging-sensitive-data]
         errors = 0
 
         # 1. Sync tracked-file hashes in .secrets.baseline
@@ -3108,44 +3246,65 @@ def main(argv: list[str] | None = None) -> int:
         if sync_script.exists():
             r = subprocess.run(
                 [sys.executable, str(sync_script), "--fix"],
-                capture_output=False, text=True,
+                capture_output=False,
+                text=True,
             )
             if r.returncode != 0:
-                print(f"⚠  sync_tracked_files returned {r.returncode}")  # codeql[py/clear-text-logging-sensitive-data]
+                print(
+                    f"⚠  sync_tracked_files returned {r.returncode}"
+                )  # codeql[py/clear-text-logging-sensitive-data]
                 errors += 1
             else:
-                print("  ✅ sync_tracked_files: baseline hashes up-to-date")  # codeql[py/clear-text-logging-sensitive-data]
+                print(
+                    "  ✅ sync_tracked_files: baseline hashes up-to-date"
+                )  # codeql[py/clear-text-logging-sensitive-data]
         else:
-            print("⚠  sync_tracked_files.py not found — skipping")  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                "⚠  sync_tracked_files.py not found — skipping"
+            )  # codeql[py/clear-text-logging-sensitive-data]
 
         # 2. Enforce expected action versions across all workflow files
         enforce_script = REPO_ROOT / "scripts" / "ci" / "enforce_actions_versions.py"
         if enforce_script.exists():
             r2 = subprocess.run(
                 [sys.executable, str(enforce_script), "--fix"],
-                capture_output=False, text=True,
+                capture_output=False,
+                text=True,
             )
             if r2.returncode not in (0, 1):
-                print(f"⚠  enforce_actions_versions returned {r2.returncode}")  # codeql[py/clear-text-logging-sensitive-data]
+                print(
+                    f"⚠  enforce_actions_versions returned {r2.returncode}"
+                )  # codeql[py/clear-text-logging-sensitive-data]
                 errors += 1
             else:
-                print("  ✅ enforce_actions_versions: action pins verified/fixed")  # codeql[py/clear-text-logging-sensitive-data]
+                print(
+                    "  ✅ enforce_actions_versions: action pins verified/fixed"
+                )  # codeql[py/clear-text-logging-sensitive-data]
         else:
-            print("⚠  enforce_actions_versions.py not found — skipping")  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                "⚠  enforce_actions_versions.py not found — skipping"
+            )  # codeql[py/clear-text-logging-sensitive-data]
 
         # 3. Final verification pass
         if sync_script.exists():
             verify = subprocess.run(
                 [sys.executable, str(sync_script), "--check"],
-                capture_output=True, text=True,
+                capture_output=True,
+                text=True,
             )
             if verify.returncode != 0:
-                print("❌ Baseline still inconsistent after sync — manual intervention needed")  # codeql[py/clear-text-logging-sensitive-data]
+                print(
+                    "❌ Baseline still inconsistent after sync — manual intervention needed"
+                )  # codeql[py/clear-text-logging-sensitive-data]
                 errors += 1
             else:
-                print("  ✅ Final baseline verification: CLEAN")  # codeql[py/clear-text-logging-sensitive-data]
+                print(
+                    "  ✅ Final baseline verification: CLEAN"
+                )  # codeql[py/clear-text-logging-sensitive-data]
 
-        print(f"{'✅' if errors == 0 else '❌'} --update-baseline complete (errors={errors})")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            f"{'✅' if errors == 0 else '❌'} --update-baseline complete (errors={errors})"
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return 0 if errors == 0 else 1
 
     # --verify-issues: in-session issue/PR resolution gate
@@ -3154,21 +3313,33 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.check:
         if args.pr_number == "unknown":
-            print("Local/no-PR preparation: PR bookkeeping is not applicable; no files or PRs changed.")
+            print(
+                "Local/no-PR preparation: PR bookkeeping is not applicable; no files or PRs changed."
+            )
             return 0
         acct_ok = _accountability_report_is_current()
         cl_ok = _changelog_is_current() and _changelog_has_unreleased()
         mfst_ok = CODEX_MANIFEST.exists() and SECRETS_BASELINE.exists()
         if not acct_ok:
-            print(f"❌ REQ-4: {ACCOUNTABILITY_REPORT.relative_to(REPO_ROOT)} missing current session evidence")  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                f"❌ REQ-4: {ACCOUNTABILITY_REPORT.relative_to(REPO_ROOT)} missing current session evidence"
+            )  # codeql[py/clear-text-logging-sensitive-data]
         else:
-            print(f"✅ REQ-4: {ACCOUNTABILITY_REPORT.relative_to(REPO_ROOT)} OK")  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                f"✅ REQ-4: {ACCOUNTABILITY_REPORT.relative_to(REPO_ROOT)} OK"
+            )  # codeql[py/clear-text-logging-sensitive-data]
         if not cl_ok:
-            print(f"❌ REQ-5: {CHANGELOG.relative_to(REPO_ROOT)} missing current [Unreleased] evidence")  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                f"❌ REQ-5: {CHANGELOG.relative_to(REPO_ROOT)} missing current [Unreleased] evidence"
+            )  # codeql[py/clear-text-logging-sensitive-data]
         else:
-            print(f"✅ REQ-5: {CHANGELOG.relative_to(REPO_ROOT)} OK")  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                f"✅ REQ-5: {CHANGELOG.relative_to(REPO_ROOT)} OK"
+            )  # codeql[py/clear-text-logging-sensitive-data]
         if not mfst_ok:
-            print("⚠  REQ-6: CODEX_MANIFEST.json or .secrets.baseline missing")  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                "⚠  REQ-6: CODEX_MANIFEST.json or .secrets.baseline missing"
+            )  # codeql[py/clear-text-logging-sensitive-data]
 
         # REQ-14
         supplied = (
@@ -3177,8 +3348,7 @@ def main(argv: list[str] | None = None) -> int:
             else "\n".join(f"- `{identifier}`" for identifier in args.agents_used or [])
         )
         req14_ok = (
-            _validate_agent_attestation(supplied)[0]
-            if supplied else check_req14_agents_used()
+            _validate_agent_attestation(supplied)[0] if supplied else check_req14_agents_used()
         )
 
         if not req14_ok:
@@ -3187,7 +3357,9 @@ def main(argv: list[str] | None = None) -> int:
                 "missing actual agent identifiers or an explicit direct-execution declaration"
             )
         else:
-            print("✅ REQ-14: Actual agent IDs or explicit direct execution declared")  # codeql[py/clear-text-logging-sensitive-data]
+            print(
+                "✅ REQ-14: Actual agent IDs or explicit direct execution declared"
+            )  # codeql[py/clear-text-logging-sensitive-data]
 
         return 0 if (acct_ok and cl_ok and req14_ok) else 1
 
@@ -3196,18 +3368,22 @@ def main(argv: list[str] | None = None) -> int:
     # Default: auto-detect what needs fixing when no explicit flags given
     if not any([fix_acct, fix_cl, fix_mfst, fix_body, fix_req14]):
         if args.pr_number == "unknown":
-            print("Local/no-PR preparation: no automatic report, manifest or PR mutation requested.")
+            print(
+                "Local/no-PR preparation: no automatic report, manifest or PR mutation requested."
+            )
             return 0
         fix_acct = not _accountability_report_is_current()
         fix_cl = not _changelog_is_current() or not _changelog_has_unreleased()
-        fix_mfst = True   # always idempotent — cheap to check
+        fix_mfst = True  # always idempotent — cheap to check
         fix_body = args.pr_number != "unknown"
 
         req14_ok = check_req14_agents_used()
         fix_req14 = not req14_ok
 
     if not any([fix_acct, fix_cl, fix_mfst, fix_body, fix_req14]):
-        print("✅ All compliance gates already satisfied — nothing to fix.")  # codeql[py/clear-text-logging-sensitive-data]
+        print(
+            "✅ All compliance gates already satisfied — nothing to fix."
+        )  # codeql[py/clear-text-logging-sensitive-data]
         return 0
 
     errors = 0

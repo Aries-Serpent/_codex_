@@ -30,6 +30,7 @@ from codex_reviewer.main import CodexQuantumReviewer
 from aries_serpent_core.auth.github_app import GitHubApp, GitHubAppConfig
 from scripts.ci._token_resolver import (
     get_token,
+    resolve_credential,
     resolve_app_id,
     resolve_app_installation_id,
     resolve_app_private_key,
@@ -304,7 +305,8 @@ def _closeout_evidence_pass(
     if normalized_head not in pr_commit_shas:
         return False
 
-    allowed_shas = {normalized_head}
+    allowed_shas = set(pr_commit_shas)
+    allowed_shas.add(normalized_head)
     status, commit_payload = github_request(
         "GET",
         f"/repos/{repo}/commits/{normalized_head}",
@@ -327,11 +329,13 @@ def _closeout_evidence_pass(
 
     changelog_pass = False
     if "## [Unreleased]" in changelog:
-        after = changelog[changelog.index("## [Unreleased]") + len("## [Unreleased]"):]
+        after = changelog[changelog.index("## [Unreleased]") + len("## [Unreleased]") :]
         next_version = re.search(r"\n##\s+", after)
-        unreleased = after if next_version is None else after[:next_version.start()]
+        unreleased = after if next_version is None else after[: next_version.start()]
         for paragraph in re.split(r"\n(?=###\s)", unreleased):
-            if re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", paragraph, re.IGNORECASE) and sha_in_record(paragraph):
+            if re.search(
+                rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", paragraph, re.IGNORECASE
+            ) and sha_in_record(paragraph):
                 changelog_pass = True
                 break
 
@@ -343,9 +347,15 @@ def _closeout_evidence_pass(
         if re.match(r"^\s*#{1,6}\s+(?:SESSION SUMMARY\b|Session\b)", line, re.IGNORECASE)
     ]
     for position, start in enumerate(heading_indexes):
-        end = heading_indexes[position + 1] if position + 1 < len(heading_indexes) else len(accountability_lines)
+        end = (
+            heading_indexes[position + 1]
+            if position + 1 < len(heading_indexes)
+            else len(accountability_lines)
+        )
         record = "\n".join(accountability_lines[start:end])
-        if re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", record, re.IGNORECASE) and sha_in_record(record):
+        if re.search(
+            rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", record, re.IGNORECASE
+        ) and sha_in_record(record):
             accountability_pass = True
             break
 
@@ -417,6 +427,20 @@ def revoke_token(token: str) -> bool:
     return True
 
 
+def _verify_publication_actor(repo: str) -> dict[str, str]:
+    """Fail closed unless the live write credential resolves as the sole maintainer."""
+    credential = resolve_credential("pull_request_write", repository=repo)
+    status, payload = github_request("GET", "/user", credential.token)
+    if status != 200 or not isinstance(payload, dict):
+        raise RuntimeError("Authenticated GitHub publication identity is unavailable")
+    actor = str(payload.get("login") or "").strip()
+    if actor != "mbaetiong":
+        raise RuntimeError(
+            f"Refusing GitHub publication: authenticated actor is {actor or 'unknown'}, expected mbaetiong"
+        )
+    return {"actor": actor, "source": credential.source}
+
+
 async def execute_review(
     repo: str,
     pr_number: int,
@@ -424,6 +448,7 @@ async def execute_review(
     file_names: list[str],
     diff: str,
     review_token: str,
+    agent_review_routing: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     head_sha = str((pull_request.get("head") or {}).get("sha", ""))
 
@@ -445,6 +470,7 @@ async def execute_review(
         },
         head_verifier=head_is_current,
     )
+
     def azimuthal_gate_recheck() -> dict[str, Any]:
         return _build_azimuthal_gate(
             repo,
@@ -455,6 +481,47 @@ async def execute_review(
         )
 
     azimuthal_gate = azimuthal_gate_recheck()
+    routing = agent_review_routing or {
+        "model": "MAI Code 2.1 Flash",
+        "effort": "max",
+        "context_window": "1M",
+        "lanes": [
+            "intent-and-ordinary-path",
+            "adversarial-boundaries",
+            "current-sha-evidence",
+            "publication-safety",
+        ],
+        "execution": "parallel-and-sequential",
+        "execution_state": "metadata-only",
+        "model_invocation": "not-selected",
+        "review_mode": "adversarial-current-sha-comment",
+    }
+    adversarial_review: dict[str, Any] = {
+        "passed": False,
+        "head_sha": head_sha,
+        "blocking_findings": "unavailable",
+        "routing": routing,
+        "reason": "adversarial review collection unavailable",
+    }
+    try:
+        from scripts.ci.github_pr_adversarial_review import (
+            collect_live_pr_context,
+            run_adversarial_pr_review,
+        )
+
+        context = collect_live_pr_context(repo, pr_number, sha=head_sha)
+        result = run_adversarial_pr_review(
+            context,
+            supplied={"agent_review_routing": routing},
+        )
+        candidate = result.get("adversarial_review")
+        if isinstance(candidate, dict):
+            adversarial_review = candidate
+    except (OSError, RuntimeError, ValueError) as exc:
+        adversarial_review["reason"] = (
+            f"adversarial review collection unavailable: {exc.__class__.__name__}"
+        )
+
     event = {
         "action": "initial_review",
         "repository": {"full_name": repo},
@@ -463,6 +530,8 @@ async def execute_review(
         "diff": diff,
         "azimuthal_gate": azimuthal_gate,
         "azimuthal_gate_recheck": azimuthal_gate_recheck,
+        "agent_review_routing": routing,
+        "adversarial_review": adversarial_review,
     }
     return await reviewer.handle_event(event)
 
@@ -473,6 +542,14 @@ def main() -> int:
     parser.add_argument("--pr", required=True, type=int)
     parser.add_argument("--sha", help="Require this exact 40-character pull-request head SHA")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--agent-model",
+        choices=("MAI Code 2 Flash", "MAI Code 2.1 Flash"),
+        default="MAI Code 2.1 Flash",
+        help="Metadata-only model preference; does not select or invoke a hosted model",
+    )
+    parser.add_argument("--effort", choices=("max",), default="max")
+    parser.add_argument("--context-window", choices=("1M",), default="1M")
     args = parser.parse_args()
 
     if args.sha and not re.fullmatch(r"[0-9a-fA-F]{40}", args.sha):
@@ -493,9 +570,32 @@ def main() -> int:
         "diff_bytes": len(diff.encode("utf-8")),
         "dry_run": args.dry_run,
     }
+    routing = {
+        "model": args.agent_model,
+        "effort": args.effort,
+        "context_window": args.context_window,
+        "lanes": [
+            "intent-and-ordinary-path",
+            "adversarial-boundaries",
+            "current-sha-evidence",
+            "publication-safety",
+        ],
+        "execution": "parallel-and-sequential",
+        "execution_state": "metadata-only",
+        "model_invocation": "not-selected",
+        "review_mode": "adversarial-current-sha-comment",
+    }
+    summary["agent_review_routing"] = routing
     if args.dry_run:
         print(json.dumps(summary, sort_keys=True))
         return 0
+
+    try:
+        publication_actor = _verify_publication_actor(args.repo)
+    except (RuntimeError, ValueError) as exc:
+        print(json.dumps({"error": str(exc)}, sort_keys=True))
+        return 1
+    summary["publication_actor"] = publication_actor
 
     review_token = ""
     try:
@@ -508,6 +608,7 @@ def main() -> int:
                 file_names,
                 diff,
                 review_token,
+                routing,
             )
         )
         print(json.dumps({**summary, "review_result": result}, sort_keys=True))

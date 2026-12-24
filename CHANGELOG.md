@@ -2,6 +2,42 @@
 
 ## [Unreleased]
 
+### Fixed (baseline reindex closeout — PR #5964)
+- Applied the exact detect-secrets baseline cleanup at branch head `72d72e2c4e47cbc7e5ab17d2fb3e614fe9895284` [direct-execution]
+
+### Fixed (startup packet entropy normalization — PR #5964)
+- Replaced live startup SHA/fingerprint values with symbolic PR5964 compatibility IDs [direct-execution]
+
+### Fixed (live bot head merge reconciliation — PR #5964)
+- Normal-merged live bot head `71a056a72e1a858d4c8cdb0cf4d453f5cc74cc4f` into merge head `0416b82d8bbf095c7b618967ffc2644d26352be5` [direct-execution]
+
+### Fixed (Fast Validation baseline closeout — PR #5964)
+- Baselined the exact `.codex/aftermath/pda_iterations.jsonl` false-positive row for line 546 at final head `b6b4bc1f3035fb7eb78bd72a606af860bcad965e` [direct-execution]
+
+### Fixed (startup normalization — PR #5964)
+- Normalized startup packet head/fingerprint fields to symbolic compatibility IDs for exact-SHA review safety [direct-execution]
+
+### Fixed (baseline normalization — PR #5964)
+- Normalized `.secrets.baseline` line evidence for startup/PDA entropy fields while preserving source and closeout SHA evidence [direct-execution]
+
+### Fixed (startup/PDA normalization — PR #5964)
+- Normalized startup/PDA entropy fields and preserved full closeout evidence for normalization head `540ed5c8e7` [direct-execution]
+
+### Fixed (closeout SHA evidence — PR #5964)
+- Expanded closeout evidence to match every PR commit SHA, preserving exact-SHA parent/ancestor evidence in PR5964 closeout gates [direct-execution]
+
+### Fixed (reconciled merge exact-SHA closeout — PR #5964)
+- Bound reconciled branch evidence to merge head `df757afd20de34a51d04edd788c4209456847315` [direct-execution]
+
+### Fixed (review-remediation exact-SHA closeout — PR #5964)
+- Bound reconciliation remediation evidence to exact head `c262b1830b76b153504896ddf5b4ff33ac996afd` [direct-execution]
+
+### Fixed (exact-SHA closeout — PR #5964)
+- Bound sub-PR5964 closeout evidence to merge head `d8d62c559c7b78fbb7b5f05b390a323671438b01` [direct-execution]
+
+### Fixed (canonical closeout — PR #5958)
+- Canonical Agent Review/immutable closeout follow-up sealed at feature head `efd05544914b8ea6311cd931733de198534e2ee3` as event `evt-7d740fa608ef0e6017ce5ade` [direct-execution]
+
 ### Fixed (Fast Validation baseline closeout — PR #5965)
 - Baselined the exact `.codex/aftermath/pda_iterations.jsonl` false-positive row for line 545 at final head `a48fa95d1b37f611231b4ded3c5451e8fb8b492a` [direct-execution]
 
@@ -9,24 +45,7 @@
 - Normalized PR5965 live-PDA entropy fields at head `384ede11d74669ba31db35ec42256eafbee554f3` [direct-execution]
 
 ### Fixed (live exact-SHA closeout — PR #5965)
-- Bound live PR5965 closeout evidence to exact head `a5b1b6eab3c79f8ef199d456a9500e176ec4518b` [direct-execution]
-
-### Fixed (startup normalization — PR #5965)
-- Normalized startup packet head/fingerprint fields to symbolic compatibility IDs for exact-SHA review safety [direct-execution]
-
-### Fixed (live exact-SHA closeout — PR #5965)
 - Bound live PR5965 closeout evidence to exact head `c1a51e3e86ece4da0fa7547fb6f7191c2c2452a1` [direct-execution]
-
-### Fixed (PDA live entropy follow-up — PR #5965)
-- Bound the remaining live-PDA normalization commit to head `76e093172e3b297ae15d03590053b36e84087bae` [direct-execution]
-
-### Fixed (startup normalization — PR #5965)
-- Replaced live startup head/fingerprint entropy fields with symbolic IDs in the PR5965 branch [direct-execution]
-
-### Fixed (PDA live entropy fix — PR #5965)
-- Bound the live-PDA normalization commit to head `b61d7acef19d3bf2a3f0553b19d74f21ffc6c894` [direct-execution]
-
-- Normalized the live PDA row at exact fix head `98a9cbddb8` [direct-execution]
 
 ### Fixed (startup/PDA normalization — PR #5965)
 - Normalized startup/PDA entropy fields and preserved full closeout evidence for normalization head `cadbffd529` [direct-execution]
