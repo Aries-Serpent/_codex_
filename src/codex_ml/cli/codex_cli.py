@@ -26,7 +26,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -157,31 +157,37 @@ def _training_config_from_container(container: Mapping[str, object] | object) ->
             setattr(
                 cfg,
                 key,
-                OptimizerSettings(**{
-                    item_key: item_value
-                    for item_key, item_value in value.items()
-                    if hasattr(OptimizerSettings(), item_key)
-                }),
+                OptimizerSettings(
+                    **{
+                        item_key: item_value
+                        for item_key, item_value in value.items()
+                        if hasattr(OptimizerSettings(), item_key)
+                    }
+                ),
             )
         elif key == "scheduler" and isinstance(value, Mapping):
             setattr(
                 cfg,
                 key,
-                SchedulerSettings(**{
-                    item_key: item_value
-                    for item_key, item_value in value.items()
-                    if hasattr(SchedulerSettings(), item_key)
-                }),
+                SchedulerSettings(
+                    **{
+                        item_key: item_value
+                        for item_key, item_value in value.items()
+                        if hasattr(SchedulerSettings(), item_key)
+                    }
+                ),
             )
         elif key == "safety" and isinstance(value, Mapping):
             setattr(
                 cfg,
                 key,
-                SafetySettings(**{
-                    item_key: item_value
-                    for item_key, item_value in value.items()
-                    if hasattr(SafetySettings(), item_key)
-                }),
+                SafetySettings(
+                    **{
+                        item_key: item_value
+                        for item_key, item_value in value.items()
+                        if hasattr(SafetySettings(), item_key)
+                    }
+                ),
             )
         else:
             setattr(cfg, key, value)
@@ -563,20 +569,22 @@ def train(
             )
 
     if mlflow_run_name:
-        _update_path(
-            training_cfg,
-            "logging.mlflow_run_name",
-            mlflow_run_name,
-            allow_structured_override=True,
-        )
+        for target in (cfg_obj.training, training_cfg):
+            _update_path(
+                target,
+                "logging.mlflow_run_name",
+                mlflow_run_name,
+                allow_structured_override=True,
+            )
 
     if mlflow_experiment:
-        _update_path(
-            training_cfg,
-            "logging.mlflow_experiment",
-            mlflow_experiment,
-            allow_structured_override=True,
-        )
+        for target in (cfg_obj.training, training_cfg):
+            _update_path(
+                target,
+                "logging.mlflow_experiment",
+                mlflow_experiment,
+                allow_structured_override=True,
+            )
 
     if resume_from:
         _update_path(cfg_obj.training, "resume_from", resume_from, allow_structured_override=True)
@@ -592,6 +600,18 @@ def train(
     effective_training = OmegaConf.to_container(training_cfg, resolve=True)
     if not isinstance(effective_training, dict):
         effective_training = dict(effective_training)
+
+    nested_override_keys: set[str] = set()
+    for override in overrides:
+        clean_override = override.lstrip("+~")
+        dotted_key = clean_override.split("=", 1)[0]
+        if dotted_key.startswith("training."):
+            nested_override_keys.add(dotted_key.split(".", 1)[1])
+
+    if seed is not None:
+        nested_override_keys.add("seed")
+    if mlflow_toggle is not None or mlflow_tracking_uri or mlflow_run_name or mlflow_experiment:
+        nested_override_keys.add("logging")
 
     root_container = OmegaConf.to_container(raw_cfg, resolve=True)
     if isinstance(root_container, dict):
@@ -613,13 +633,25 @@ def train(
             "lora_dropout",
             "logging",
         ):
-            if key in root_container:
+            if key in root_container and key not in nested_override_keys:
                 effective_training[key] = root_container[key]
 
     if "output_dir" in effective_training:
         cfg_obj.training.output_dir = str(effective_training["output_dir"])
     if "dataset" in effective_training:
         cfg_obj.training.dataset = dict(effective_training["dataset"])
+
+    for key in (
+        "seed",
+        "model",
+        "learning_rate",
+        "batch_size",
+        "max_epochs",
+        "gradient_accumulation",
+        "warmup_steps",
+    ):
+        if key in effective_training:
+            setattr(cfg_obj.training, key, effective_training[key])
 
     try:
         with metrics_logger if metrics_logger else nullcontext():
@@ -679,36 +711,70 @@ def resume(
         raise click.ClickException(str(exc)) from exc
 
     training_cfg = getattr(raw_cfg, "training", raw_cfg)
-    _update_path(training_cfg, "resume_from", checkpoint, allow_structured_override=True)
+    for target in (cfg_obj.training, training_cfg):
+        _update_path(target, "resume_from", checkpoint, allow_structured_override=True)
 
     if mlflow_toggle is not None:
-        _update_path(
-            training_cfg, "logging.mlflow_enable", mlflow_toggle, allow_structured_override=True
-        )
-        _update_path(training_cfg, "mlflow_enable", mlflow_toggle, allow_structured_override=True)
+        for target in (cfg_obj.training, training_cfg):
+            _update_path(
+                target,
+                "logging.mlflow_enable",
+                mlflow_toggle,
+                allow_structured_override=True,
+            )
+            _update_path(
+                target,
+                "mlflow_enable",
+                mlflow_toggle,
+                allow_structured_override=True,
+            )
     if mlflow_tracking_uri:
-        _update_path(
-            training_cfg,
-            "logging.mlflow_tracking_uri",
-            mlflow_tracking_uri,
-            allow_structured_override=True,
-        )
-        _update_path(
-            training_cfg, "mlflow_tracking_uri", mlflow_tracking_uri, allow_structured_override=True
-        )
+        for target in (cfg_obj.training, training_cfg):
+            _update_path(
+                target,
+                "logging.mlflow_tracking_uri",
+                mlflow_tracking_uri,
+                allow_structured_override=True,
+            )
+            _update_path(
+                target,
+                "mlflow_tracking_uri",
+                mlflow_tracking_uri,
+                allow_structured_override=True,
+            )
     if mlflow_run_name:
-        _update_path(
-            training_cfg, "logging.mlflow_run_name", mlflow_run_name, allow_structured_override=True
-        )
+        for target in (cfg_obj.training, training_cfg):
+            _update_path(
+                target,
+                "logging.mlflow_run_name",
+                mlflow_run_name,
+                allow_structured_override=True,
+            )
     if mlflow_experiment:
-        _update_path(
-            training_cfg,
-            "logging.mlflow_experiment",
-            mlflow_experiment,
-            allow_structured_override=True,
-        )
+        for target in (cfg_obj.training, training_cfg):
+            _update_path(
+                target,
+                "logging.mlflow_experiment",
+                mlflow_experiment,
+                allow_structured_override=True,
+            )
+
+    if isinstance(training_cfg, Mapping):
+        effective_training = dict(training_cfg)
+    elif isinstance(training_cfg, (DictConfig, ListConfig)):
+        container = OmegaConf.to_container(training_cfg, resolve=True)
+        effective_training = container if isinstance(container, dict) else {}
+    elif hasattr(training_cfg, "__dict__"):
+        effective_training = {
+            key: value for key, value in vars(training_cfg).items() if not key.startswith("_")
+        }
+    else:
+        effective_training = {}
+    effective_training["resume_from"] = checkpoint
+    runtime_config = _training_config_from_container(effective_training)
+
     try:
-        run_functional_training(config=training_cfg, resume=True)
+        run_functional_training(config=runtime_config, resume=True)
         provenance_dir = Path(cfg_obj.training.output_dir) / "provenance"
         _emit_provenance_summary(provenance_dir)
         click.echo(f"resumed training from {checkpoint}")

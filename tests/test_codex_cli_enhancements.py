@@ -274,6 +274,22 @@ class TestTrainCommand:
         assert result.exit_code == 0, result.output
         assert _training_cfg_seen(mock_training)["batch_size"] == 64
 
+    def test_root_training_value_overrides_materialized_default(
+        self, cli_runner, sample_training_config, mock_training
+    ):
+        """Explicit root training values take precedence over nested defaults."""
+        sample_training_config.write_text(
+            "model:\n  name: test_model\n  hidden_size: 256\n"
+            "max_epochs: 2\n"
+            "training:\n  learning_rate: 0.001\n  batch_size: 32\n  max_epochs: 5\n"
+        )
+        result = cli_runner.invoke(
+            codex,
+            ["train", "--config", str(sample_training_config)],
+        )
+        assert result.exit_code == 0, result.output
+        assert _training_cfg_seen(mock_training)["max_epochs"] == 2
+
     def test_train_with_seed(self, cli_runner, sample_training_config, mock_training):
         """Test train with random seed override."""
         result = cli_runner.invoke(
