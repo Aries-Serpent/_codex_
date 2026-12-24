@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-18T06:01:48Z",
+  "generated_at": "2026-12-23T06:45:15Z",
   "agents": [
     {
       "name": "m365-copilot-agent-maintainer",
@@ -855,7 +855,7 @@
     },
     {
       "name": "copilot-setup-steps",
-      "enforcement_tier": "PARTIAL",
+      "enforcement_tier": "GROUNDED",
       "has_concurrency": true
     },
     {
@@ -1409,5 +1409,5 @@
     "transition_active": true
   },
   "violation_rate_30d": 0.0,
-  "integrity_sha256": "29124bcba94fc0e3e13a14234a9ae2e28df836c7306de62a7e502a059210f007"
+  "integrity_sha256": "3db81c2428239a076e46245c83830da3321786c9741180b0413f0b1893b07a77"
 }

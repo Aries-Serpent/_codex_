@@ -2,6 +2,72 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5955)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5955 (SHA `61f4fd46d4f3e4e63c61d23779cbd574e92297de`) at 2026-12-24T02:27:12Z [auto-generated]
+
+### Fixed (auto-update — PR #5950)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5950 (SHA `ddec55e79fbdf5623cbf36bfdc4fe8925cd98eca`) at 2026-12-24T01:31Z [live-head closeout]
+
+### Fixed (auto-update — PR #5949)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5949 (SHA `6015ee609545f483c58a07e14b539279a8f814c1`) at 2026-12-19T08:34:13Z [auto-generated]
+- Fixed setup branch-status unknown handling and preserved merge-tree diagnostics in PR #5949 [direct-execution]
+- Bound PR #5949 live closeout evidence to merge head `7d5e52034dd1df76af5a14251387ed534a08a5c6` [direct-execution]
+- Fixed setup branch-status comparison to fail closed on unavailable refs and preserve the merge-tree conflict pre-check [direct-execution]
+
+### Fixed (auto-update — PR #5948)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5948 (SHA `eb98d4bb179243a79a59aadb24506a4babe1b743`) at 2026-12-19T07:49:31Z [auto-generated]
+
+### Fixed (auto-update — PR #5947)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5947 (SHA `60fce611e2166202590d40960a82b9b9bd4e1659`) at 2026-12-19T07:21:30Z [auto-generated]
+
+### Fixed (PR5946 live rebind PDA remediation)
+- Removed the duplicate mismatched PR5939 PDA row and synchronized final main→0D rebind evidence for exact SHA `3952e25e418c9670cc35d0adebc1c6cf5d72cb35` [direct-execution]
+
+### Fixed (auto-update — PR #5946)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5946 (SHA `8b1bacde270d81406549f5f2510c53ab0c8b8cd0`) at 2026-12-19T06:17:32Z [auto-generated]
+
+### Fixed (PR5945 exact-head closeout — live manifest update)
+- Bound PR5945 exact closeout evidence to live head `5d499b0da5397ddc777901a43bd2ef90c9a2c900` after the manifest-only `[skip ci]` commit, preserving P1/P2/P3 remediation ancestry [direct-execution]
+
+### Fixed (auto-update — PR #5945)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5945 (SHA `2121fc34009cbc93ab0b25b4912be48b246da64c`) at 2026-12-19T05:28:49Z [auto-generated]
+
+### Fixed (PR5945 P1/P2/P3 test fixture follow-up)
+- Added direct live-recheck non-dict coverage, PR-specific parent-SHA closeout tests, and unrelated-SHA rejection for PR5945 parent `2121fc34009cbc93ab0b25b4912be48b246da64c` [direct-execution]
+
+### Fixed (PR5943 P1/P2/P3 reviewer remediation)
+- Bound live azimuthal recheck publication to valid dict-only output and exact live-or-parent closeout SHA evidence; added direct Git Blob response coverage for `6015ee609545f483c58a07e14b539279a8f814c1` [direct-execution]
+- Bound final live PR5943 closeout evidence to 0D/main rebind head `1ecb3e820bf86489e20a1410255894534cc9bfc2` [direct-execution]
+- Bound live PR5955 sub-PR closeout evidence to head `61f4fd46d4f3e4e63c61d23779cbd574e92297de` [direct-execution]
+
+### Fixed (auto-update — PR #5944)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5944 (SHA `9296c731af124164ad8665f82048c2cc093ceb52`) at 2026-12-19T04:55:15Z [auto-generated]
+
+### Fixed (auto-update — PR #5943)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5943 (SHA `d280e7f8bb3e28a0c93510f01a46482df2b2ef95`) at 2026-12-19T04:52:36Z [auto-generated]
+
+### Fixed (azimuthal live recheck and exact-SHA binding — PR #5942)
+- Bound live `_post_review` publication to a fresh azimuthal recheck and required exact PR-commit SHA evidence in closeout/PDA data for `043c3b6a76d545857ca30172f702388d80f8394b` [direct-execution]
+
+### Fixed (azimuthal closeout empty-content fallback — PR #5942)
+- Fixed the live large-file closeout reader to treat empty Contents API content as a blob fallback signal, validated against exact PR5942 evidence and 22/22 reviewer integrity tests [direct-execution]
+
+### Fixed (azimuthal closeout blob fallback — PR #5942)
+- Fixed exact-head Git Blob reads for large accountability files, added a focused regression test, and retained 22/22 reviewer-integrity tests passing [direct-execution]
+
+### Fixed (resumed exact closeout — PR #5942)
+- Resumed PR #5942 from exact head `7cb5be89cdc4c5517835d0c579f747c1c4a98c1c`, refreshed live authority/startup context, and left 53/53 required checks green with no unresolved threads [direct-execution]
+
+### Fixed (direct closeout — PR #5942)
+- Refreshed final closeout state and enforced azimuthal/rubber-duck/adversarial exact-SHA approval gates for PR #5942 [direct-execution]
+- Fixed exact-head closeout reads for files over the GitHub contents inline-content limit by falling back to the Git Blob API [direct-execution]
+- Refreshed startup-packet secret-baseline evidence for exact head `16350b1071f008b9a14136e178f866862ad15833` [direct-execution]
+- Refreshed the startup-packet secret baseline after the reconciled 0D/live-main merge for PR #5942 [direct-execution]
+- Updated exact startup-packet hashes for workflow-trigger head `a9092991c92c4cb1e569cd7caf09edc06c9fca76` [direct-execution]
+- Cleared the startup-packet detect-secrets recurrence for PR5942 head `3b6f9502b1b1e969686fbbb03d5f517b77fc3f58` [direct-execution]
+- Triggered exact-SHA PR5942 CI reattachment for live startup commit `633d245e2b9d66b0983ba4120a1d608efa5d3d75` [direct-execution]
+- Stabilized startup-packet baseline hashes at live head `84f8af4870e8f40167a32eba892fa76021c62b9c` [direct-execution]
+
 ### Fixed (auto-update — PR #5941)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5941 (SHA `f58351c10b4bb9bc75350b7af4aec3729d873c43`) at 2026-12-18T23:00:34Z [auto-generated]
 

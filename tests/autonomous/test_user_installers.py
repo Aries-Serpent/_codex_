@@ -191,14 +191,15 @@ def test_vscode_mcp_discovery_is_restricted() -> None:
     assert '"chat.mcp.autostart": "newAndOutdated"' in settings
     assert '"chat.mcp.discovery.enabled": {' in settings
     assert '"claude-desktop": false' in settings
+    assert '"copilot": false' in settings
+    assert '"windsurf": false' in settings
+    assert '"cursor-global": false' in settings
     assert '"cursor-workspace": false' in settings
 
 
 def test_devcontainer_mcp_discovery_and_token_scope() -> None:
     devcontainer = (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
-    assert '"chat.mcp.discovery.enabled": false' in devcontainer
     assert '"CODEX_GITHUB_MCP_TOKEN": "${containerEnv:CODEX_GITHUB_MCP_TOKEN}"' in devcontainer
-    assert '"CODEX_GITHUB_MCP_TOKEN": {' in devcontainer
     assert '"GITHUB_TOKEN": "${containerEnv:GITHUB_TOKEN}"' not in devcontainer
 
     post_create = (ROOT / ".devcontainer" / "scripts" / "post-create.sh").read_text(

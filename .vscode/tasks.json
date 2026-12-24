@@ -267,6 +267,16 @@
       "problemMatcher": []
     },
     {
+      "label": "Codex: MCP server recheck",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/autonomous/codespace_runtime_setup.py",
+        "--json"
+      ],
+      "problemMatcher": []
+    },
+    {
       "label": "Codex: keepalive start",
       "type": "process",
       "command": "${workspaceFolder}/.venv/bin/python",
