@@ -8,6 +8,9 @@
 ### Fixed (live exact-SHA closeout — PR #5965)
 - Bound live PR5965 closeout evidence to exact head `a5b1b6eab3c79f8ef199d456a9500e176ec4518b` [direct-execution]
 
+### Fixed (startup normalization — PR #5965)
+- Normalized startup packet head/fingerprint fields to symbolic compatibility IDs for exact-SHA review safety [direct-execution]
+
 ### Fixed (PDA live entropy fix — PR #5965)
 - Normalized the live PDA row at exact fix head `98a9cbddb8` [direct-execution]
 
