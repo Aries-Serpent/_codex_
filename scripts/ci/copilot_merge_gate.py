@@ -239,18 +239,18 @@ def _is_observation_only_check(name: str) -> bool:
     )
 
 
-def _check_sort_key(check: Mapping[str, Any]) -> tuple[str, int]:
-    timestamp = ""
-    for key in ("completed_at", "updated_at", "started_at", "created_at"):
-        value = check.get(key)
-        if isinstance(value, str) and value.strip():
-            timestamp = value.strip()
-            break
+def _check_sort_key(check: Mapping[str, Any]) -> tuple[int, str]:
     try:
         check_id = int(check.get("id", 0))
     except (TypeError, ValueError):
         check_id = 0
-    return timestamp, check_id
+    timestamp = ""
+    for key in ("created_at", "started_at", "updated_at", "completed_at"):
+        value = check.get(key)
+        if isinstance(value, str) and value.strip():
+            timestamp = value.strip()
+            break
+    return check_id, timestamp
 
 
 def _normalize_rollup(check_rollup: object) -> list[Mapping[str, Any]]:
@@ -313,31 +313,40 @@ def check_required_checks(
             continue
         normalized_name = name.lower()
         existing = by_name.get(normalized_name)
-        if existing is None or _check_sort_key(check_item) >= _check_sort_key(existing):
+        if existing is None:
+            by_name[normalized_name] = check_item
+            continue
+        item_pending = str(check_item.get("status") or "").strip().upper() in {
+            "QUEUED",
+            "IN_PROGRESS",
+            "WAITING",
+            "PENDING",
+            "REQUESTED",
+        }
+        existing_pending = str(existing.get("status") or "").strip().upper() in {
+            "QUEUED",
+            "IN_PROGRESS",
+            "WAITING",
+            "PENDING",
+            "REQUESTED",
+        }
+        if item_pending and not existing_pending:
+            by_name[normalized_name] = check_item
+        elif item_pending == existing_pending and _check_sort_key(check_item) >= _check_sort_key(
+            existing
+        ):
             by_name[normalized_name] = check_item
 
     if not names:
         names = [name for name in by_name if not _is_observation_only_check(name)]
     if not names:
-        if not checks:
-            return {
-                "pass": False,
-                "passed": 0,
-                "pending": 0,
-                "failed": 0,
-                "missing": [],
-                "reason": "required-check evidence unavailable",
-            }
-        names = []
         return {
-            "pass": True,
+            "pass": False,
             "passed": 0,
             "pending": 0,
             "failed": 0,
             "missing": [],
-            "failures": [],
-            "required": [],
-            "reason": "no blocking required checks remain",
+            "reason": "required-check evidence unavailable",
         }
 
     passed = 0
@@ -520,11 +529,21 @@ def check_sub_pr_promotion_readiness(
 
     if not normalized_mode:
         if base_ref == "0D_base_" and head_ref.startswith(
-            ("copilot/sub-pr-", "copilot/session-", "copilot/")
+            (
+                "copilot/sub-pr-",
+                "copilot/session-",
+                "copilot/",
+                "dependabot/pip/",
+                "dependabot/npm_and_yarn/",
+            )
         ):
             normalized_mode = "sub_pr"
         elif base_ref == "main" and head_ref == "0D_base_":
             normalized_mode = "promotion"
+        elif base_ref == "main" and head_ref.startswith(
+            ("copilot/", "dependabot/pip/", "dependabot/npm_and_yarn/")
+        ):
+            normalized_mode = "direct"
 
     draft = pr.get("draft") is True
     head_owner = _pr_head_owner(pr)
@@ -547,12 +566,27 @@ def check_sub_pr_promotion_readiness(
 
     if normalized_mode in {"sub_pr", "sub-pr", "subpr"}:
         ready = base_ref == "0D_base_" and head_ref.startswith(
-            ("copilot/sub-pr-", "copilot/session-", "copilot/")
+            (
+                "copilot/sub-pr-",
+                "copilot/session-",
+                "copilot/",
+                "dependabot/pip/",
+                "dependabot/npm_and_yarn/",
+            )
         )
         reason = (
             "sub-PR targets 0D_base_ with a Copilot branch"
             if ready
             else ("sub-PR requires base=0D_base_ and a copilot/ head branch")
+        )
+    elif normalized_mode in {"direct", "direct_feature", "direct_pr"}:
+        ready = base_ref == "main" and head_ref.startswith(
+            ("copilot/", "dependabot/pip/", "dependabot/npm_and_yarn/")
+        )
+        reason = (
+            "direct feature PR targets main with an authorized branch"
+            if ready
+            else ("direct feature PR requires base=main and an authorized head branch")
         )
     elif normalized_mode in {"promotion", "promote"}:
         ready = base_ref == "main" and head_ref == "0D_base_"

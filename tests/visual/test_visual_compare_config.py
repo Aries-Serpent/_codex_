@@ -46,7 +46,7 @@ def test_visual_compare_config_uses_template_threshold(tmp_path):
     code = subprocess.call(
         [
             sys.executable,
-            "tools/visual_compare_config.py",
+            "src/tools/visual_compare_config.py",
             "--config",
             str(cfgp),
             "--template",

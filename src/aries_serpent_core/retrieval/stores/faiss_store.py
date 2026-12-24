@@ -431,6 +431,7 @@ class FAISSStore(VectorStore):
             results.append(
                 {
                     "id": vid,
+                    "document": doc,
                     "score": cosine_similarity,
                     "metadata": doc,
                     "distance": float(dist),

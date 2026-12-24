@@ -120,7 +120,7 @@ fastapi==0.136.1 ; python_full_version < '3.13' and sys_platform == 'linux'
     # via
     #   codex-ml
     #   ray
-filelock==3.29.0 ; python_full_version < '3.13' and sys_platform == 'linux'
+filelock==4.3.0 ; python_full_version < '3.13' and sys_platform == 'linux'
     # via
     #   codex-ml
     #   datasets

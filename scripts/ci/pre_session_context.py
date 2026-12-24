@@ -48,24 +48,31 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+try:
+    from scripts.ci._token_resolver import TokenResolutionError, resolve_credential
+except ImportError:  # pragma: no cover - supports direct script execution
+    from _token_resolver import TokenResolutionError, resolve_credential
+
 logger = logging.getLogger(__name__)
 
 _OWNER = "Aries-Serpent"
 _REPO = "_codex_"
-_MAX_LOG_LINES = 60          # lines of CI log to include per failing job
-_MAX_BLOCKING_BODY = 200     # chars of comment body to preview
+_MAX_LOG_LINES = 60  # lines of CI log to include per failing job
+_MAX_BLOCKING_BODY = 200  # chars of comment body to preview
 _ETA_THRESHOLD_MINUTES = 40  # flag in-progress runs completing soon
 
 # ---------------------------------------------------------------------------
 # Shared GitHub helpers
 # ---------------------------------------------------------------------------
 
+
 def _token() -> str:
-    for var in ("GH_TOKEN", "GITHUB_TOKEN", "CODEX_MASTER_KEY", "CODEX_BACKUP_KEY"):
-        val = os.environ.get(var, "")
-        if val:
-            return val
-    return ""
+    """Resolve a credential through the repository's canonical hierarchy."""
+    try:
+        credential = resolve_credential("read")
+    except (TokenResolutionError, ValueError):
+        return ""
+    return credential.token
 
 
 def _api_get(path: str, token: str, base: str = "https://api.github.com") -> Any | None:
@@ -120,6 +127,7 @@ def _api_get_all(path: str, token: str) -> list[Any]:
 # ---------------------------------------------------------------------------
 # § A — Workflow / Check-Run Status
 # ---------------------------------------------------------------------------
+
 
 def _fetch_check_runs(owner: str, repo: str, sha: str, token: str) -> list[dict]:
     runs: list[dict] = []
@@ -197,9 +205,7 @@ def section_a_workflow_status(
         url = run.get("html_url", "")
         run_id = run.get("id", "")
 
-        if status == "completed" and conclusion not in (
-            "success", "neutral", "skipped"
-        ):
+        if status == "completed" and conclusion not in ("success", "neutral", "skipped"):
             failing.append({"name": name, "conclusion": conclusion, "url": url, "id": run_id})
 
         elif status in ("in_progress", "queued", "waiting", "requested"):
@@ -209,8 +215,7 @@ def section_a_workflow_status(
                 token,
             )
             history = [
-                r for r in (history_data or {}).get("workflow_runs", [])
-                if r.get("name") == name
+                r for r in (history_data or {}).get("workflow_runs", []) if r.get("name") == name
             ]
             median = _median_s(history)
             eta = _eta_str(run, median)
@@ -221,8 +226,12 @@ def section_a_workflow_status(
                 except ValueError:
                     logger.debug("Suppressed exception in handler", exc_info=True)
             entry = {
-                "name": name, "status": status, "url": url,
-                "id": run_id, "eta": eta, "eta_minutes": eta_mins,
+                "name": name,
+                "status": status,
+                "url": url,
+                "id": run_id,
+                "eta": eta,
+                "eta_minutes": eta_mins,
             }
             in_prog.append(entry)
             if eta_mins is not None and eta_mins < _ETA_THRESHOLD_MINUTES:
@@ -242,8 +251,7 @@ def section_a_workflow_status(
             ]
             for i, f in enumerate(failing, 1):
                 lines.append(
-                    f"| {i} | `{f['name']}` | `{f['conclusion']}` "
-                    f"| [#{f['id']}]({f['url']}) |"
+                    f"| {i} | `{f['name']}` | `{f['conclusion']}` " f"| [#{f['id']}]({f['url']}) |"
                 )
             lines.append("")
 
@@ -257,9 +265,7 @@ def section_a_workflow_status(
             ]
             for ip in in_prog:
                 flag = "🔔 YES — re-scan after fix" if ip in monitor else "—"
-                lines.append(
-                    f"| `{ip['name']}` | {ip['status']} | {ip['eta']} | {flag} |"
-                )
+                lines.append(f"| `{ip['name']}` | {ip['status']} | {ip['eta']} | {flag} |")
             lines.append("")
 
     return "\n".join(lines), failing, in_prog
@@ -302,9 +308,7 @@ _SKIP_TEXT_PATTERNS = (
 )
 
 
-def section_b_blocking_comments(
-    pr_number: int, repo: str, token: str
-) -> tuple[str, list[dict]]:
+def section_b_blocking_comments(pr_number: int, repo: str, token: str) -> tuple[str, list[dict]]:
     """Return (markdown_section, blocking_list)."""
     issue_comments = _api_get_all(f"/repos/{repo}/issues/{pr_number}/comments", token)
     review_comments = _api_get_all(f"/repos/{repo}/pulls/{pr_number}/comments", token)
@@ -338,7 +342,7 @@ def section_b_blocking_comments(
             login = (c.get("user") or {}).get("login", "")
             if login in _COPILOT_AGENTS:
                 continue
-            body_raw = (c.get("body") or "")
+            body_raw = c.get("body") or ""
             body_start = body_raw.lstrip()[:80]
             if any(body_start.startswith(m) for m in _SKIP_BODY_MARKERS):
                 continue
@@ -350,14 +354,16 @@ def section_b_blocking_comments(
             cid = c.get("id")
             if _addressed(ts, cid if ctype == "review" else None):
                 continue
-            blocking.append({
-                "id": cid,
-                "author": login,
-                "type": ctype,
-                "url": c.get("html_url", ""),
-                "created_at": ts,
-                "preview": body_raw[:_MAX_BLOCKING_BODY].replace("\n", " "),
-            })
+            blocking.append(
+                {
+                    "id": cid,
+                    "author": login,
+                    "type": ctype,
+                    "url": c.get("html_url", ""),
+                    "created_at": ts,
+                    "preview": body_raw[:_MAX_BLOCKING_BODY].replace("\n", " "),
+                }
+            )
 
     _scan(issue_comments, "issue_comment")
     _scan(review_comments, "review_comment")
@@ -395,14 +401,12 @@ def section_b_blocking_comments(
 # § C — CI Log Snippets
 # ---------------------------------------------------------------------------
 
+
 def _get_failing_jobs(owner: str, repo: str, run_id: int | str, token: str) -> list[dict]:
     data = _api_get(f"/repos/{owner}/{repo}/actions/runs/{run_id}/jobs", token)
     if not data:
         return []
-    return [
-        j for j in data.get("jobs", [])
-        if j.get("conclusion") in ("failure", "cancelled")
-    ]
+    return [j for j in data.get("jobs", []) if j.get("conclusion") in ("failure", "cancelled")]
 
 
 def _get_job_log_tail(owner: str, repo: str, job_id: int | str, token: str, lines: int) -> str:
@@ -423,9 +427,7 @@ def _get_job_log_tail(owner: str, repo: str, job_id: int | str, token: str, line
     return "\n".join(tail)
 
 
-def section_c_log_snippets(
-    owner: str, repo: str, failing: list[dict], token: str
-) -> str:
+def section_c_log_snippets(owner: str, repo: str, failing: list[dict], token: str) -> str:
     """Return markdown section with last N log lines from each failing job."""
     if not failing:
         return "### § C — CI Log Snippets\n\n_No failing checks — no logs needed._\n"
@@ -443,9 +445,7 @@ def section_c_log_snippets(
 
         # Check runs != workflow runs — we need the associated workflow run
         # The check run's "app" is GitHub Actions; drill via check run details
-        cr_detail = _api_get(
-            f"/repos/{owner}/{repo}/check-runs/{run_id}", token
-        )
+        cr_detail = _api_get(f"/repos/{owner}/{repo}/check-runs/{run_id}", token)
         # Try to get the workflow run ID from the check suite
         suite_id = None
         if cr_detail:
@@ -493,6 +493,7 @@ def section_c_log_snippets(
 # § D — Prioritised Action Queue
 # ---------------------------------------------------------------------------
 
+
 def section_d_action_queue(
     failing: list[dict],
     blocking: list[dict],
@@ -521,7 +522,11 @@ def section_d_action_queue(
 
     # 3. In-progress finishing soon — monitor, don't start new commits yet
     if in_prog:
-        soon = [ip for ip in in_prog if ip.get("eta_minutes") and ip["eta_minutes"] < _ETA_THRESHOLD_MINUTES]
+        soon = [
+            ip
+            for ip in in_prog
+            if ip.get("eta_minutes") and ip["eta_minutes"] < _ETA_THRESHOLD_MINUTES
+        ]
         if soon:
             names = ", ".join(f"`{ip['name']}`" for ip in soon[:3])
             queue.append(
@@ -554,9 +559,12 @@ def section_d_action_queue(
 # § E — Skills & Pattern Library
 # ---------------------------------------------------------------------------
 
+
 def section_e_skills(owner: str, repo: str) -> str:
     """Load grounded RP-XXX patterns from the PDA library if available."""
-    pattern_file = Path(__file__).parents[2] / ".codex" / "aftermath" / "failure_pattern_solutions.yaml"
+    pattern_file = (
+        Path(__file__).parents[2] / ".codex" / "aftermath" / "failure_pattern_solutions.yaml"
+    )
 
     lines = ["### § E — Grounded Skills & Pattern Library", ""]
 
@@ -579,7 +587,10 @@ def section_e_skills(owner: str, repo: str) -> str:
         except Exception:  # file read error — degrade gracefully
             lines += ["_Pattern library unreadable._", ""]
     else:
-        lines += ["_Pattern library not found at `.codex/aftermath/failure_pattern_solutions.yaml`._", ""]
+        lines += [
+            "_Pattern library not found at `.codex/aftermath/failure_pattern_solutions.yaml`._",
+            "",
+        ]
 
     lines += [
         "**Key skills to invoke for diagnosis:**",
@@ -597,6 +608,7 @@ def section_e_skills(owner: str, repo: str) -> str:
 # Assembler
 # ---------------------------------------------------------------------------
 
+
 def build_briefing(
     pr_number: int,
     sha: str,
@@ -613,18 +625,20 @@ def build_briefing(
     owner, repo_name = repo.split("/", 1)
 
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
-    header = "\n".join([
-        "# 🧠 Copilot Pre-Session Context Briefing",
-        "",
-        f"> **PR:** #{pr_number}  |  **Repo:** `{repo}`  "
-        f"|  **HEAD SHA:** `{sha[:12]}`  |  **Generated:** {ts}",
-        ">",
-        "> ⚠️ **ALWAYS read this entire document before touching any file.**",
-        "> Fix § D items in order. Do NOT skip § B (blocking comments block CI merge).",
-        "",
-        "---",
-        "",
-    ])
+    header = "\n".join(
+        [
+            "# 🧠 Copilot Pre-Session Context Briefing",
+            "",
+            f"> **PR:** #{pr_number}  |  **Repo:** `{repo}`  "
+            f"|  **HEAD SHA:** `{sha[:12]}`  |  **Generated:** {ts}",
+            ">",
+            "> ⚠️ **ALWAYS read this entire document before touching any file.**",
+            "> Fix § D items in order. Do NOT skip § B (blocking comments block CI merge).",
+            "",
+            "---",
+            "",
+        ]
+    )
 
     sec_a, failing, in_prog = section_a_workflow_status(owner, repo_name, sha, token)
     sec_b, blocking = section_b_blocking_comments(pr_number, repo, token)
@@ -632,22 +646,24 @@ def build_briefing(
     sec_d = section_d_action_queue(failing, blocking, in_prog)
     sec_e = section_e_skills(owner, repo_name)
 
-    footer = "\n".join([
-        "---",
-        "",
-        "## 📌 Session Protocol Reminders",
-        "",
-        "Per `docs/ci/PR_LIFECYCLE.md` §14.5 — mandatory end-of-session checklist:",
-        "",
-        "- [ ] Replied to **all** `<comment_new>` blocking comments with `Fixed at <SHA>` / `Addressed at <SHA>` / `Resolved at <SHA>`",
-        "- [ ] `CHANGELOG.md` has `### Fixed (SN)` entry under `## [Unreleased]`",
-        "- [ ] `docs/accountability/.codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md` updated (today's date)",
-        "- [ ] `python scripts/ci/auto_fix_common_issues.py --check-only` → 0 auto-fixable issues",
-        "- [ ] `python scripts/ci/mypy_baseline.py --require-baseline` → passes",
-        "- [ ] No `${{ }}` inside `run: |` blocks in changed workflow files",
-        "",
-        "_Generated by `scripts/ci/pre_session_context.py` (P6-B, S297)_",
-    ])
+    footer = "\n".join(
+        [
+            "---",
+            "",
+            "## 📌 Session Protocol Reminders",
+            "",
+            "Per `docs/ci/PR_LIFECYCLE.md` §14.5 — mandatory end-of-session checklist:",
+            "",
+            "- [ ] Replied to **all** `<comment_new>` blocking comments with `Fixed at <SHA>` / `Addressed at <SHA>` / `Resolved at <SHA>`",
+            "- [ ] `CHANGELOG.md` has `### Fixed (SN)` entry under `## [Unreleased]`",
+            "- [ ] `docs/accountability/.codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md` updated (today's date)",
+            "- [ ] `python scripts/ci/auto_fix_common_issues.py --check-only` → 0 auto-fixable issues",
+            "- [ ] `python scripts/ci/mypy_baseline.py --require-baseline` → passes",
+            "- [ ] No `${{ }}` inside `run: |` blocks in changed workflow files",
+            "",
+            "_Generated by `scripts/ci/pre_session_context.py` (P6-B, S297)_",
+        ]
+    )
 
     full = "\n\n".join([header, sec_a, sec_b, sec_c, sec_d, sec_e, footer])
     exit_code = 1 if (failing or blocking) else 0
@@ -658,6 +674,7 @@ def build_briefing(
 # CLI
 # ---------------------------------------------------------------------------
 
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Build Copilot pre-session context briefing (always run first)"
@@ -666,12 +683,16 @@ def main() -> int:
     parser.add_argument("--sha", required=True, help="HEAD commit SHA")
     parser.add_argument("--repo", default=f"{_OWNER}/{_REPO}", help="owner/repo")
     parser.add_argument(
-        "--output-file", dest="output_file", metavar="FILE",
-        help="Write briefing to this file instead of stdout"
+        "--output-file",
+        dest="output_file",
+        metavar="FILE",
+        help="Write briefing to this file instead of stdout",
     )
     parser.add_argument(
-        "--json", action="store_true", dest="as_json",
-        help="Output JSON summary (blocking count, failing count) instead of full markdown"
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Output JSON summary (blocking count, failing count) instead of full markdown",
     )
     args = parser.parse_args()
 
@@ -691,14 +712,19 @@ def main() -> int:
         owner, repo_name = args.repo.split("/", 1)
         _, failing, in_prog = section_a_workflow_status(owner, repo_name, args.sha, token)
         _, blocking = section_b_blocking_comments(args.pr, args.repo, token)
-        print(json.dumps({
-            "pr": args.pr,
-            "sha": args.sha[:12],
-            "failing_checks": len(failing),
-            "in_progress_checks": len(in_prog),
-            "blocking_comments": len(blocking),
-            "exit_code": exit_code,
-        }, indent=2))
+        print(
+            json.dumps(
+                {
+                    "pr": args.pr,
+                    "sha": args.sha[:12],
+                    "failing_checks": len(failing),
+                    "in_progress_checks": len(in_prog),
+                    "blocking_comments": len(blocking),
+                    "exit_code": exit_code,
+                },
+                indent=2,
+            )
+        )
     elif args.output_file:
         Path(args.output_file).write_text(briefing, encoding="utf-8")
         print(f"[pre_session_context] Briefing written to {args.output_file}", file=sys.stderr)

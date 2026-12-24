@@ -61,7 +61,10 @@ Thumbs.db
 # Runtime files - Codex session/context files
 .codex/rag/session_delta.json
 .codex/test-artifacts/offline-*
+.codex/ui_bootstrap_mcp
 .codex/session_access_manifest.json
+.codex/session_authority.json
+.codex/session_authority.md
 .codex/session_access_strategy.json
 .codex/session_context_latest.md
 .codex/session_context_latest.json

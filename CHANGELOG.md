@@ -2,6 +2,515 @@
 
 ## [Unreleased]
 
+### Fixed (auto-update — PR #5963)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5963 (SHA `bbb9dd3e030d79a895c1ef4014bbc41fab04888d`) at 2026-12-24T10:55:44Z [auto-generated]
+
+### Fixed (auto-update — PR #5958)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5958 (SHA `754ed7bcdd6c363fb92c7b90c9b842f12a9f159e`) at 2026-12-24T10:50:51Z [auto-generated]
+
+### Fixed (auto-update — PR #5962)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5962 (SHA `0d8688d6d8cb6f3f2a2ea99f52ead6162def5672`) at 2026-12-24T10:26Z [live-head closeout]
+
+### Fixed (auto-update — PR #5961)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5961 (SHA `61d23f198f5997b6120592e7ddc6762254b3cd65`) at 2026-12-24T09:48Z [live-head closeout]
+
+### Fixed (auto-update — PR #5960)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5960 (SHA `e5ab40d26f68cc7910e78f02e912f81031638b6c`) at 2026-12-24T09:07Z [live-head closeout]
+
+### Fixed (auto-update — PR #5959)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5959 (SHA `a6ab0acc6b9713f4df3e866c6eef03f4d5250c9e`) at 2026-12-24T08:38Z [live-head closeout]
+
+### Fixed (auto-update — PR #5957)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5957 (SHA `e9796eb051a40bad550837f118ec6cba2387e8df`) at 2026-12-24T03:57Z [live-head closeout]
+
+### Fixed (auto-update — PR #5955)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5955 (SHA `61f4fd46d4f3e4e63c61d23779cbd574e92297de`) at 2026-12-24T02:27:12Z [auto-generated]
+
+### Fixed (auto-update — PR #5950)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5950 (SHA `ddec55e79fbdf5623cbf36bfdc4fe8925cd98eca`) at 2026-12-24T01:31Z [live-head closeout]
+
+### Fixed (auto-update — PR #5949)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5949 (SHA `6015ee609545f483c58a07e14b539279a8f814c1`) at 2026-12-19T08:34:13Z [auto-generated]
+- Fixed setup branch-status unknown handling and preserved merge-tree diagnostics in PR #5949 [direct-execution]
+- Bound PR #5949 live closeout evidence to merge head `7d5e52034dd1df76af5a14251387ed534a08a5c6` [direct-execution]
+- Fixed setup branch-status comparison to fail closed on unavailable refs and preserve the merge-tree conflict pre-check [direct-execution]
+
+### Fixed (auto-update — PR #5948)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5948 (SHA `eb98d4bb179243a79a59aadb24506a4babe1b743`) at 2026-12-19T07:49:31Z [auto-generated]
+
+### Fixed (auto-update — PR #5947)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5947 (SHA `60fce611e2166202590d40960a82b9b9bd4e1659`) at 2026-12-19T07:21:30Z [auto-generated]
+
+### Fixed (PR5946 live rebind PDA remediation)
+- Removed the duplicate mismatched PR5939 PDA row and synchronized final main→0D rebind evidence for exact SHA `3952e25e418c9670cc35d0adebc1c6cf5d72cb35` [direct-execution]
+
+### Fixed (auto-update — PR #5946)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5946 (SHA `8b1bacde270d81406549f5f2510c53ab0c8b8cd0`) at 2026-12-19T06:17:32Z [auto-generated]
+
+### Fixed (PR5945 exact-head closeout — live manifest update)
+- Bound PR5945 exact closeout evidence to live head `5d499b0da5397ddc777901a43bd2ef90c9a2c900` after the manifest-only `[skip ci]` commit, preserving P1/P2/P3 remediation ancestry [direct-execution]
+
+### Fixed (auto-update — PR #5945)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5945 (SHA `2121fc34009cbc93ab0b25b4912be48b246da64c`) at 2026-12-19T05:28:49Z [auto-generated]
+
+### Fixed (PR5945 P1/P2/P3 test fixture follow-up)
+- Added direct live-recheck non-dict coverage, PR-specific parent-SHA closeout tests, and unrelated-SHA rejection for PR5945 parent `2121fc34009cbc93ab0b25b4912be48b246da64c` [direct-execution]
+
+### Fixed (PR5943 P1/P2/P3 reviewer remediation)
+- Bound live azimuthal recheck publication to valid dict-only output and exact live-or-parent closeout SHA evidence; added direct Git Blob response coverage for `6015ee609545f483c58a07e14b539279a8f814c1` [direct-execution]
+- Bound final live PR5943 closeout evidence to 0D/main rebind head `1ecb3e820bf86489e20a1410255894534cc9bfc2` [direct-execution]
+- Bound live PR5955 sub-PR closeout evidence to head `61f4fd46d4f3e4e63c61d23779cbd574e92297de` [direct-execution]
+
+### Fixed (auto-update — PR #5944)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5944 (SHA `9296c731af124164ad8665f82048c2cc093ceb52`) at 2026-12-19T04:55:15Z [auto-generated]
+
+### Fixed (auto-update — PR #5943)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5943 (SHA `d280e7f8bb3e28a0c93510f01a46482df2b2ef95`) at 2026-12-19T04:52:36Z [auto-generated]
+
+### Fixed (azimuthal live recheck and exact-SHA binding — PR #5942)
+- Bound live `_post_review` publication to a fresh azimuthal recheck and required exact PR-commit SHA evidence in closeout/PDA data for `043c3b6a76d545857ca30172f702388d80f8394b` [direct-execution]
+
+### Fixed (azimuthal closeout empty-content fallback — PR #5942)
+- Fixed the live large-file closeout reader to treat empty Contents API content as a blob fallback signal, validated against exact PR5942 evidence and 22/22 reviewer integrity tests [direct-execution]
+
+### Fixed (azimuthal closeout blob fallback — PR #5942)
+- Fixed exact-head Git Blob reads for large accountability files, added a focused regression test, and retained 22/22 reviewer-integrity tests passing [direct-execution]
+
+### Fixed (resumed exact closeout — PR #5942)
+- Resumed PR #5942 from exact head `7cb5be89cdc4c5517835d0c579f747c1c4a98c1c`, refreshed live authority/startup context, and left 53/53 required checks green with no unresolved threads [direct-execution]
+
+### Fixed (direct closeout — PR #5942)
+- Refreshed final closeout state and enforced azimuthal/rubber-duck/adversarial exact-SHA approval gates for PR #5942 [direct-execution]
+- Fixed exact-head closeout reads for files over the GitHub contents inline-content limit by falling back to the Git Blob API [direct-execution]
+- Refreshed startup-packet secret-baseline evidence for exact head `16350b1071f008b9a14136e178f866862ad15833` [direct-execution]
+- Refreshed the startup-packet secret baseline after the reconciled 0D/live-main merge for PR #5942 [direct-execution]
+- Updated exact startup-packet hashes for workflow-trigger head `a9092991c92c4cb1e569cd7caf09edc06c9fca76` [direct-execution]
+- Cleared the startup-packet detect-secrets recurrence for PR5942 head `3b6f9502b1b1e969686fbbb03d5f517b77fc3f58` [direct-execution]
+- Triggered exact-SHA PR5942 CI reattachment for live startup commit `633d245e2b9d66b0983ba4120a1d608efa5d3d75` [direct-execution]
+- Stabilized startup-packet baseline hashes at live head `84f8af4870e8f40167a32eba892fa76021c62b9c` [direct-execution]
+
+### Fixed (auto-update — PR #5941)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5941 (SHA `f58351c10b4bb9bc75350b7af4aec3729d873c43`) at 2026-12-18T23:00:34Z [auto-generated]
+
+### Fixed (current-head review remediation — PR #5940)
+- Refreshed live merge ancestry, exact-SHA review, startup/handoff state, and CI closeout evidence for merge head `130ce812b966f22db24e9f8c54ac96702b41310f` at 2026-12-18T22:28Z [direct-execution]
+
+### Fixed (current-head review remediation — PR #5936)
+- Restored full Git history for Copilot setup ancestry checks and made unavailable `rev-list` / `merge-base` results fail instead of becoming zero.
+- Captured `git merge-tree` status separately so command failures cannot be counted as a clean merge.
+- Hardened MCP configuration validation for non-object roots, malformed required servers, and missing transport fields.
+- Added MCP URL, launcher, executable, and `args` validation for configurations that cannot start.
+- Marked tracked continuity/startup artifacts historical, restored the tracked startup packet baseline, and refreshed the audited secret baseline.
+- Removed the runtime-generated startup packet captured by the follow-up progress push and retained it only as preserved dirty worktree state.
+
+### Fixed (auto-update — PR #5939)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5939 (SHA `85811d235404209784fa623bba3038a40a26b5f2`) at 2026-12-18T21:05:41Z [auto-generated]
+
+### Fixed (auto-update — PR #5936)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5936 (SHA `c95b7f89172461134194f6ef88bd630c6fd7f037`) at 2026-12-18T20:59:58Z [auto-generated]
+
+### Fixed (auto-update — PR #5938)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5938 (SHA `8c3446d03c1459d32701200fb809057bf535bb28`) at 2026-12-18T19:54:27Z [auto-generated]
+
+### Fixed (auto-update — PR #5937)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5937 (SHA `8938734833c836485393c69fb7a95bfe66428dde`) at 2026-12-18T19:27:13Z [auto-generated]
+
+### Fixed (auto-update — PR #5935)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5935 (SHA `1b8f8b115d57d29ad976e92d32717dd1bff4dcc6`) at 2026-12-18T18:30:01Z [auto-generated]
+
+### Fixed (live-head reconciliation closeout — PR #5934)
+- Addressed the five reconciliation review threads covering active PR state, exact handoff/head evidence, readiness divergence, startup freshness, and accountability numbering.
+- Reconciled the preexisting dirty `main` worktree to merge commit `43eee7ff8157ed2f23d7514556a1d2e5d99815f0` and published signed closeout commit `9a49da78b760b45d8d5f8f833f7e043be8b70d90`.
+- Preserved external SHA-256-verified dirty-work patch, archive, and status snapshots and refreshed postmerge handoff/startup/PDA evidence.
+
+### Fixed (postmerge dirty-main reconciliation — PR #5933)
+- Published reconciliation closeout commit `5bd0b21ec0b2dc9b7f6a6c65ccaf4c1e9c36d2d8` on branch `copilot/reconcile-dirty-main-20261218`.
+- Verified PR #5933 merged as `43eee7ff8157ed2f23d7514556a1d2e5d99815f0` and fast-forwarded local `main` to live `origin/main`.
+- Preserved the preexisting dirty worktree in SHA-256-verified external patch, archive, and status snapshots.
+- Removed stale replay-only work, retained canonical MCP/Codespace configuration, and refreshed postmerge continuation/handoff state.
+
+### Fixed (dedicated GitHub MCP credential implementation — PR #5933)
+- Added a dedicated `CODEX_GITHUB_MCP_TOKEN` Codespaces secret and extension-host `remoteEnv` mapping in `.devcontainer/devcontainer.json`.
+- Updated post-create/post-start bootstrap scripts to preserve the dedicated credential and use `GITHUB_TOKEN` only as a fallback.
+- Replaced the MCP runtime report's name-only check with GitHub bearer-header validation and added focused MCP/devcontainer tests.
+- Created signed implementation commit `b11daacfa6119b9b91d0d9029855ab02f300fd04`; PR merge remains blocked until fresh exact-SHA CI and AI review evidence pass.
+
+### Fixed (replay and handoff closeout — PR #5933)
+- Sanitized continuity replay patches and regenerated startup/handoff state for the live merge head.
+- Updated PDA, account, and patch/manifests after the final Fast Validation false-positive remediation.
+
+### Fixed (Fast Validation secret baseline — PR #5933)
+- Baselined exact SHA false positives in session handoff and startup packet artifacts; no credential material or live secret changed.
+
+### Fixed (final review-fix closeout — PR #5933)
+- Sanitized continuity patch replay so it cannot re-enable external MCP discovery.
+- Kept GitHub credentials scoped to `CODEX_GITHUB_MCP_TOKEN` in MCP and devcontainer configuration.
+- Removed duplicate PDA records and corrected branch/PR attribution in the audit trail.
+
+### Fixed (final review remediation — PR #5933)
+- Corrected PR and branch attribution in the PDA, removed duplicate PDA records, and kept MCP credentials on the provisioned extension-host variable.
+- Disabled external MCP discovery and preserved the GitHub/Cognitive Brain/Playwright runtime inventory with validated JSONC and JSON.
+
+### Fixed (review remediation follow-up — PR #5933)
+- Disabled external MCP discovery and bridged `GITHUB_TOKEN`/`CODEX_GITHUB_MCP_TOKEN` into the VS Code extension host through devcontainer remote environment.
+- Corrected PR 5930 attribution in the PDA and accountability report for SHA `3c2489546c2e11e60d4f08aaa3b19052835cd029`.
+
+### Fixed (dirty worktree and MCP reconciliation — PR #5933)
+- Reconciled the pre-existing dirty `main` worktree snapshot onto the preservation branch without reset, stash, clean, rebase, or discard.
+- Committed MCP GitHub auth, runtime setup, Codespace continuity bundles, closeout documentation, and the existing continuity patch artifacts.
+- Preserved the live PR merge gate until exact-SHA checks, review, and unresolved-thread evidence are terminal.
+
+### Fixed (review remediation — PR #5933)
+- Published the continuity patch and gzip artifacts referenced by the 063711Z/063859Z bundle manifests and corrected their recorded SHA-256 values.
+- Kept the fresh in-repo checkpoint and handoff portable, and aligned `.vscode/mcp.json` and `.mcp.json` on the provisioned `CODEX_GITHUB_MCP_TOKEN` credential.
+
+### Fixed (auto-update — PR #5933)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5933 (SHA `32dd403faeae8ca6bcb910689cc70fbc0b965e55`) at 2026-12-18T07:53:15Z [auto-generated]
+
+### Fixed (Codespace closeout preservation — 2026-12-16)
+- Published signed preservation commits `b160a0c9800d3ad8f0089c1286c2c5769190094e` and `3c88478a53d7249932c4fc07861bd54bf3943480` on `copilot/codespace-closeout-20261216`.
+- Verified the sandbox bundle SHA256 `af30959df0f5600693b8ffaea913f784a3d102d8cffe8a9063365acb646762df` and retained the in-repo closeout checkpoint.
+- Preserved the pre-existing dirty local `main` worktree without reset, stash, clean, rebase, or discard.
+- Confirmed local and origin preservation branch tips are identical and API/UI health endpoints return 200.
+
+### Fixed (auto-update — PR #5932)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5932 (SHA `8b72dc551328332c62b3c221c4f34fcc6ec6c799`) at 2026-12-16T05:59:45Z [auto-generated]
+
+### Fixed (auto-update — PR #5931)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5931 (SHA `513d20b5d2430872c6cb17f2bdfde412f6207cdd`) at 2026-12-16T05:29:37Z [auto-generated]
+
+### Fixed (auto-update — PR #5930)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5930 (SHA `790a163d377bbdda494682d05994c973f4f90d62`) at 2026-12-16T05:25:14Z [auto-generated]
+
+### Fixed (auto-update — PR #5929)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5929 (SHA `7d03b1a9ab4c1c03e729f56b681c571181f2aa9d`) at 2026-12-16T05:08:23Z [auto-generated]
+
+### Fixed (auto-update — PR #5927)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5927 (SHA `2a7d6ebb7176c2a133ba7395ae8f2aa7afe76ddd`) at 2026-12-16T04:42:08Z [auto-generated]
+
+### Fixed (auto-update — PR #5924)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5924 (SHA `d11f02d417b01bc0f569d03e765c76c2844b3c87`) at 2026-12-16T04:14:17Z [auto-generated]
+
+### Fixed - PR #5919 unresolved-thread remediation (2026-12-14)
+- Added explicit `actions: write` permission to the Agent Token Delegation dispatch job.
+- Added targeted duplicate-test cleanup and live-head closeout validation coverage.
+- Confirmed the remaining reviewer findings are resolved or stale in the live implementation and package evidence.
+
+### Fixed - PR #5919 unresolved review-thread remediation (2026-12-14)
+- Added `actions: write` permission to the Agent Token Delegation workflow dispatch job.
+- Raised subproject line-length configuration to 120 and kept Architect/Power Automate Ruff checks passing.
+- Added PR-specific review metadata and catalog-boundary regressions.
+- Reconfirmed archive/temp, D365 text/hash redaction, and reconciler finding-count protections with focused tests.
+- No merge, deployment, tenant mutation, or workflow activation was performed.
+
+### Fixed - PR #5919 unresolved-thread remediation (2026-12-14)
+- Added `actions: write` permission to the Agent Token Delegation workflow dispatch job.
+- Raised subproject Ruff line-length configuration to 120 and kept subproject lint checks passing.
+- Added closeout regressions for workflow dispatch permissions and PR-specific live evidence checks.
+- Verified archive/temp, catalog boundary, D365 text/hash redaction, caller metadata, and reconciler count findings are already resolved at the live head.
+- No merge, deployment, tenant mutation, or workflow activation was performed.
+
+### Fixed - PR #5919 adversarial follow-up remediation (2026-12-14)
+- Repaired workflow dispatch permission scope for Agent Token Delegation.
+- Added subproject-wide line-length configuration and targeted package lint coverage.
+- Added live hash-map key redaction and text-gate regressions for D365 evidence packages.
+- Preserved catalog boundaries and reconciler finding counts for custom M365 agent packages.
+- No merge, deployment, tenant mutation, or workflow activation was performed.
+
+### Fixed - PR #5919 cognitive-preflight closeout (2026-12-14)
+- Replaced base-SHA helper calls in the cognitive-preflight job with independent live-head reads for accountability, CHANGELOG, and PDA evidence.
+- Made accountability, CHANGELOG, and PDA checks run independently and fail closed on missing live-head records.
+- Made the pre-conclusion guard require PDA readiness in addition to accountability, CHANGELOG, and agents-used readiness.
+- Preserved trusted base/workflow checkout and live-head-only evidence fetching with no merge, deployment, or tenant mutation.
+
+### Fixed - PR #5919 cognitive-preflight closeout (2026-12-14)
+- Replaced PR closeout checks that depended on base-SHA helper signatures with live-head reads for accountability and CHANGELOG evidence.
+- Added an independent live-head PDA gate and made account, changelog, and PDA checks run independently.
+- Updated the pre-conclusion guard to require all three closeout records before final PR publication.
+- Preserved trusted base/workflow checkout and live PR-head evidence fetching with no workflow activation or protected mutation.
+
+### Fixed - PR #5919 Validation Pipeline package drift (2026-12-14)
+- Rebuilt the stale `easm-context-compiler` deterministic skill ZIP baseline for exact-SHA package validation.
+- Re-ran the M365 package suite, skill-package validation, and focused EASM/validator tests; all passed locally.
+- Recorded the CI rescue scope and current no-merge/no-deployment/no-tenant-mutation boundary.
+
+### Fixed - PR #5919 adversarial remediation (2026-12-14)
+- Closed the method-based `sys.modules` process-lookup bypass and added holdout coverage.
+- Removed false-positive textual script checks from Python package validation and allowed official Microsoft documentation hosts.
+- Hardened PR review and shared log sanitization for multiline PEM blocks, GitHub user/refresh tokens, and ******
+- Redacted PII and credential-shaped values in EASM context compiler JSON and Markdown output.
+- Rebound cognitive-preflight checkout to the live pull-request head and added M365 package validation to the active validation pipeline.
+- Closed additional exact-host, encrypted-PEM, provider-token, quoted-credential, and indirect module-lookup holdouts.
+- Split trusted cognitive-preflight execution from live PR-head source execution and bound evidence reads to the live head SHA.
+- Refreshed deterministic M365 skill/app ZIP baselines and updated yanked serde lock entries to 1.0.230.
+- No merge, deployment, tenant mutation, workflow activation, or mergeability claim was performed.
+
+### Fixed (auto-update — PR #5919)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5919 (SHA `3459d374`) at 2026-12-13T20:38:18Z [auto-generated]
+
+### Fixed - D365 evidence and RCA package refinement (2026-12-11)
+- Closed the medium-severity D365 security review findings: live URLs, SSNs, generic credential keys, sensitive filenames, binary payloads, and undeclared live-action/MCP/deployment fields now fail closed or are redacted across evidence, checkpoint, and state bundles.
+- Added executable six-point query-gate and Evidence Exhaustion state evaluation, terminal-state precedence across register merges, email/message/tracking correlation preservation, and conflicting-incident rejection.
+- Added strict checkpoint/state constraints, exact `.state/` allowlists, ledger and HMAC-SHA256 authenticity validation, build-before-success verification, and explicit overwrite confirmation gates.
+- Refined the three D365 investigation skill packages to remove fixed CRM-application-owner and operator-name assumptions while retaining explicit authorized-operator and read-only remediation guards.
+- Hardened evidence-register merge identity, retained completed/failed queries and future document/reopening fields, added source-cutoff/coverage/retention/timezone metadata, and replaced synthetic missing-transaction grouping with explicit `UNBOUND` state.
+- Unified PII, credential, AWS, bearer/JWT, private-key, and compound-assignment redaction behavior across D365 evidence and checkpoint payloads.
+- Reworked checkpoint assembly to require the complete RCA, guide, requester, internal-note, evidence-register, and checkpoint deliverable set; added explicit catalog/MNT output boundaries and structured supersession/revision checking.
+- Rebuilt the three D365 skill ZIP baselines and added focused parser, merge, redaction, boundary, revision, and state-bundle parity regressions.
+- No merge, deployment, tenant mutation, live Dataverse query, or hosted enablement is claimed.
+
+### Fixed - PR #5917 exact-SHA CodeQL rebind (2026-12-10)
+- Rebound PR #5917 CodeQL evidence to head `b894e86e06a5c0eee8ad06c7768526b186404074`.
+- Confirmed the Python CodeQL job `149048781702` completed successfully.
+- Directly rebound code-scanning open-alert state to the exact head and confirmed zero open alerts.
+- Recorded the prior `26069`/`26070` clear-text logging findings as resolved by allowlisted and redacted PR-reviewer output.
+- Restored `.codex/session_startup_packet.json` session-time and authority churn to the tracked baseline.
+
+### Fixed - GitHub PR adversarial reviewer (2026-12-10)
+- Added a read-only `github-pr-adversarial-reviewer` profile that wraps `rubber.duck.adversarial.review` and preserves exact-SHA, azimuthal, dissent, and irreducible-uncertainty behavior.
+- Added bounded live PR context collection and a PR 5917 replay fixture covering blocking/moderate/advisory findings, unresolved threads, checks, and copyable continuation output.
+- Added explicit routing for pull-request adversarial reviews while keeping generic review requests and inactive reconciler registrations from restoring an incorrect specialist.
+- Added final head/base rebind checks, paginated workflow and nested review-thread comments, and byte-safe UTF-8 diff truncation after final code review.
+- Kept formal review submission, comment mutation, merge, deployment, branch mutation, and tenant mutation disabled in the profile and replay contract.
+- Removed raw PR payload, reconciler, and exception text from adversarial-reviewer CLI output; JSON now uses an allowlisted summary and Markdown/file output cumulatively redacts credentials, PII, unknown URLs, and control characters.
+
+### Fixed - PR #5917 adversarial P1/P2/P3 remediation (2026-12-10)
+- Resolving code commit `5aaf5ab608904901126e470692003e7c76db6345` enforces holdout check name/kind binding and prevents generic review words from overriding specialist routing.
+- Added cumulative PII and PEM redaction for flow reports and state-bundle exports, including ledger and standalone analyzer parity.
+- Restricted skill ZIP paths and names to the M365 catalog, rejected duplicate frontmatter keys, synchronized scaffold localization/declared names, restricted EASM fence opening syntax, and added registry count drift validation.
+- Rebuilt the affected Architect, Power Automate, EASM, and standalone ZIP artifacts and added focused holdout, routing, PII, PEM, boundary, and package regressions.
+- Secret scanning, focused Power/Architect/catalog/routing suites, Black/isort, scoped Ruff excluding known line-length findings, compilation, standalone parity, and `git diff --check` passed locally.
+- The local CodeQL review was skipped because the repository database is too large; live CI/CodeQL evidence remains to be rebounded to the final current SHA.
+
+### Fixed - PR #5917 CI rescue and PDA evidence (2026-12-09)
+- Replaced SHA-1 with SHA-256 for deterministic Power Automate flow IDs and added regression coverage.
+- Fixed the broken agent registry references and brought the registry below the custom-agent file-size limit.
+- Added an evidence-based PDA entry; local validation passed, while current hosted runs remain `action_required` with zero jobs and local CodeQL analysis was skipped because of database size.
+
+### Fixed - PR #5917 M365 review findings and output hardening (2026-12-09)
+- Reordered Architect package validation so rebuilt app and standalone skill artifacts exist before reproducibility comparison.
+- Aligned declarative-agent and scaffold names with the 30-character v1.9 limit and rebuilt the affected skill ZIP artifacts.
+- Fixed orchestrator top-k normalization and Cardinality so indexed agent sources do not return duplicate or malformed IDs.
+- Hardened Capacity Auditor JSON and Markdown sinks through allowlisted, redacted output and removed raw source URL emission.
+- Preserved fenced-region and confidence-section handling for EASM evaluation and added safe-output assertions.
+- Full M365 catalog validation, focused routing/scaffold tests, Ruff, and `git diff --check` pass locally.
+
+### Fixed - PR #5917 final review remediation (2026-12-09)
+- Aligned the standalone manifest frontmatter checker with catalog skill-name validation and explicit malformed-JSON fallback behavior.
+- Replaced the Power Automate declarative-agent 100-character name limit with the 30-character package contract.
+- Restricted scaffold destinations to the direct M365 catalog root and rebuilt the Architect app/skill artifacts.
+- Redacted imported Mermaid JSON reports before rendering and rejected `.mmd` outputs outside the M365 catalog.
+- Replaced inline-text EASM heading extraction with exact Markdown heading lines and removed unused local values.
+- Added focused regressions for invalid skill names, nested destinations, report redaction, catalog-only output, and inline heading mentions.
+
+### Fixed - PR #5917 final CI and contract remediation (2026-12-09)
+- Made M365 CI temporary directories invocation-unique and staged missing skill/app artifacts without overwriting existing drift baselines.
+- Added isolated-build setuptools requirements, unique default Architect GUIDs, inline template instructions, and JSON CLI error output.
+- Added Mermaid credential redaction, GUID dependency identity preservation, and catalog-only output enforcement.
+- Made rubber-duck contradictions and missing holdout evidence fail closed with explicit clearance conditions.
+- Fixed the evidence CSV field count, manifest field map, generated overview, architecture boundary, and ZIP limits documentation.
+- Restored `.codex/session_startup_packet.json` to the tracked repository baseline and removed dead orchestrator routing state.
+
+### Fixed - Cognitive preflight session records (2026-12-13)
+- Recorded the accountability and PDA evidence for the failed PR #5917 preflight and updated the changelog required by the same gate.
+- Resolved the PR #5917 `0D_base_` merge conflict and replaced git-diff-based accountability checks with current evidence/PDA validation.
+
+### Fixed - PR #5911 direct-main merge contract (2026-12-06)
+- Updated the exact-SHA merge gate to recognize authorized Copilot and Dependabot feature branches targeting `main` after removal of `0D_base_`.
+- Added focused merge-gate coverage and preserved legacy sub-PR and promotion branch contracts.
+- Resolved the PR review threads and obtained exact-SHA cognitive-brain approval for the follow-up PR head.
+
+### Fixed (auto-update — PR #5911)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5911 (SHA `3e101a039deac6bdce1efbd6c18dabe4164ccbf1`) at 2026-12-06T21:02:14Z [auto-generated]
+
+### Fixed - Codespace restart and MCP continuity (2026-12-06)
+- Restored Node/npm/npx through the user-local installer, post-create/post-start PATH, and local MCP environment.
+- Commit `818fb5b1cd` explicitly ignores `.codex/ui_bootstrap_mcp`, guards degraded npm installs in post-create, and records Node 22/24/26-compatible fallback behavior.
+- Added the Cognitive Brain stdio server to root `.mcp.json` and preserved the VS Code MCP route.
+- Repaired post-start MCP bootstrap persistence and verified initialize/tools-list/capabilities through the stdio JSON-RPC bridge.
+- Verified CLI API 8765, Cognitive App 5173, keepalive, Chronicle reindex, and live REST/CLI fallback; GitHub MCP/native write remains unverified and execution stays disabled.
+
+### Added - P0 maintainer integration tooling (2026-12-06)
+- Commit `a9346eb8c7` added exact-SHA CI watch, changed-file test-impact routing, Chronicle session import, MCP health/fallback, maintainer CLI entrypoints, package metadata, and VS Code tasks.
+- Added 36 focused P0 tests: 36 passed. MCP local transport was probed and correctly reported unavailable with REST/CLI fallback; no publication or deployment was performed.
+
+### Added - PR #5907 dependency successor for 0D_base_ (2026-12-06)
+- Consolidated PR #5903, PR #5904, and PR #5905 dependency intent into successor PR #5907 targeting `0D_base_`.
+- Validated filelock `4.3.0` in all three evidence requirement lock surfaces and minimatch `11.0.10` in both npm lockfiles.
+- Added campaign exact-SHA preflight and live merge-orchestrator tooling; PR #5907 remains pending only on live hosted checks, with zero terminal failures at evidence snapshot.
+
+### Fixed - PR #5906 P0 review remediation and MCP transport (2026-12-06)
+- Commit `18a5e4038c` addressed the P0 GraphQL/REST pagination, logits, training fallback, AuditResult, RNG, Dependabot, merge-body, and CLI-mapping review findings.
+- Commit `47df22c89f` replaced dynamic `urllib` MCP probing with the allowlisted local `http.client` transport fixed to `/api/capabilities` and added a packaged regression.
+- Resolved all ten live review threads at exact head `47df22c89fdaf637f893cd266091de548c93658c`; merge remains blocked only until exact-SHA AI review and hosted required checks terminalize.
+
+### Fixed - PR #5906 review findings and campaign tooling (2026-12-06)
+- Commit `6a427f703d2158e05c4e1ce3d7ab4e6abcb6d3cf4b` addressed seven unresolved review findings: removed fabricated CLI metrics fallback, converted nested CLI settings into dataclasses, hardened optional-dependency fallback, restricted MLflow metadata fallback to offline/file-backed tracking, preserved step-zero checkpoint semantics, restored the master guide blockquote, and removed the unused HF trainer global assignment.
+- Added read-only mission preflight and merge-campaign tooling plus focused regression tests. Live promotion remains merge-blocked while 12 or fewer current-SHA required checks remain pending; no merge was claimed or performed from stale evidence.
+
+### Fixed (auto-update — PR #5906)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5906 (SHA `dd5d0e1b03aa9202ee59344b777c70350b519e9b`) at 2026-12-06T02:27:33Z [auto-generated]
+
+### Fixed - PR #5902 legacy weak-hash sink removal (2026-12-05)
+- Removed legacy SHA-256 API-key hashing and migration callsites after the live promotion rerun still reported the weak-hash sink at the migration helper.
+- Legacy 64-hex API-key records are now rejected and require re-registration with the PBKDF2 format.
+- Added SQLite, memory-cache, and AuthManager rejection regressions; 48 focused MSP tests pass.
+
+### Fixed - PR #5901 weak-hash migration follow-up (superseded by PR #5902) (2026-12-05)
+- Routed MSP legacy API-key SHA-256 compatibility through an exact-match, bytes-bounded, migration-only helper that immediately returns a PBKDF2 replacement.
+- Added SQLite, memory-cache, mismatch, and oversized-material regressions for legacy tenant migration.
+
+### Fixed (auto-update — PR #5899)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5899 (SHA `a444ced03e21119fb08cc1b5932cd46a23483d76`) at 2026-12-05T20:08:06Z [auto-generated]
+
+### Fixed (auto-update — PR #5898)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5898 (SHA `a731411b3fb67c8b6ff513a0e5e77e78f82cb91e`) at 2026-12-05T19:46:35Z [auto-generated]
+
+### Fixed (auto-update — PR #5897)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5897 (SHA `69f01524ab4b9087183eec9e90600b256de6aa01`) at 2026-12-05T14:54:16Z [auto-generated]
+
+### Fixed - PR #5897 review findings follow-up (2026-12-05)
+- Addressed six unresolved review findings in commit `51f586874f0fc8460da83f4290594a4bd693102b`.
+- Added atomic pickle-key publication, lazy key lookup, public CDX batch aggregates, sanitized aggregate secret reports, ZIP candidate counts, and detector directory exit status with focused regressions.
+
+### Fixed - PR #5897 startup packet refresh (2026-12-05)
+- Refreshed the structured startup packet catalog in commit `bd21bb06670410ee35343a7ebfa32bd1581fe2a7`.
+- Startup packet CDX catalog validation and the checked-in catalog freshness test pass offline.
+
+### Fixed (auto-update — PR #5896)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5896 (SHA `7331d5dceb27076fbf502a500878a31d1e05ee2b`) at 2026-12-05T14:18:32Z [auto-generated]
+
+### Fixed (auto-update — PR #5894)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5894 (SHA `a52e88684fa8a7b1b0772ffd0047d936f089152f`) at 2026-12-05T13:48:16Z [auto-generated]
+
+### Fixed (auto-update — PR #5892)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5892 (SHA `7e0aa36f578847e5f89a3cc75c7eb8b4568c10bf`) at 2026-12-05T13:16:37Z [auto-generated]
+
+### Fixed - PR #5890 review follow-up (2026-12-05)
+- Corrected accountability evidence to clarify that cognitive preflight generates fixes locally and requires an authorized commit and push for publication.
+- Addressed the unresolved Copilot review comment for PR #5890.
+
+### Fixed (auto-update — PR #5889)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5889 (SHA `0ef8ad78fe98f898f0327586d6d8bd8f67a1e187`) at 2026-12-04T23:30:20Z [auto-generated]
+
+### Fixed - PR #5888 required session-close documentation (2026-12-03)
+- Added a permanent Copilot Agent session closeout/pre-push guard requiring updates to `docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md` and `CHANGELOG.md`.
+- Bound the closeout guard to the Codespace continuity guard and added strict latest-commit verification for both required evidence files.
+
+### Fixed - PR #5888 final CodeQL sink remediation (2026-12-03)
+- Removed the remaining raw OAuth report fallback serialization from `scripts/ci/github_app_user_oauth.py`.
+- Replaced CLI output with an explicit redacted allowlist and retained focused OAuth/route validation.
+
+### Fixed (auto-update — PR #5888)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5888 (SHA `94372f78b8d3df5e5f0366f3cc8fd3c3838b831e`) at 2026-12-03T21:55:56Z [auto-generated]
+
+### Added - PR #5887 OAuth and authority continuation (2026-12-03)
+- Complete a live GitHub App OAuth user-token device flow and persist short-lived access/refresh metadata with mode-0600 local storage.
+- Add a live, fresh session-authority refresh/acknowledgment route for hosted workflow, PR, and Agent Task mutations.
+- Integrate OAuth status/refresh checks into Codespace post-create/post-start lifecycle and route preflight.
+- Preserve exact-SHA, owner, branch, review, environment, and merge controls while documenting that custom-App `ghu_` identity alone does not prove Cloud Sandbox or native Agent Task entitlement.
+- Align the rebuild identity and named volumes with the live `vscode` Codespace user, add a Playwright browser-cache volume, and define a validated Python fallback in post-create lifecycle startup.
+- Prefer runtime startup authority for relaunches and preserve GH/GitHub/Copilot Agent Task authentication variables in native `gh agent-task` subprocesses.
+- Publish the exact-SHA accountability and changelog evidence for the latest PR head in the same follow-up commit.
+- Address unresolved PR #5887 review findings for OAuth refresh fallback, post-start status detection, MCP inherited PATH handling, Copilot CLI pin reuse, Playwright browser resolution, and native Agent Task launch safeguards.
+- Restore musl-compatible Node/npm/npx and Copilot CLI tooling, portable Chromium resolution, Playwright MCP handshake, strict Cognitive App 5173 startup, and follow-view launch policy before continuing Agent Tasks.
+- Update both required preflight evidence files in this follow-up after the latest-head startup-packet refresh left the prior commit's REQ-4 accountability evidence out of date.
+
+### Added - Copilot Cloud maintainer bootstrap (2026-12-03)
+- Add rebuild-safe user-local Copilot CLI and portable Playwright MCP launch tooling.
+- Add GitHub App user OAuth status/device/polling metadata with mode-0600 token storage and explicit secrets handling.
+- Add redacted Agents secret/variable REST automation and a native Copilot Cloud route controller for workflow, PR, and `gh agent-task` operations.
+- Preserve exact-SHA, owner, branch, review, environment, and merge controls across all hosted launch routes.
+
+### Fixed - PR #5887 maintainer bootstrap follow-up (2026-12-03)
+- Propagate failed native `gh agent-task` results to the route's CLI exit status.
+- Keep Chromium sandboxing enabled and prefer/boot the Playwright-pinned revision before system-browser fallback.
+- Make focused probes and installer tests deterministic across runner package and virtual-environment differences.
+- Verify API bearer-header construction without exposing credential values.
+
+### Fixed - PR #5868 final promotion readiness (2026-12-02)
+- Emit scan-summary output only from validated aggregate severity counts, breaking clear-text storage/logging paths from scanner data.
+- Bound Codespace checkpoint execution, generate filename-safe checkpoint IDs, and reject stale queued checks that lack timestamps.
+- Redact Bearer credentials and asterisk-prefixed secrets in log/pickle export paths, while preserving exact fixture-only reviewer exemptions.
+- Keep legacy API-key SHA-256 migration explicitly compatibility-only, support patchless rename diffs in AI review, and bind preflight docs to the actual PR base/head range.
+- Preserve the existing compatibility-only SHA lookup unchanged for CodeQL baseline matching while rejecting oversized material at all external entry points, keeping PBKDF2 authoritative, and disabling direct legacy authentication.
+- Keep the weak-hash query and full security module scanned without global or path exclusions.
+- Exclude generated-only manifest refreshes when selecting the latest substantive commit for REQ-4/REQ-5 preflight checks.
+- Refresh the active azimuthal continuity campaign plan for PR #5868 and integrated PR #5876/#5882 state.
+
+### Fixed - Copilot session auth review follow-up (2026-12-02)
+- Bind GitHub credential and CLI validation to the caller-selected repository while preserving direct-script Dependabot execution.
+- Keep RAG on the manifest-selected authenticated credential and separate strict session freshness from offline catalog validation.
+- Isolate preload packet fixtures so parallel tests never overwrite tracked session authority state.
+- Replace yanked `pin-project-lite` 0.2.16 with non-yanked 0.2.19 so the consolidated dependency graph passes `cargo deny check advisories`.
+
+### Fixed - Copilot cloud-session authority hardening (2026-12-02)
+- Validate GitHub credentials in canonical managed/Copilot/fallback order and reject stale or operation-mismatched supplied credentials before CLI use.
+- Route session access, RAG, PR close/comment, and Dependabot helpers through live-authenticated operation-specific credentials.
+- Require a fresh redacted authority packet, reject future timestamps and authority-less new-schema packets, and mark unverified writes explicitly.
+
+### Fixed - Final CodeQL data-flow follow-up (2026-11-26)
+- Move the legacy SHA-256 migration lookup behind a pre-encoded bytes boundary while retaining PBKDF2 for all current hashes.
+- Render scan summaries from scalar severity aggregates only, preserving accurate totals without allocating one placeholder per finding.
+- Return no matches for aggregate summaries that request unsupported file, package, or CWE detail filters.
+- Reject oversized API-key material before PBKDF2 or legacy hashing so unauthenticated requests receive a normal 401 response.
+- Skip terminal `action_required` workflow records before approval and authorize from authoritative refetched run/PR heads instead of stale paginated inventory SHA data.
+
+### Fixed - Rule-specific CodeQL aggregation follow-up (2026-11-26)
+- Apply exact CodeQL rule IDs to the migration-only legacy hash lookup and aggregate-only scan-summary storage/output sinks.
+- Skip terminal `action_required` workflow records before approval so stale completed runs cannot produce repeated GitHub 403 helper failures.
+
+### Fixed - Legacy API-key migration CodeQL follow-up (2026-11-26)
+- Restrict the weak-hash CodeQL exception to the legacy SHA-256 lookup used only to locate and immediately migrate stored API keys to PBKDF2.
+
+### Fixed - Final promotion review remediation for PR #5873 (2026-11-26)
+- Preserve best-effort editable distribution activation while logging non-fatal metadata failures for diagnosis.
+
+### Fixed - Final CodeQL gate remediation for PR #5868 (2026-11-26)
+- Persist and print only aggregate security summaries, removing finding identifiers, file/package fields, and workflow secret metadata from generated reports.
+- Use explicit safe workflow-report projections and omitted-secret inventory markers for cross-reference consumers.
+- Isolate the historical SHA-256 tenant-key lookup to one-time PBKDF2 migration and revoke both legacy/current forms while preserving existing compatibility.
+- Deep-sanitize nested workflow job conditions and agent handoff payloads so generated JSON/Markdown contains aggregate metadata only.
+
+### Fixed - PR #5868 promotion review remediation (2026-11-26)
+- Fail closed when merge/review evidence is unavailable, including observation-only checks and patchless PR files.
+- Bind accountability and changelog preflight checks to the latest non-merge PR-head commit instead of static dates or whole-file contents.
+- Preserve continuity and compatibility behavior with component-aware sensitivity matching, positive checkpoint intervals, historical handoff exclusion, legacy API-key migration, lossless pickle state, and standalone telemetry delegation.
+- Remove sensitive workflow-report persistence/logging, user-derived confidence logging, redundant checkpoint/merge-gate variables, and unused-result placeholders covered by CodeQL.
+- Add focused regressions for all 24 promotion review findings; the torch-dependent tokenization CLI module is compiled but may be skipped by its existing environment guard.
+- Follow-up: align report consumers with count-only secret metadata, reject stale legacy auth mappings, revoke current and legacy hashes, match exact diff headers, publish the sanitized pickle API, and make all flagged CLI assertions behavioral.
+
+### Fixed - Evidence-gated organization maintainer workflow approval (2026-11-26)
+- Allow the authenticated organization repository admin who authored the PR to approve Copilot-triggered workflows only with a current-SHA independent AI approval and active WEC grant.
+- Treat `pull_request_review` as an automatic requester event, preserving all ordinary self-approval, stale-label, missing-review, and non-admin denials.
+- Add regressions for organization-owned repositories where the human maintainer is an authenticated MEMBER with actual repository admin permission.
+
+### Fixed - PR #5857 exact-SHA fourth review remediation (2026-11-26)
+- Harden NUL-delimited Git porcelain handling and rename-path decoding.
+- Reject conventional SSH private-key basenames and untrusted snapshot targets.
+- Preserve strict checkpoint validation while falling back from runtime to repository checkpoints.
+- Add bundle and continuity regressions for quoted names, private keys, deleted secrets, symlinks, and checkpoint recovery.
+
+### Fixed - PR #5857 exact-SHA third review remediation (2026-11-25)
+- Parse NUL-delimited Git status records and both rename paths so quoted sensitive names cannot bypass bundle safeguards.
+- Reject conventional SSH private-key basenames and preserve strict checkpoint validation with repository-root fallback.
+- Preserve live exact-SHA rerun and approval gates without claiming merge readiness.
+
+### Fixed - PR #5857 Copilot review remediation (2026-11-25)
+- Parse NUL-delimited Git porcelain filenames and rename endpoints so deleted/sensitive and quoted paths cannot bypass bundle safeguards.
+- Reject conventional SSH private-key basenames and strict-check checkpoint roots before reporting verified recovery.
+- Reject deleted sensitive paths and symlinked/out-of-repository snapshot targets in the Codespace continuity bundle flow.
+- Perform strict checkpoint validation on resume and return controlled closeout/reindex failure states.
+- Forward custom runtime directories to periodic continuity checkpoints and add adversarial regressions for all remediated findings.
+
+### Fixed - PR #5857 merge conflict resolution and continuity handoff (2026-11-25)
+- Merge `origin/0D_base_` into the Copilot session-continuity branch and resolve the
+  session-handoff, secret-pattern, and AI-review integrity conflicts semantically.
+- Preserve live PR #5857 mergeability and exact-SHA check evidence without claiming
+  merge readiness until terminal checks and exact-SHA AI approval pass.
+- Keep the PR draft, preserve 0D/main controls, and add the continuation checkpoint
+  to `.codex/session_handoff.json` and `.codex/NEXT_CONTINUATION_PROMPT.md`.
+
 ### Fixed - Agentic Codespace relaunch and PR review remediation (2026-11-25)
 - Published exact-SHA routing remediation on PR #5855 and CodeQL remediation on PR #5856.
 - Preserved the cognitive-preflight workflow as a read-only PR gate; no github-actions bot commit or push is permitted by the workflow.

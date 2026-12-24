@@ -1,0 +1,18 @@
+{
+  "bundle_name": "codespace-session-continuity",
+  "bundle_prefix": "codespace-session-continuity-20261206T063150Z",
+  "generated_utc": "2026-12-06T06:31:51Z",
+  "repo_root": "/workspaces/_codex_",
+  "patch_file": "codespace-session-continuity-20261206T063150Z.patch",
+  "patch_sha256": "f4192cbab98c4e586ab293dc364af66d5cc021cae6926b69279c3b03cd238d68",
+  "compressed_patch_file": "codespace-session-continuity-20261206T063150Z.patch.gz",
+  "compressed_patch_sha256": "7cb2905f68f7fc2fe7a87fb48dbaf28de140046dfa654391f3228e38c9f4dd61",
+  "git_status_file": "codespace-session-continuity-20261206T063150Z.git-status.txt",
+  "snapshot_dir": "codespace-session-continuity-20261206T063150Z.snapshot",
+  "snapshot_files": [],
+  "deleted_files": [],
+  "head_sha": "7d1f28987c539e6e44480797b9ca1c0e62370eef",
+  "status_lines": [
+    " M audit_run_manifest.json"
+  ]
+}

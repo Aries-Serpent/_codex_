@@ -27,4 +27,10 @@ def parse_arguments(argv=None):
     return args
 
 
-__all__ = ["CLI", "parse_arguments"]
+try:
+    from aries_serpent_core.cli import cli
+except (ImportError, AttributeError):  # pragma: no cover - optional legacy surface
+    cli = None
+
+
+__all__ = ["CLI", "parse_arguments", "cli"]

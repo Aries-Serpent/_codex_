@@ -46,8 +46,6 @@ def test_run_hygiene_checks_only_returns_requested_issue_types() -> None:
 def test_run_hygiene_checks_clean_diff_returns_no_issues() -> None:
     diff = "\n".join(
         [
-            "diff --git a/new.py b/new.py",
-            "+++ b/new.py",
             "+logger.info('hello world')",
         ]
     )

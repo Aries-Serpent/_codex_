@@ -76,6 +76,7 @@ def load_schema(path: Path = SCHEMA_PATH) -> dict[str, Any]:
         return {}
     return data if isinstance(data, dict) else {}
 
+
 def _matches_spec_filename(name: str) -> bool:
     """Return True only for repository custom-agent definition filenames."""
     lowered = name.lower()
@@ -132,9 +133,7 @@ def find_agent_specs(agents_dir: Path = AGENTS_DIR) -> list[Path]:
         return []
 
     specs = [
-        path
-        for path in agents_dir.rglob("*")
-        if path.is_file() and _is_agent_definition(path)
+        path for path in agents_dir.rglob("*") if path.is_file() and _is_agent_definition(path)
     ]
     return sorted(specs, key=lambda path: path.as_posix().casefold())
 
@@ -457,6 +456,52 @@ def validate_repository(
                 registry_result["errors"].append(
                     f"registry {expected_key} mismatch: expected {actual_value}, got {summary_value}"
                 )
+
+        markdown_path = registry_path.with_name("AGENT_REGISTRY.md")
+        if markdown_path.is_file():
+            markdown_text = markdown_path.read_text(encoding="utf-8")
+            markdown_match = re.search(
+                r"^\*\*Total Agents\*\*: "
+                r"(?P<active>\d+) active "
+                r"\((?P<total>\d+) total; (?P<archived>\d+) archived\)",
+                markdown_text,
+                re.MULTILINE,
+            )
+            if markdown_match is None:
+                registry_result["errors"].append(
+                    "AGENT_REGISTRY.md total-agent summary is missing or malformed"
+                )
+            else:
+                markdown_counts = {
+                    "total": int(markdown_match.group("total")),
+                    "active": int(markdown_match.group("active")),
+                    "archived": int(markdown_match.group("archived")),
+                }
+                actual_counts = {
+                    "total": len(entries),
+                    "active": sum(
+                        1
+                        for entry in entries
+                        if isinstance(entry, dict)
+                        and str(entry.get("status", "")).casefold() == "active"
+                    ),
+                    "archived": sum(
+                        1
+                        for entry in entries
+                        if isinstance(entry, dict)
+                        and str(entry.get("status", "")).casefold() == "archived"
+                    ),
+                }
+                if markdown_counts != actual_counts:
+                    registry_result["errors"].append(
+                        "AGENT_REGISTRY.md count mismatch: "
+                        f"expected {actual_counts['active']} active "
+                        f"({actual_counts['total']} total; "
+                        f"{actual_counts['archived']} archived), "
+                        f"got {markdown_counts['active']} active "
+                        f"({markdown_counts['total']} total; "
+                        f"{markdown_counts['archived']} archived)"
+                    )
 
     missing_registry_specs = sorted(
         spec_paths - registry_spec_paths,

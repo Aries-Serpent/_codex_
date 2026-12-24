@@ -111,10 +111,12 @@ def test_decisions_preserve_input_order(tmp_path: Path) -> None:
     assert decisions[1].event.signal.summary == unmatched["root_cause"]
 
 
-def test_no_match_signal_is_inactionable(tmp_path: Path) -> None:
+def test_no_match_signal_is_inactionable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("os.environ", {})
     record = _failure_record()
-    record["root_cause"] = "zzzqxx unmatched failure domain"
-    record["error_text"] = "zzzqxx"
+    record["workflow"] = ""
+    record["root_cause"] = "zzzqxx unmatched domain"
+    record["error_text"] = "zzzqxx unmatched"
     record["fix_template"] = ""
     log = _write_log(tmp_path, record)
     (decision,) = _run(tmp_path, log)

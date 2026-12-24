@@ -34,7 +34,10 @@ except (ImportError, AttributeError):  # pragma: no cover - allow checkpoint uti
 def _torch_supports_weights_only() -> bool:
     if torch is None:
         return False
-    load_fn = getattr(torch, "load", None)
+    try:
+        load_fn = getattr(torch, "load", None)
+    except (AttributeError, ImportError):
+        return False
     if load_fn is None:
         return False
     try:

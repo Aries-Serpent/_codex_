@@ -1186,6 +1186,18 @@ def main() -> None:
                 "warnings": warnings,
             }
             Path("audit_run_manifest.json").write_text(json.dumps(manifest, indent=2))
+            if os.environ.get("SUMMARY_ENABLE", "0") == "1":
+                knobs = {
+                    "BUNDLE_PREFIX_MODE": os.environ.get("BUNDLE_PREFIX_MODE", "0"),
+                    "PREFIX_VALIDATE_AUTO": os.environ.get("PREFIX_VALIDATE_AUTO", "0"),
+                    "TOKEN_SIMILARITY_ENABLE": os.environ.get("TOKEN_SIMILARITY_ENABLE", "0"),
+                    "COVERAGE_ENABLE": os.environ.get("COVERAGE_ENABLE", "0"),
+                    "SECURITY_SEVERITY_ENABLE": os.environ.get("SECURITY_SEVERITY_ENABLE", "0"),
+                }
+                artifacts_dir.mkdir(parents=True, exist_ok=True)
+                (artifacts_dir / "knobs_effective.json").write_text(
+                    json.dumps(knobs, indent=2), encoding="utf-8"
+                )
             print(f"Stage S7 complete: audit_run_manifest.json ({len(warnings)} warnings)")  # codeql[py/clear-text-logging-sensitive-data]
         return
 

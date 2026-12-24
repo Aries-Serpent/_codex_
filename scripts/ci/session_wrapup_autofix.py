@@ -66,8 +66,10 @@ ACCOUNTABILITY_REPORT = REPO_ROOT / "docs" / "accountability" / "AGENT_ACCOUNTAB
 CHANGELOG = REPO_ROOT / "CHANGELOG.md"
 CODEX_MANIFEST = REPO_ROOT / "CODEX_MANIFEST.json"
 SECRETS_BASELINE = REPO_ROOT / ".secrets.baseline"
+PDA_FILE = REPO_ROOT / ".codex" / "aftermath" / "pda_iterations.jsonl"
 _OWNER = "Aries-Serpent"
 _REPO  = "_codex_"
+_MAINTAINER_LOGIN = "mbaetiong"
 
 # Per-PR WEC state file — records exactly what the agent last wrote so the next
 # session can diff it against the live PR body and identify human-granted overrides.
@@ -217,6 +219,7 @@ def _write_wec_state_file(data: dict) -> None:
 def _detect_human_grants(
     pr_number: str,
     live_state: dict[str, bool],
+    actor: str | None = None,
 ) -> dict[str, dict]:
     """Compare *live_state* (current PR body) against the last agent-written state.
 
@@ -244,6 +247,16 @@ def _detect_human_grants(
     pr_entry: dict = data.get("pr_entries", {}).get(str(pr_number), {})
     last_agent_write: dict[str, bool] = pr_entry.get("last_agent_write", {})
     human_grants: dict[str, dict] = dict(pr_entry.get("human_grants", {}))
+
+    resolved_actor = str(actor or os.environ.get("GITHUB_ACTOR") or "").strip()
+    triggering_actor = str(os.environ.get("GITHUB_TRIGGERING_ACTOR") or "").strip()
+    actor_is_maintainer = resolved_actor.casefold() == _MAINTAINER_LOGIN
+    triggering_actor_is_consistent = (
+        not triggering_actor
+        or triggering_actor.casefold() == resolved_actor.casefold()
+    )
+    if not actor_is_maintainer or not triggering_actor_is_consistent:
+        return human_grants
 
     now_ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     head_sha = _short_sha()
@@ -949,16 +962,32 @@ def _last_commit_changed(path: Path) -> bool:
         return False
 
 
-def _accountability_report_is_current() -> bool:
-    """Return True when the accountability report has a valid, recent session entry.
+def _read_evidence_file(relative_path: Path, head_sha: str = "") -> str:
+    """Read evidence from the live PR head when available, else local workspace."""
+    head_sha = str(head_sha or "").strip()
+    try:
+        repo_relative = relative_path.relative_to(REPO_ROOT)
+    except ValueError:
+        repo_relative = relative_path
+    if head_sha:
+        result = subprocess.run(
+            ["git", "show", f"{head_sha}:{repo_relative.as_posix()}"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode == 0:
+            return result.stdout
+        return ""
+    if relative_path.exists():
+        return relative_path.read_text(encoding="utf-8", errors="replace")
+    return ""
 
-    The compliance gate is based on actual current evidence in the file rather than
-    a git-diff heuristic that can falsely fail on clean branches after a previous
-    session update.
-    """
-    if not ACCOUNTABILITY_REPORT.exists():
-        return False
-    text = ACCOUNTABILITY_REPORT.read_text(encoding="utf-8", errors="replace")
+
+def _accountability_report_is_current(pr_number: str = "", head_sha: str = "") -> bool:
+    """Return True for recent report evidence bound to the evaluated PR/head."""
+    text = _read_evidence_file(ACCOUNTABILITY_REPORT, head_sha)
     if not text.strip():
         return False
     if "## SESSION SUMMARY" not in text and "## Session:" not in text:
@@ -968,22 +997,57 @@ def _accountability_report_is_current() -> bool:
         now_utc.strftime("%Y-%m-%d"),
         (now_utc - timedelta(days=1)).strftime("%Y-%m-%d"),
     }
-    return any(
-        any(day in line for day in acceptable_dates)
-        for line in text.splitlines()
-        if re.match(r"^\s*#{1,6}\s+Session\b", line, re.IGNORECASE)
-    )
+    lines = text.splitlines()
+    heading_indexes = [
+        index
+        for index, line in enumerate(lines)
+        if re.match(r"^\s*#{1,6}\s+(?:SESSION SUMMARY\b|Session\b)", line, re.IGNORECASE)
+    ]
+    pr_number = str(pr_number or "").strip()
+    head_sha = str(head_sha or "").strip().lower()
+    for position, start in enumerate(heading_indexes):
+        heading = lines[start]
+        if not any(day in heading for day in acceptable_dates):
+            continue
+        end = heading_indexes[position + 1] if position + 1 < len(heading_indexes) else len(lines)
+        block = "\n".join(lines[start:end])
+        if pr_number:
+            pr_pattern = rf"\bPR\s*#?\s*{re.escape(pr_number)}\b"
+            if not re.search(pr_pattern, block, re.IGNORECASE):
+                continue
+        # The reviewed PR is the stable identity.  A follow-up docs commit cannot
+        # contain its own SHA, so a historical in-PR SHA must not invalidate the
+        # current PR-bound session evidence.
+        return True
+    return False
 
 
-def _changelog_is_current() -> bool:
-    """Return True when the changelog contains a valid current [Unreleased] section."""
-    if not CHANGELOG.exists():
-        return False
-    text = CHANGELOG.read_text(encoding="utf-8", errors="replace")
+def _changelog_is_current(pr_number: str = "", head_sha: str = "") -> bool:
+    """Return True for current [Unreleased] evidence bound to the PR/head."""
+    text = _read_evidence_file(CHANGELOG, head_sha)
     if not _UNRELEASED_MARKER in text:
         return False
-    today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
-    return today in text or "auto-fix" in text.lower()
+    marker_index = text.index(_UNRELEASED_MARKER)
+    after_unreleased = text[marker_index + len(_UNRELEASED_MARKER):]
+    next_version = re.search(r"\n##\s+", after_unreleased)
+    unreleased_block = (
+        after_unreleased if next_version is None else after_unreleased[:next_version.start()]
+    )
+    now_utc = datetime.now(tz=timezone.utc)
+    acceptable_dates = {
+        now_utc.strftime("%Y-%m-%d"),
+        (now_utc - timedelta(days=1)).strftime("%Y-%m-%d"),
+    }
+    if not any(day in unreleased_block for day in acceptable_dates):
+        return False
+    pr_number = str(pr_number or "").strip()
+    if pr_number:
+        pr_pattern = rf"\bPR\s*#?\s*{re.escape(pr_number)}\b"
+        if not re.search(pr_pattern, unreleased_block, re.IGNORECASE):
+            return False
+    # PR/date evidence remains valid across the follow-up commit that publishes
+    # the self-healing entry itself.
+    return True
 
 
 def _report_already_has_auto_entry(pr_number: str) -> bool:
@@ -1587,7 +1651,7 @@ def fix_pda_entry_today(
     """
     import json as _json
 
-    pda_file = REPO_ROOT / ".codex" / "aftermath" / "pda_iterations.jsonl"
+    pda_file = PDA_FILE
     today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
     timestamp = datetime.now(tz=timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     sha = sha or _short_sha()
@@ -1598,9 +1662,19 @@ def fix_pda_entry_today(
     if pda_file.exists():
         existing_content = pda_file.read_text(encoding="utf-8")
         recent_lines = existing_content.splitlines()[-30:]
-        if any(today in ln for ln in recent_lines):
-            print(f"✅ PDA entry for {today} already present — no change needed")  # codeql[py/clear-text-logging-sensitive-data]
-            return False
+        pr_token = str(pr_number or "").strip()
+        for line in recent_lines:
+            if today not in line:
+                continue
+            if pr_token.lower() in {"", "unknown"}:
+                return False
+            if (
+                re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", line, re.IGNORECASE)
+                or f'"pr_number": {pr_token}' in line
+                or f'"pr_number":{pr_token}' in line
+            ):
+                print(f"✅ PDA entry for {today} and PR #{pr_token} already present — no change needed")  # codeql[py/clear-text-logging-sensitive-data]
+                return False
 
     pda_file.parent.mkdir(parents=True, exist_ok=True)
 
@@ -2115,6 +2189,122 @@ def auto_fix_all_missing(
     return results
 
 
+def pre_conclusion_required_docs(
+    pr_number: str = "unknown",
+    sha: str = "",
+    run_url: str = "",
+    direct_execution: bool = True,
+) -> dict[str, bool]:
+    """Fail closed on missing accountability, changelog, PDA, and agent evidence."""
+    sha = sha or _short_sha()
+    accountability_changed = False
+    changelog_changed = False
+
+    if not _accountability_report_is_current(pr_number=pr_number, head_sha=sha):
+        accountability_changed = fix_accountability_report(
+            pr_number=pr_number,
+            sha=sha,
+            run_url=run_url,
+        )
+    if not _changelog_is_current(pr_number=pr_number, head_sha=sha) or not _changelog_has_unreleased():
+        changelog_changed = fix_changelog(
+            pr_number=pr_number,
+            sha=sha,
+        )
+
+    pda_changed = fix_pda_entry_today(
+        pr_number=pr_number,
+        sha=sha,
+        run_url=run_url,
+    )
+
+    req14_ok = check_req14_agents_used()
+    if not req14_ok and direct_execution:
+        fix_req14_agents_used(direct_execution=True)
+
+    pda_ready = False
+    if PDA_FILE.exists():
+        today = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
+        recent_lines = PDA_FILE.read_text(encoding="utf-8", errors="replace").splitlines()[-30:]
+        pr_token = str(pr_number or "").strip()
+        pda_ready = any(
+            today in line
+            and (
+                pr_token.lower() in {"", "unknown"}
+                or re.search(rf"\bPR\s*#?\s*{re.escape(pr_token)}\b", line, re.IGNORECASE)
+                or f'"pr_number": {pr_token}' in line
+                or f'"pr_number":{pr_token}' in line
+            )
+            for line in recent_lines
+        )
+
+    return {
+        "accountability_updated": accountability_changed,
+        "changelog_updated": changelog_changed,
+        "pda_updated": pda_changed,
+        "accountability_ready": _accountability_report_is_current(pr_number=pr_number, head_sha=sha),
+        "changelog_ready": _changelog_is_current(pr_number=pr_number, head_sha=sha) and _changelog_has_unreleased(),
+        "pda_ready": pda_ready,
+        "req14_ready": check_req14_agents_used(),
+    }
+
+
+def pre_push_required_docs(base_ref: str = "main") -> dict[str, object]:
+    """Fail closed if the latest substantive PR commit omits either required file."""
+    try:
+        base = subprocess.run(
+            ["git", "rev-parse", "--verify", f"origin/{base_ref}"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if base.returncode != 0:
+            base_ref = "HEAD~1"
+        rev = subprocess.run(
+            ["git", "rev-list", "--no-merges", f"{base_ref if base.returncode == 0 else 'HEAD~1'}..HEAD"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        return {"ok": False, "reason": "git_unavailable", "error": str(exc)}
+
+    if rev.returncode != 0:
+        return {"ok": False, "reason": "git_range_failed"}
+
+    commits = [line.strip() for line in rev.stdout.splitlines() if line.strip()]
+    latest = commits[0] if commits else ""
+    if not latest:
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        latest = head.stdout.strip() if head.returncode == 0 else ""
+
+    changed = subprocess.run(
+        ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", latest],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    paths = set(changed.stdout.splitlines())
+    accountability_ready = "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md" in paths
+    changelog_ready = "CHANGELOG.md" in paths
+    return {
+        "ok": accountability_ready and changelog_ready,
+        "latest_commit": latest,
+        "accountability_ready": accountability_ready,
+        "changelog_ready": changelog_ready,
+        "changed_files": sorted(paths),
+    }
+
+
 # ---------------------------------------------------------------------------
 # WEC Compliance Validation (Phase 3.1)
 # ---------------------------------------------------------------------------
@@ -2557,6 +2747,23 @@ def main(argv: list[str] | None = None) -> int:
         help="Exit 1 if either file is missing its required update (diagnostic mode)",
     )
     parser.add_argument(
+        "--pre-conclusion",
+        action="store_true",
+        default=False,
+        help="Session-close guard: update and verify all mandatory documentation evidence",
+    )
+    parser.add_argument(
+        "--pre-push",
+        action="store_true",
+        default=False,
+        help="Fail closed if the latest commit omits accountability report or CHANGELOG",
+    )
+    parser.add_argument(
+        "--base-ref",
+        default="main",
+        help="Base ref used by --pre-push to locate PR commits",
+    )
+    parser.add_argument(
         "--verify-issues",
         nargs="+",
         metavar="NUMBER_OR_URL",
@@ -2729,6 +2936,27 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     sha = args.sha or _short_sha()
+
+    if getattr(args, "pre_conclusion", False):
+        conclusion_guard = pre_conclusion_required_docs(
+            pr_number=args.pr_number,
+            sha=sha,
+            run_url=args.run_url,
+            direct_execution=True,
+        )
+        print(json.dumps(conclusion_guard, sort_keys=True))
+        ready = (
+            conclusion_guard["accountability_ready"]
+            and conclusion_guard["changelog_ready"]
+            and conclusion_guard["pda_ready"]
+            and conclusion_guard["req14_ready"]
+        )
+        return 0 if ready else 1
+
+    if getattr(args, "pre_push", False):
+        push_guard = pre_push_required_docs(base_ref=args.base_ref)
+        print(json.dumps(push_guard, sort_keys=True))
+        return 0 if push_guard["ok"] else 1
 
     if getattr(args, "record_diagnosis", False):
         _append_session_evidence(

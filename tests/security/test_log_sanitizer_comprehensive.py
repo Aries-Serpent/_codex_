@@ -278,6 +278,22 @@ class TestMaskSensitivePasswords:
         result = mask_sensitive("password=supersecret")
         assert "***REDACTED***" in result, "Result must not be empty"
 
+    def test_asterisk_prefixed_password_is_not_exempted(self):
+        result = mask_sensitive("password=*supersecret")
+        assert result == "password=***REDACTED***"
+
+    def test_asterisk_prefixed_token_is_not_exempted(self):
+        result = mask_sensitive("token=*credential")
+        assert result == "token=***REDACTED***"
+
+    def test_redaction_marker_with_suffix_is_not_exempted(self):
+        result = mask_sensitive("token=***REDACTED***attacker-secret")
+        assert "attacker-secret" not in result
+
+    def test_complete_redaction_marker_is_preserved(self):
+        result = mask_sensitive("token=***REDACTED***")
+        assert result == "token=***REDACTED***"
+
     def test_password_colon_pattern(self):
         """Test masking of 'password:' patterns."""
         result = mask_sensitive("password: mysecretpass")

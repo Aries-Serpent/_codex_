@@ -505,7 +505,7 @@ def _get_action_required_runs(
             ):
                 raise RuntimeError("Invalid or repeated run inventory identity")
             seen.add(run_id)
-        all_runs.extend(runs)
+        all_runs.extend(run for run in runs if run.get("status") != "completed")
         if _inventory_complete(len(runs), len(seen), total):
             break
     else:
@@ -525,6 +525,9 @@ def _approve_run(
     run_name = run.get("name") or str(run.get("workflow_id", run_id))
     label = f"{run_name} (#{run_id})"
 
+    if run.get("status") == "completed":
+        print(f"  ⏭️  Skipped terminal run: {label}")
+        return "skipped"
     if dry_run:
         print(f"  [DRY] Would approve: {label}")  # codeql[py/clear-text-logging-sensitive-data]
         return "dry-run"
@@ -683,7 +686,7 @@ def _authorize_run(
     status, current_run = _gh("GET", f"/repos/{repo}/actions/runs/{run['id']}", token)
     if status != 200 or not isinstance(current_run, dict):
         return "unknown-run"
-    if current_run.get("head_sha") != head_sha or run.get("head_sha") != head_sha:
+    if current_run.get("head_sha") != head_sha:
         return "stale-head-sha"
     if current_run.get("conclusion") != "action_required":
         return "run-not-action-required"
@@ -710,16 +713,36 @@ def _authorize_run(
     }
     if not author or "" in run_actors:
         return "unknown-author-identity"
+    repository_admin = False
+    if identity["type"] == "User" and approver == author:
+        repo_status, repository = _gh("GET", f"/repos/{repo}", token)
+        repository_admin = bool(
+            repo_status == 200
+            and isinstance(repository, dict)
+            and (repository.get("permissions") or {}).get("admin") is True
+        )
+    admin_authored_pr = repository_admin and approver == author
     approval_actors = {approver}
-    # Automatic events request inspection; they are not the platform approver.
-    if identity["type"] != "Bot" and os.environ.get("GITHUB_EVENT_NAME") not in {
+    event_name = os.environ.get("GITHUB_EVENT_NAME", "")
+    trusted_automation_actors = {
+        actor.casefold() for actor in COPILOT_BOT_LOGINS | AI_REVIEWER_BOT_LOGINS
+    }
+    automatic_event_is_trusted = event_name in {
         "pull_request_target",
         "workflow_run",
         "issue_comment",
         "schedule",
-    }:
+    } or (
+        event_name == "pull_request_review"
+        and bool(run_actors)
+        and run_actors.issubset(trusted_automation_actors)
+    )
+    # Automatic events request inspection; they are not the platform approver.
+    if identity["type"] != "Bot" and not automatic_event_is_trusted:
         approval_actors.update({requester, triggering_requester})
-    if approval_actors & (run_actors | {author}):
+    if approval_actors & run_actors:
+        return "self-approval"
+    if approver == author and not admin_authored_pr:
         return "self-approval"
     label_disposition = _inspect_wec_auto_approve_label(token, repo, pr_number)
     if label_disposition == "label-inspection-error":
@@ -748,13 +771,23 @@ def _authorize_run(
         reviewer not in run_actors | {author}
         and (
             (
-                (review.get("user") or {}).get("type") == "User"
-                and review.get("author_association") in {"OWNER", "MEMBER", "COLLABORATOR"}
+                not admin_authored_pr
+                and (
+                    (
+                        (review.get("user") or {}).get("type") == "User"
+                        and review.get("author_association") in {"OWNER", "MEMBER", "COLLABORATOR"}
+                    )
+                    or (
+                        identity["type"] == "Bot"
+                        and (review.get("user") or {}).get("type") == "Bot"
+                        and (reviewer == approver or reviewer in AI_REVIEWER_BOT_LOGINS)
+                    )
+                )
             )
             or (
-                identity["type"] == "Bot"
+                admin_authored_pr
                 and (review.get("user") or {}).get("type") == "Bot"
-                and (reviewer == approver or reviewer in AI_REVIEWER_BOT_LOGINS)
+                and reviewer in AI_REVIEWER_BOT_LOGINS
             )
         )
         and review.get("state") == "APPROVED"

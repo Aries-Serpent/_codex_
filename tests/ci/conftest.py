@@ -39,6 +39,9 @@ def isolated_env() -> Generator[Dict[str, str], None, None]:
     token_vars = [
         "CODEX_MASTER_KEY",
         "CODEX_BACKUP_KEY",
+        "COPILOT_GITHUB_TOKEN",
+        "GITHUB_COPILOT_API_TOKEN",
+        "AGENT_GITHUB_TOKEN",
         "GH_TOKEN",
         "GITHUB_TOKEN",
     ]

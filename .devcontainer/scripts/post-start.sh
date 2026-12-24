@@ -39,6 +39,16 @@ fi
 # Source env profile so exported vars are available
 # shellcheck source=/dev/null
 [ -f "$HOME/.codex_env" ] && source "$HOME/.codex_env"
+export CODEX_GITHUB_MCP_TOKEN="${CODEX_GITHUB_MCP_TOKEN:-${GITHUB_TOKEN:-}}"
+
+# Reconcile repository continuity state without mutating the worktree.
+mkdir -p "${CODEX_RUNTIME_DIR:-${CODEX_STATE_DIR:-${HOME}/.codex}/runtime}" "${CODEX_STATE_DIR:-${HOME}/.codex}/sessions"
+if [ -x "${WORKSPACE}/.venv/bin/python" ]; then
+    "${WORKSPACE}/.venv/bin/python" "${WORKSPACE}/scripts/autonomous/codespace_session_guard.py" \
+        status --refresh --json \
+        > "${CODEX_RUNTIME_DIR:-${CODEX_STATE_DIR:-${HOME}/.codex}/runtime}/codespace_session_status.json" \
+        || echo "  ⚠️  Codespace continuity status reconciliation degraded"
+fi
 
 # Normalize Codespaces App secrets for every Copilot Agent shell/process.
 export GITHUB_APP_ID="${GITHUB_APP_ID:-${_GITHUB_APP_ID:-}}"
@@ -56,6 +66,32 @@ if [ -s "${GITHUB_APP_PRIVATE_KEY_PATH}" ]; then
     export GITHUB_APP_PRIVATE_KEY_PEM="${GITHUB_APP_PRIVATE_KEY}"
 fi
 
+# Revalidate/renew GitHub App user OAuth without logging token values.
+if [ -x "${WORKSPACE}/.venv/bin/python" ]; then
+    OAUTH_STATUS_FILE="${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/github_app_oauth_status.json"
+    mkdir -p "$(dirname "${OAUTH_STATUS_FILE}")"
+    umask 077
+    "${WORKSPACE}/.venv/bin/python" scripts/ci/github_app_user_oauth.py --status --json \
+        > "${OAUTH_STATUS_FILE}" 2>/dev/null || true
+    if "${WORKSPACE}/.venv/bin/python" -c 'import json,sys; d=json.load(open(sys.argv[1])); raise SystemExit(0 if d.get("refresh_token_present") and not d.get("access_token_valid") else 1)' "${OAUTH_STATUS_FILE}" 2>/dev/null; then
+        "${WORKSPACE}/.venv/bin/python" scripts/ci/github_app_user_oauth.py --refresh --sync-codespaces --json \
+            > "${OAUTH_STATUS_FILE}.refresh.json" 2>/dev/null || true
+        chmod 0600 "${OAUTH_STATUS_FILE}.refresh.json" 2>/dev/null || true
+    fi
+    chmod 0600 "${OAUTH_STATUS_FILE}" 2>/dev/null || true
+
+    if "$PYTHON_BIN" scripts/autonomous/copilot_cloud_route.py refresh-authority \
+        > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_authority_refresh.json" 2>&1; then
+        export SESSION_AUTHORITY_ACKNOWLEDGED=true
+    else
+        unset SESSION_AUTHORITY_ACKNOWLEDGED
+        if [ -f "$HOME/.codex_env" ]; then
+            sed -i '/^export SESSION_AUTHORITY_ACKNOWLEDGED=true$/d' "$HOME/.codex_env"
+        fi
+        echo "  ⚠️  Codespace authority refresh degraded"
+    fi
+fi
+
 # Idempotently configure persistent SSH commit signing.
 if [ -x "${WORKSPACE}/.venv/bin/python" ]; then
     "${WORKSPACE}/.venv/bin/python" scripts/ci/setup_git_signing.py --register --sync-codespace-secret --json || true
@@ -66,10 +102,19 @@ LOCAL_BIN="${HOME}/.local/bin"
 mkdir -p "$LOCAL_BIN"
 if [ -f "${WORKSPACE}/scripts/ci/safe_git_show.sh" ] && \
     install -m 0755 "${WORKSPACE}/scripts/ci/safe_git_show.sh" "${LOCAL_BIN}/safe_git_show"; then
-    export PATH="${LOCAL_BIN}:${PATH}"
+    export PATH="${LOCAL_BIN}:${HOME}/.local/opt/codex-node/bin:${PATH}"
     echo "  ✅ safe_git_show installed at ${LOCAL_BIN}/safe_git_show"
 else
     echo "  ⚠️  safe_git_show unavailable; startup continues in degraded mode"
+fi
+
+if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+    if bash "${WORKSPACE}/scripts/autonomous/install_node_user.sh" >/dev/null 2>&1; then
+        export PATH="${HOME}/.local/bin:${HOME}/.local/opt/codex-node/bin:${PATH}"
+        echo "  ✅ Node/npm runtime restored"
+    else
+        echo "  ⚠️  Node/npm runtime unavailable; Cognitive App startup may be degraded" >&2
+    fi
 fi
 
 echo "══════════════════════════════════════════════════════════"
@@ -84,6 +129,7 @@ mkdir -p "$CODEX_STATE_DIR" "$CODEX_RUNTIME_DIR"
 # ── 1. Stop only services previously started by this workspace ────────────────
 SERVER_PID_FILE="${CODEX_RUNTIME_DIR}/cli_api_server.pid"
 UI_PID_FILE="${CODEX_RUNTIME_DIR}/cognitive_app.pid"
+UI_OWNER_FILE="${CODEX_RUNTIME_DIR}/cognitive_app.owner.json"
 pid_is_workspace_process() {
     local pid="$1" marker="$2" command_line process_cwd
     [[ "$pid" =~ ^[0-9]+$ ]] || return 1
@@ -94,13 +140,20 @@ pid_is_workspace_process() {
         { [ "$process_cwd" = "$WORKSPACE" ] || [[ "$process_cwd" == "$WORKSPACE"/* ]]; }
 }
 stop_owned_process() {
-    local pid_file="$1" marker="$2" label="$3" pid
+    local pid_file="$1" marker="$2" label="$3" pid child_pids=""
     [ -f "$pid_file" ] || return 0
     pid="$(cat "$pid_file")"
     if pid_is_workspace_process "$pid" "$marker"; then
+        child_pids="$(ps -eo pid=,ppid= | awk -v parent="$pid" '$2 == parent { print $1 }')"
         kill "$pid" 2>/dev/null || true
+        for child_pid in $child_pids; do
+            kill "$child_pid" 2>/dev/null || true
+        done
         for _ in 1 2 3 4 5; do
             kill -0 "$pid" 2>/dev/null || break
+        done
+        for child_pid in $child_pids; do
+            kill -0 "$child_pid" 2>/dev/null && kill -KILL "$child_pid" 2>/dev/null || true
         done
         kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null || true
         echo "  ✅ Stopped previous ${label} (PID=${pid})"
@@ -111,6 +164,25 @@ stop_owned_process() {
 }
 stop_owned_process "$SERVER_PID_FILE" "cognitive_app.src.server.cli_api_server:app" "CLI API server"
 stop_owned_process "$UI_PID_FILE" "npm run dev" "Cognitive App"
+
+# Only stop PIDs explicitly recorded by the previous owned Cognitive App launch.
+if [ -f "$UI_OWNER_FILE" ]; then
+    owner_cwd="$($PYTHON_BIN -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); print(d.get("cwd",""))' "$UI_OWNER_FILE" 2>/dev/null || true)"
+    owner_pid="$($PYTHON_BIN -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); print(d.get("pid",""))' "$UI_OWNER_FILE" 2>/dev/null || true)"
+    vite_pid="$($PYTHON_BIN -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); print(d.get("vite_pid",""))' "$UI_OWNER_FILE" 2>/dev/null || true)"
+    for recorded_pid in $owner_pid $vite_pid; do
+        [[ "$recorded_pid" =~ ^[0-9]+$ ]] || continue
+        [ -r "/proc/$recorded_pid/cmdline" ] || continue
+        proc_cwd="$(readlink "/proc/$recorded_pid/cwd" 2>/dev/null || true)"
+        proc_cmd="$(tr '\0' ' ' < "/proc/$recorded_pid/cmdline" 2>/dev/null || true)"
+        [ "$owner_cwd" = "$proc_cwd" ] || continue
+        if [[ "$proc_cmd" == *"npm run dev"* ]] || \
+           { [[ "$proc_cmd" == *"vite"* ]] && [[ "$proc_cmd" == *"--port 5173"* ]]; }; then
+            kill "$recorded_pid" 2>/dev/null || true
+        fi
+    done
+fi
+rm -f "$UI_OWNER_FILE"
 
 
 # ── 2. Verify the lock-restored server runtime without mutating it ────────────
@@ -148,7 +220,9 @@ UI_BOOTSTRAP_MCP_FILE="${CODEX_RUNTIME_DIR}/ui_bootstrap_mcp"
 umask 077
 printf '%s' "$UI_BOOTSTRAP_BROWSER" > "$UI_BOOTSTRAP_BROWSER_FILE"
 printf '%s' "$UI_BOOTSTRAP_MCP" > "$UI_BOOTSTRAP_MCP_FILE"
-chmod 0600 "$UI_BOOTSTRAP_BROWSER_FILE" "$UI_BOOTSTRAP_MCP_FILE"
+mkdir -p "${WORKSPACE}/.codex"
+printf '%s' "$UI_BOOTSTRAP_MCP" > "${WORKSPACE}/.codex/ui_bootstrap_mcp"
+chmod 0600 "$UI_BOOTSTRAP_BROWSER_FILE" "$UI_BOOTSTRAP_MCP_FILE" "${WORKSPACE}/.codex/ui_bootstrap_mcp"
 
 if [ -n "$UVICORN_BIN" ]; then
     UVICORN_COMMAND=("$UVICORN_BIN")
@@ -209,9 +283,9 @@ fi
 # ── 4b. Start the owned Codespace active-session connection ──────────────────
 if [ -n "${CODESPACE_NAME:-}" ] && [ "${CODEX_KEEPALIVE_ENABLED:-true}" = "true" ]; then
     KEEPALIVE_INTERVAL="${CODEX_KEEPALIVE_INTERVAL_SECONDS:-60}"
-    KEEPALIVE_ACTIVE_WINDOW="${CODEX_KEEPALIVE_ACTIVE_WINDOW_SECONDS:-28800}"
-    KEEPALIVE_MAX_DURATION="${CODEX_KEEPALIVE_MAX_DURATION_SECONDS:-28800}"
-    "$PYTHON_BIN" scripts/autonomous/codespace_keepalive.py start \
+    KEEPALIVE_ACTIVE_WINDOW="${CODEX_KEEPALIVE_ACTIVE_WINDOW_SECONDS:-43200}"
+    KEEPALIVE_MAX_DURATION="${CODEX_KEEPALIVE_MAX_DURATION_SECONDS:-43200}"
+    "$PYTHON_BIN" scripts/autonomous/codespace_keepalive.py restart \
         --runtime-dir "$CODEX_RUNTIME_DIR" \
         --repo-root "$WORKSPACE" \
         --interval-seconds "$KEEPALIVE_INTERVAL" \
@@ -222,6 +296,10 @@ if [ -n "${CODESPACE_NAME:-}" ] && [ "${CODEX_KEEPALIVE_ENABLED:-true}" = "true"
 else
     echo "  ℹ️  Codespace keepalive disabled or local non-Codespace environment"
 fi
+
+"$PYTHON_BIN" scripts/autonomous/codespace_runtime_setup.py --apply-platform-limits --json \
+    > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_runtime_setup.json" 2>&1 || \
+    echo "  ⚠️  Codespace runtime setup validation degraded"
 
 # ── 4c. Start the Cognitive App when enabled by the Codespace contract ────────
 if [ "${CODEX_START_COGNITIVE_APP:-true}" = "true" ]; then
@@ -234,10 +312,22 @@ if [ "${CODEX_START_COGNITIVE_APP:-true}" = "true" ]; then
     fi
     (
         cd "${WORKSPACE}/cognitive_app"
+        export COGNITIVE_APP_HOST="$UI_BIND_HOST"
+        export COGNITIVE_APP_PORT="$UI_PORT"
         exec npm run dev -- --host "$UI_BIND_HOST" --port "$UI_PORT"
     ) > "$UI_LOG_FILE" 2>&1 &
     UI_PID=$!
     echo "$UI_PID" > "$UI_PID_FILE"
+    "$PYTHON_BIN" -c 'import json,sys; json.dump({"pid":int(sys.argv[1]),"cwd":sys.argv[2],"marker":"cognitive-app-5173"},open(sys.argv[3],"w",encoding="utf-8"))' \
+        "$UI_PID" "$WORKSPACE/cognitive_app" "$UI_OWNER_FILE"
+    vite_pid=""
+    for _ in 1 2 3 4 5 6 7 8; do
+        vite_pid="$(ps -eo pid=,ppid= | awk -v parent="$UI_PID" '$2 == parent { print $1; exit }')"
+        [ -n "$vite_pid" ] && break
+        sleep 1
+    done
+    "$PYTHON_BIN" -c 'import json,sys; json.dump({"pid":int(sys.argv[1]),"vite_pid":int(sys.argv[2]) if sys.argv[2].isdigit() else None,"cwd":sys.argv[3],"marker":"cognitive-app-5173"},open(sys.argv[4],"w",encoding="utf-8"))' \
+        "$UI_PID" "$vite_pid" "$WORKSPACE/cognitive_app" "$UI_OWNER_FILE"
     UI_READY=0
     for _ in 1 2 3 4 5 6 7 8; do
         sleep 1

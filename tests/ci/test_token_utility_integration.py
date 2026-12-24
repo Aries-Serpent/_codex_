@@ -29,6 +29,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "scripts"))
 
 from ci._token_resolver import (
+    CredentialResolution,
     TokenResolutionError,
     get_token,
     get_token_scope,
@@ -93,15 +94,13 @@ class TestWriteHelperPolicy:
         """Write-capable admin operations should prefer CODEX_MASTER_KEY or CODEX_BACKUP_KEY."""
         from ci.github_write_helper import resolve_github_token
 
-        with patch.dict(
-            os.environ,
-            {
-                "CODEX_MASTER_KEY": "master-write",
-                "CODEX_BACKUP_KEY": "backup-write",
-                "GH_TOKEN": "gh-write",
-            },
-            clear=True,
-        ):
+        resolved = CredentialResolution(
+            token="master-write",
+            source="CODEX_MASTER_KEY",
+            operation="workflow_dispatch",
+            scopes=("repo", "workflow", "actions:write"),
+        )
+        with patch("ci.github_write_helper.resolve_credential", return_value=resolved):
             token, source = resolve_github_token("workflow_dispatch")
             assert token == "master-write"
             assert source == "CODEX_MASTER_KEY"
@@ -110,7 +109,13 @@ class TestWriteHelperPolicy:
         """Comment writers should use the canonical write chain without requiring admin-only keys."""
         from ci.github_write_helper import resolve_github_token
 
-        with patch.dict(os.environ, {"GH_TOKEN": "comment-token"}, clear=True):
+        resolved = CredentialResolution(
+            token="comment-token",
+            source="GH_TOKEN",
+            operation="pr_comment",
+            scopes=("repo",),
+        )
+        with patch("ci.github_write_helper.resolve_credential", return_value=resolved):
             token, source = resolve_github_token("pr_comment")
             assert token == "comment-token"
             assert source == "GH_TOKEN"
@@ -119,7 +124,10 @@ class TestWriteHelperPolicy:
         """Weak fallback tokens must not satisfy admin write operations."""
         from ci.github_write_helper import resolve_github_token
 
-        with patch.dict(os.environ, {"GITHUB_TOKEN": "weak-token"}, clear=True):
+        with patch(
+            "ci.github_write_helper.resolve_credential",
+            side_effect=TokenResolutionError("no authenticated elevated credential"),
+        ):
             with pytest.raises(ValueError, match="CODEX_MASTER_KEY|CODEX_BACKUP_KEY"):
                 resolve_github_token("workflow_dispatch")
 
@@ -128,7 +136,9 @@ class TestWriteHelperPolicy:
         from ci.github_write_helper import resolve_github_token
 
         with patch.dict(os.environ, {}, clear=True):
-            with pytest.raises(ValueError, match="Unsupported GitHub operation 'unknown_operation'"):
+            with pytest.raises(
+                ValueError, match="Unsupported GitHub operation 'unknown_operation'"
+            ):
                 resolve_github_token("unknown_operation")
 
     def test_ensure_write_capability_rejects_unknown_operation_before_resolution(self):
@@ -136,8 +146,38 @@ class TestWriteHelperPolicy:
         from ci.github_write_helper import ensure_write_capability
 
         with patch.dict(os.environ, {"GH_TOKEN": "comment-token"}, clear=True):
-            with pytest.raises(ValueError, match="Unsupported GitHub operation 'unknown_operation'"):
+            with pytest.raises(
+                ValueError, match="Unsupported GitHub operation 'unknown_operation'"
+            ):
                 ensure_write_capability("unknown_operation")
+
+    def test_resolve_github_auth_requests_operation_specific_validation(self):
+        """Consumers must delegate validation and capability selection to the resolver."""
+        from ci.github_write_helper import resolve_github_auth
+
+        resolved = CredentialResolution(
+            token="validated",
+            source="COPILOT_GITHUB_TOKEN",
+            operation="pull_request_write",
+            scopes=("repo", "workflow"),
+        )
+        with patch("ci.github_write_helper.resolve_credential", return_value=resolved) as resolver:
+            assert resolve_github_auth("pull_request_write") is resolved
+        resolver.assert_called_once_with("pull_request_write")
+
+    def test_ensure_write_capability_rejects_unvalidated_explicit_token(self):
+        """An explicitly supplied token must equal the resolver-selected credential."""
+        from ci.github_write_helper import ensure_write_capability
+
+        resolved = CredentialResolution(
+            token="validated",
+            source="GH_TOKEN",
+            operation="pr_comment",
+            scopes=("repo",),
+        )
+        with patch("ci.github_write_helper.resolve_credential", return_value=resolved):
+            with pytest.raises(ValueError, match="validated canonical credential"):
+                ensure_write_capability("pr_comment", "first-present-invalid")
 
 
 # ============================================================================

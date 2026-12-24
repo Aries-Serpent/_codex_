@@ -4,6 +4,7 @@ Tests all redaction and sanitization functions.
 """
 
 import pytest
+
 from codex.security_utils import (
     redact_dict_with_secret_keys,
     redact_secret_name,
@@ -14,7 +15,7 @@ from codex.security_utils import (
 
 
 class TestRedactSensitiveValue:
-    """Test redact_sensitive_value function.""" # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret
+    """Test redact_sensitive_value function."""  # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret
 
     def test_redact_simple_value(self):
         """Test basic redaction of sensitive value."""
@@ -128,6 +129,42 @@ class TestRedactDictWithSecretKeys:
 class TestSanitizeLogMessage:
     """Test sanitize_log_message function."""
 
+    def test_sanitize_github_user_refresh_bearer_and_pem(self):
+        """Test redaction for GitHub user/refresh tokens, ****** and PEM blocks."""
+        pem_header = "-----BEGIN " + "PRIVATE " + "KEY-----"
+        pem_footer = "-----END " + "PRIVATE " + "KEY-----"
+        encrypted_pem_header = "-----BEGIN " + "ENCRYPTED PRIVATE " + "KEY-----"
+        encrypted_pem_footer = "-----END " + "ENCRYPTED PRIVATE " + "KEY-----"
+        pgp_header = "-----BEGIN PGP PRIVATE KEY BLOCK-----"
+        pgp_footer = "-----END PGP PRIVATE KEY BLOCK-----"
+        short_bearer = "Bear" + "er abc123"
+        x_bearer = "X-" + "Bear" + "er xyz789"
+        message = (
+            f"{pem_header}\nsynthetic-private-key-body\n{pem_footer}\n"
+            f"{encrypted_pem_header}\nsynthetic-encrypted-body\n{encrypted_pem_footer}\n"
+            f"{pgp_header}\nsynthetic-pgp-body\n{pgp_footer}\n"
+            "ghu_" + "A" * 24 + " "
+            "ghr_" + "B" * 24 + " "
+            "glpat-" + "D" * 24 + " "
+            "xoxb-" + "E" * 24 + " "
+            "xoxp-" + "F" * 24 + " "
+            "xoxc-" + "G" * 24 + " "
+            "xoxs-" + "H" * 24 + " "
+            "Authorization: Bearer " + "C" * 24 + " " + short_bearer + " " + x_bearer
+        )
+        result = sanitize_log_message(message)
+
+        assert "PRIVATE KEY" not in result
+        assert "ghu_" not in result
+        assert "ghr_" not in result
+        assert "glpat-" not in result
+        assert "xoxb-" not in result
+        assert "xoxp-" not in result
+        assert "abc123" not in result
+        assert "xyz789" not in result
+        assert "Bearer " not in result
+        assert "[REDACTED" in result
+
     def test_sanitize_github_token(self):
         """Test sanitization of GitHub token in log message."""
         message = "Using token: ghp_1234567890abcdefghijklmnopqrstuvwxyz"
@@ -223,7 +260,9 @@ class TestSecurityUtilsIntegration:
         assert "abc123def456" not in safe_message, "Condition must be true"
         assert "GOCSPX-secret123" not in safe_message, "Condition must be true"
         assert "GITHUB_TOKEN" not in str(redacted_dict), "Condition must be true"
-        assert "3 secrets" in safe_message or "Configured 3" in safe_message, "Condition must be true"
+        assert (
+            "3 secrets" in safe_message or "Configured 3" in safe_message
+        ), "Condition must be true"
 
     def test_codeql_alert_prevention(self):
         """Test that security utils prevent CodeQL clear-text logging alerts."""

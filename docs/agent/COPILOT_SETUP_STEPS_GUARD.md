@@ -20,14 +20,24 @@ These are compatibility checks, not a claim of hardened cloud bootstrap.
 The validator does not widen permissions or prove that runner labels are
 available. A resource-profile job cannot migrate an already-running setup job.
 
-## Deferred hardened cloud-setup contract
+## Hardened cloud-setup authentication contract
 
-The candidate cloud-setup changes remain held back with the other workflow
-changes. Their intended contract includes resource detection in the actual
-setup job, bounded environment classification, explicitly requested LFS
-fetch/verification, optional context preparation, and an always-run readiness
-report. These consumers are reported as deferred, not required of the retained
-baseline and not considered validated here.
+The setup job includes a blocking `session_access_probe.py --require-authority`
+gate. It selects the first live-authenticated credential in the canonical
+managed-key/Copilot-token/fallback order and writes only redacted source,
+actor, permission, and operation evidence to:
+
+- `.codex/session_access_manifest.json`
+- `.codex/session_authority.json`
+- `.codex/session_authority.md`
+
+The gate is required for GitHub-capable tasks. Historical context remains
+optional, but the fresh authority probe, current task/SHA context, and explicit
+operation plan are attached as bounded startup evidence. A bad ambient
+`GITHUB_TOKEN` is classified and skipped rather than forcing local-only mode.
+
+Requested LFS integration and unrelated cloud-runner features remain separate
+from this authentication contract.
 
 GitHub may start the agent after a failed setup step. A setup error therefore
 does **not** prove the agent was prevented from starting. Tasks requiring assets
@@ -62,3 +72,5 @@ companion contract when integrated. Use local fixtures and mocked transport;
 do not perform broad remote downloads just to validate setup. YAML/schema and
 baseline compatibility checks are not hosted-runner or authorization proof.
 No workflow/settings writes, dispatch, approval, or publication is implied.
+The authority gate must also pass tests for invalid-ambient fallback, redaction,
+freshness, operation denial, and PR-comment/close authentication.

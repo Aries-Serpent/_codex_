@@ -46,6 +46,14 @@ def test_pbkdf2_api_key_lookup_on_every_lookup_path(tmp_path, monkeypatch, backe
     assert not auth.api_keys
 
 
+def test_legacy_hash_format_is_never_used_for_lookup():
+    auth = security.AuthManager()
+    auth.register_api_key_hash("a" * 64, "legacy-tenant")
+
+    assert auth.verify_api_key("legacy-key") is None
+    assert not hasattr(security, "legacy_hash_api_key")
+
+
 @pytest.mark.parametrize("operation", ["blocked", "redacted", "tenant", "retrieval"])
 def test_alerted_log_sinks_strip_controls(monkeypatch, caplog, operation):
     caplog.set_level(logging.DEBUG)

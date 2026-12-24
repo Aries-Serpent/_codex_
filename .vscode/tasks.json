@@ -208,6 +208,75 @@
       ]
     },
     {
+      "label": "Codex: continuity status",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/autonomous/codespace_session_guard.py",
+        "status",
+        "--refresh",
+        "--json"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Codex: continuity checkpoint",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/autonomous/codespace_session_guard.py",
+        "checkpoint",
+        "--runtime-only",
+        "--session-id",
+        "${input:continuitySessionId}",
+        "--task",
+        "${input:continuityTask}"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Codex: continuity resume",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/autonomous/codespace_session_guard.py",
+        "resume"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Codex: continuity reindex",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/autonomous/codespace_session_guard.py",
+        "reindex"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Codex: continuity closeout",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/autonomous/codespace_session_guard.py",
+        "closeout",
+        "--objective",
+        "Prepare verified Codespace closeout and relaunch"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Codex: MCP server recheck",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/autonomous/codespace_runtime_setup.py",
+        "--json"
+      ],
+      "problemMatcher": []
+    },
+    {
       "label": "Codex: keepalive start",
       "type": "process",
       "command": "${workspaceFolder}/.venv/bin/python",
@@ -334,6 +403,87 @@
       "problemMatcher": []
     },
     {
+      "label": "Codex: mission preflight",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/ci/mission_preflight.py",
+        "--pr",
+        "${input:missionPr}",
+        "--base",
+        "${input:missionBase}",
+        "--sha",
+        "${input:missionSha}",
+        "--json"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Codex: exact CI watch",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/ci/exact_ci_watch.py",
+        "--pr",
+        "${input:missionPr}",
+        "--base",
+        "${input:missionBase}",
+        "--sha",
+        "${input:missionSha}",
+        "--json"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Codex: test impact",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/ci/test_impact.py",
+        "--base",
+        "${input:missionBase}",
+        "--head",
+        "${input:missionSha}",
+        "--json"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Codex: merge campaign discovery",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/ci/merge_campaign.py",
+        "--discover",
+        "--json"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Codex: MCP health",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "${workspaceFolder}/scripts/ci/mcp_health.py",
+        "--json"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Codex: Chronicle cost tips",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": [
+        "-m",
+        "aries_serpent_core.cli",
+        "chronicle",
+        "cost-tips",
+        "--format",
+        "json"
+      ],
+      "problemMatcher": []
+    },
+    {
       "label": "Codex: local Codespace startup",
       "type": "process",
       "command": "bash",
@@ -363,6 +513,37 @@
       ],
       "group": "test",
       "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "continuitySessionId",
+      "type": "promptString",
+      "description": "Continuity session ID",
+      "default": "codespace-session"
+    },
+    {
+      "id": "continuityTask",
+      "type": "promptString",
+      "description": "Current continuity task",
+      "default": "Continue repository work"
+    },
+    {
+      "id": "missionPr",
+      "type": "promptString",
+      "description": "Live PR number",
+      "default": "5907"
+    },
+    {
+      "id": "missionBase",
+      "type": "promptString",
+      "description": "Live PR base branch",
+      "default": "0D_base_"
+    },
+    {
+      "id": "missionSha",
+      "type": "promptString",
+      "description": "Live exact PR head SHA"
     }
   ]
 }

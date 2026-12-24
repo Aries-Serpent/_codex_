@@ -36,6 +36,8 @@ jobs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         fetch-depth: 1
+        persist-credentials: false
+        ref: ${{ github.event.pull_request.base.sha }}
     - name: Set up Python
       uses: ./.github/actions/setup-python-cached
       with:
@@ -44,22 +46,20 @@ jobs:
         cache-version: ${{ vars.CODEX_CACHE_VERSION || 'v3' }}
     - name: "Hardened WEC preservation \u2014 re-apply all maintainer selections"
       env:
-        GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY || github.token
-          }}
+        GH_TOKEN: ${{ github.token }}
         PR_NUM: ${{ github.event.pull_request.number }}
       run: "python3 scripts/ci/session_wrapup_autofix.py \\\n  --fix-pr-body \\\n\
         \  --pr-number \"${PR_NUM}\" \\\n  || echo \"\u26A0\uFE0F  WEC preservation\
         \ script exited non-zero (non-fatal \u2014 workflow continues)\"\n"
     - name: "Mandatory scorecard refresh \u2014 merge-readiness + follow-up prompt"
       env:
-        GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY || github.token
-          }}
+        GH_TOKEN: ${{ github.token }}
         PR_NUM: ${{ github.event.pull_request.number }}
       run: "python3 scripts/ci/session_wrapup_autofix.py \\\n  --update-pr-description\
         \ \\\n  --pr-number \"${PR_NUM}\" \\\n  || echo \"\u26A0\uFE0F  Scorecard\
         \ refresh non-zero (non-fatal \u2014 workflow continues)\"\n"
     env:
-      GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY }}
+      GH_TOKEN: ${{ github.token }}
     timeout-minutes: 15
   detect-checkbox:
     name: Detect COPILOT_AGENT_AUTH_ENABLED checkbox
@@ -76,8 +76,7 @@ jobs:
     - name: Parse PR body for delegation checkbox
       id: check
       env:
-        GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY || github.token
-          }}
+        GH_TOKEN: ${{ github.token }}
         PR_BODY: ${{ github.event.pull_request.body || '' }}
         PR_NUM: ${{ github.event.pull_request.number || github.event.inputs.pr_number
           }}
@@ -111,7 +110,7 @@ jobs:
         \uFE0F  COPILOT_MULTI_SESSION not checked \u2014 single-session mode (default)\"\
         \nfi\n"
     env:
-      GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY }}
+      GH_TOKEN: ${{ github.token }}
   await-approval:
     name: "\u23F3 Auto-approved \u2014 agent is pre-authorized"
     needs: detect-checkbox
@@ -125,7 +124,7 @@ jobs:
         \  }}\"\necho \"Copilot is permanently pre-authorized \u2014 no human approval\
         \ required.\"\n"
     env:
-      GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY }}
+      GH_TOKEN: ${{ github.token }}
   trigger-auto-approval:
     name: "\u26A1 Dispatch Auto-Approve (if auth authorized)"
     needs:
@@ -133,6 +132,10 @@ jobs:
     - await-approval
     if: needs.detect-checkbox.outputs.auth_requested == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
     steps:
     - name: Cache test results (Layer 3)
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -147,8 +150,7 @@ jobs:
       id: label_check
       if: ${{ needs.detect-checkbox.outputs.pr_number != '' }}
       env:
-        GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY || github.token
-          }}
+        GH_TOKEN: ${{ github.token }}
         REPO: ${{ github.repository }}
         PR_NUMBER: ${{ needs.detect-checkbox.outputs.pr_number }}
       run: 'python3 scripts/ci/require_wec_auto_approve.py --pr-number "$PR_NUMBER"
@@ -159,7 +161,7 @@ jobs:
       if: ${{ needs.detect-checkbox.outputs.auth_requested == 'true' && needs.detect-checkbox.outputs.pr_number
         != '' && steps.label_check.outcome == 'success' }}
       env:
-        GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY }}
+        GH_TOKEN: ${{ github.token }}
         PR_NUMBER: ${{ needs.detect-checkbox.outputs.pr_number }}
       run: 'gh workflow run auto-approve-workflows.yml \
 
@@ -183,10 +185,43 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-    - name: Checkout repository
+    - name: Resolve pull-request context
+      id: pr_context
+      env:
+        GH_TOKEN: ${{ github.token }}
+        INPUT_PR_NUMBER: ${{ github.event.inputs.pr_number || '' }}
+        PR_NUMBER_EVENT: ${{ github.event.pull_request.number || '' }}
+        PR_HEAD_EVENT: ${{ github.event.pull_request.head.sha || '' }}
+      run: |
+        set -euo pipefail
+        PR_NUMBER="${PR_NUMBER_EVENT:-${INPUT_PR_NUMBER:-}}"
+        if [ -n "${PR_NUMBER}" ]; then
+          PR_HEAD_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"
+        else
+          PR_HEAD_SHA="${PR_HEAD_EVENT:-${GITHUB_SHA}}"
+        fi
+        if ! [[ "${PR_HEAD_SHA}" =~ ^[0-9a-fA-F]{40}$ ]]; then
+          echo "::error::Live pull-request head SHA is not a 40-character hexadecimal SHA"
+          exit 1
+        fi
+        echo "pr_number=${PR_NUMBER}" >> "${GITHUB_OUTPUT}"
+        echo "head_sha=${PR_HEAD_SHA}" >> "${GITHUB_OUTPUT}"
+    - name: Checkout trusted cognitive-preflight code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         fetch-depth: 50
+        persist-credentials: false
+        ref: ${{ github.event.pull_request.base.sha || github.sha }}
+    - name: Fetch live pull-request head evidence
+      if: steps.pr_context.outputs.pr_number != ''
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ steps.pr_context.outputs.pr_number }}
+        PR_HEAD_SHA: ${{ steps.pr_context.outputs.head_sha }}
+      run: |
+        set -euo pipefail
+        git fetch --no-tags origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/origin/pr-head"
+        git cat-file -e "${PR_HEAD_SHA}^{commit}"
     - name: Download pending session requirements (if any)
       id: session_reqs
       continue-on-error: true
@@ -490,7 +525,7 @@ jobs:
       id: empty_commit_check
       continue-on-error: true
       env:
-        BASE_REF: ${{ github.base_ref }}
+        BASE_REF: ${{ github.event.pull_request.base.ref || github.base_ref }}
       run: "echo \"### \U0001F50D Empty Commit Check (REQ-3b)\" >> \"$GITHUB_STEP_SUMMARY\"\
         \n\n# Ensure the base ref is available locally so git log does not fail silently\n\
         if ! git fetch --no-tags origin \"$BASE_REF\" 2>/dev/null; then\necho \"\u26A0\
@@ -530,92 +565,155 @@ jobs:
         \ in divergence monitor (auto-absorbed)\"\nfi\n"
     - name: Verify Accountability Report updated in last commit
       id: accountability_check
+      if: always()
       env:
         GITHUB_ACTOR: ${{ github.actor }}
-      run: "REPORT=\"docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md\"\n\necho\
-        \ \"### \U0001F50D Accountability Report Check\" >> \"$GITHUB_STEP_SUMMARY\"\
-        \necho \"\" >> \"$GITHUB_STEP_SUMMARY\"\n\n# Dependabot bots don't maintain\
-        \ the accountability report\nACTOR=\"$GITHUB_ACTOR\"\nif [[ \"${ACTOR}\" ==\
-        \ \"dependabot[bot]\" || \"${ACTOR}\" == \"dependabot-preview[bot]\" ]]; then\n\
-        echo \"\u23ED\uFE0F  **SKIP** \u2014 Actor is \\`${ACTOR}\\` (bot); accountability\
-        \ report not required.\" >> \"$GITHUB_STEP_SUMMARY\"\nexit 0\nfi\n\nif [ !\
-        \ -f \"$REPORT\" ]; then\necho \"\u274C **FAIL** \u2014 \\`${REPORT}\\` does\
-        \ not exist.\" >> \"$GITHUB_STEP_SUMMARY\"\necho \"**Fix:** Create this file\
-        \ and commit it before activating a session.\" >> \"$GITHUB_STEP_SUMMARY\"\
-        \nexit 1\nfi\n\n# Skip past consecutive infrastructure / [skip ci] commits\
-        \ authored\n# by github-actions[bot] (auto-merge, manifest refresh, follow-up\n\
-        # prompt regeneration) \u2014 they should never be expected to touch\n# the\
-        \ accountability report.  S178: prevents REQ-4 from firing on\n# branches\
-        \ where branch-rebase-gate auto-merged main on top of an\n# agent commit that\
-        \ DID update the report.\nMAX_LOOKBACK=10\nBASE_REF=\"HEAD~1\"\nSKIPPED=0\n\
-        while [ \"$SKIPPED\" -lt \"$MAX_LOOKBACK\" ]; do\nCANDIDATE_IDX=$((SKIPPED\
-        \ + 1))\nCANDIDATE=\"HEAD~$((CANDIDATE_IDX - 1))\"\n# Resolve the candidate\
-        \ commit metadata. If git rev-parse fails\n# (shallow clone limit reached),\
-        \ break out and use whatever\n# BASE_REF we have so far \u2014 never fall\
-        \ through silently.\nif ! git rev-parse --verify --quiet \"$CANDIDATE^{commit}\"\
-        \ >/dev/null 2>&1; then\n  break\nfi\nCAUTHOR=$(git log -1 --format='%an'\
-        \ \"$CANDIDATE\" 2>/dev/null || echo \"\")\nCSUBJECT=$(git log -1 --format='%s'\
-        \ \"$CANDIDATE\" 2>/dev/null || echo \"\")\ncase \"$CAUTHOR\" in\n  \"github-actions[bot]\"\
-        |\"github-actions\"|\"dependabot[bot]\"|\"dependabot-preview[bot]\")\n   \
-        \ IS_INFRA_AUTHOR=1 ;;\n  *) IS_INFRA_AUTHOR=0 ;;\nesac\nIS_INFRA_SUBJECT=0\n\
-        case \"$CSUBJECT\" in\n  *\"[skip ci]\"*|\"chore: auto-merge\"*|\"chore(manifest):\"\
-        *|\"chore: Generate follow-up\"*|\"chore: generate follow-up\"*)\n    IS_INFRA_SUBJECT=1\
-        \ ;;\nesac\nif [ \"$IS_INFRA_AUTHOR\" = \"1\" ] || [ \"$IS_INFRA_SUBJECT\"\
-        \ = \"1\" ]; then\n  SKIPPED=$((SKIPPED + 1))\n  continue\nfi\nBASE_REF=\"\
-        HEAD~$((SKIPPED + 1))\"\nbreak\ndone\n\nif git diff --name-only \"$BASE_REF\"\
-        \ HEAD 2>/dev/null | grep -qF \"$REPORT\"; then\nif [ \"$SKIPPED\" -gt 0 ];\
-        \ then\n  echo \"\u2705 **PASS** \u2014 \\`${REPORT}\\` was updated in the\
-        \ last agent commit (skipped ${SKIPPED} infra commit(s) on top).\" >> \"$GITHUB_STEP_SUMMARY\"\
-        \nelse\n  echo \"\u2705 **PASS** \u2014 \\`${REPORT}\\` was updated in the\
-        \ last commit.\" >> \"$GITHUB_STEP_SUMMARY\"\nfi\nelse\nLAST_TOUCH=$(git log\
-        \ -1 --format=\"%ar\" -- \"$REPORT\" 2>/dev/null || echo \"unknown\")\necho\
-        \ \"\u274C **FAIL** \u2014 \\`${REPORT}\\` was NOT updated in the last commit.\"\
-        \ >> \"$GITHUB_STEP_SUMMARY\"\necho \"Last modified: ${LAST_TOUCH}\" >> \"\
-        $GITHUB_STEP_SUMMARY\"\necho \"\" >> \"$GITHUB_STEP_SUMMARY\"\necho \"**Fix:**\
-        \ Update the accountability report in your next commit before session activation.\"\
-        \ >> \"$GITHUB_STEP_SUMMARY\"\nexit 1\nfi\n"
+        PR_NUMBER: ${{ steps.pr_context.outputs.pr_number }}
+        PR_HEAD_SHA: ${{ steps.pr_context.outputs.head_sha }}
+        BASE_REF: ${{ github.event.pull_request.base.ref || github.base_ref }}
+      run: |
+        set -euo pipefail
+        python3 - <<'PY'
+        import os
+        pr_number = os.environ.get("PR_NUMBER", "").strip()
+        head_sha = os.environ.get("PR_HEAD_SHA", "").strip()
+        report_path = "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md"
+        import datetime as dt
+        import re
+        import subprocess
+
+        now = dt.datetime.now(dt.timezone.utc)
+        acceptable_dates = {
+            now.strftime("%Y-%m-%d"),
+            (now - dt.timedelta(days=1)).strftime("%Y-%m-%d"),
+        }
+        try:
+            result = subprocess.run(
+                ["git", "show", f"{head_sha}:{report_path}"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            text = result.stdout if result.returncode == 0 else ""
+        except OSError:
+            text = ""
+        heading_indexes = [
+            index
+            for index, line in enumerate(text.splitlines())
+            if re.match(r"^\s*#{1,6}\s+(?:SESSION SUMMARY\b|Session\b)", line, re.IGNORECASE)
+        ]
+        accountability_ok = False
+        lines = text.splitlines()
+        for position, start in enumerate(heading_indexes):
+            heading = lines[start]
+            if not any(day in heading for day in acceptable_dates):
+                continue
+            end = heading_indexes[position + 1] if position + 1 < len(heading_indexes) else len(lines)
+            block = "\n".join(lines[start:end])
+            if pr_number and not re.search(rf"\bPR\s*#?\s*{re.escape(pr_number)}\b", block, re.IGNORECASE):
+                continue
+            accountability_ok = True
+            break
+        if not accountability_ok:
+            raise SystemExit("FAIL: accountability report lacks current live-head PR evidence")
+        print("PASS: accountability report has current session evidence")
+        PY
     - name: Verify CHANGELOG.md updated in last commit
       id: changelog_check
+      if: always()
       env:
         GITHUB_ACTOR: ${{ github.actor }}
-      run: "CHANGELOG=\"CHANGELOG.md\"\n\necho \"### \U0001F50D CHANGELOG.md Check\"\
-        \ >> \"$GITHUB_STEP_SUMMARY\"\necho \"\" >> \"$GITHUB_STEP_SUMMARY\"\n\n#\
-        \ Dependabot bots don't maintain the CHANGELOG \u2014 same exemption as REQ-4.\n\
-        ACTOR=\"$GITHUB_ACTOR\"\nif [[ \"${ACTOR}\" == \"dependabot[bot]\" || \"${ACTOR}\"\
-        \ == \"dependabot-preview[bot]\" ]]; then\necho \"\u23ED\uFE0F  **SKIP** \u2014\
-        \ Actor is \\`${ACTOR}\\` (bot); CHANGELOG.md not required.\" >> \"$GITHUB_STEP_SUMMARY\"\
-        \nexit 0\nfi\n\nif [ ! -f \"$CHANGELOG\" ]; then\necho \"\u26A0\uFE0F  **SKIP**\
-        \ \u2014 \\`${CHANGELOG}\\` does not exist in repo root.\" >> \"$GITHUB_STEP_SUMMARY\"\
-        \nexit 0\nfi\n\n# Skip past consecutive infrastructure / [skip ci] commits\
-        \ before\n# checking REQ-5 \u2014 same logic as REQ-4 above.\nMAX_LOOKBACK=10\n\
-        BASE_REF=\"HEAD~1\"\nSKIPPED=0\nwhile [ \"$SKIPPED\" -lt \"$MAX_LOOKBACK\"\
-        \ ]; do\nCANDIDATE_IDX=$((SKIPPED + 1))\nCANDIDATE=\"HEAD~$((CANDIDATE_IDX\
-        \ - 1))\"\nif ! git rev-parse --verify --quiet \"$CANDIDATE^{commit}\" >/dev/null\
-        \ 2>&1; then\n  break\nfi\nCAUTHOR=$(git log -1 --format='%an' \"$CANDIDATE\"\
-        \ 2>/dev/null || echo \"\")\nCSUBJECT=$(git log -1 --format='%s' \"$CANDIDATE\"\
-        \ 2>/dev/null || echo \"\")\ncase \"$CAUTHOR\" in\n  \"github-actions[bot]\"\
-        |\"github-actions\"|\"dependabot[bot]\"|\"dependabot-preview[bot]\")\n   \
-        \ IS_INFRA_AUTHOR=1 ;;\n  *) IS_INFRA_AUTHOR=0 ;;\nesac\nIS_INFRA_SUBJECT=0\n\
-        case \"$CSUBJECT\" in\n  *\"[skip ci]\"*|\"chore: auto-merge\"*|\"chore(manifest):\"\
-        *|\"chore: Generate follow-up\"*|\"chore: generate follow-up\"*)\n    IS_INFRA_SUBJECT=1\
-        \ ;;\nesac\nif [ \"$IS_INFRA_AUTHOR\" = \"1\" ] || [ \"$IS_INFRA_SUBJECT\"\
-        \ = \"1\" ]; then\n  SKIPPED=$((SKIPPED + 1))\n  continue\nfi\nBASE_REF=\"\
-        HEAD~$((SKIPPED + 1))\"\nbreak\ndone\n\nif git diff --name-only \"$BASE_REF\"\
-        \ HEAD 2>/dev/null | grep -qF \"$CHANGELOG\"; then\nif [ \"$SKIPPED\" -gt\
-        \ 0 ]; then\n  echo \"\u2705 **PASS** \u2014 \\`${CHANGELOG}\\` was updated\
-        \ in the last agent commit (skipped ${SKIPPED} infra commit(s) on top).\"\
-        \ >> \"$GITHUB_STEP_SUMMARY\"\nelse\n  echo \"\u2705 **PASS** \u2014 \\`${CHANGELOG}\\\
-        ` was updated in the last commit.\" >> \"$GITHUB_STEP_SUMMARY\"\nfi\nelse\n\
-        LAST_TOUCH=$(git log -1 --format=\"%ar\" -- \"$CHANGELOG\" 2>/dev/null ||\
-        \ echo \"unknown\")\necho \"\u274C **FAIL** \u2014 \\`${CHANGELOG}\\` was\
-        \ NOT updated in the last commit.\" >> \"$GITHUB_STEP_SUMMARY\"\necho \"Last\
-        \ modified: ${LAST_TOUCH}\" >> \"$GITHUB_STEP_SUMMARY\"\necho \"\" >> \"$GITHUB_STEP_SUMMARY\"\
-        \necho \"**Fix:** Add a \\`## [Unreleased]\\` entry to \\`CHANGELOG.md\\`\
-        \ in your next commit.\" >> \"$GITHUB_STEP_SUMMARY\"\nexit 1\nfi\n"
+        PR_NUMBER: ${{ steps.pr_context.outputs.pr_number }}
+        PR_HEAD_SHA: ${{ steps.pr_context.outputs.head_sha }}
+        BASE_REF: ${{ github.event.pull_request.base.ref || github.base_ref }}
+      run: |
+        set -euo pipefail
+        python3 - <<'PY'
+        import os
+        pr_number = os.environ.get("PR_NUMBER", "").strip()
+        head_sha = os.environ.get("PR_HEAD_SHA", "").strip()
+        changelog_path = "CHANGELOG.md"
+        import datetime as dt
+        import re
+        import subprocess
+        now = dt.datetime.now(dt.timezone.utc)
+        acceptable_dates = {
+            now.strftime("%Y-%m-%d"),
+            (now - dt.timedelta(days=1)).strftime("%Y-%m-%d"),
+        }
+        try:
+            result = subprocess.run(
+                ["git", "show", f"{head_sha}:{changelog_path}"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            text = result.stdout if result.returncode == 0 else ""
+        except OSError:
+            text = ""
+        marker = "## [Unreleased]"
+        changelog_ok = marker in text
+        if changelog_ok:
+            after = text[text.index(marker) + len(marker):]
+            next_version = re.search(r"\n##\s+", after)
+            block = after if next_version is None else after[:next_version.start()]
+            changelog_ok = any(day in block for day in acceptable_dates)
+            if pr_number:
+                changelog_ok = changelog_ok and bool(
+                    re.search(rf"\bPR\s*#?\s*{re.escape(pr_number)}\b", block, re.IGNORECASE)
+                )
+        if not changelog_ok:
+            raise SystemExit("FAIL: CHANGELOG lacks live-head [Unreleased] evidence")
+        print("PASS: CHANGELOG has current [Unreleased] evidence")
+        PY
+    - name: Verify PDA entry for live head
+      id: pda_check
+      if: always()
+      env:
+        GITHUB_ACTOR: ${{ github.actor }}
+        PR_NUMBER: ${{ steps.pr_context.outputs.pr_number }}
+        PR_HEAD_SHA: ${{ steps.pr_context.outputs.head_sha }}
+      run: |
+        set -euo pipefail
+        python3 - <<'PY'
+        import datetime as dt
+        import json
+        import os
+        import subprocess
+
+        pr_number = os.environ.get("PR_NUMBER", "").strip()
+        head_sha = os.environ.get("PR_HEAD_SHA", "").strip()
+        pda_path = ".codex/aftermath/pda_iterations.jsonl"
+        try:
+            result = subprocess.run(
+                ["git", "show", f"{head_sha}:{pda_path}"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            text = result.stdout if result.returncode == 0 else ""
+        except OSError:
+            text = ""
+        today = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+        pda_ok = False
+        for line in text.splitlines():
+            if today not in line:
+                continue
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if pr_number and str(entry.get("pr_number", "")) == pr_number:
+                pda_ok = True
+                break
+        if not pda_ok:
+            raise SystemExit("FAIL: PDA lacks live-head PR evidence")
+        print("PASS: PDA has current live-head PR evidence")
+        PY
     - name: 'Auto-fix: self-heal accountability report and CHANGELOG (REQ-4/5)'
       id: autofix_docs
       if: "always() && (steps.accountability_check.outcome == 'failure' ||\n steps.changelog_check.outcome\
-        \ == 'failure')\n"
+        \ == 'failure' || steps.pda_check.outcome == 'failure')\n"
       env:
         TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.head_ref ||
           '' }}
@@ -623,9 +721,8 @@ jobs:
           || '' }}
         RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id
           }}
-        GIT_SHA: ${{ github.sha }}
-        GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY || github.token
-          }}
+        GIT_SHA: ${{ steps.pr_context.outputs.head_sha }}
+        GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
 
@@ -643,11 +740,29 @@ jobs:
           FIX_CL="--fix-changelog"
           echo "- REQ-5 (CHANGELOG): **needs fix**" >> "$GITHUB_STEP_SUMMARY"
         fi
+        if [ "${{ steps.pda_check.outcome }}" = "failure" ]; then
+          echo "- REQ-PDA (PDA entry): **needs fix**" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        if [ "${{ steps.pda_check.outcome }}" = "failure" ]; then
+          python3 - <<'PY'
+        import os
+        from scripts.ci.session_wrapup_autofix import fix_pda_entry_today
+        pr_number = os.environ.get("PR_NUMBER", "").strip()
+        head_sha = os.environ.get("GIT_SHA", "").strip()
+        run_url = os.environ.get("RUN_URL", "").strip()
+        fix_pda_entry_today(
+            pr_number=pr_number,
+            sha=head_sha,
+            run_url=run_url,
+        )
+        PY
+        fi
 
         # Run the auto-fix script
         python3 scripts/ci/session_wrapup_autofix.py \
           --pr-number "${PR_NUMBER:-unknown}" \
-          --sha "${GIT_SHA:0:8}" \
+          --sha "${GIT_SHA}" \
           --run-url "${RUN_URL}" \
           ${FIX_ACCT} ${FIX_CL}
 
@@ -916,7 +1031,7 @@ jobs:
         \necho \"_WF-001 | cognitive-preflight gate | .codex/CODEBASE_AGENCY_POLICY.md_\"\
         \ >> \"$GITHUB_STEP_SUMMARY\"\n"
     env:
-      GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY }}
+      GH_TOKEN: ${{ github.token }}
     timeout-minutes: 30
   activate-delegation:
     name: Activate token delegation
@@ -933,6 +1048,9 @@ jobs:
       issues: write
     timeout-minutes: 30
     if: 'always() &&
+
+      github.event_name != ''pull_request'' &&
+      github.event_name != ''pull_request_review'' &&
 
       endsWith(github.workflow_ref, format(''@refs/heads/{0}'', github.event.repository.default_branch)) &&
 
@@ -978,9 +1096,12 @@ jobs:
     - name: Validate/Refresh Session ID (CAPI Readiness Check)
       id: session_validation
       env:
-        GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY || github.token
-          }}
-        CODEX_SECRET_AVAILABLE: ${{ secrets.CODEX_MASTER_KEY != '' || secrets.CODEX_BACKUP_KEY != '' }}
+        GH_TOKEN: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
+        CODEX_SECRET_AVAILABLE: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY != '' || secrets.CODEX_BACKUP_KEY
+          != '') || false }}
       run: |
         set -euo pipefail
         if gh api "repos/${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
@@ -1019,8 +1140,9 @@ jobs:
       continue-on-error: true
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
       with:
-        github-token: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY ||
-          github.token }}
+        github-token: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
         script: "// Helper: upsert a repo variable (create if 404, patch if exists)\n\
           async function upsertVar(name, value) {\n  try {\n    await github.request('PATCH\
           \ /repos/{owner}/{repo}/actions/variables/{name}', {\n      owner: context.repo.owner,\n\
@@ -1050,8 +1172,9 @@ jobs:
     - name: Dispatch hub for token delegation approval (agent-auth-delegation)
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
       with:
-        github-token: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY ||
-          github.token }}
+        github-token: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
         script: "const owner = context.repo.owner;\nconst repo = context.repo.repo;\n\
           const prNumber = parseInt('${{ needs.detect-checkbox.outputs.pr_number }}',\
           \ 10);\n\ncore.info(`Dispatching auto-approve-workflows.yml for agent token\
@@ -1082,8 +1205,9 @@ jobs:
           '' }}
         PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pr_number
           || '' }}
-        GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY || github.token
-          }}
+        GH_TOKEN: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
       run: |
         # S932 rebasing guard:
         # During active PR iteration, avoid writing housekeeping commits to the PR branch.
@@ -1121,7 +1245,9 @@ jobs:
     - name: Dispatch GitHub Guru (maintainer verification)
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
       with:
-        github-token: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY }}
+        github-token: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
         script: "try {\n  await github.rest.actions.createWorkflowDispatch({\n   \
           \ owner:       context.repo.owner,\n    repo:        context.repo.repo,\n\
           \    workflow_id: 'github-guru.yml',\n    ref:         context.ref || 'main',\n\
@@ -1133,8 +1259,9 @@ jobs:
       id: session_bootstrap
       continue-on-error: true
       env:
-        GITHUB_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY ||
-          github.token }}
+        GITHUB_TOKEN: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
         PR_BODY: ${{ github.event.pull_request.body || '' }}
         PR_NUMBER: ${{ needs.detect-checkbox.outputs.pr_number }}
         GIT_AUTHOR_NAME: github-actions[bot]
@@ -1178,8 +1305,9 @@ jobs:
       id: cb_patterns
       continue-on-error: true
       env:
-        CODEX_MASTER_KEY: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY
-          }}
+        CODEX_MASTER_KEY: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || '' }}
       run: "CB_BLOCK=$(python -m codex.github.mcp_poster retrieve-patterns --limit\
         \ 8 2>/dev/null || true)\n# Escape for multiline GitHub output\n{\n  echo\
         \ 'cb_markdown<<CB_EOF'\n  echo \"$CB_BLOCK\"\n  echo 'CB_EOF'\n} >> \"$GITHUB_OUTPUT\"\
@@ -1188,7 +1316,9 @@ jobs:
       id: session_gate
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
       with:
-        github-token: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY }}
+        github-token: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
         script: "const prNumber = parseInt('${{ needs.detect-checkbox.outputs.pr_number\
           \  }}', 10);\nif (isNaN(prNumber) || prNumber <= 0) {\n  core.warning('Invalid\
           \ PR number for session gate \u2014 skipping lock');\n  core.setOutput('acquired',\
@@ -1317,8 +1447,9 @@ jobs:
       env:
         CB_PATTERNS: ${{ steps.cb_patterns.outputs.cb_markdown || '' }}
       with:
-        github-token: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY ||
-          github.token }}
+        github-token: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
         script: "const prNumber = parseInt('${{ needs.detect-checkbox.outputs.pr_number\
           \  }}', 10);\nif (!prNumber || prNumber <= 0) {\n  core.setFailed('Invalid\
           \ PR number \u2014 cannot post comment');\n  return;\n}\nconst actors  \
@@ -1353,7 +1484,9 @@ jobs:
     - name: Increment COGNITIVE_BRAIN_SESSION_NUMBER
       if: steps.session_gate.outputs.acquired == 'true'
       env:
-        GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY }}
+        GH_TOKEN: ${{ (github.event_name != 'pull_request' && github.event_name !=
+          'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+          || github.token }}
       run: "CURRENT=\"${{ vars.COGNITIVE_BRAIN_SESSION_NUMBER }}\"\nif [ -z \"${GH_TOKEN}\"\
         \ ]; then\n  echo \"\u26A0\uFE0F CODEX_MASTER_KEY not available \u2014 session\
         \ number increment skipped\"\n  exit 0\nfi\nNEXT=$((CURRENT + 1))\nif gh api\
@@ -1382,13 +1515,18 @@ jobs:
         \ unavailable: {exc}\")\n    print(\"    (non-fatal \u2014 cognitive brain\
         \ module not installed in CI env)\")\nPYEOF\n"
     env:
-      GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY }}
+      GH_TOKEN: ${{ (github.event_name != 'pull_request' && github.event_name !=
+        'pull_request_review') && (secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY)
+        || github.token }}
   self-approve-after-delegation:
     name: "\u26A1 Approve action_required runs (post-delegation)"
     runs-on: ubuntu-latest
     needs:
     - activate-delegation
     if: 'always() &&
+
+      github.event_name != ''pull_request'' &&
+      github.event_name != ''pull_request_review'' &&
 
       github.event.action != ''closed'' &&
 
@@ -1425,8 +1563,9 @@ jobs:
     - name: Approve all action_required runs for this PR
       continue-on-error: true
       env:
-        GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.CODEX_MASTER_KEY ||
-          secrets.CODEX_BACKUP_KEY || github.token }}
+        GH_TOKEN: ${{ steps.app-token.outputs.token || ((github.event_name != 'pull_request'
+          && github.event_name != 'pull_request_review') && (secrets.CODEX_MASTER_KEY
+          || secrets.CODEX_BACKUP_KEY) || github.token) }}
         GITHUB_APP_PRIVATE_KEY: ${{ secrets._GITHUB_APP_PRIVATE_KEY }}
         GITHUB_APP_ID: ${{ secrets._GITHUB_APP_ID }}
         GITHUB_APP_INSTALLATION_ID: ${{ secrets._GITHUB_APP_INSTALLATION_ID }}
@@ -1451,8 +1590,7 @@ jobs:
     - name: Release COPILOT_ACTIVE_SESSION and trigger next queued PR
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
       with:
-        github-token: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY ||
-          github.token }}
+        github-token: ${{ github.token }}
         script: "const closedPR = context.payload.pull_request?.number;\nif (!closedPR)\
           \ {\n  core.info('No PR context \u2014 skipping session release');\n  return;\n\
           }\n\nconst { isRateLimit } = require('./scripts/ci/github_rate_limit_helper.js');\n\
@@ -1534,7 +1672,7 @@ jobs:
           \ next release\n  }\n} else {\n  await clearVar('COPILOT_SESSION_QUEUE');\n\
           }\n"
     env:
-      GH_TOKEN: ${{ secrets.CODEX_MASTER_KEY || secrets.CODEX_BACKUP_KEY }}
+      GH_TOKEN: ${{ github.token }}
     timeout-minutes: 60
   rescue-comment:
     name: Post rescue comment on failure

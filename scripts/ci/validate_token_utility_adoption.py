@@ -37,13 +37,28 @@ from typing import Dict, List, Optional, Set, Tuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 
-
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
     format="%(levelname)s: %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+SESSION_CRITICAL_SCRIPTS = (
+    "scripts/ci/_token_resolver.py",
+    "scripts/ci/autonomous_rag_context.py",
+    "scripts/ci/dependabot_consolidator.py",
+    "scripts/ci/github_write_helper.py",
+    "scripts/ci/pre_session_context.py",
+    "scripts/ci/session_access_probe.py",
+)
+SESSION_CRITICAL_CONTRACTS = {
+    "autonomous_rag_context.py": ("resolve_credential(", "run_gh("),
+    "dependabot_consolidator.py": ("resolve_auth(", "run_gh("),
+    "github_write_helper.py": ("resolve_credential(",),
+    "pre_session_context.py": ("resolve_credential(",),
+    "session_access_probe.py": ("iter_token_candidates(", "run_gh("),
+}
 
 
 @dataclass
@@ -122,13 +137,13 @@ class TokenAdoptionValidator:
 
     # Anti-patterns to detect
     INLINE_TOKEN_PATTERNS = [
-        'get_token(required_elevated=True)[0]',
-        'get_token(required_elevated=True)[0]',
-        'get_token(required_elevated=True)[0]',
-        'get_token(required_elevated=True)[0]',
-        'get_token(required_elevated=True)[0]',
-        'get_token(required_elevated=True)[0]',
-        'CODEX_MASTER_KEY',
+        "get_token(required_elevated=True)[0]",
+        "get_token(required_elevated=True)[0]",
+        "get_token(required_elevated=True)[0]",
+        "get_token(required_elevated=True)[0]",
+        "get_token(required_elevated=True)[0]",
+        "get_token(required_elevated=True)[0]",
+        "CODEX_MASTER_KEY",
         "CODEX_MASTER_KEY",
     ]
 
@@ -154,9 +169,7 @@ class TokenAdoptionValidator:
         if verbose:
             logger.setLevel(logging.DEBUG)
 
-    def find_python_scripts(
-        self, root_dir: str = REPO_ROOT
-    ) -> List[str]:
+    def find_python_scripts(self, root_dir: str | Path = REPO_ROOT) -> List[str]:
         """Find all Python scripts in the repository.
 
         Args:
@@ -232,9 +245,7 @@ class TokenAdoptionValidator:
 
         return False
 
-    def check_uses_elevated_operations(
-        self, tree: Optional[ast.Module], content: str
-    ) -> bool:
+    def check_uses_elevated_operations(self, tree: Optional[ast.Module], content: str) -> bool:
         """Check if script uses elevated operations.
 
         Args:
@@ -305,9 +316,7 @@ class TokenAdoptionValidator:
 
         return False
 
-    def check_scope_validation(
-        self, tree: Optional[ast.Module], content: str
-    ) -> bool:
+    def check_scope_validation(self, tree: Optional[ast.Module], content: str) -> bool:
         """Check if script uses token scope validation.
 
         Args:
@@ -330,6 +339,63 @@ class TokenAdoptionValidator:
         # Fallback to content checking
         return "get_token_scope" in content or "validate_token_scope" in content
 
+    @staticmethod
+    def call_names(tree: ast.Module | None) -> set[str]:
+        """Return actual function call names, excluding comments and strings."""
+        names: set[str] = set()
+        if tree is None:
+            return names
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                if isinstance(node.func, ast.Name):
+                    names.add(node.func.id)
+                elif isinstance(node.func, ast.Attribute):
+                    names.add(node.func.attr)
+        return names
+
+    @staticmethod
+    def direct_gh_subprocess_lines(tree: ast.Module | None) -> list[int]:
+        """Find direct subprocess invocations of the GitHub CLI."""
+        lines: list[int] = []
+        if tree is None:
+            return lines
+        module_aliases = {"subprocess"}
+        function_aliases = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "subprocess":
+                        module_aliases.add(alias.asname or alias.name)
+            elif isinstance(node, ast.ImportFrom) and node.module == "subprocess":
+                function_aliases.update(
+                    alias.asname or alias.name
+                    for alias in node.names
+                    if alias.name in {"run", "Popen", "check_call", "check_output"}
+                )
+        for node in ast.walk(tree):
+            if (
+                not isinstance(node, ast.Call)
+                or not node.args
+                or not isinstance(node.args[0], (ast.List, ast.Tuple))
+                or not node.args[0].elts
+            ):
+                continue
+            direct_subprocess = (
+                isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id in module_aliases
+                and node.func.attr in {"run", "Popen", "check_call", "check_output"}
+            )
+            imported_subprocess = (
+                isinstance(node.func, ast.Name) and node.func.id in function_aliases
+            )
+            if not direct_subprocess and not imported_subprocess:
+                continue
+            first = node.args[0].elts[0]
+            if isinstance(first, ast.Constant) and first.value == "gh":
+                lines.append(getattr(node, "lineno", 1))
+        return lines
+
     def analyze_script(self, file_path: str) -> ScriptAnalysis:
         """Analyze a single Python script.
 
@@ -351,10 +417,7 @@ class TokenAdoptionValidator:
         )
 
         # Rule 1: All scripts using elevated operations MUST import get_token
-        if (
-            analysis.uses_elevated_operations
-            and not analysis.has_token_resolver_import
-        ):
+        if analysis.uses_elevated_operations and not analysis.has_token_resolver_import:
             violation = ViolationDetail(
                 rule_id="Rule 1",
                 rule_name="Elevated ops without token resolver import",
@@ -419,9 +482,7 @@ class TokenAdoptionValidator:
 
         return analysis
 
-    def scan_all_scripts(
-        self, max_scripts: Optional[int] = None
-    ) -> List[ScriptAnalysis]:
+    def scan_all_scripts(self, max_scripts: Optional[int] = None) -> List[ScriptAnalysis]:
         """Scan all Python scripts in repository.
 
         Args:
@@ -476,9 +537,7 @@ class TokenAdoptionValidator:
                     violations_by_rule.get(violation.rule_id, 0) + 1
                 )
             for pattern in analysis.anti_patterns_found:
-                anti_patterns_summary[pattern] = (
-                    anti_patterns_summary.get(pattern, 0) + 1
-                )
+                anti_patterns_summary[pattern] = anti_patterns_summary.get(pattern, 0) + 1
 
         report = AdoptionReport(
             total_scripts_scanned=total,
@@ -587,6 +646,11 @@ def main():
         default=REPO_ROOT,
         help="Root directory to scan",
     )
+    parser.add_argument(
+        "--session-critical",
+        action="store_true",
+        help="Require canonical authenticated resolution in session-critical GitHub scripts",
+    )
 
     args = parser.parse_args()
 
@@ -595,7 +659,43 @@ def main():
 
     # Scan scripts
     print("🔍 Scanning Python scripts for token utility adoption...")
-    analyses = validator.scan_all_scripts(max_scripts=args.max_scripts)
+    if args.session_critical:
+        critical_errors = []
+        analyses = []
+        for relative in SESSION_CRITICAL_SCRIPTS:
+            path = Path(args.dir) / relative
+            if not path.is_file():
+                critical_errors.append(f"{path}: required session-critical script is missing")
+                continue
+            analyses.append(validator.analyze_script(str(path)))
+        for analysis in analyses:
+            if analysis.script_name == "_token_resolver.py":
+                continue
+            if not analysis.has_token_resolver_import:
+                critical_errors.append(f"{analysis.file_path}: canonical resolver import missing")
+            content = Path(analysis.file_path).read_text(encoding="utf-8")
+            tree = ast.parse(content)
+            actual_calls = validator.call_names(tree)
+            for required_call in SESSION_CRITICAL_CONTRACTS.get(analysis.script_name, ()):
+                if required_call.removesuffix("(") not in actual_calls:
+                    critical_errors.append(
+                        f"{analysis.file_path}: required authenticated call "
+                        f"{required_call!r} missing"
+                    )
+            for line_number in validator.direct_gh_subprocess_lines(tree):
+                critical_errors.append(
+                    f"{analysis.file_path}:{line_number}: direct gh subprocess is forbidden"
+                )
+        if critical_errors:
+            print("\n".join(critical_errors))
+            raise SystemExit(1)
+        print(
+            "Session-critical GitHub scripts use the canonical authenticated "
+            "credential resolver."
+        )
+        raise SystemExit(0)
+    else:
+        analyses = validator.scan_all_scripts(max_scripts=args.max_scripts)
 
     # Generate report
     report = validator.generate_report(analyses, target_percentage=args.target)

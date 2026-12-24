@@ -41,7 +41,8 @@ def _check_format(lines: list[str]) -> Sequence[RepoHygieneIssue]:
 def _check_lint(lines: list[str]) -> Sequence[RepoHygieneIssue]:
     issues: list[RepoHygieneIssue] = []
     for line_no, line in enumerate(lines, start=1):
-        if "print(" in line and "TODO" in line:
+        debug_call = any(marker in line for marker in ("print(", "logger.", "logging."))
+        if debug_call and "TODO" in line:
             issues.append(
                 RepoHygieneIssue(
                     type="lint",

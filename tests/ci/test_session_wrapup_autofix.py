@@ -16,6 +16,21 @@ def test_accountability_report_targets_active_report():
     )
 
 
+def test_human_grants_require_verified_maintainer_actor(tmp_path, monkeypatch):
+    state_file = tmp_path / "wec_state.json"
+    state_file.write_text('{"schema_version":"2","pr_entries":{}}', encoding="utf-8")
+    monkeypatch.setattr(swa, "_WEC_STATE_FILE", state_file)
+
+    monkeypatch.setenv("GITHUB_ACTOR", "someone-else")
+    monkeypatch.delenv("GITHUB_TRIGGERING_ACTOR", raising=False)
+    assert swa._detect_human_grants("5919", {"workflow.yml": True}) == {}
+
+    monkeypatch.setenv("GITHUB_ACTOR", "mbaetiong")
+    monkeypatch.setenv("GITHUB_TRIGGERING_ACTOR", "mbaetiong")
+    grants = swa._detect_human_grants("5919", {"workflow.yml": True})
+    assert grants["workflow.yml"]["status"] == "active"
+
+
 def test_accountability_report_is_current_when_recent_entry_is_at_top(tmp_path, monkeypatch):
     report = tmp_path / "AGENT_ACCOUNTABILITY_REPORT.md"
     today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
@@ -25,15 +40,133 @@ def test_accountability_report_is_current_when_recent_entry_is_at_top(tmp_path, 
     assert swa._accountability_report_is_current()
 
 
-def test_accountability_report_requires_recent_date_on_session_heading(
-    tmp_path, monkeypatch
-):
+def test_accountability_report_requires_recent_date_on_session_heading(tmp_path, monkeypatch):
     report = tmp_path / "AGENT_ACCOUNTABILITY_REPORT.md"
     today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
     report.write_text(f"## Session: 2020-01-01 — old session\nToday is {today}.\n")
     monkeypatch.setattr(swa, "ACCOUNTABILITY_REPORT", report)
 
     assert not swa._accountability_report_is_current()
+
+
+def test_accountability_report_must_match_pr_context(tmp_path, monkeypatch):
+    report = tmp_path / "AGENT_ACCOUNTABILITY_REPORT.md"
+    today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
+    report.write_text(
+        f"## Session: PR #5919 repair — {today}\n"
+        "- Work: PR #5919\n"
+        "- SHA: `787d21efb479d2d85615b33016561005f903a3dc`\n"
+    )
+    monkeypatch.setattr(swa, "ACCOUNTABILITY_REPORT", report)
+    monkeypatch.setattr(
+        swa,
+        "_read_evidence_file",
+        lambda path, head_sha="": report.read_text(encoding="utf-8"),
+    )
+
+    assert swa._accountability_report_is_current("5919", "787d21efb479d2d85615b33016561005f903a3dc")
+    assert not swa._accountability_report_is_current(
+        "5918", "787d21efb479d2d85615b33016561005f903a3dc"
+    )
+    assert swa._accountability_report_is_current("5919", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+
+
+def test_changelog_is_current_only_in_unreleased_and_for_pr(tmp_path, monkeypatch):
+    changelog = tmp_path / "CHANGELOG.md"
+    today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
+    changelog.write_text(
+        "# Changelog\n\n"
+        "## [Unreleased]\n"
+        f"- Auto-fix for PR #5919 (SHA `787d21ef`) at {today}\n\n"
+        "## [1.0.0] - 2026-12-12\n"
+        "- Auto-fix for PR #5918 (SHA `aaaaaaaa`) at 2026-12-12\n"
+    )
+    monkeypatch.setattr(swa, "CHANGELOG", changelog)
+    monkeypatch.setattr(
+        swa,
+        "_read_evidence_file",
+        lambda path, head_sha="": changelog.read_text(encoding="utf-8"),
+    )
+
+    assert swa._changelog_is_current("5919", "787d21efb479d2d85615b33016561005f903a3dc")
+    assert not swa._changelog_is_current("5918", "787d21efb479d2d85615b33016561005f903a3dc")
+    assert swa._changelog_is_current("5919", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+
+
+def test_fix_pda_entry_today_is_pr_specific(tmp_path, monkeypatch):
+    pda_file = tmp_path / "pda_iterations.jsonl"
+    today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
+    pda_file.write_text(
+        '{"timestamp":"%s","pr_number":5918,"session":"old"}\n' % today,
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(swa, "PDA_FILE", pda_file)
+    monkeypatch.setattr(swa, "_short_sha", lambda: "0de7d5bc")
+
+    assert swa.fix_pda_entry_today(
+        pr_number="5919",
+        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",
+    )
+    lines = pda_file.read_text(encoding="utf-8").splitlines()
+    assert any('"pr_number": 5919' in line for line in lines)
+
+
+def test_pre_conclusion_guard_includes_pda_readiness(tmp_path, monkeypatch):
+    pda_file = tmp_path / "pda_iterations.jsonl"
+    monkeypatch.setattr(swa, "PDA_FILE", pda_file)
+    monkeypatch.setattr(swa, "_accountability_report_is_current", lambda *args, **kwargs: True)
+    monkeypatch.setattr(swa, "_changelog_is_current", lambda *args, **kwargs: True)
+    monkeypatch.setattr(swa, "_changelog_has_unreleased", lambda: True)
+    monkeypatch.setattr(swa, "fix_pda_entry_today", lambda **kwargs: False)
+    monkeypatch.setattr(swa, "check_req14_agents_used", lambda: True)
+
+    today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
+    pda_file.write_text(
+        '{"timestamp":"%s","pr_number":5919,"session":"current"}\n' % today,
+        encoding="utf-8",
+    )
+    guard = swa.pre_conclusion_required_docs(
+        pr_number="5919",
+        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",
+        direct_execution=True,
+    )
+    assert guard["pda_ready"] is True
+
+
+def test_pda_entry_is_pr_specific(tmp_path, monkeypatch):
+    pda_file = tmp_path / "pda_iterations.jsonl"
+    monkeypatch.setattr(swa, "PDA_FILE", pda_file)
+    today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
+    pda_file.write_text(
+        f'{{"timestamp":"{today}T12:00Z","pr_number":5918,"session":"old"}}\n',
+        encoding="utf-8",
+    )
+    assert swa.fix_pda_entry_today(
+        pr_number="5919",
+        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",
+        run_url="https://example.invalid/run",
+    )
+    lines = pda_file.read_text(encoding="utf-8").splitlines()
+    assert any('"pr_number": 5919' in line for line in lines)
+
+
+def test_pre_conclusion_guard_requires_pda_readiness(tmp_path, monkeypatch):
+    monkeypatch.setattr(swa, "PDA_FILE", tmp_path / "pda_iterations.jsonl")
+    monkeypatch.setattr(swa, "_accountability_report_is_current", lambda *args, **kwargs: True)
+    monkeypatch.setattr(swa, "_changelog_is_current", lambda *args, **kwargs: True)
+    monkeypatch.setattr(swa, "_changelog_has_unreleased", lambda: True)
+    monkeypatch.setattr(swa, "fix_pda_entry_today", lambda **kwargs: False)
+    monkeypatch.setattr(swa, "check_req14_agents_used", lambda: True)
+
+    guard = swa.pre_conclusion_required_docs(
+        pr_number="5919",
+        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",
+        direct_execution=True,
+    )
+    assert guard["accountability_ready"] is True
+    assert guard["changelog_ready"] is True
+    assert guard["req14_ready"] is True
+    assert guard["pda_ready"] is False
 
 
 def test_direct_execution_is_valid_without_registry_or_delegates(monkeypatch):
@@ -52,9 +185,7 @@ def test_direct_execution_is_valid_without_registry_or_delegates(monkeypatch):
         f"{swa._DIRECT_EXECUTION_DECLARATION}\n- `real-agent`",
     ],
 )
-def test_templates_unknown_agents_and_conflicting_claims_are_not_evidence(
-    monkeypatch, declaration
-):
+def test_templates_unknown_agents_and_conflicting_claims_are_not_evidence(monkeypatch, declaration):
     monkeypatch.setattr(swa, "_load_registered_agent_ids", lambda: frozenset({"real-agent"}))
     assert not swa.check_pr_body_agents_used(f"## 🤖 Agents Used\n{declaration}\n")[0]
 
@@ -67,6 +198,46 @@ def test_checked_actual_agent_ids_are_valid(monkeypatch):
 def test_missing_registry_does_not_validate_arbitrary_agent_ids(monkeypatch):
     monkeypatch.setattr(swa, "_load_registered_agent_ids", lambda: frozenset())
     assert not swa.check_pr_body_agents_used("## 🤖 Agents Used\n- `made-up-agent`\n")[0]
+
+
+def test_pre_push_required_docs_accepts_latest_commit_with_both_files(monkeypatch):
+    calls: list[list[str]] = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        if "rev-parse" in command:
+            return swa.subprocess.CompletedProcess(command, 0, stdout="origin-sha\n")
+        if "rev-list" in command:
+            return swa.subprocess.CompletedProcess(command, 0, stdout="latest-sha\n")
+        if "diff-tree" in command:
+            stdout = "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md\nCHANGELOG.md\n"
+            return swa.subprocess.CompletedProcess(command, 0, stdout=stdout)
+        raise AssertionError(command)
+
+    monkeypatch.setattr(swa.subprocess, "run", fake_run)
+    report = swa.pre_push_required_docs("main")
+    assert report["ok"] is True
+    assert report["accountability_ready"] is True
+    assert report["changelog_ready"] is True
+    assert report["latest_commit"] == "latest-sha"
+
+
+def test_pre_push_required_docs_rejects_missing_changelog(monkeypatch):
+    def fake_run(command, **kwargs):
+        if "rev-parse" in command:
+            return swa.subprocess.CompletedProcess(command, 0, stdout="origin-sha\n")
+        if "rev-list" in command:
+            return swa.subprocess.CompletedProcess(command, 0, stdout="latest-sha\n")
+        if "diff-tree" in command:
+            return swa.subprocess.CompletedProcess(
+                command, 0, stdout="docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md\n"
+            )
+        raise AssertionError(command)
+
+    monkeypatch.setattr(swa.subprocess, "run", fake_run)
+    report = swa.pre_push_required_docs("main")
+    assert report["ok"] is False
+    assert report["changelog_ready"] is False
 
 
 def test_req14_does_not_invent_fallback_agents(tmp_path, monkeypatch):
@@ -92,7 +263,9 @@ def test_explicit_direct_fix_replaces_invalid_section_and_preserves_other_conten
     assert not swa.fix_req14_agents_used(direct_execution=True)
 
 
-@pytest.mark.parametrize("arguments", [[], ["--check"], ["--check", "--no-pr", "--direct-execution"]])
+@pytest.mark.parametrize(
+    "arguments", [[], ["--check"], ["--check", "--no-pr", "--direct-execution"]]
+)
 def test_local_no_pr_mode_does_not_require_or_mutate_pr_bookkeeping(
     tmp_path, monkeypatch, arguments
 ):
@@ -102,9 +275,12 @@ def test_local_no_pr_mode_does_not_require_or_mutate_pr_bookkeeping(
         pytest.fail("Local/no-PR mode must not invoke PR bookkeeping or remote operations")
 
     for name in (
-        "_accountability_report_is_current", "_changelog_is_current",
-        "check_req14_agents_used", "fix_req14_agents_used",
-        "fix_manifest_baseline", "fix_pr_body_checkboxes",
+        "_accountability_report_is_current",
+        "_changelog_is_current",
+        "check_req14_agents_used",
+        "fix_req14_agents_used",
+        "fix_manifest_baseline",
+        "fix_pr_body_checkboxes",
     ):
         monkeypatch.setattr(swa, name, unexpected)
     monkeypatch.setattr(swa.subprocess, "run", unexpected)

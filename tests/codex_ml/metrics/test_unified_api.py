@@ -155,13 +155,10 @@ class TestComputeRougeL:
 
     def test_length_mismatch_raises(self):
         """Test ROUGE-L raises on length mismatch."""
-        # Note: compute_rouge_l doesn't explicitly raise on length mismatch
-        # It just ignores the extra references due to zip with strict=False
         preds = ["hello"]
         refs = ["hello", "world"]
-        # Should not raise, just compute on first pair
-        score = compute_rouge_l(preds, refs)
-        assert 0.0 <= score <= 1.0, "0 is not valid"
+        with pytest.raises(ValueError, match="predictions and references length"):
+            compute_rouge_l(preds, refs)
 
 
 # ============================================================================

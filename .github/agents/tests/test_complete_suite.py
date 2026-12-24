@@ -126,6 +126,47 @@ class TestCompleteIntegration:
                 assert len(secret_issues) == 0, f"False positive: {description} - {code}"
 
     @pytest.mark.asyncio
+    async def test_bearer_and_jwt_words_do_not_exempt_real_secrets(self):
+        validator = SecurityValidator()
+        bearer_prefix = "Bear" + "er "
+        jwt_prefix = "eyJhbGciOiJIUzI1NiJ9" + "." + "eyJzdWIiOiIxMjM0NTY3ODkwIn0"
+        cases = [
+            f'authorization = "{bearer_prefix}abcdefghijklmnopqrstuvwxyz123456"',
+            f'jwt = "{jwt_prefix}.signature123456"',
+        ]
+        for code in cases:
+            context = ReviewContext(
+                pr_number=1,
+                repo="test/repo",
+                files_changed=["tests/auth_fixture.py"],
+                diff=f"+ {code}",
+                base_branch="main",
+                head_branch="feature",
+                author="user",
+                description="Test",
+            )
+            result = await validator.scan(context)
+            assert any(v.get("type") == "hardcoded_secret" for v in result)
+
+    @pytest.mark.asyncio
+    async def test_explicit_fixture_marker_exempts_synthetic_secret(self):
+        validator = SecurityValidator()
+        context = ReviewContext(
+            pr_number=1,
+            repo="test/repo",
+            files_changed=["tests/auth_fixture.py"],
+            diff='+ authorization = "Bearer fixture-token"',
+            base_branch="main",
+            head_branch="feature",
+            author="user",
+            description="Test",
+        )
+
+        result = await validator.scan(context)
+
+        assert not any(v.get("type") == "hardcoded_secret" for v in result)
+
+    @pytest.mark.asyncio
     async def test_metrics_collection_with_buffering(self, tmp_path):
         """Test metrics collection with buffering mechanism."""
         collector = MetricsCollector(storage_path=tmp_path, buffer_size=10)

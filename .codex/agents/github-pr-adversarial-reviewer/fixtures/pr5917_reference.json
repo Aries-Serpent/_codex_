@@ -1,0 +1,156 @@
+{
+  "repository": "Aries-Serpent/_codex_",
+  "pr_number": 5917,
+  "base_sha": "2b4d87fa4e6e24f164b2c36abe1e3638835a5473",
+  "head_sha": "4d5a1996912aea407cf448aca88084c39cb7e95e",
+  "objective": "Adversarial current-SHA review of PR 5917",
+  "acceptance_criteria": [
+    "Preserve the claimed M365 and agent-review behavior",
+    "Reject incorrect holdout labeling",
+    "Bound PII, secrets, routing, package, and path behavior",
+    "Preserve exact-SHA CI and documentation evidence"
+  ],
+  "assumptions": [
+    "The formal review is a historical reference for response style",
+    "Live tenant and production evidence remain unavailable unless separately supplied"
+  ],
+  "dependencies": [
+    "Exact PR base and head SHAs",
+    "Independent negative, boundary, regression, and holdout evidence",
+    "Live thread and check inventories"
+  ],
+  "alternative_explanations": [
+    "A Rust advisory may be pre-existing rather than introduced",
+    "A review thread may be stale or already represented by another comment"
+  ],
+  "discriminating_tests": [
+    "Run holdout name/kind mismatch tests",
+    "Probe generic review routing",
+    "Probe email, phone, and IPv4 redaction",
+    "Verify package output remains inside the catalog root"
+  ],
+  "uncertainty": [
+    "Hosted CI and live-tenant evidence are not inferred from local validation"
+  ],
+  "changed_files": 183,
+  "commits": 104,
+  "issue_comments": 9,
+  "review_threads": {
+    "total": 73,
+    "resolved": 62,
+    "unresolved": 11,
+    "outdated": 45,
+    "unresolved_comments": [
+      {
+        "id": "4868009499",
+        "url": "https://github.com/Aries-Serpent/_codex_/pull/5917#discussion_r4868009499",
+        "path": ".codex/session_startup_packet.json",
+        "line": 1
+      },
+      {
+        "id": "4868009470",
+        "url": "https://github.com/Aries-Serpent/_codex_/pull/5917#discussion_r4868009470",
+        "path": "custom-m365-copilot-agent/power-automate-d365-flow-expert/tools/analyze_flow_package.py",
+        "line": 203
+      }
+    ]
+  },
+  "check_runs": {
+    "success": 67,
+    "skipped": 59,
+    "failure": 7,
+    "cancelled": 8,
+    "pending": 1
+  },
+  "workflow_runs": {
+    "success": 24,
+    "failure": 4,
+    "cancelled": 4,
+    "action_required": 4,
+    "startup_failure": 1,
+    "pending": 1
+  },
+  "security": {
+    "available": true,
+    "code_scanning": {
+      "available": true,
+      "alerts": []
+    },
+    "secret_scanning": {
+      "available": true,
+      "alerts": []
+    }
+  },
+  "local_validation": [
+    {
+      "name": "custom-m365-copilot-agent/ci/validate.sh",
+      "status": "pass"
+    },
+    {
+      "name": "Power Automate project tests",
+      "status": "pass",
+      "detail": "35 tests"
+    },
+    {
+      "name": "git diff --check",
+      "status": "pass"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P1",
+      "confidence": "high",
+      "file": "src/aries_serpent_core/skills/assurance.py",
+      "line": 775,
+      "classification": "introduced",
+      "blocking": true,
+      "observed": "A holdout check can be mislabeled and still pass.",
+      "source_condition": "Mandatory checks are matched by name rather than matching name and kind.",
+      "impact": "Holdout evidence can be substituted by a differently typed test.",
+      "alternative_explanation": "A caller may already have corrected the input outside this review.",
+      "discriminating_test": "Create a holdout-named negative-kind check and require it to fail binding.",
+      "remediation": "Require distinct name/kind matching for every mandatory check."
+    },
+    {
+      "id": "F2",
+      "severity": "P2",
+      "confidence": "high",
+      "file": "scripts/ci/orchestrator_routing.py",
+      "line": 137,
+      "classification": "introduced",
+      "blocking": false,
+      "observed": "Generic review words can route to the reconciler.",
+      "source_condition": "Generic review, evidence, and hypothesis terms are too weak for explicit routing.",
+      "impact": "CI, security, and pull-request requests can reach the wrong specialist.",
+      "alternative_explanation": "The routing branch may only be used for advisory research tasks.",
+      "discriminating_test": "Probe review failing CI tests, review security alert, and review pull request.",
+      "remediation": "Require explicit reconciler intent or combined high-confidence context."
+    },
+    {
+      "id": "F3",
+      "severity": "P1",
+      "confidence": "high",
+      "file": "custom-m365-copilot-agent/power-automate-d365-flow-expert/tools/analyze_flow_package.py",
+      "line": 203,
+      "classification": "introduced",
+      "blocking": true,
+      "observed": "Email addresses, phone numbers, and IPv4 values are not redacted.",
+      "source_condition": "_redact_string has no shared PII patterns.",
+      "impact": "Flow reports and Mermaid output can expose PII.",
+      "alternative_explanation": "A downstream consumer may strip PII outside this repository.",
+      "discriminating_test": "Probe each PII class in scalar, report, and Mermaid paths.",
+      "remediation": "Apply shared PII detection and redaction before report assembly."
+    }
+  ],
+  "disposition": "COMMENTED",
+  "formal_review": "6274462102",
+  "next_owner": "implementation session for P1/P2 correctness, PII, routing, holdout, and CI/accountability fixes",
+  "no_merge": true,
+  "no_deployment": true,
+  "no_tenant_mutation": true,
+  "carryover_sessions": [
+    "f7069f2a-81ee-4872-ace4-6565830b264a",
+    "d7b04cb5-b0d2-4a9f-ae3d-9d3e4fd1774a"
+  ]
+}

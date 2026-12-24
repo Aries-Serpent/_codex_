@@ -379,8 +379,8 @@ def main() -> int:
 
     pat = get_pat()
     if not pat:
-        report = {"error": "No PAT available", "dry_run": args.dry_run}
-        print(json.dumps(report, sort_keys=True) if args.json else report)
+        report_missing_pat = {"error": "No PAT available", "dry_run": args.dry_run}
+        print(json.dumps(report_missing_pat, sort_keys=True) if args.json else report_missing_pat)
         return 1
 
     status, repo = api_request(pat, "GET", f"/repos/{owner}/{repo_name}")

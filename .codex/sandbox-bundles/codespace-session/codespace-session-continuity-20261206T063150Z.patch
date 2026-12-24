@@ -1,0 +1,11 @@
+diff --git a/audit_run_manifest.json b/audit_run_manifest.json
+index 00967e307850d12148860f7958e8c539df13e871..1bb6ce3e4cd20546324e7405ec5faabc4895dc32 100644
+--- a/audit_run_manifest.json
++++ b/audit_run_manifest.json
+@@ -4,4 +4,4 @@
+   "warnings": [
+     "prefix_violations: foo_archive.tar.gz does not match required prefix 'bundle_'"
+   ]
+-}
+\ No newline at end of file
++}

@@ -360,7 +360,7 @@ def get_model(
         ):  # pragma: no cover - invalid dtype/device combination
             logger.debug("Suppressed exception in handler", exc_info=True)
     device_value = _normalise_device(config.get("device"))
-    if device_value is not None:
+    if device_value is not None and hasattr(model, "to"):
         try:
             model = model.to(device_value)
         except (ValueError, TypeError, RuntimeError):  # pragma: no cover - invalid device

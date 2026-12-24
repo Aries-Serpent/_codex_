@@ -552,6 +552,9 @@ def test_cli_recover_and_unpack_writes_sanitized_report(
     report = json.loads(report_path.read_text(encoding="utf-8"))
     assert "mask42" not in json.dumps(report, sort_keys=True)
     assert report["password_masked"] == "[REDACTED]"
+    assert report["candidate_count"] >= 1
+    assert report["unique_candidate_count"] >= 1
+    assert report["candidate_pool"] == "omitted"
 
 
 def test_cli_generate_key_is_sanitized_and_successful(

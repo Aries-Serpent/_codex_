@@ -15,6 +15,13 @@ set -euo pipefail
 WORKSPACE="${CODESPACE_VSCODE_FOLDER:-/workspaces/_codex_}"
 cd "$WORKSPACE"
 
+if [ -x "${WORKSPACE}/.venv/bin/python" ]; then
+    PYTHON_BIN="${WORKSPACE}/.venv/bin/python"
+else
+    PYTHON_BIN="$(command -v python3.12 || command -v python3)"
+fi
+export PYTHON_BIN
+
 echo "══════════════════════════════════════════════════════════"
 echo "  Codex Codespace — post-create (Phase 5+6+7)"
 echo "══════════════════════════════════════════════════════════"
@@ -34,6 +41,20 @@ export CODEX_STATE_DIR="\${CODEX_STATE_DIR:-${HOME}/.codex}"
 export CODEX_DB_PATH="\${CODEX_DB_PATH:-${HOME}/.codex/codex.db}"
 export CODEX_RUNTIME_DIR="\${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}"
 export CODEX_SESSION_LOG_DIR="\${CODEX_SESSION_LOG_DIR:-${HOME}/.codex/sessions}"
+export CODEX_KEEPALIVE_ENABLED="true"
+export CODEX_KEEPALIVE_INTERVAL_SECONDS="60"
+export CODEX_KEEPALIVE_ACTIVE_WINDOW_SECONDS="43200"
+export CODEX_KEEPALIVE_MAX_DURATION_SECONDS="43200"
+export CODEX_START_COGNITIVE_APP="true"
+export PLAYWRIGHT_BROWSERS_PATH="${HOME}/.cache/ms-playwright"
+export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-${HOME}/.local/bin/chromium}"
+if [ -n "\${LD_LIBRARY_PATH:-}" ]; then
+    export LD_LIBRARY_PATH="${HOME}/.local/portable-root/usr/lib/pulseaudio:${HOME}/.local/portable-root/usr/lib:${HOME}/.local/portable-root/lib:\${LD_LIBRARY_PATH}"
+else
+    export LD_LIBRARY_PATH="${HOME}/.local/portable-root/usr/lib/pulseaudio:${HOME}/.local/portable-root/usr/lib:${HOME}/.local/portable-root/lib"
+fi
+export CODEX_GITHUB_MCP_TOKEN="\${CODEX_GITHUB_MCP_TOKEN:-\${GITHUB_TOKEN:-}}"
+export NODE_ICU_DATA="${NODE_ICU_DATA:-${HOME}/.local/portable-root/usr/share/icu/76.1}"
 export CODEX_CLI_API_URL="http://localhost:8765"
 export COPILOT_CLI_BASE_URL="http://localhost:8765"
 export GITHUB_COPILOT_AGENT="true"
@@ -69,7 +90,14 @@ for RC in "$HOME/.bashrc" "$HOME/.profile" "$HOME/.bash_profile"; do
     fi
 done
 echo "✅ Environment variables written to $PROFILE_SNIPPET"
-
+# Reconcile continuity state and session index after create/rebuild.
+mkdir -p "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}" "${CODEX_SESSION_LOG_DIR:-${HOME}/.codex/sessions}"
+if [ -x "${WORKSPACE}/.venv/bin/python" ]; then
+    "${WORKSPACE}/.venv/bin/python" "${WORKSPACE}/scripts/autonomous/codespace_session_guard.py" \
+        reindex \
+        > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_session_reindex.json" \
+        || echo "  ⚠️  Codespace session reindex degraded"
+fi
 # ── Auth token report ─────────────────────────────────────────────────────────
 # Mirrors "Export Auth Tokens" step.
 # Codespaces secrets are already in the environment — just report what's set.
@@ -152,10 +180,25 @@ fi
 echo ""
 echo "── Environment validation ─────────────────────────────────────────────"
 echo "  Python : $(python --version)"
-echo "  Pip    : $(pip --version | cut -d' ' -f1-2)"
+echo "  Pip    : $("$PYTHON_BIN" -m pip --version | cut -d' ' -f1-2)"
 echo "  Node   : $(node --version 2>/dev/null || echo 'not installed')"
 echo "  Rust   : $(rustc --version 2>/dev/null || echo 'not installed')"
 echo "  gh CLI : $(gh --version 2>/dev/null | head -1 || echo 'not installed')"
+echo "  Copilot: $(copilot --version 2>/dev/null | head -1 || echo 'not installed')"
+if [ -n "${PYTHON_BIN:-}" ] && [ -x "${PYTHON_BIN}" ]; then
+    "$PYTHON_BIN" scripts/ci/github_app_user_oauth.py --status --json \
+        > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/github_app_oauth_status.json" 2>/dev/null || true
+    if "$PYTHON_BIN" scripts/autonomous/copilot_cloud_route.py refresh-authority \
+        > "${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_authority_refresh.json" 2>&1; then
+        export SESSION_AUTHORITY_ACKNOWLEDGED=true
+    else
+        unset SESSION_AUTHORITY_ACKNOWLEDGED
+        if [ -f "$HOME/.codex_env" ]; then
+            sed -i '/^export SESSION_AUTHORITY_ACKNOWLEDGED=true$/d' "$HOME/.codex_env"
+        fi
+        echo "  ⚠️  Codespace authority refresh degraded"
+    fi
+fi
 echo "  ruff   : $(ruff --version 2>/dev/null || echo 'not installed')"
 python3 -c "from codex.auth.github_app import GitHubApp; print('  auth.github_app: ✅ importable')" 2>/dev/null || \
     echo "  auth.github_app: ⚠️  not importable (run update-content)"
@@ -189,7 +232,8 @@ if [ "$needs_build" = "true" ]; then
     python -m venv "${AGENT_VENV}"
     "${AGENT_VENV}/bin/pip" install --cache-dir ~/.cache/pip -U pip setuptools wheel --quiet
     "${AGENT_VENV}/bin/pip" install --cache-dir ~/.cache/pip -r "${AGENT_REQ}" --quiet
-    "${AGENT_VENV}/bin/pip" install --cache-dir ~/.cache/pip -e ".[dev]" --no-deps --quiet
+    "${AGENT_VENV}/bin/pip" install --cache-dir ~/.cache/pip -e "${WORKSPACE}/packages/contracts" --quiet
+    "${AGENT_VENV}/bin/pip" install --cache-dir ~/.cache/pip -e ".[dev]" --quiet
     echo "${CURRENT_HASH}" > "${AGENT_STAMP}"
     echo "  Agent venv built ✅"
 fi
@@ -201,15 +245,24 @@ echo "  AGENT_VENV_PATH=${AGENT_VENV}"
 echo ""
 echo "── cognitive_app npm dependencies ─────────────────────────────────────"
 if [ -f "${WORKSPACE}/cognitive_app/package.json" ]; then
+    export PATH="${HOME}/.local/bin:${HOME}/.local/opt/codex-node/bin:${PATH}"
+    if ! command -v npm >/dev/null 2>&1; then
+        bash "${WORKSPACE}/scripts/autonomous/install_node_user.sh" >/dev/null 2>&1 || \
+            echo "  ⚠️  Node/npm runtime unavailable; Cognitive App install is deferred"
+    fi
     cd "${WORKSPACE}/cognitive_app"
     # Fast path: skip install if node_modules already up-to-date
-    if [ ! -d node_modules ] || [ package.json -nt node_modules/.install-stamp 2>/dev/null ]; then
-        echo "  Running npm install (cache: ~/.npm)…"
-        npm install --prefer-offline --cache ~/.npm --loglevel=warn
-        touch node_modules/.install-stamp
-        echo "  npm install complete ✅"
+    if command -v npm >/dev/null 2>&1; then
+        if [ ! -d node_modules ] || [ package.json -nt node_modules/.install-stamp 2>/dev/null ]; then
+            echo "  Running npm install (cache: ~/.npm)…"
+            npm install --prefer-offline --cache ~/.npm --loglevel=warn
+            touch node_modules/.install-stamp
+            echo "  npm install complete ✅"
+        else
+            echo "  node_modules up-to-date ✅"
+        fi
     else
-        echo "  node_modules up-to-date ✅"
+        echo "  ⚠️  npm unavailable; Cognitive App dependency install deferred"
     fi
     cd "${WORKSPACE}"
 else

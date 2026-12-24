@@ -1,0 +1,2 @@
+Sequence requirements, manifest, capabilities, knowledge, skills, assembly, and
+validation. Stop and report unresolved blockers before presenting deployable.

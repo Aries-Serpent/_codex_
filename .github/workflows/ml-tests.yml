@@ -11,7 +11,7 @@ name: ML Components Test Suite
       - requirements.txt
       # Baseline-only pushes must still run the ratchet.
       - .codex/baselines/ml_unit_*.json
-  workflow_dispatch:
+  workflow_dispatch: {}
   schedule:
     - cron: '0 2 * * 0'
 

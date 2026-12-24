@@ -53,6 +53,7 @@ except ImportError:  # pragma: no cover - fallback for partial installations
         text = re.sub(r"[\r\n\t\x00-\x1f\x7f]", " ", text)
         return re.sub(
             r"(?i)(token|secret|password|api[_-]?key|authorization|bearer)\s*[:=]\s*[^\s,;]+",
+            r"\1=[REDACTED]",
             text,
         )
 
@@ -182,6 +183,105 @@ def parse_scan_summary_command(comment_body: str) -> Optional[ScanSummaryQuery]:
     )
 
 
+MAX_AGGREGATE_COUNT = 10_000_000
+PUBLIC_SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO")
+
+
+def _load_aggregate_scan_counts(findings_file: Path) -> dict[str, int]:
+    """Load a fixed set of bounded severity counts from scanner JSON."""
+    counts = {severity: 0 for severity in PUBLIC_SEVERITIES}
+    if not findings_file.exists():
+        return counts
+    with findings_file.open(encoding="utf-8") as stream:
+        report = json.load(stream)
+    summary = report.get("summary") if isinstance(report, dict) else None
+    severity_summary = summary.get("severity_summary") if isinstance(summary, dict) else None
+    if not isinstance(severity_summary, dict):
+        severity_summary = report.get("severity_summary", {}) if isinstance(report, dict) else {}
+    for severity in PUBLIC_SEVERITIES:
+        count = severity_summary.get(severity, 0)
+        if type(count) is int and 0 <= count <= MAX_AGGREGATE_COUNT:
+            counts[severity] = count
+    return counts
+
+
+def _load_aggregate_scan_findings(findings_file: Path) -> List[Dict[str, Any]]:
+    """Load bounded severity counts without materializing one object per finding."""
+    if not findings_file.exists():
+        return []
+    with findings_file.open(encoding="utf-8") as stream:
+        report = json.load(stream)
+    summary = report.get("summary") if isinstance(report, dict) else None
+    severity_summary = summary.get("severity_summary") if isinstance(summary, dict) else None
+    if not isinstance(severity_summary, dict):
+        severity_summary = report.get("severity_summary", {}) if isinstance(report, dict) else {}
+
+    aggregate_findings: List[Dict[str, Any]] = []
+    for severity in SEVERITY_LEVELS:
+        count = severity_summary.get(severity, 0)
+        if type(count) is int and 0 < count <= MAX_AGGREGATE_COUNT:
+            aggregate_findings.append({"severity": severity, "aggregate_count": count})
+    return aggregate_findings
+
+
+def render_aggregate_scan_counts(
+    counts: dict[str, int], query_info: Optional[ScanSummaryQuery] = None
+) -> str:
+    """Render only fixed severity labels and validated integer counts."""
+    selected: dict[str, int] = {severity: 0 for severity in PUBLIC_SEVERITIES}
+    selected_severity: str | None = None
+    if query_info and query_info.query_type:
+        if query_info.query_type != "severity" or query_info.value not in PUBLIC_SEVERITIES:
+            return (
+                "## 🔍 Security Scan Summary\n\n"
+                "**Status**: ✅ No findings matched your query\n\n"
+                "The requested dimension is unavailable in aggregate-only scan data.\n"
+            )
+        selected_severity = query_info.value
+    for severity in PUBLIC_SEVERITIES:
+        count = counts.get(severity, 0)
+        if type(count) is int and 0 <= count <= MAX_AGGREGATE_COUNT:
+            if selected_severity is None or selected_severity == severity:
+                selected[severity] = count
+    total = sum(selected.values())
+    if total == 0:
+        return (
+            "## 🔍 Security Scan Summary\n\n"
+            "**Status**: ✅ No findings matched your query\n\n"
+            "Good news! No aggregate findings matched the supported query.\n"
+        )
+    lines = [
+        "## 🔍 Security Scan Summary\n",
+        "**Source**: Aggregate severity counts only",
+        f"**Matched findings**: {total}\n",
+        "| Severity | Count |",
+        "|----------|-------|",
+    ]
+    lines.extend(f"| {severity} | {selected[severity]} |" for severity in PUBLIC_SEVERITIES)
+    return "\n".join(lines) + "\n"
+
+
+def _filter_aggregate_scan_findings(
+    findings: List[Dict[str, Any]], query_info: Optional[ScanSummaryQuery]
+) -> List[Dict[str, Any]]:
+    """Apply only filters representable by aggregate severity metadata."""
+    if query_info is None or not query_info.query_type:
+        return findings
+    if query_info.query_type != "severity":
+        return []
+    if not query_info.value:
+        return findings
+    expected = query_info.value.upper()
+    return [finding for finding in findings if finding.get("severity", "").upper() == expected]
+
+
+def _finding_count(finding: Dict[str, Any]) -> int:
+    count = finding.get("aggregate_count", 1)
+    if type(count) is int and 0 < count <= MAX_AGGREGATE_COUNT:
+        return count
+    return 1
+
+
 def generate_scan_summary_response(
     findings: List[Dict[str, Any]],
     query_info: Optional[ScanSummaryQuery] = None,
@@ -218,22 +318,15 @@ def generate_scan_summary_response(
     # Get repository name from environment
     repo = os.environ.get("GITHUB_REPOSITORY", "Aries-Serpent/_codex_")
 
-    # Count findings by severity
+    # Count findings by severity without expanding aggregate records.
     severity_counts = {severity: 0 for severity in SEVERITY_LEVELS}
     for finding in findings:
         severity = finding.get("severity", "INFO")
         if severity in severity_counts:
-            severity_counts[severity] += 1
+            severity_counts[severity] += _finding_count(finding)
+    matched_count = sum(_finding_count(finding) for finding in findings)
 
-    # Count findings by tool
-    tool_counts = {}
-    for finding in findings:
-        tool = sanitize_for_log(finding.get("tool", "Unknown"))
-        tool_counts[tool] = tool_counts.get(tool, 0) + 1
-
-    tools_list = ", ".join(sorted(tool_counts.keys()))
-
-    # Build query description
+    # Build query description without copying finding-derived text into persisted output.
     query_desc = "All findings"
     if query_info:
         if query_info.query_type == "cwe":
@@ -264,7 +357,7 @@ def generate_scan_summary_response(
         "## 🔍 Security Scan Summary\n",
         f"**Repository**: {repo}",
         f"**Query**: {query_desc}",
-        f"**Source**: {len(tool_counts)} tool{'s' if len(tool_counts) != 1 else ''} ({tools_list})",
+        "**Source**: Scanner details omitted from persisted output",
         f"**Scan Time**: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}{cache_indicator}\n",
     ]
 
@@ -296,64 +389,14 @@ def generate_scan_summary_response(
 
     lines.append("")
 
-    # Add top issues
-    top_n = 3
-    sorted_findings = sorted(
-        findings,
-        key=lambda f: (
-            -SEVERITY_LEVELS.get(f.get("severity", "INFO"), 0),
-            -f.get("_recency_score", 0),  # Optional recency score
-        ),
-    )
-
-    top_findings = sorted_findings[:top_n]
-
     lines.extend(
         [
-            f"### Top Issues (showing {len(top_findings)} of {len(findings)})\n",
+            "### Top Issues\n",
+            f"Matched findings: {matched_count}",
+            "Detailed finding identifiers, paths, packages, and messages are omitted from persisted or printed summaries to prevent sensitive-data disclosure.",
+            "",
         ]
     )
-
-    for idx, finding in enumerate(top_findings, 1):
-        severity = finding.get("severity", "INFO")
-        title = sanitize_for_log(finding.get("title", "Untitled Finding"))
-        cwe = sanitize_for_log(finding.get("cwe_id", ""))
-        tool = sanitize_for_log(finding.get("tool", "Unknown"))
-        file_path = sanitize_for_log(finding.get("file", ""))
-        line_num = sanitize_for_log(finding.get("line", ""))
-        description = sanitize_for_log(finding.get("description", ""))
-
-        # Build finding header
-        severity_emoji = SEVERITY_EMOJI.get(severity, "❓")
-        cwe_str = f"{cwe}: " if cwe else ""
-        lines.append(f"{idx}. **[{severity_emoji} {severity}]** {cwe_str}{title}")
-
-        # Add details
-        if file_path:
-            file_ref = f"`{file_path}`"
-            if line_num:
-                file_ref += f" (line {line_num})"
-            lines.append(f"   - **File**: {file_ref}")
-
-        if finding.get("package"):
-            pkg_ref = finding["package"]
-            if finding.get("version"):
-                pkg_ref += f" v{finding['version']}"
-            lines.append(f"   - **Package**: {pkg_ref}")
-
-        lines.append(f"   - **Tool**: {tool}")
-
-        if description:
-            # Truncate long descriptions
-            if len(description) > 100:
-                description = description[:97] + "..."
-            lines.append(f"   - **Issue**: {description}")
-
-        # Add remediation hint
-        if finding.get("fix_recommendation"):
-            lines.append(f"   - **Fix**: {sanitize_for_log(finding['fix_recommendation'])}")
-
-        lines.append("")
 
     # Recommended agents
     lines.extend(
@@ -409,7 +452,7 @@ class CopilotSecurityAgentHandoff:
     def __init__(self, findings_json: Path):
         """Initialize with findings JSON file path"""
         self.findings_json = findings_json
-        self.findings_data = {}
+        self.findings_data: Dict[str, Any] = {}
         self._load_findings()
 
     def _load_findings(self) -> None:
@@ -433,9 +476,18 @@ class CopilotSecurityAgentHandoff:
 
         logger.info(f"Found {len(agent_findings)} findings for agent {agent_id}")
 
-        # Build agent-specific handoff
+        # Build agent-specific handoff, then replace raw findings with aggregate evidence.
         handoff = self._format_for_agent(agent_id, agent_findings)
-        return handoff
+        return AgentHandoff(
+            agent_id=handoff.agent_id,
+            findings_count=handoff.findings_count,
+            findings=[],
+            summary={
+                "total": handoff.findings_count,
+                "by_severity": self._count_by_severity(agent_findings),
+            },
+            recommendations=handoff.recommendations,
+        )
 
     def _format_for_agent(self, agent_id: str, findings: List[Dict[str, Any]]) -> AgentHandoff:
         """Format findings specific to agent type"""
@@ -453,7 +505,7 @@ class CopilotSecurityAgentHandoff:
     def _format_for_codeql(self, findings: List[Dict[str, Any]]) -> AgentHandoff:
         """Format for CodeQL alert resolution agent"""
         # Group by CWE
-        by_cwe = {}
+        by_cwe: Dict[str, List[Dict[str, Any]]] = {}
         for f in findings:
             cwe = f.get("cwe_id", "UNKNOWN")
             if cwe not in by_cwe:
@@ -487,7 +539,7 @@ class CopilotSecurityAgentHandoff:
     def _format_for_dependency(self, findings: List[Dict[str, Any]]) -> AgentHandoff:
         """Format for dependency security review agent"""
         # Group by package
-        by_package = {}
+        by_package: Dict[str, List[Dict[str, Any]]] = {}
         for f in findings:
             pkg = f.get("package", "UNKNOWN")
             if pkg not in by_package:
@@ -521,7 +573,7 @@ class CopilotSecurityAgentHandoff:
     def _format_for_semgrep(self, findings: List[Dict[str, Any]]) -> AgentHandoff:
         """Format for Semgrep SAST scanner"""
         # Group by rule
-        by_rule = {}
+        by_rule: Dict[str, List[Dict[str, Any]]] = {}
         for f in findings:
             rule = f.get("rule_id", "UNKNOWN")
             if rule not in by_rule:
@@ -614,7 +666,7 @@ class CopilotSecurityAgentHandoff:
 
     def _count_by_tool(self, findings: List[Dict[str, Any]]) -> Dict[str, int]:
         """Count findings by tool"""
-        counts = {}
+        counts: Dict[str, int] = {}
         for f in findings:
             tool = f.get("tool", "unknown")
             counts[tool] = counts.get(tool, 0) + 1
@@ -831,42 +883,14 @@ def main():
                     raw_filters=query_data.get("raw_filters", ""),
                 )
 
-            # Load findings (would need to query via security_findings_api.py)
-            findings = []
-            findings_file = Path(args.findings_json)
-            if findings_file.exists():
-                data = json.loads(findings_file.read_text())
-                findings = data.get("findings", [])
-
-            # Filter findings based on query
-            if query_info and query_info.query_type and query_info.value:
-                filtered_findings = []
-                for finding in findings:
-                    if query_info.query_type == "cwe":
-                        if finding.get("cwe_id", "").upper() == query_info.value.upper():
-                            filtered_findings.append(finding)
-                    elif query_info.query_type == "severity":
-                        if finding.get("severity", "").upper() == query_info.value.upper():
-                            filtered_findings.append(finding)
-                    elif query_info.query_type == "file":
-                        if query_info.value in finding.get("file", ""):
-                            filtered_findings.append(finding)
-                    elif query_info.query_type == "package":
-                        if finding.get("package", "").lower() == query_info.value.lower():
-                            filtered_findings.append(finding)
-                findings = filtered_findings
-
-            # Generate response markdown
-            response = generate_scan_summary_response(
-                findings,
-                query_info,
-                args.cache_age_minutes,
-            )
+            # Render and emit only fixed severity labels plus validated integers.
+            counts = _load_aggregate_scan_counts(Path(args.findings_json))
+            public_response = render_aggregate_scan_counts(counts, query_info)
             if args.output:
-                Path(args.output).write_text(response)
+                Path(args.output).write_text(public_response, encoding="utf-8")
                 logger.info("Response saved to %s", args.output)
             else:
-                print(response)
+                sys.stdout.write(public_response)
 
             logger.info("✅ Response generation complete")
             return 0

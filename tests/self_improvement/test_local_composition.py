@@ -50,6 +50,7 @@ def local(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     git(repo, "config", "user.email", "fixture@example.invalid")
     git(repo, "config", "user.name", "offline fixture")
     (repo / "src").mkdir()
+    (repo / "src" / "__init__.py").write_text("", encoding="utf-8")
     (repo / TARGET).write_text(BAD)
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "disposable fixture base")

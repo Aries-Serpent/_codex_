@@ -54,8 +54,10 @@
       "additionalProperties": true,
       "properties": {
         "discovered": {
-          "minimum": 0,
-          "type": "integer"
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "names": {
           "items": {

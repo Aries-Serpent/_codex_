@@ -1,7 +1,25 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-11-25T09:23:26Z",
+  "generated_at": "2026-12-24T06:55:13Z",
   "agents": [
+    {
+      "name": "m365-copilot-agent-maintainer",
+      "role": "specialist",
+      "enforcement_tier": "SOFT",
+      "autonomy_model": "E"
+    },
+    {
+      "name": "github-pr-adversarial-reviewer",
+      "role": "specialist",
+      "enforcement_tier": "SOFT",
+      "autonomy_model": "E"
+    },
+    {
+      "name": "rubber-duck-reconciler",
+      "role": "specialist",
+      "enforcement_tier": "SOFT",
+      "autonomy_model": "E"
+    },
     {
       "name": "cdx-archive-lifecycle",
       "role": "specialist",
@@ -837,7 +855,7 @@
     },
     {
       "name": "copilot-setup-steps",
-      "enforcement_tier": "PARTIAL",
+      "enforcement_tier": "GROUNDED",
       "has_concurrency": true
     },
     {
@@ -1391,5 +1409,5 @@
     "transition_active": true
   },
   "violation_rate_30d": 0.0,
-  "integrity_sha256": "d798ed1b23b6a63fc613840f66efe02345787c54fd9e08ef16c32477c4f4b630"
+  "integrity_sha256": "77727c6955e9e0577b895e18662884a4b6fe2059e9c270f08d7fb81e1d30fa1d"
 }

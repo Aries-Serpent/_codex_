@@ -91,6 +91,41 @@ def test_required_checks_use_latest_duplicate_outcome() -> None:
     assert gate.check_required_checks([latest, old], [name])["pass"] is True
 
 
+def test_required_checks_pending_status_context_without_id_blocks_success() -> None:
+    name = "Approve independently reviewed pending workflow runs"
+    completed = {"name": name, "status": "completed", "conclusion": "success", "id": 100}
+    pending_context = {"name": name, "status": "QUEUED", "conclusion": None}
+
+    result = gate.check_required_checks([completed, pending_context], [name])
+
+    assert result["pass"] is False
+    assert result["pending"] == 1
+
+
+def test_required_checks_newer_queued_without_timestamps_blocks_stale_success() -> None:
+    name = "Approve independently reviewed pending workflow runs"
+    completed = {
+        "name": name,
+        "status": "completed",
+        "conclusion": "success",
+        "id": 100,
+        "completed_at": "2026-11-24T22:10:57Z",
+    }
+    queued = {
+        "name": name,
+        "status": "queued",
+        "conclusion": None,
+        "id": 101,
+        "started_at": None,
+        "completed_at": None,
+    }
+
+    result = gate.check_required_checks([completed, queued], [name])
+
+    assert result["pass"] is False
+    assert result["pending"] == 1
+
+
 def test_default_required_checks_ignore_observation_only_ml_and_agent_checks() -> None:
     stale_ml = {
         "name": "ml-slow-aggregate",
@@ -124,6 +159,18 @@ def test_default_required_checks_still_fail_real_check_failures() -> None:
     assert result["failures"] == ["workflow execution gate"]
 
 
+def test_default_required_checks_fail_when_only_observation_checks_remain() -> None:
+    checks = [
+        {"name": "ml-slow-aggregate", "status": "completed", "conclusion": "failure"},
+        {"name": "copilot", "status": "completed", "conclusion": "cancelled"},
+    ]
+
+    result = gate.check_required_checks(checks)
+
+    assert result["pass"] is False
+    assert result["reason"] == "required-check evidence unavailable"
+
+
 def test_branch_freshness_rejects_behind_or_unknown() -> None:
     pr = _pr()
 
@@ -147,6 +194,16 @@ def test_sub_pr_and_promotion_readiness_use_branch_contract() -> None:
 
     wrong_sub_pr = _pr(base="main", head="copilot/sub-pr-123")
     assert gate.check_sub_pr_promotion_readiness(wrong_sub_pr, "sub_pr")["pass"] is False
+
+    dependabot_pip = _pr(base="0D_base_", head="dependabot/pip/dot-codex/filelock")
+    assert gate.check_sub_pr_promotion_readiness(dependabot_pip, "sub_pr")["pass"]
+
+    dependabot_npm = _pr(base="0D_base_", head="dependabot/npm_and_yarn/cognitive_app/minimatch")
+    assert gate.check_sub_pr_promotion_readiness(dependabot_npm, "sub_pr")["pass"]
+    assert gate.check_sub_pr_promotion_readiness(dependabot_npm, None)["pass"]
+
+    direct_feature = _pr(base="main", head="copilot/codespace-launch-runtime-20261206")
+    assert gate.check_sub_pr_promotion_readiness(direct_feature, None)["pass"]
 
     promotion = _pr(base="main", head="0D_base_")
     assert gate.check_sub_pr_promotion_readiness(promotion, "promotion")["pass"]

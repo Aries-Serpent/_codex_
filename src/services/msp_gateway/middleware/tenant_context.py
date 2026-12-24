@@ -17,7 +17,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from utils.log_sanitizer import sanitize_log_input
 
 from ..config import settings
-from ..security import auth_manager, hash_api_key
+from ..security import api_key_material_is_valid, auth_manager, hash_api_key
 
 logger = logging.getLogger(__name__)
 
@@ -214,6 +214,8 @@ class TenantRegistry:
 
     def get_tenant_by_api_key(self, api_key: str) -> Optional[dict[str, Any]]:
         """Get tenant by API key"""
+        if not api_key_material_is_valid(api_key):
+            return None
         cached_tenant_id = auth_manager.verify_api_key(api_key)
         if cached_tenant_id:
             tenant = self.get_tenant(cached_tenant_id)
@@ -224,26 +226,27 @@ class TenantRegistry:
                 auth_manager.revoke_api_key(api_key)
                 return tenant
             current_hash = hash_api_key(api_key)
-            if tenant.get("api_key_hash") == current_hash:
+            stored_hash = tenant.get("api_key_hash")
+            if stored_hash == current_hash:
                 return tenant
-            if self.backend != "sqlite":
-                tenant["api_key_hash"] = current_hash
-                return tenant
+            auth_manager.revoke_api_key_hash(current_hash)
+            auth_manager.revoke_api_key_hash(stored_hash or "")
+            return None
 
         # Memory tenants remain addressable after an API key is revoked.
+        current_hash = hash_api_key(api_key)
         if self.backend != "sqlite":
-            current_hash = hash_api_key(api_key)
             for tenant in self.tenants.values():
-                if tenant.get("api_key_hash") == current_hash:
-                    if tenant.get("active", True):
-                        auth_manager.register_api_key(api_key, tenant["tenant_id"])
-                        return tenant
-                    return None
+                stored_hash = tenant.get("api_key_hash")
+                if stored_hash == current_hash:
+                    if not tenant.get("active", True):
+                        return None
+                    return tenant
             return None
         if self.backend == "sqlite":
             import json
 
-            pbkdf2_hash = hash_api_key(api_key)
+            pbkdf2_hash = current_hash
             conn = sqlite3.connect(settings.db_path)
             cursor = conn.cursor()
 

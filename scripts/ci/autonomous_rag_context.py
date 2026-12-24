@@ -117,6 +117,11 @@ logging.basicConfig(
 )
 logger = logging.getLogger("rag_ctx")
 
+try:
+    from scripts.ci._token_resolver import CredentialResolution, resolve_credential, run_gh
+except ImportError:  # pragma: no cover - supports direct script execution
+    from _token_resolver import CredentialResolution, resolve_credential, run_gh
+
 # ── Repo constants ─────────────────────────────────────────────────────────────
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CODEX_DIR = REPO_ROOT / ".codex"
@@ -148,28 +153,12 @@ _MIN_POLICY_EXCERPT_NL_POS: int = 50
 
 
 # ── Token discovery (mirrors session_access_probe.py) ─────────────────────────
-def _tokens() -> list[tuple[str, str]]:
-    """Return [(value, var_name)] for all available tokens."""
-    slots = [
-        "CODEX_MASTER_KEY",
-        "CODEX_BACKUP_KEY",
-        "CODEX_ADMIN_KEY",
-        "AGENT_GITHUB_TOKEN",
-        "GITHUB_COPILOT_API_TOKEN",
-        "GITHUB_TOKEN",
-        "GH_TOKEN",
-    ]
-    seen: set[str] = set()
-    result = []
-    for var in slots:
-        val = os.environ.get(var, "")
-        if val and val not in seen:
-            seen.add(val)
-            result.append((val, var))
-    return result
-
-
-TOKENS = _tokens()
+def _read_credential(preferred_source: str = ""):
+    """Return one live-authenticated credential for GitHub context reads."""
+    return resolve_credential(
+        "read",
+        preferred_source=preferred_source or None,
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -234,7 +223,10 @@ class AccessStrategy:
         rest_rem = 0
         gql_rem = 0
         best_var = ""
-        for token, var in TOKENS:
+        try:
+            credential = _read_credential()
+            token = credential.token
+            var = credential.source
             try:
                 req = urllib.request.Request(
                     f"{BASE}/rate_limit",  # noqa: S310  # BASE = https://api.github.com (https-only constant)
@@ -255,8 +247,12 @@ class AccessStrategy:
                 if gql.get("remaining", 0) > gql_rem:
                     gql_rem = gql["remaining"]
                 time.sleep(0.4)
-            except Exception:
-                continue
+            except Exception as exc:
+                logger.debug(
+                    "Rate-limit probe failed; using local fallback: %s", type(exc).__name__
+                )
+        except Exception as exc:
+            logger.debug("Credential probe failed; using local fallback: %s", type(exc).__name__)
         if rest_rem >= 10:
             methods.append("rest")
         if gql_rem >= 10:
@@ -283,13 +279,18 @@ class TrickleDownFetcher:
     def __init__(self, strategy: AccessStrategy, pr_number: int | None = None) -> None:
         self.strategy = strategy
         self.pr_number = pr_number or (strategy.open_prs[0] if strategy.open_prs else None)
-        self._token_map = {var: tok for tok, var in TOKENS}
+        self._credential: CredentialResolution | None = None
 
     def _best_token(self) -> str | None:
-        var = self.strategy.best_token_var
-        if var and var in self._token_map:
-            return self._token_map[var]
-        return TOKENS[0][0] if TOKENS else None
+        try:
+            if self._credential is None:
+                if self.strategy.best_token_var:
+                    self._credential = _read_credential(self.strategy.best_token_var)
+                else:
+                    self._credential = _read_credential()
+            return self._credential.token
+        except Exception:
+            return None
 
     def _headers(self, token: str) -> dict[str, str]:
         return {
@@ -358,8 +359,11 @@ class TrickleDownFetcher:
         if "gh_cli" not in self.strategy.methods:
             return None
         try:
-            r = subprocess.run(
-                ["gh"] + args, capture_output=True, text=True, timeout=20, shell=False
+            r = run_gh(
+                args,
+                operation="read",
+                credential=self._credential or _read_credential(),
+                timeout=20,
             )
             if r.returncode == 0:
                 try:
@@ -636,7 +640,7 @@ def _query_rag_index(query: str, top_k: int = MAX_RAG_PATTERN_PREVIEWS) -> list[
     """
     try:
         sys.path.insert(0, str(REPO_ROOT / "src"))
-        from codex.rag.retriever import RAGRetriever  # type: ignore[import]
+        from codex.rag.retriever import RAGRetriever
 
         retriever = RAGRetriever()
         results = retriever.retrieve(query, top_k=top_k)
@@ -663,10 +667,12 @@ def _incremental_rag_update(changed_files: list[str]) -> dict:
     if not changed_files:
         return {"updated": 0, "skipped": 0, "errors": []}
 
-    result = {"updated": 0, "skipped": 0, "errors": []}
+    updated = 0
+    skipped = 0
+    errors: list[str] = []
     try:
         sys.path.insert(0, str(REPO_ROOT / "src"))
-        from codex.rag.indexer import RAGIndexer  # type: ignore[import]
+        from codex.rag.indexer import RAGIndexer
 
         indexer = RAGIndexer()
         for rel_path in changed_files[:MAX_FILES_PER_RAG_UPDATE]:
@@ -674,17 +680,17 @@ def _incremental_rag_update(changed_files: list[str]) -> dict:
             if abs_path.exists() and abs_path.stat().st_size < MAX_FILE_SIZE_FOR_RAG:
                 try:
                     indexer.index_file(abs_path)
-                    result["updated"] += 1
+                    updated += 1
                 except Exception as exc:
-                    result["errors"].append(f"{rel_path}: {exc!s:.60}")
+                    errors.append(f"{rel_path}: {exc!s:.60}")
             else:
-                result["skipped"] += 1
+                skipped += 1
         indexer.save()
     except ImportError:
         logger.debug("RAGIndexer not available — skipping incremental update")
     except Exception as exc:
         logger.debug("RAG indexer error: %s", exc)
-    return result
+    return {"updated": updated, "skipped": skipped, "errors": errors}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -700,7 +706,7 @@ def _compress_context(text: str, max_tokens: int = 3000) -> str:
         return text
     try:
         sys.path.insert(0, str(REPO_ROOT / "src"))
-        from codex.cognitive.context_compressor import ContextCompressor  # type: ignore[import]
+        from codex.cognitive.context_compressor import ContextCompressor
 
         compressor = ContextCompressor()
         compressed = compressor.compress(text, max_tokens=max_tokens)

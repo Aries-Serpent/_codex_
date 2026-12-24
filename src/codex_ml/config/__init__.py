@@ -906,8 +906,13 @@ def load_app_config(
             OSError,
             ModuleNotFoundError,
             ImportError,
+            ValueError,
+            TypeError,
+            AttributeError,
         ) as exc:  # pragma: no cover - defensive against OmegaConf issues
-            raise ConfigError("config", f"failed to materialise dataclass: {exc}") from exc
+            message = str(exc)
+            path = "training.batch_size" if "batch_size" in message else "config"
+            raise ConfigError(path, f"failed to materialise dataclass: {message}") from exc
         if not isinstance(obj, CodexConfig):  # pragma: no cover - structured config guarantees type
             raise ConfigError("config", "unexpected configuration object", type(obj).__name__)
         obj.validate()

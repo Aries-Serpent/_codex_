@@ -168,15 +168,22 @@ Detect drift: git log main..HEAD --oneline | wc -l
 ## Expected Entry Checklist (Streamlined)
 
 1. Load mandatory context files + latest PDA entries.
-2. Check branch drift: `git log main..HEAD --oneline | wc -l` apply conflict protocol above.
-3. Check bootstrap health score (`SESSION_BOOTSTRAP_HEALTH` in `GITHUB_ENV`); if < 80, resolve "Must-Fix" list first.
-4. Read unresolved maintainer/bot comments and failing checks.
-5. Run baseline validation (`nox -s precommit`, `nox -s tests`) and capture pre-existing failures.
-6. Publish a checklist plan via progress reporting.
-7. Execute minimal scoped edits.
-8. Re-run targeted validations.
-9. Refresh living docs + accountability + changelog (auto-populated by `living_doc_sync.py`).
-10. Commit/push and provide next-session continuation pointers.
+2. Read `.codex/session_authority.md`, `.codex/session_authority.json`, and the
+   `session_context` section of `.codex/session_startup_packet.json`; acknowledge
+   the authority packet before a GitHub write.
+3. Use `resolve_credential(operation)` and `run_gh(...)` from
+   `scripts.ci._token_resolver`; do not default write work to `GITHUB_TOKEN`.
+4. If one credential or route returns 401/403, continue through the validated
+   canonical chain and alternate GitHub tooling. Record the operation, status,
+   source, and attempted routes only after that bounded chain is exhausted.
+5. Check branch drift: `git log main..HEAD --oneline | wc -l` and apply the conflict protocol above.
+6. Check bootstrap health score (`SESSION_BOOTSTRAP_HEALTH` in `GITHUB_ENV`); if < 80, resolve the "Must-Fix" list first.
+7. Read unresolved maintainer/bot comments and failing checks.
+8. Run baseline validation and capture pre-existing failures.
+9. Publish a checklist plan via progress reporting.
+10. Execute minimal scoped edits and targeted validations.
+11. Refresh living docs + accountability + changelog.
+12. Commit/push and provide next-session continuation pointers.
 
 ## Planset — Simplify and Streamline Copilot Session Entries
 

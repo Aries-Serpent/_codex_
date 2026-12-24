@@ -19,21 +19,39 @@ logger = logging.getLogger(__name__)
 
 _API_KEY_HASH_PREFIX = "pbkdf2_sha256$"  # pragma: allowlist secret -- public hash-format marker
 _API_KEY_HASH_ITERATIONS = 200_000
+MAX_API_KEY_BYTES = 512
+
+
+def api_key_material_is_valid(api_key: str) -> bool:
+    """Return whether API-key material is safe to pass through hashing paths."""
+    try:
+        return len(api_key.encode("utf-8")) <= MAX_API_KEY_BYTES
+    except (AttributeError, UnicodeEncodeError):
+        return False
 
 
 def _api_key_pepper_bytes() -> bytes:
     return settings.api_key_pepper.encode("utf-8")
 
 
-def hash_api_key(api_key: str) -> str:
-    """Return a stable KDF-derived hash for API-key storage and lookup."""
+def _hash_api_key_bytes(candidate_bytes: bytes) -> str:
+    """Return the current PBKDF2 representation from pre-encoded bytes."""
+    if len(candidate_bytes) > MAX_API_KEY_BYTES:
+        raise ValueError("API key material exceeds the maximum allowed length (512 bytes).")
     derived = pbkdf2_hmac(
         "sha256",
-        api_key.encode("utf-8"),
+        candidate_bytes,
         _api_key_pepper_bytes(),
         _API_KEY_HASH_ITERATIONS,
     ).hex()
     return f"{_API_KEY_HASH_PREFIX}{derived}"
+
+
+def hash_api_key(api_key: str) -> str:
+    """Return a stable KDF-derived hash for API-key storage and lookup."""
+    if not api_key_material_is_valid(api_key):
+        raise ValueError("API key material exceeds the maximum allowed length (512 bytes).")
+    return _hash_api_key_bytes(api_key.encode("utf-8"))
 
 
 class PolicyEnforcer:
@@ -152,10 +170,14 @@ class AuthManager:
         Returns:
             tenant_id if valid, None otherwise
         """
+        if not api_key_material_is_valid(api_key):
+            return None
         return self.api_keys.get(hash_api_key(api_key))
 
     def revoke_api_key(self, api_key: str):
-        """Revoke an API key"""
+        """Revoke the current PBKDF2 representation of an API key."""
+        if not api_key_material_is_valid(api_key):
+            return
         self.revoke_api_key_hash(hash_api_key(api_key))
 
     def revoke_api_key_hash(self, api_key_hash: str):
