@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (main promotion — PR #5967)
+- Promoted merged PR5966 integration commit `1314c8eb625029dda0c55724003a9092711a4fbb` from `0D_base_` toward `main` with exact-SHA closeout and AI-review evidence.
+
 ### Fixed (Code Quality thread remediation — PR #5958)
 - Removed unused `Iterable` imports and documented best-effort rollback cleanup for the live 0D head `f1280fa8e5a1ddefebb7ac8cc2fcf5c783d22ab0` [direct-execution]
 
