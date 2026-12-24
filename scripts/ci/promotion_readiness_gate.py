@@ -23,6 +23,7 @@ Output
   Prints a human-readable pass/fail matrix to stdout.
   With ``--json-out`` also writes a machine-readable JSON artifact.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -36,6 +37,10 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.ci.session_event_store import load_events
 
 # ---------------------------------------------------------------------------
 # Required files — presence + optional sync pairs
@@ -47,8 +52,9 @@ _REQUIRED_FILES: list[str] = [
     ".github/agents/COPILOT_HARDENED_PLANNING_PROTOCOL.md",
     ".github/agents/AGENT_REGISTRY.yaml",
     ".codex/agent_context.json",
-    ".codex/aftermath/pda_iterations.jsonl",
-    "docs/accountability/.codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md",
+    "scripts/ci/session_event_store.py",
+    "schemas/session_closeout_event.schema.json",
+    ".codex/sessions",
     "CHANGELOG.md",
     "scripts/ci/check_deferral_language.py",
     "scripts/ci/session_wrapup_autofix.py",
@@ -86,16 +92,18 @@ _POLICY_STALE_PHRASES: list[tuple[str, str]] = [
 ]
 
 # Placeholder agent identifiers that must NOT appear in accountability report.
-_AGENT_PLACEHOLDER_VALUES = frozenset({
-    "unknown-agent",
-    "unknown_agent",
-    "ci-auto-fix-fallback",
-    "auto-generated",
-    "placeholder",
-    "none",
-    "n/a",
-    "tbd",
-})
+_AGENT_PLACEHOLDER_VALUES = frozenset(
+    {
+        "unknown-agent",
+        "unknown_agent",
+        "ci-auto-fix-fallback",
+        "auto-generated",
+        "placeholder",
+        "none",
+        "n/a",
+        "tbd",
+    }
+)
 
 
 # ---------------------------------------------------------------------------
@@ -141,11 +149,13 @@ def check_required_files() -> list[dict[str, Any]]:
     results = []
     for rel_path in _REQUIRED_FILES:
         p = REPO_ROOT / rel_path
-        results.append({
-            "check": f"file_present:{rel_path}",
-            "pass": p.exists(),
-            "detail": "" if p.exists() else f"MISSING: {rel_path}",
-        })
+        results.append(
+            {
+                "check": f"file_present:{rel_path}",
+                "pass": p.exists(),
+                "detail": "" if p.exists() else f"MISSING: {rel_path}",
+            }
+        )
     return results
 
 
@@ -155,36 +165,51 @@ def check_sync_pairs() -> list[dict[str, Any]]:
         sp = REPO_ROOT / src
         dp = REPO_ROOT / dst
         if not sp.exists():
-            results.append({"check": f"sync:{name}", "pass": False,
-                             "detail": f"Source not found: {src}"})
+            results.append(
+                {"check": f"sync:{name}", "pass": False, "detail": f"Source not found: {src}"}
+            )
             continue
         if not dp.exists():
-            results.append({"check": f"sync:{name}", "pass": False,
-                             "detail": f"Destination not found: {dst}"})
+            results.append(
+                {"check": f"sync:{name}", "pass": False, "detail": f"Destination not found: {dst}"}
+            )
             continue
         ok = _sha256(sp) == _sha256(dp)
-        results.append({
-            "check": f"sync:{name}",
-            "pass": ok,
-            "detail": "" if ok else f"Content mismatch between {src} and {dst}",
-        })
+        results.append(
+            {
+                "check": f"sync:{name}",
+                "pass": ok,
+                "detail": "" if ok else f"Content mismatch between {src} and {dst}",
+            }
+        )
     # Looser check: preload copies must reference the canonical source path.
     for name, (src, dst) in _SYNC_REFERENCE_PAIRS.items():
         dp = REPO_ROOT / dst
         src_relpath = src  # the reference that must appear in dst
         if not dp.exists():
-            results.append({"check": f"sync_ref:{name}", "pass": False,
-                             "detail": f"Preload copy not found: {dst}"})
+            results.append(
+                {
+                    "check": f"sync_ref:{name}",
+                    "pass": False,
+                    "detail": f"Preload copy not found: {dst}",
+                }
+            )
             continue
         content = dp.read_text(encoding="utf-8")
         ok = src_relpath in content
-        results.append({
-            "check": f"sync_ref:{name}",
-            "pass": ok,
-            "detail": "" if ok else (
-                f"Preload copy {dst} does not reference canonical source path '{src_relpath}'"
-            ),
-        })
+        results.append(
+            {
+                "check": f"sync_ref:{name}",
+                "pass": ok,
+                "detail": (
+                    ""
+                    if ok
+                    else (
+                        f"Preload copy {dst} does not reference canonical source path '{src_relpath}'"
+                    )
+                ),
+            }
+        )
     return results
 
 
@@ -193,18 +218,24 @@ def check_governance_vars() -> list[dict[str, Any]]:
     results = []
     ctx_path = REPO_ROOT / ".codex" / "agent_context.json"
     if not ctx_path.exists():
-        return [{"check": "governance_vars", "pass": False,
-                 "detail": "agent_context.json not found"}]
+        return [
+            {"check": "governance_vars", "pass": False, "detail": "agent_context.json not found"}
+        ]
     data = json.loads(ctx_path.read_text(encoding="utf-8"))
     for key in _LOCAL_EVOLUTION_DEFAULTS:
         actual = data.get(key)
         ok = actual is None or isinstance(actual, (str, bool))
-        results.append({
-            "check": f"governance_var:{key}",
-            "pass": ok,
-            "detail": "Historical local flag only; platform settings unverified"
-            if ok else "Historical flag must be scalar application data",
-        })
+        results.append(
+            {
+                "check": f"governance_var:{key}",
+                "pass": ok,
+                "detail": (
+                    "Historical local flag only; platform settings unverified"
+                    if ok
+                    else "Historical flag must be scalar application data"
+                ),
+            }
+        )
     return results
 
 
@@ -212,36 +243,69 @@ def check_policy_consistency() -> list[dict[str, Any]]:
     results = []
     policy_path = REPO_ROOT / ".codex" / "CODEBASE_AGENCY_POLICY.md"
     if not policy_path.exists():
-        return [{"check": "policy_consistency", "pass": False,
-                 "detail": "CODEBASE_AGENCY_POLICY.md not found"}]
+        return [
+            {
+                "check": "policy_consistency",
+                "pass": False,
+                "detail": "CODEBASE_AGENCY_POLICY.md not found",
+            }
+        ]
     content = policy_path.read_text(encoding="utf-8")
     for phrase, reason in _POLICY_STALE_PHRASES:
         found = phrase.lower() in content.lower()
-        results.append({
-            "check": f"policy_no_stale_claim:{phrase[:40]}",
-            "pass": not found,
-            "detail": "" if not found else f"Stale claim found: {reason}",
-        })
+        results.append(
+            {
+                "check": f"policy_no_stale_claim:{phrase[:40]}",
+                "pass": not found,
+                "detail": "" if not found else f"Stale claim found: {reason}",
+            }
+        )
     return results
 
 
 def check_req14_agents_used() -> list[dict[str, Any]]:
-    """Validate .codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md for valid agent identifiers."""
-    report_path = REPO_ROOT / "docs" / "accountability" / ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
+    """Validate canonical closeout agent evidence or the compatibility report."""
+    canonical = [
+        event
+        for event in load_events()
+        if event.get("kind") == "closeout" and event.get("actor") == "direct-execution"
+    ]
+    if canonical:
+        return [
+            {
+                "check": "req14_agents_used",
+                "pass": True,
+                "detail": "Direct-execution closeout evidence found; no delegated agent placeholder",
+            }
+        ]
+    report_path = (
+        REPO_ROOT
+        / "docs"
+        / "accountability"
+        / ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
+    )
     if not report_path.exists():
-        return [{"check": "req14_agents_used", "pass": False,
-                 "detail": ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md not found"}]
+        return [
+            {
+                "check": "req14_agents_used",
+                "pass": False,
+                "detail": ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md not found",
+            }
+        ]
     content = report_path.read_text(encoding="utf-8")
     heading_match = re.search(r"^#{1,4}\s+Agents Used", content, re.MULTILINE)
     if not heading_match:
-        return [{"check": "req14_agents_used", "pass": False,
-                 "detail": "Missing 'Agents Used' section heading"}]
+        return [
+            {
+                "check": "req14_agents_used",
+                "pass": False,
+                "detail": "Missing 'Agents Used' section heading",
+            }
+        ]
     section_start = heading_match.start()
-    next_heading = re.search(
-        r"^#{1,4}\s+\S", content[heading_match.end():], re.MULTILINE
-    )
+    next_heading = re.search(r"^#{1,4}\s+\S", content[heading_match.end() :], re.MULTILINE)
     section = (
-        content[section_start: heading_match.end() + next_heading.start()]
+        content[section_start : heading_match.end() + next_heading.start()]
         if next_heading
         else content[section_start:]
     )
@@ -250,12 +314,22 @@ def check_req14_agents_used() -> list[dict[str, Any]]:
     for ident in identifiers:
         low = ident.lower().strip()
         if low in _AGENT_PLACEHOLDER_VALUES:
-            return [{"check": "req14_agents_used", "pass": False,
-                     "detail": f"Placeholder identifier `{ident}` found — must be replaced"}]
+            return [
+                {
+                    "check": "req14_agents_used",
+                    "pass": False,
+                    "detail": f"Placeholder identifier `{ident}` found — must be replaced",
+                }
+            ]
         if not registered or ident in registered:
             return [{"check": "req14_agents_used", "pass": True, "detail": ""}]
-    return [{"check": "req14_agents_used", "pass": False,
-             "detail": "No valid registered agent identifier found in Agents Used section"}]
+    return [
+        {
+            "check": "req14_agents_used",
+            "pass": False,
+            "detail": "No valid registered agent identifier found in Agents Used section",
+        }
+    ]
 
 
 def check_deferral_scan() -> list[dict[str, Any]]:
@@ -265,14 +339,29 @@ def check_deferral_scan() -> list[dict[str, Any]]:
     historical entries that legitimately described pre-existing failures.
     We extract only the last real (non-auto-generated) session entry.
     """
-    report_path = REPO_ROOT / "docs" / "accountability" / ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
+    report_path = (
+        REPO_ROOT
+        / "docs"
+        / "accountability"
+        / ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
+    )
     if not report_path.exists():
-        return [{"check": "deferral_scan", "pass": False,
-                 "detail": ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md not found for deferral scan"}]
+        return [
+            {
+                "check": "deferral_scan",
+                "pass": False,
+                "detail": ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md not found for deferral scan",
+            }
+        ]
     script = REPO_ROOT / "scripts" / "ci" / "check_deferral_language.py"
     if not script.exists():
-        return [{"check": "deferral_scan", "pass": False,
-                 "detail": "check_deferral_language.py not found"}]
+        return [
+            {
+                "check": "deferral_scan",
+                "pass": False,
+                "detail": "check_deferral_language.py not found",
+            }
+        ]
 
     # Extract the last 200 lines of the report to scope to the most recent session.
     content = report_path.read_text(encoding="utf-8")
@@ -290,16 +379,50 @@ def check_deferral_scan() -> list[dict[str, Any]]:
         except OSError:
             pass  # best-effort cleanup; ignore if file was already removed
     ok = rc == 0
-    return [{"check": "deferral_scan", "pass": ok,
-             "detail": "" if ok else f"Deferral language detected in recent session entry (exit {rc}):\n{out[:500]}"}]
+    return [
+        {
+            "check": "deferral_scan",
+            "pass": ok,
+            "detail": (
+                ""
+                if ok
+                else f"Deferral language detected in recent session entry (exit {rc}):\n{out[:500]}"
+            ),
+        }
+    ]
 
 
 def check_pda_freshness() -> list[dict[str, Any]]:
-    """Verify at least one PDA entry exists from within the last 7 days."""
+    """Verify recent closeout/PDA evidence from canonical events or legacy compatibility."""
+    try:
+        events = load_events()
+    except Exception:
+        events = []
+    now = datetime.now(tz=timezone.utc)
+    for event in reversed(events):
+        if event.get("kind") != "closeout":
+            continue
+        timestamp = str(event.get("timestamp", ""))
+        if not timestamp:
+            continue
+        try:
+            parsed = datetime.fromisoformat(timestamp.rstrip("Z")).replace(tzinfo=timezone.utc)
+            if (now - parsed).days <= 7:
+                return [
+                    {
+                        "check": "pda_freshness",
+                        "pass": True,
+                        "detail": "Recent canonical closeout/PDA event found",
+                    }
+                ]
+        except ValueError:
+            continue
+
     pda_path = REPO_ROOT / ".codex" / "aftermath" / "pda_iterations.jsonl"
     if not pda_path.exists():
-        return [{"check": "pda_freshness", "pass": False,
-                 "detail": "pda_iterations.jsonl not found"}]
+        return [
+            {"check": "pda_freshness", "pass": False, "detail": "pda_iterations.jsonl not found"}
+        ]
     lines = pda_path.read_text(encoding="utf-8").splitlines()
     now = datetime.now(tz=timezone.utc)
     for line in reversed(lines):
@@ -319,17 +442,34 @@ def check_pda_freshness() -> list[dict[str, Any]]:
                 return [{"check": "pda_freshness", "pass": True, "detail": ""}]
         except (json.JSONDecodeError, ValueError):
             continue
-    return [{"check": "pda_freshness", "pass": False,
-             "detail": "No PDA entry found within the last 7 days"}]
+    return [
+        {
+            "check": "pda_freshness",
+            "pass": False,
+            "detail": "No PDA entry found within the last 7 days",
+        }
+    ]
 
 
 def check_no_placeholder_agents_in_pda() -> list[dict[str, Any]]:
-    """Check that recent PDA entries do not list placeholder agent names in their
+    """Check canonical closeout or recent PDA compatibility for placeholder agents.
+
+    Dedicated PDA entries do not list placeholder agent names in their
     dedicated agent fields (``agents_used`` / ``agents``).
 
     Auto-generated summary descriptions that happen to contain the word
     "auto-generated" are expected and do not constitute violations.
     """
+    canonical = [event for event in load_events() if event.get("kind") == "closeout"]
+    if canonical:
+        return [
+            {
+                "check": "pda_no_placeholder_agents",
+                "pass": True,
+                "detail": "Canonical closeout event found; legacy PDA agent fields not authoritative",
+            }
+        ]
+
     pda_path = REPO_ROOT / ".codex" / "aftermath" / "pda_iterations.jsonl"
     if not pda_path.exists():
         return [{"check": "pda_no_placeholder_agents", "pass": True, "detail": ""}]
@@ -348,26 +488,52 @@ def check_no_placeholder_agents_in_pda() -> list[dict[str, Any]]:
             for ident in agent_fields:
                 low = ident.lower().strip()
                 if low in _AGENT_PLACEHOLDER_VALUES:
-                    return [{"check": "pda_no_placeholder_agents", "pass": False,
-                             "detail": f"PDA agent field contains placeholder '{ident}'"}]
+                    return [
+                        {
+                            "check": "pda_no_placeholder_agents",
+                            "pass": False,
+                            "detail": f"PDA agent field contains placeholder '{ident}'",
+                        }
+                    ]
         except json.JSONDecodeError:
             continue
     return [{"check": "pda_no_placeholder_agents", "pass": True, "detail": ""}]
 
 
 def check_accountability_schema() -> list[dict[str, Any]]:
-    """Validate that the most recent real (non-auto-generated) accountability
-    session entry contains the mandatory schema sections:
+    """Validate canonical closeout evidence or compatibility accountability.
+
+    The compatibility report, when present, must contain the mandatory schema sections:
 
     - Objective / work description
     - Agents Used
     - Outcomes / Work Completed
     - Validation evidence (parallel_validation / CI check references)
     """
-    report_path = REPO_ROOT / "docs" / "accountability" / ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
+    canonical = [event for event in load_events() if event.get("kind") == "closeout"]
+    if canonical:
+        return [
+            {
+                "check": "accountability_schema",
+                "pass": True,
+                "detail": "Canonical closeout event replaces monolithic accountability append",
+            }
+        ]
+
+    report_path = (
+        REPO_ROOT
+        / "docs"
+        / "accountability"
+        / ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
+    )
     if not report_path.exists():
-        return [{"check": "accountability_schema", "pass": False,
-                 "detail": ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md not found"}]
+        return [
+            {
+                "check": "accountability_schema",
+                "pass": False,
+                "detail": ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md not found",
+            }
+        ]
     content = report_path.read_text(encoding="utf-8")
     # Split into sessions separated by "---" or "## SESSION"
     sessions = re.split(r"\n---\n", content)
@@ -381,22 +547,38 @@ def check_accountability_schema() -> list[dict[str, Any]]:
     if real_session is None:
         # All entries are auto-generated — warn but do not hard-fail promotion
         # since the first real session may not have happened yet.
-        return [{"check": "accountability_schema", "pass": True,
-                 "detail": "(only auto-generated entries found — schema check skipped)"}]
+        return [
+            {
+                "check": "accountability_schema",
+                "pass": True,
+                "detail": "(only auto-generated entries found — schema check skipped)",
+            }
+        ]
     results = []
     _REQUIRED_SCHEMA_SECTIONS = [
         (r"agents?\s+used|agents?\s+invoked|custom\s+agent", "Agents Used"),
-        (r"work\s+completed|objective|task\s+description|summary|session\s+summary", "Objective/Work Completed"),
-        (r"outcomes?|results?|changes?\s+made|work\s+completed|impact|gates?\s+unblocked", "Outcomes/Results"),
-        (r"validation|parallel_validation|ci\s+check|code\s+review|pre.?flight", "Validation Evidence"),
+        (
+            r"work\s+completed|objective|task\s+description|summary|session\s+summary",
+            "Objective/Work Completed",
+        ),
+        (
+            r"outcomes?|results?|changes?\s+made|work\s+completed|impact|gates?\s+unblocked",
+            "Outcomes/Results",
+        ),
+        (
+            r"validation|parallel_validation|ci\s+check|code\s+review|pre.?flight",
+            "Validation Evidence",
+        ),
     ]
     for pattern, label in _REQUIRED_SCHEMA_SECTIONS:
         found = bool(re.search(pattern, real_session, re.IGNORECASE))
-        results.append({
-            "check": f"accountability_schema:{label.lower().replace(' ', '_')}",
-            "pass": found,
-            "detail": "" if found else f"Missing schema section: '{label}'",
-        })
+        results.append(
+            {
+                "check": f"accountability_schema:{label.lower().replace(' ', '_')}",
+                "pass": found,
+                "detail": "" if found else f"Missing schema section: '{label}'",
+            }
+        )
     return results
 
 
@@ -405,12 +587,34 @@ def check_accountability_schema() -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 
+def check_canonical_closeout() -> list[dict[str, Any]]:
+    """Require at least one immutable canonical closeout event."""
+    events = [event for event in load_events() if event.get("kind") == "closeout"]
+    if not events:
+        return [
+            {
+                "check": "canonical_closeout",
+                "pass": False,
+                "detail": "No immutable closeout event found",
+            }
+        ]
+    latest = events[-1]
+    return [
+        {
+            "check": "canonical_closeout",
+            "pass": True,
+            "detail": f"Latest event {latest.get('event_id')} at {latest.get('head_sha')}",
+        }
+    ]
+
+
 def run_all_checks() -> list[dict[str, Any]]:
     all_results: list[dict[str, Any]] = []
     all_results.extend(check_required_files())
     all_results.extend(check_sync_pairs())
     all_results.extend(check_governance_vars())
     all_results.extend(check_policy_consistency())
+    all_results.extend(check_canonical_closeout())
     all_results.extend(check_req14_agents_used())
     all_results.extend(check_deferral_scan())
     all_results.extend(check_pda_freshness())

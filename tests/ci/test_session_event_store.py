@@ -128,6 +128,48 @@ def test_parallel_pr_events_do_not_leak_into_other_views(tmp_path, monkeypatch):
     assert '"pr_number": 5957' not in rendered
 
 
+def test_closeout_status_and_verification_are_pr_scoped(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    ses.seal_event(
+        repository="Aries-Serpent/_codex_",
+        pr_number="5958",
+        branch="0D_base_",
+        base_sha="a" * 40,
+        head_sha="b" * 40,
+        kind="closeout",
+        outcome="completed",
+        summary="closeout ready",
+        validation={"req4": True, "req5": True, "pda_date": "2026-12-24"},
+    )
+
+    status = ses.closeout_status("5958")
+    verified = ses.verify_closeout("5958", "b" * 40)
+
+    assert status["ok"] is True
+    assert status["event_count"] == 1
+    assert verified["ok"] is True
+    assert verified["accountability_ready"] is True
+    assert verified["changelog_ready"] is True
+    assert verified["pda_ready"] is True
+
+
+def test_verify_closeout_rejects_wrong_pr_and_head(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    ses.seal_event(
+        repository="Aries-Serpent/_codex_",
+        pr_number="5958",
+        branch="0D_base_",
+        base_sha="a" * 40,
+        head_sha="b" * 40,
+        kind="closeout",
+        outcome="completed",
+        summary="closeout ready",
+    )
+
+    assert ses.verify_closeout("5957", "b" * 40)["ok"] is False
+    assert ses.verify_closeout("5958", "c" * 40)["ok"] is False
+
+
 def test_malformed_sha_is_rejected_but_exact_sha_is_accepted(tmp_path, monkeypatch):
     _configure(tmp_path, monkeypatch)
     with pytest.raises(ValueError, match="Invalid head_sha"):

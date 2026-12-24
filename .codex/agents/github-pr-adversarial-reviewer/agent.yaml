@@ -2,7 +2,8 @@ id: github-pr-adversarial-reviewer
 name: GitHub PR Adversarial Reviewer
 version: 1.0.0
 description: >
-  Bounded, read-only GitHub PR review that wraps the Rubber-Duck Reconciler,
+  Bounded, read-only GitHub PR review for the VSCode local Copilot Agent using
+  MAI Code 2 Flash, Effort Level Max, and Context 1M. Wraps the Rubber-Duck Reconciler,
   externalizes parallel hypotheses and reasoning chains, challenges evidence,
   preserves dissent and uncertainty, and emits a copyable exact-SHA continuation.
 status: active
@@ -22,6 +23,7 @@ capabilities:
   - review_markdown_formatting
   - copyable_continuation_generation
   - irreducible_uncertainty_reporting
+  - comment_only_review_publication
 capability_tags:
   - github
   - pull-request
@@ -46,6 +48,17 @@ execution:
   may_approve_deployments: false
   may_claim_production_proof: false
   may_publish_review: false
+  comment_only_publication:
+    enabled: true
+    requires_separate_authorization: true
+    requires_exact_head_rebind: true
+    requires_mbaetiong_actor: true
+    requires_model_confirmation: true
+    model: MAI Code 2 Flash
+    effort: max
+    context_window: 1M
+    runtime: VSCode local Copilot Agent
+    event: COMMENT
   may_mutate_pr: false
   may_merge: false
   may_deploy: false

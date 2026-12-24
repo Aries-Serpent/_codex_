@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (systematic closeout and exact-SHA PR review — PR #5966)
+- Added immutable PR-scoped closeout events, compatibility rendering, and COMMENT-only exact-SHA review publication for VSCode local Copilot Agent sessions.
+
 ### Fixed (Code Quality thread remediation — PR #5958)
 - Removed unused `Iterable` imports and documented best-effort rollback cleanup for the live 0D head `f1280fa8e5a1ddefebb7ac8cc2fcf5c783d22ab0` [direct-execution]
 

@@ -816,13 +816,9 @@ class CodexQuantumReviewer:
         if self.head_verifier is not None and not self.head_verifier(context):
             raise RuntimeError("pull request head changed after azimuthal recheck")
 
-        # Determine review action
-        if result.status == "approved":
-            action = "APPROVE"
-        elif any(s.get("severity") == "critical" for s in result.suggestions):
-            action = "REQUEST_CHANGES"
-        else:
-            action = "COMMENT"
+        # This repository uses COMMENT-only publication for local and hosted
+        # adversarial review lanes. Approval requires a separate exact-SHA gate.
+        action = "COMMENT"
 
         # Post via GitHub API (delegated to GitHub integration module)
         try:

@@ -53,6 +53,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.ci.session_event_store import load_events
+
 # ---------------------------------------------------------------------------
 # Logging
 # ---------------------------------------------------------------------------
@@ -67,10 +73,11 @@ logger = logging.getLogger("phase12.2.compliance")
 # Repository layout
 # ---------------------------------------------------------------------------
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 SESSIONS_DIR = REPO_ROOT / ".codex" / "sessions"
 CHANGELOG = REPO_ROOT / "CHANGELOG.md"
-ACCOUNTABILITY_REPORT = REPO_ROOT / "docs" / "accountability" / ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
+ACCOUNTABILITY_REPORT = (
+    REPO_ROOT / "docs" / "accountability" / ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
+)
 SECRETS_BASELINE = REPO_ROOT / ".secrets.baseline"
 REPORT_OUTPUT = REPO_ROOT / ".codex" / "PHASE_12_2_COMPLIANCE_REPORT.md"
 
@@ -135,7 +142,9 @@ def _detect_secrets_available() -> bool:
 
 
 _SECRET_HEURISTIC_PATTERNS: list[re.Pattern[str]] = [
-    re.compile(r"(?i)(password|passwd|secret|api[_-]?key|auth[_-]?token)\s*=\s*['\"][^'\"]{6,}['\"]"),
+    re.compile(
+        r"(?i)(password|passwd|secret|api[_-]?key|auth[_-]?token)\s*=\s*['\"][^'\"]{6,}['\"]"
+    ),
     re.compile(r"(?i)-----BEGIN (RSA|EC|OPENSSH|PGP) PRIVATE KEY-----"),
     re.compile(r"(?i)(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}"),
     re.compile(r"(?i)AKIA[0-9A-Z]{16}"),  # AWS access key
@@ -246,8 +255,7 @@ class ComplianceDashboard:
         lookback_window_seconds = self.sessions_lookback_days * 86400
         now = datetime.now(timezone.utc).timestamp()
         recent_files = [
-            f for f in active_files
-            if (now - f.stat().st_mtime) <= lookback_window_seconds
+            f for f in active_files if (now - f.stat().st_mtime) <= lookback_window_seconds
         ]
 
         if not recent_files:
@@ -308,7 +316,9 @@ class ComplianceDashboard:
             )
 
         # Count rough number of entries
-        entries = [ln for ln in unreleased_body.splitlines() if ln.strip().startswith(("-", "*", "+"))]
+        entries = [
+            ln for ln in unreleased_body.splitlines() if ln.strip().startswith(("-", "*", "+"))
+        ]
         return ComplianceResult(
             passed=True,
             details=f"CHANGELOG.md [Unreleased] section has {len(entries)} entr(ies)",
@@ -325,7 +335,17 @@ class ComplianceDashboard:
         # Try gh CLI first
         try:
             gh_result = subprocess.run(
-                ["gh", "run", "list", "--branch", self._current_branch(), "--limit", "1", "--json", "status,conclusion"],
+                [
+                    "gh",
+                    "run",
+                    "list",
+                    "--branch",
+                    self._current_branch(),
+                    "--limit",
+                    "1",
+                    "--json",
+                    "status,conclusion",
+                ],
                 capture_output=True,
                 text=True,
                 timeout=15,
@@ -354,9 +374,16 @@ class ComplianceDashboard:
                             passed=True,
                             details=f"CI run in progress or inconclusive: status={status}, conclusion={conclusion}. Assuming pass.",
                         )
-        except (FileNotFoundError, subprocess.TimeoutExpired, json.JSONDecodeError, KeyError) as exc:
+        except (
+            FileNotFoundError,
+            subprocess.TimeoutExpired,
+            json.JSONDecodeError,
+            KeyError,
+        ) as exc:
             # Log that gh CLI check failed; will fall back to local pytest
-            logging.debug(f"gh CLI check failed ({type(exc).__name__}: {exc}); trying local pytest fallback")
+            logging.debug(
+                f"gh CLI check failed ({type(exc).__name__}: {exc}); trying local pytest fallback"
+            )
 
         # Fallback: attempt local pytest with strict time-limit
         try:
@@ -394,6 +421,19 @@ class ComplianceDashboard:
         )
 
     def check_req4(self) -> ComplianceResult:
+        events = [
+            event
+            for event in load_events()
+            if event.get("kind") == "closeout"
+            and isinstance(event.get("validation"), dict)
+            and event.get("validation", {}).get("req4") is True
+        ]
+        if events:
+            latest = events[-1]
+            return ComplianceResult(
+                passed=True,
+                details=f"Canonical accountability closeout event {latest.get('event_id')} found",
+            )
         """
         REQ-4: .codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md updated in last commit.
 
@@ -412,11 +452,11 @@ class ComplianceDashboard:
                 remediation="Ensure the repository has at least one commit.",
             )
 
-        accountability_path = "docs/accountability/.codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
+        accountability_path = (
+            "docs/accountability/.codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
+        )
         # Parse the output line-by-line to avoid substring matching issues
-        changed_files_list = [
-            line.strip() for line in changed_files.splitlines() if line.strip()
-        ]
+        changed_files_list = [line.strip() for line in changed_files.splitlines() if line.strip()]
 
         if accountability_path in changed_files_list:
             return ComplianceResult(
@@ -464,6 +504,19 @@ class ComplianceDashboard:
         )
 
     def check_req5(self) -> ComplianceResult:
+        events = [
+            event
+            for event in load_events()
+            if event.get("kind") == "closeout"
+            and isinstance(event.get("validation"), dict)
+            and event.get("validation", {}).get("req5") is True
+        ]
+        if events:
+            latest = events[-1]
+            return ComplianceResult(
+                passed=True,
+                details=f"Canonical changelog closeout event {latest.get('event_id')} found",
+            )
         """
         REQ-5: CHANGELOG.md updated in the last commit.
 
@@ -483,9 +536,7 @@ class ComplianceDashboard:
             )
 
         # Parse the output line-by-line to avoid substring matching issues
-        changed_files_list = [
-            line.strip() for line in changed_files.splitlines() if line.strip()
-        ]
+        changed_files_list = [line.strip() for line in changed_files.splitlines() if line.strip()]
 
         if "CHANGELOG.md" in changed_files_list:
             return ComplianceResult(
@@ -506,9 +557,7 @@ class ComplianceDashboard:
             return ComplianceResult(
                 passed=False,
                 details="CHANGELOG.md missing or lacks [Unreleased] section (merge commit)",
-                remediation=(
-                    "Ensure CHANGELOG.md has a ## [Unreleased] section before merging."
-                ),
+                remediation=("Ensure CHANGELOG.md has a ## [Unreleased] section before merging."),
             )
 
         return ComplianceResult(
@@ -695,7 +744,9 @@ def generate_markdown_report(report: dict[str, Any]) -> str:
         emoji = _status_emoji(result["passed"])
         name = req_names.get(req, req)
         details = result["details"].replace("|", "\\|")[:120]
-        lines.append(f"| **{req}** — {name} | {emoji} {'PASS' if result['passed'] else 'FAIL'} | {details} |")
+        lines.append(
+            f"| **{req}** — {name} | {emoji} {'PASS' if result['passed'] else 'FAIL'} | {details} |"
+        )
 
     lines += ["", "---", "", "## Compliance Score", ""]
     passed_count = sum(1 for r in report["requirements"].values() if r["passed"])
@@ -796,9 +847,7 @@ def main(argv: list[str] | None = None) -> int:
     score_pct = f"{report['compliance_score'] * 100:.0f}%"
     status = report["governance_status"]
     print(
-        f"\n{'='*60}\n"
-        f"  Phase 12.2 Compliance: {status}  (score: {score_pct})\n"
-        f"{'='*60}",
+        f"\n{'='*60}\n" f"  Phase 12.2 Compliance: {status}  (score: {score_pct})\n" f"{'='*60}",
         file=sys.stderr,
     )
     for req, result in report["requirements"].items():
