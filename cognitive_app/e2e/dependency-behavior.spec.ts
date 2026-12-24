@@ -73,8 +73,10 @@ test('real Markdown, strict Mermaid rendering, rerender and visible errors', asy
   const diagram = mermaid.locator('svg.flowchart');
   await expect(diagram).toBeVisible();
   await expect(diagram).toContainText('Alpha');
+  await expect(diagram).toContainText('Beta');
   await mermaid.getByRole('button', { name: 'Change chart' }).click();
   await expect(diagram).toContainText('Gamma');
+  await expect(diagram).toContainText('Delta');
   await expect(diagram).not.toContainText('Alpha');
   await mermaid.getByRole('button', { name: 'Invalid chart' }).click();
   await expect(mermaid.getByText('Diagram render error')).toBeVisible();
