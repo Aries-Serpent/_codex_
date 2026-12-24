@@ -601,6 +601,18 @@ def train(
     if not isinstance(effective_training, dict):
         effective_training = dict(effective_training)
 
+    nested_override_keys: set[str] = set()
+    for override in overrides:
+        clean_override = override.lstrip("+~")
+        dotted_key = clean_override.split("=", 1)[0]
+        if dotted_key.startswith("training."):
+            nested_override_keys.add(dotted_key.split(".", 1)[1])
+
+    if seed is not None:
+        nested_override_keys.add("seed")
+    if mlflow_toggle is not None or mlflow_tracking_uri or mlflow_run_name or mlflow_experiment:
+        nested_override_keys.add("logging")
+
     root_container = OmegaConf.to_container(raw_cfg, resolve=True)
     if isinstance(root_container, dict):
         for key in (
@@ -621,7 +633,7 @@ def train(
             "lora_dropout",
             "logging",
         ):
-            if key in root_container and key not in effective_training:
+            if key in root_container and key not in nested_override_keys:
                 effective_training[key] = root_container[key]
 
     if "output_dir" in effective_training:
@@ -747,8 +759,22 @@ def resume(
                 allow_structured_override=True,
             )
 
+    if isinstance(training_cfg, Mapping):
+        effective_training = dict(training_cfg)
+    elif isinstance(training_cfg, (DictConfig, ListConfig)):
+        container = OmegaConf.to_container(training_cfg, resolve=True)
+        effective_training = container if isinstance(container, dict) else {}
+    elif hasattr(training_cfg, "__dict__"):
+        effective_training = {
+            key: value for key, value in vars(training_cfg).items() if not key.startswith("_")
+        }
+    else:
+        effective_training = {}
+    effective_training["resume_from"] = checkpoint
+    runtime_config = _training_config_from_container(effective_training)
+
     try:
-        run_functional_training(config=cfg_obj.training, resume=True)
+        run_functional_training(config=runtime_config, resume=True)
         provenance_dir = Path(cfg_obj.training.output_dir) / "provenance"
         _emit_provenance_summary(provenance_dir)
         click.echo(f"resumed training from {checkpoint}")
