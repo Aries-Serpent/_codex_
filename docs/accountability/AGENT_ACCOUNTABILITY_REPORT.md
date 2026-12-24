@@ -33,7 +33,7 @@
 - None — direct execution (no delegated agents).
 
 ### Work Completed
-1. Bound PR #5965 to unit repair head `2df550d4cb` after merging live `0D_base_` into the unit branch.
+1. Bound PR #5965 to live unit head `b3ea2f463a432dbcafb0f71079f20687f814221a` after merging live `0D_base_` into the unit branch.
 2. Preserved effective training config overrides and restored Mapping-based container conversion in the Codex CLI.
 3. Ran the focused CLI training/resume suite and repaired the post-merge dataclass/dict mismatch.
 
