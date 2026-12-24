@@ -510,20 +510,22 @@ def train(
             )
 
     if mlflow_run_name:
-        _update_path(
-            training_cfg,
-            "logging.mlflow_run_name",
-            mlflow_run_name,
-            allow_structured_override=True,
-        )
+        for target in (cfg_obj.training, training_cfg):
+            _update_path(
+                target,
+                "logging.mlflow_run_name",
+                mlflow_run_name,
+                allow_structured_override=True,
+            )
 
     if mlflow_experiment:
-        _update_path(
-            training_cfg,
-            "logging.mlflow_experiment",
-            mlflow_experiment,
-            allow_structured_override=True,
-        )
+        for target in (cfg_obj.training, training_cfg):
+            _update_path(
+                target,
+                "logging.mlflow_experiment",
+                mlflow_experiment,
+                allow_structured_override=True,
+            )
 
     if resume_from:
         _update_path(cfg_obj.training, "resume_from", resume_from, allow_structured_override=True)
@@ -560,7 +562,7 @@ def train(
             "lora_dropout",
             "logging",
         ):
-            if key in root_container:
+            if key in root_container and key not in effective_training:
                 effective_training[key] = root_container[key]
 
     if "output_dir" in effective_training:
@@ -568,9 +570,21 @@ def train(
     if "dataset" in effective_training:
         cfg_obj.training.dataset = dict(effective_training["dataset"])
 
+    for key in (
+        "seed",
+        "model",
+        "learning_rate",
+        "batch_size",
+        "max_epochs",
+        "gradient_accumulation",
+        "warmup_steps",
+    ):
+        if key in effective_training:
+            setattr(cfg_obj.training, key, effective_training[key])
+
     try:
         with metrics_logger if metrics_logger else nullcontext():
-            run_functional_training(config=effective_training, resume=resume)
+            run_functional_training(config=cfg_obj.training, resume=resume)
         provenance_dir = Path(cfg_obj.training.output_dir) / "provenance"
         _emit_provenance_summary(provenance_dir)
         click.echo("Training complete")
@@ -626,36 +640,55 @@ def resume(
         raise click.ClickException(str(exc)) from exc
 
     training_cfg = getattr(raw_cfg, "training", raw_cfg)
-    _update_path(training_cfg, "resume_from", checkpoint, allow_structured_override=True)
+    for target in (cfg_obj.training, training_cfg):
+        _update_path(target, "resume_from", checkpoint, allow_structured_override=True)
 
     if mlflow_toggle is not None:
-        _update_path(
-            training_cfg, "logging.mlflow_enable", mlflow_toggle, allow_structured_override=True
-        )
-        _update_path(training_cfg, "mlflow_enable", mlflow_toggle, allow_structured_override=True)
+        for target in (cfg_obj.training, training_cfg):
+            _update_path(
+                target,
+                "logging.mlflow_enable",
+                mlflow_toggle,
+                allow_structured_override=True,
+            )
+            _update_path(
+                target,
+                "mlflow_enable",
+                mlflow_toggle,
+                allow_structured_override=True,
+            )
     if mlflow_tracking_uri:
-        _update_path(
-            training_cfg,
-            "logging.mlflow_tracking_uri",
-            mlflow_tracking_uri,
-            allow_structured_override=True,
-        )
-        _update_path(
-            training_cfg, "mlflow_tracking_uri", mlflow_tracking_uri, allow_structured_override=True
-        )
+        for target in (cfg_obj.training, training_cfg):
+            _update_path(
+                target,
+                "logging.mlflow_tracking_uri",
+                mlflow_tracking_uri,
+                allow_structured_override=True,
+            )
+            _update_path(
+                target,
+                "mlflow_tracking_uri",
+                mlflow_tracking_uri,
+                allow_structured_override=True,
+            )
     if mlflow_run_name:
-        _update_path(
-            training_cfg, "logging.mlflow_run_name", mlflow_run_name, allow_structured_override=True
-        )
+        for target in (cfg_obj.training, training_cfg):
+            _update_path(
+                target,
+                "logging.mlflow_run_name",
+                mlflow_run_name,
+                allow_structured_override=True,
+            )
     if mlflow_experiment:
-        _update_path(
-            training_cfg,
-            "logging.mlflow_experiment",
-            mlflow_experiment,
-            allow_structured_override=True,
-        )
+        for target in (cfg_obj.training, training_cfg):
+            _update_path(
+                target,
+                "logging.mlflow_experiment",
+                mlflow_experiment,
+                allow_structured_override=True,
+            )
     try:
-        run_functional_training(config=training_cfg, resume=True)
+        run_functional_training(config=cfg_obj.training, resume=True)
         provenance_dir = Path(cfg_obj.training.output_dir) / "provenance"
         _emit_provenance_summary(provenance_dir)
         click.echo(f"resumed training from {checkpoint}")
