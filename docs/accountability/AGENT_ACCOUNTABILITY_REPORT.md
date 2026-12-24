@@ -1,3 +1,17 @@
+## SESSION SUMMARY — 2026-12-24T13:05Z EXACT-SHA SUB-PR CLOSEOUT (PR #5964)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Bound sub-PR #5964 exact closeout evidence to merge head `d8d62c559c7b78fbb7b5f05b390a323671438b01`.
+- Preserved 0D integration freshness and the canonical Agent Review/merge-gate contract.
+
+### Validation Evidence
+- Exact-SHA adversarial review passed with zero P0/P1 blocking findings; current required checks remain pending.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T12:47Z EXACT-SHA FEATURE CLOSEOUT (PR #5958)
 
 ### Agents Used

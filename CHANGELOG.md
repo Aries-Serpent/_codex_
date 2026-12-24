@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (exact-SHA closeout — PR #5964)
+- Bound sub-PR5964 closeout evidence to merge head `d8d62c559c7b78fbb7b5f05b390a323671438b01` [direct-execution]
+
 ### Fixed (canonical closeout — PR #5958)
 - Canonical Agent Review/immutable closeout follow-up sealed at feature head `efd05544914b` as event `evt-7d740fa608ef0e6017ce5ade` [direct-execution]
 
