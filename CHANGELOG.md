@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (review-fix exact-SHA closeout — PR #5965)
+- Bound review remediation evidence to exact head `06ec66d0b397382ad89e1ae1bc896a817f4286b6` [direct-execution]
+
 ### Fixed (exact-SHA closeout — PR #5965)
 - Bound sub-PR5965 closeout evidence to exact head `2bfb35f860948d0335e75274eb0a5fe383380ff6` [direct-execution]
 

@@ -1,3 +1,18 @@
+## SESSION SUMMARY — 2026-12-24T13:10Z EXACT-SHA REVIEW-FIX CLOSEOUT (PR #5965)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Repaired PR #5965 review findings and bound evidence to exact head `06ec66d0b397382ad89e1ae1bc896a817f4286b6`.
+- Added mapping/root precedence coverage and resume config conversion.
+
+### Validation Evidence
+- Focused CLI suite passed after the review-finding remediation.
+- Review threads remain unresolved until GraphQL resolution; no merge claim is made.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T13:06Z EXACT-SHA UNIT CLI CLOSEOUT (PR #5965)
 
 ### Agents Used
