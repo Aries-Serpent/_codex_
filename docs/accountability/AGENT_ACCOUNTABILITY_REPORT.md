@@ -1,3 +1,16 @@
+## SESSION SUMMARY — 2026-12-24T14:00Z STARTUP/PDA NORMALIZATION (PR #5964)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Normalized startup/PDA compatibility fields for normalization head `540ed5c8e7` and preserved full evidence in canonical event views.
+
+### Validation Evidence
+- Fast Validation was reproduced locally; detect-secrets was isolated to startup/PDA entropy and normalized.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T13:45Z RECONCILED MERGE CLOSEOUT (PR #5964)
 
 ### Agents Used

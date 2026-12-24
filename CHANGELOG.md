@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (startup/PDA normalization — PR #5964)
+- Normalized startup/PDA entropy fields and preserved full closeout evidence for normalization head `540ed5c8e7` [direct-execution]
+
 ### Fixed (reconciled merge exact-SHA closeout — PR #5964)
 - Bound reconciled branch evidence to merge head `df757afd20de34a51d04edd788c4209456847315` [direct-execution]
 
