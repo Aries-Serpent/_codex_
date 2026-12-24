@@ -1,3 +1,16 @@
+## SESSION SUMMARY — 2026-12-24T14:58Z LIVE PDA ENTROPY FOLLOW-UP (PR #5965)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Bound the remaining live-PDA normalization commit to head `76e093172e3b297ae15d03590053b36e84087bae` and preserved canonical closeout evidence.
+
+### Validation Evidence
+- PDA JSONL is line-parseable; exact-CI recheck remains the external gate.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T14:50Z LIVE PDA NORMALIZATION COMMIT (PR #5965)
 
 ### Agents Used
