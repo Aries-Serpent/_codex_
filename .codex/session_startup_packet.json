@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T13:53:15Z",
+  "generated_at": "2026-12-24T14:15:49Z",
   "branch_drift_severity": "UNKNOWN",
   "main_commits_ahead": 0,
   "ci_failure_rate": 7.3,
@@ -12,14 +12,14 @@
   "session_context": {
     "schema_version": 1,
     "entry_contract_ack_required": true,
-    "manifest_generated_at": "2026-12-24T13:52:50.101790+00:00",
+    "manifest_generated_at": "2026-12-24T14:15:22.983651+00:00",
     "repository": "Aries-Serpent/_codex_",
     "branch": "copilot/closeout-pr5958-20261224",
     "active_task_id": null,
     "active_pr_number": null,
-    "head_sha": "pr5964-reconciled-head",
+    "head_sha": "f6dabfe18928b28db44acb58d00991ef75b7205c",
     "authority": {
-      "observed_at": "2026-12-24T13:52:50Z",
+      "observed_at": "2026-12-24T14:15:22Z",
       "freshness_ttl_seconds": 300,
       "freshness": "fresh",
       "selected_actor": "mbaetiong",
@@ -148,7 +148,7 @@
     }
   },
   "authority": {
-    "observed_at": "2026-12-24T13:52:50Z",
+    "observed_at": "2026-12-24T14:15:22Z",
     "freshness_ttl_seconds": 300,
     "freshness": "fresh",
     "selected_actor": "mbaetiong",
@@ -268,7 +268,7 @@
       }
     ]
   },
-  "session_context_fingerprint": "session-context-pr5964-0ff94f009e",
+  "session_context_fingerprint": "5ef0b61dca0b36bde610ed34c794e9453aa6de0c39fcfd139e6d8c941f9c44c9",
   "skills_registry": {
     "schema_version": 1,
     "discovery": "offline_explicit_paths_no_network",
