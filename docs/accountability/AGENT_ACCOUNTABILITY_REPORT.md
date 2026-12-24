@@ -1,3 +1,16 @@
+## SESSION SUMMARY — 2026-12-24T16:02Z FAST VALIDATION BASELINE CLOSEOUT (PR #5964)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Baselined the exact detect-secrets false-positive row for PDA line 546 and published final branch head `b6b4bc1f3035fb7eb78bd72a606af860bcad965e`.
+
+### Validation Evidence
+- The detect-secrets hook passed on `.codex/aftermath/pda_iterations.jsonl`; terminal CI rerun remains the external gate.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T14:55Z STARTUP NORMALIZATION (PR #5964)
 
 ### Agents Used

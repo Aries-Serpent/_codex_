@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (Fast Validation baseline closeout — PR #5964)
+- Baselined the exact `.codex/aftermath/pda_iterations.jsonl` false-positive row for line 546 at final head `b6b4bc1f3035fb7eb78bd72a606af860bcad965e` [direct-execution]
+
 ### Fixed (startup normalization — PR #5964)
 - Normalized startup packet head/fingerprint fields to symbolic compatibility IDs for exact-SHA review safety [direct-execution]
 
