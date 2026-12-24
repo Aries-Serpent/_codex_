@@ -17,7 +17,7 @@
     "branch": "copilot/session-unit-cli-train-config-20261125",
     "active_task_id": null,
     "active_pr_number": null,
-    "head_sha": "58f9f190e4d59246f4c87634c6fc9eb9d67cf807",
+    "head_sha": "pr5965-reconciled-head",
     "authority": {
       "observed_at": "2026-12-24T15:01:21Z",
       "freshness_ttl_seconds": 300,
@@ -268,7 +268,7 @@
       }
     ]
   },
-  "session_context_fingerprint": "06f7c892c8d4842d03bc5fdfb2e76fa3f3e3e44a3f0c32cbeec80c6e6f50de25",
+  "session_context_fingerprint": "session-context-pr5965-reconciled",
   "skills_registry": {
     "schema_version": 1,
     "discovery": "offline_explicit_paths_no_network",

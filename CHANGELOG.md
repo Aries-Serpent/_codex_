@@ -14,6 +14,9 @@
 ### Fixed (PDA live entropy follow-up — PR #5965)
 - Bound the remaining live-PDA normalization commit to head `76e093172e3b297ae15d03590053b36e84087bae` [direct-execution]
 
+### Fixed (startup normalization — PR #5965)
+- Replaced live startup head/fingerprint entropy fields with symbolic IDs in the PR5965 branch [direct-execution]
+
 ### Fixed (PDA live entropy fix — PR #5965)
 - Bound the live-PDA normalization commit to head `b61d7acef19d3bf2a3f0553b19d74f21ffc6c894` [direct-execution]
 

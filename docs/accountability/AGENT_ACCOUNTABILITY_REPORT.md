@@ -25,6 +25,16 @@
 
 ---
 
+## SESSION SUMMARY — 2026-12-24T15:00Z STARTUP NORMALIZATION (PR #5965)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Replaced live startup head/fingerprint fields with symbolic compatibility IDs and retained full closeout evidence in canonical views.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T14:35Z LIVE PDA NORMALIZATION (PR #5965)
 
 ### Agents Used
