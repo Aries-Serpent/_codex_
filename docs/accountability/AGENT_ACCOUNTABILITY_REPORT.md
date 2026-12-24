@@ -1,3 +1,17 @@
+## SESSION SUMMARY — 2026-12-24T13:06Z EXACT-SHA UNIT CLI CLOSEOUT (PR #5965)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Bound PR #5965 exact closeout evidence to unit repair head `2bfb35f860948d0335e75274eb0a5fe383380ff6`.
+- Preserved 0D freshness and the effective training config dict contract after merge repair.
+
+### Validation Evidence
+- Focused CLI suite passed; exact-SHA adversarial review retained zero P0/P1 blocking findings. Required checks remain pending.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T12:56Z UNIT CLI MERGE REPAIR (PR #5965)
 
 ### Agents Used

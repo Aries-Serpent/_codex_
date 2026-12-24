@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (exact-SHA closeout — PR #5965)
+- Bound sub-PR5965 closeout evidence to exact head `2bfb35f860948d0335e75274eb0a5fe383380ff6` [direct-execution]
+
 ### Fixed (canonical closeout — PR #5965)
 - Canonical unit CLI merge repair bound to head `2df550d4cb` for PR #5965 [direct-execution]
 
