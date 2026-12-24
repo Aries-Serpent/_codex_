@@ -282,6 +282,28 @@ def _closeout_evidence_pass(
     if not re.fullmatch(r"[0-9a-fA-F]{40}", normalized_head):
         return False
 
+    pr_commit_shas: set[str] = set()
+    for page in range(1, 101):
+        status, pr_commits = github_request(
+            "GET",
+            f"/repos/{repo}/pulls/{pr_number}/commits?per_page=100&page={page}",
+            review_token,
+        )
+        if status != 200 or not isinstance(pr_commits, list):
+            return False
+        pr_commit_shas.update(
+            str(item.get("sha", "")).strip().lower()
+            for item in pr_commits
+            if isinstance(item, dict)
+            and re.fullmatch(r"[0-9a-fA-F]{40}", str(item.get("sha", "")).strip())
+        )
+        if normalized_head in pr_commit_shas or len(pr_commits) < 100:
+            break
+    else:
+        return False
+    if normalized_head not in pr_commit_shas:
+        return False
+
     allowed_shas = {normalized_head}
     status, commit_payload = github_request(
         "GET",
@@ -295,24 +317,8 @@ def _closeout_evidence_pass(
                 if not isinstance(parent, dict):
                     continue
                 parent_sha = str(parent.get("sha", "")).strip().lower()
-                if re.fullmatch(r"[0-9a-fA-F]{40}", parent_sha):
+                if parent_sha in pr_commit_shas:
                     allowed_shas.add(parent_sha)
-
-    status, pr_commits = github_request(
-        "GET",
-        f"/repos/{repo}/pulls/{pr_number}/commits?per_page=100",
-        review_token,
-    )
-    if status != 200 or not isinstance(pr_commits, list):
-        return False
-    pr_commit_shas = {
-        str(item.get("sha", "")).strip().lower()
-        for item in pr_commits
-        if isinstance(item, dict)
-        and re.fullmatch(r"[0-9a-fA-F]{40}", str(item.get("sha", "")).strip())
-    }
-    if normalized_head not in pr_commit_shas:
-        return False
 
     sha_pattern = re.compile(r"\b[0-9a-fA-F]{40}\b")
 

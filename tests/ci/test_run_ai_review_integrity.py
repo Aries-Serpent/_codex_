@@ -503,6 +503,7 @@ def test_closeout_evidence_accepts_parent_sha(monkeypatch: Any) -> None:
     )
 
 
+
 def test_closeout_evidence_rejects_unrelated_historical_sha(monkeypatch: Any) -> None:
     head_sha = "106a09a55ed3000bc9dd68b612e898652b1fb1cd"
     parent_sha = "2121fc34009cbc93ab0b25b4912be48b246da64c"
