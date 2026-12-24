@@ -2,6 +2,87 @@
 
 ## [Unreleased]
 
+### Fixed (Code Quality thread remediation — PR #5958)
+- Removed unused `Iterable` imports and documented best-effort rollback cleanup for the live 0D head `f1280fa8e5a1ddefebb7ac8cc2fcf5c783d22ab0` [direct-execution]
+
+### Fixed (baseline reindex closeout — PR #5964)
+- Applied the exact detect-secrets baseline cleanup at branch head `72d72e2c4e47cbc7e5ab17d2fb3e614fe9895284` [direct-execution]
+
+### Fixed (startup packet entropy normalization — PR #5964)
+- Replaced live startup SHA/fingerprint values with symbolic PR5964 compatibility IDs [direct-execution]
+
+### Fixed (live bot head merge reconciliation — PR #5964)
+- Normal-merged live bot head `71a056a72e1a858d4c8cdb0cf4d453f5cc74cc4f` into merge head `0416b82d8bbf095c7b618967ffc2644d26352be5` [direct-execution]
+
+### Fixed (Fast Validation baseline closeout — PR #5964)
+- Baselined the exact `.codex/aftermath/pda_iterations.jsonl` false-positive row for line 546 at final head `b6b4bc1f3035fb7eb78bd72a606af860bcad965e` [direct-execution]
+
+### Fixed (startup normalization — PR #5964)
+- Normalized startup packet head/fingerprint fields to symbolic compatibility IDs for exact-SHA review safety [direct-execution]
+
+### Fixed (baseline normalization — PR #5964)
+- Normalized `.secrets.baseline` line evidence for startup/PDA entropy fields while preserving source and closeout SHA evidence [direct-execution]
+
+### Fixed (startup/PDA normalization — PR #5964)
+- Normalized startup/PDA entropy fields and preserved full closeout evidence for normalization head `540ed5c8e7` [direct-execution]
+
+### Fixed (closeout SHA evidence — PR #5964)
+- Expanded closeout evidence to match every PR commit SHA, preserving exact-SHA parent/ancestor evidence in PR5964 closeout gates [direct-execution]
+
+### Fixed (reconciled merge exact-SHA closeout — PR #5964)
+- Bound reconciled branch evidence to merge head `df757afd20de34a51d04edd788c4209456847315` [direct-execution]
+
+### Fixed (review-remediation exact-SHA closeout — PR #5964)
+- Bound reconciliation remediation evidence to exact head `c262b1830b76b153504896ddf5b4ff33ac996afd` [direct-execution]
+
+### Fixed (exact-SHA closeout — PR #5964)
+- Bound sub-PR5964 closeout evidence to merge head `d8d62c559c7b78fbb7b5f05b390a323671438b01` [direct-execution]
+
+### Fixed (canonical closeout — PR #5958)
+- Canonical Agent Review/immutable closeout follow-up sealed at feature head `efd05544914b8ea6311cd931733de198534e2ee3` as event `evt-7d740fa608ef0e6017ce5ade` [direct-execution]
+
+### Fixed (Fast Validation baseline closeout — PR #5965)
+- Baselined the exact `.codex/aftermath/pda_iterations.jsonl` false-positive row for line 545 at final head `a48fa95d1b37f611231b4ded3c5451e8fb8b492a` [direct-execution]
+
+### Fixed (PDA entropy normalization — PR #5965)
+- Normalized PR5965 live-PDA entropy fields at head `384ede11d74669ba31db35ec42256eafbee554f3` [direct-execution]
+
+### Fixed (live exact-SHA closeout — PR #5965)
+- Bound live PR5965 closeout evidence to exact head `c1a51e3e86ece4da0fa7547fb6f7191c2c2452a1` [direct-execution]
+
+### Fixed (startup/PDA normalization — PR #5965)
+- Normalized startup/PDA entropy fields and preserved full closeout evidence for normalization head `cadbffd529` [direct-execution]
+
+### Fixed (review-fix exact-SHA closeout — PR #5965)
+- Bound review remediation evidence to exact head `06ec66d0b397382ad89e1ae1bc896a817f4286b6` [direct-execution]
+
+### Fixed (exact-SHA closeout — PR #5965)
+- Bound sub-PR5965 closeout evidence to exact head `2bfb35f860948d0335e75274eb0a5fe383380ff6` [direct-execution]
+
+### Fixed (canonical closeout — PR #5965)
+- Canonical unit CLI merge repair bound to live head `b3ea2f463a432dbcafb0f71079f20687f814221a` for PR #5965 [direct-execution]
+
+### Fixed (auto-update — PR #5963)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5963 (SHA `bbb9dd3e030d79a895c1ef4014bbc41fab04888d`) at 2026-12-24T10:55:44Z [auto-generated]
+
+### Fixed (auto-update — PR #5958)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5958 (SHA `754ed7bcdd6c363fb92c7b90c9b842f12a9f159e`) at 2026-12-24T10:50:51Z [auto-generated]
+
+### Fixed (auto-update — PR #5962)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5962 (SHA `0d8688d6d8cb6f3f2a2ea99f52ead6162def5672`) at 2026-12-24T10:26Z [live-head closeout]
+
+### Fixed (auto-update — PR #5961)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5961 (SHA `61d23f198f5997b6120592e7ddc6762254b3cd65`) at 2026-12-24T09:48Z [live-head closeout]
+
+### Fixed (auto-update — PR #5960)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5960 (SHA `e5ab40d26f68cc7910e78f02e912f81031638b6c`) at 2026-12-24T09:07Z [live-head closeout]
+
+### Fixed (auto-update — PR #5959)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5959 (SHA `a6ab0acc6b9713f4df3e866c6eef03f4d5250c9e`) at 2026-12-24T08:38Z [live-head closeout]
+
+### Fixed (auto-update — PR #5957)
+- Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5957 (SHA `e9796eb051a40bad550837f118ec6cba2387e8df`) at 2026-12-24T03:57Z [live-head closeout]
+
 ### Fixed (auto-update — PR #5955)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5955 (SHA `61f4fd46d4f3e4e63c61d23779cbd574e92297de`) at 2026-12-24T02:27:12Z [auto-generated]
 

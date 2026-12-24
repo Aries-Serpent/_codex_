@@ -74,7 +74,10 @@ def _unresolved_review_threads(token: str, owner: str, name: str, number: int) -
         result = _post_json(
             f"{GITHUB_API}/graphql",
             token,
-            {"query": query, "variables": {"owner": owner, "name": name, "number": number, "cursor": cursor}},
+            {
+                "query": query,
+                "variables": {"owner": owner, "name": name, "number": number, "cursor": cursor},
+            },
         )
         if result.get("errors"):
             raise RuntimeError("GitHub GraphQL returned errors while resolving review threads")
@@ -86,7 +89,9 @@ def _unresolved_review_threads(token: str, owner: str, name: str, number: int) -
         page_info = connection.get("pageInfo")
         if not isinstance(nodes, list) or not isinstance(page_info, dict):
             raise RuntimeError("GitHub GraphQL review-thread inventory is incomplete")
-        unresolved += sum(1 for thread in nodes if isinstance(thread, dict) and not thread.get("isResolved"))
+        unresolved += sum(
+            1 for thread in nodes if isinstance(thread, dict) and not thread.get("isResolved")
+        )
         if not page_info.get("hasNextPage"):
             return unresolved
         cursor = page_info.get("endCursor")
@@ -146,7 +151,9 @@ def preflight(repo: str, pr_number: int, base: str, sha: str | None = None) -> d
 
     reviews = []
     for page in range(1, 101):
-        page_payload = _get_json(f"{GITHUB_API}/repos/{repo}/pulls/{pr_number}/reviews?per_page=100&page={page}", token)
+        page_payload = _get_json(
+            f"{GITHUB_API}/repos/{repo}/pulls/{pr_number}/reviews?per_page=100&page={page}", token
+        )
         if not isinstance(page_payload, list):
             raise RuntimeError("GitHub REST review inventory is malformed")
         reviews.extend(page_payload)
@@ -160,8 +167,13 @@ def preflight(repo: str, pr_number: int, base: str, sha: str | None = None) -> d
 
     check_runs = []
     for page in range(1, 101):
-        check_payload = _get_json(f"{GITHUB_API}/repos/{repo}/commits/{head_sha}/check-runs?per_page=100&page={page}", token)
-        if not isinstance(check_payload, dict) or not isinstance(check_payload.get("check_runs"), list):
+        check_payload = _get_json(
+            f"{GITHUB_API}/repos/{repo}/commits/{head_sha}/check-runs?per_page=100&page={page}",
+            token,
+        )
+        if not isinstance(check_payload, dict) or not isinstance(
+            check_payload.get("check_runs"), list
+        ):
             raise RuntimeError("GitHub REST check-run inventory is malformed")
         page_checks = check_payload["check_runs"]
         check_runs.extend(page_checks)
@@ -172,7 +184,13 @@ def preflight(repo: str, pr_number: int, base: str, sha: str | None = None) -> d
 
     status_payload = _get_json(f"{GITHUB_API}/repos/{repo}/commits/{head_sha}/status", token)
     for status in status_payload.get("statuses", []):
-        check_runs.append({"name": status.get("context"), "status": status.get("state"), "conclusion": status.get("state")})
+        check_runs.append(
+            {
+                "name": status.get("context"),
+                "status": status.get("state"),
+                "conclusion": status.get("state"),
+            }
+        )
 
     compare = None
     base_sha = str((pr.get("base") or {}).get("sha") or "")
@@ -182,6 +200,26 @@ def preflight(repo: str, pr_number: int, base: str, sha: str | None = None) -> d
             f"{GITHUB_API}/repos/{repo}/compare/{urllib.parse.quote(compare_ref, safe='')}...{urllib.parse.quote(head_sha, safe='')}",
             token,
         )
+
+    adversarial_review = None
+    try:
+        from scripts.ci.github_pr_adversarial_review import (
+            collect_live_pr_context,
+            run_adversarial_pr_review,
+        )
+
+        review_context = collect_live_pr_context(repo, pr_number, sha=head_sha)
+        review_result = run_adversarial_pr_review(review_context, supplied=None)
+        candidate = review_result.get("adversarial_review")
+        if isinstance(candidate, dict):
+            adversarial_review = candidate
+    except (OSError, RuntimeError, ValueError) as exc:
+        adversarial_review = {
+            "passed": False,
+            "head_sha": head_sha,
+            "blocking_findings": "unavailable",
+            "reason": f"adversarial review collection unavailable: {exc.__class__.__name__}",
+        }
 
     mode = "promotion" if base == "main" else "sub_pr"
     gate = evaluate_merge_gate(
@@ -193,6 +231,7 @@ def preflight(repo: str, pr_number: int, base: str, sha: str | None = None) -> d
         mode=mode,
         sha=head_sha,
         unresolved_review_threads=unresolved_threads,
+        adversarial_review=adversarial_review,
     )
 
     required = gate.get("required_check") or {}
@@ -250,7 +289,13 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         report = preflight(args.repo, args.pr, args.base, args.sha)
-    except (ValueError, RuntimeError, urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
+    except (
+        ValueError,
+        RuntimeError,
+        urllib.error.HTTPError,
+        urllib.error.URLError,
+        TimeoutError,
+    ) as exc:
         report = {
             "pr": args.pr,
             "repo": args.repo,

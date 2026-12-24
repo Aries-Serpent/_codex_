@@ -8,6 +8,7 @@ import io
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -435,7 +436,7 @@ def test_post_review_recheck_blocks_stale_gate(monkeypatch: Any) -> None:
 
 
 def test_closeout_evidence_requires_pr_commit_sha(monkeypatch: Any) -> None:
-    commit_sha = "043c3b6a76d545857ca30172f702388d80f8394b"
+    commit_sha = "043c3b6a76d545857ca30172f702388d80f8394b"  # pragma: allowlist secret
 
     monkeypatch.setattr(
         run_ai_review,
@@ -454,9 +455,7 @@ def test_closeout_evidence_requires_pr_commit_sha(monkeypatch: Any) -> None:
         run_ai_review,
         "github_request",
         lambda _method, path, _token: (
-            (200, [{"sha": commit_sha}])
-            if "/pulls/5942/commits" in path
-            else (404, {})
+            (200, [{"sha": commit_sha}]) if "/pulls/5942/commits" in path else (404, {})
         ),
     )
 
@@ -469,8 +468,8 @@ def test_closeout_evidence_requires_pr_commit_sha(monkeypatch: Any) -> None:
 
 
 def test_closeout_evidence_accepts_parent_sha(monkeypatch: Any) -> None:
-    head_sha = "106a09a55ed3000bc9dd68b612e898652b1fb1cd"
-    parent_sha = "2121fc34009cbc93ab0b25b4912be48b246da64c"
+    head_sha = "106a09a55ed3000bc9dd68b612e898652b1fb1cd"  # pragma: allowlist secret
+    parent_sha = "2121fc34009cbc93ab0b25b4912be48b246da64c"  # pragma: allowlist secret
 
     monkeypatch.setattr(
         run_ai_review,
@@ -504,9 +503,9 @@ def test_closeout_evidence_accepts_parent_sha(monkeypatch: Any) -> None:
 
 
 def test_closeout_evidence_rejects_unrelated_historical_sha(monkeypatch: Any) -> None:
-    head_sha = "106a09a55ed3000bc9dd68b612e898652b1fb1cd"
-    parent_sha = "2121fc34009cbc93ab0b25b4912be48b246da64c"
-    unrelated_sha = "85811d235404209784fa623bba3038a40a26b5f2"
+    head_sha = "106a09a55ed3000bc9dd68b612e898652b1fb1cd"  # pragma: allowlist secret
+    parent_sha = "2121fc34009cbc93ab0b25b4912be48b246da64c"  # pragma: allowlist secret
+    unrelated_sha = "85811d235404209784fa623bba3038a40a26b5f2"  # pragma: allowlist secret
 
     monkeypatch.setattr(
         run_ai_review,
@@ -538,7 +537,7 @@ def test_closeout_evidence_rejects_unrelated_historical_sha(monkeypatch: Any) ->
 
 
 def test_closeout_evidence_rejects_unavailable_pr_commit_inventory(monkeypatch: Any) -> None:
-    commit_sha = "043c3b6a76d545857ca30172f702388d80f8394b"
+    commit_sha = "043c3b6a76d545857ca30172f702388d80f8394b"  # pragma: allowlist secret
 
     monkeypatch.setattr(
         run_ai_review,
@@ -577,22 +576,23 @@ def test_closeout_evidence_rejects_no_commit_sha(monkeypatch: Any) -> None:
         "_github_file_at_sha",
         lambda _repo, path, _head_sha, _token: {
             "CHANGELOG.md": "## [Unreleased]\nPR #5942\n",
-            "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md": (
-                "SESSION SUMMARY\nPR #5942\n"
-            ),
+            "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md": ("SESSION SUMMARY\nPR #5942\n"),
             ".codex/aftermath/pda_iterations.jsonl": '{"pr_number": 5942}\n',
         }[path],
     )
     monkeypatch.setattr(
         run_ai_review,
         "github_request",
-        lambda _method, _path, _token: (200, [{"sha": "043c3b6a76d545857ca30172f702388d80f8394b"}]),
+        lambda _method, _path, _token: (
+            200,
+            [{"sha": "043c3b6a76d545857ca30172f702388d80f8394b"}],  # pragma: allowlist secret
+        ),  # pragma: allowlist secret
     )
 
     assert not run_ai_review._closeout_evidence_pass(
         "Aries-Serpent/_codex_",
         5942,
-        "043c3b6a76d545857ca30172f702388d80f8394b",
+        "043c3b6a76d545857ca30172f702388d80f8394b",  # pragma: allowlist secret
         "review-token",
     )
 
@@ -626,7 +626,9 @@ def test_azimuthal_gate_rejects_sha_mismatch(monkeypatch: Any) -> None:
     )
 
     assert gate["passed"] is False
-    assert any("SHA mismatch" in blocker or "sha mismatch" in blocker for blocker in gate["blockers"])
+    assert any(
+        "SHA mismatch" in blocker or "sha mismatch" in blocker for blocker in gate["blockers"]
+    )
 
 
 def test_post_review_revalidates_head_after_recheck(monkeypatch: Any) -> None:
@@ -738,6 +740,26 @@ def test_mint_review_token_revokes_after_repository_validation_error(
         run_ai_review.mint_review_token("o/r")
 
     assert revoked == ["review-token"]
+
+
+def test_publication_actor_rejects_unexpected_identity(monkeypatch: Any) -> None:
+    monkeypatch.setattr(
+        run_ai_review,
+        "resolve_credential",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            token="write-token",
+            source="test-source",
+            authenticated=True,
+        ),
+    )
+    monkeypatch.setattr(
+        run_ai_review,
+        "github_request",
+        lambda *_args, **_kwargs: (200, {"login": "someone-else"}),
+    )
+
+    with pytest.raises(RuntimeError, match="authenticated actor is someone-else"):
+        run_ai_review._verify_publication_actor("Aries-Serpent/_codex_")
 
 
 def test_driver_returns_nonzero_for_failed_review_and_revokes(

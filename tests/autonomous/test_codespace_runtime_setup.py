@@ -19,7 +19,7 @@ def test_mcp_config_requires_github_brain_and_playwright(monkeypatch, tmp_path) 
                 "servers": {
                     "github": {
                         "type": "http",
-                        "url": "https://example.invalid/mcp/",
+                        "url": "https://api.githubcopilot.com/mcp/",
                         "headers": {"Authorization": "Bearer ${env:CODEX_GITHUB_MCP_TOKEN}"},
                     },
                     "codex-cognitive-brain": {
@@ -56,7 +56,7 @@ def test_mcp_config_rejects_wrong_github_authorization(monkeypatch, tmp_path) ->
                 "servers": {
                     "github": {
                         "type": "http",
-                        "url": "https://example.invalid/mcp/",
+                        "url": "https://api.githubcopilot.com/mcp/",
                         "headers": {"Authorization": "Bearer ${env:GITHUB_TOKEN}"},
                     },
                     "codex-cognitive-brain": {
@@ -139,7 +139,7 @@ def test_mcp_config_rejects_non_object_required_servers(monkeypatch, tmp_path) -
                 "servers": {
                     "github": {
                         "type": "http",
-                        "url": "https://example.invalid/mcp/",
+                        "url": "https://api.githubcopilot.com/mcp/",
                         "headers": {"Authorization": "Bearer " + "${env:CODEX_GITHUB_MCP_TOKEN}"},
                     },
                     "codex-cognitive-brain": None,
@@ -201,6 +201,34 @@ def test_setup_workflow_reports_unknown_branch_status() -> None:
 
     assert "COPILOT_BRANCH_BEHIND=unknown" in workflow
     assert "BEHIND=$(git" in workflow
+
+
+def test_mcp_config_rejects_https_non_github_origin(monkeypatch, tmp_path) -> None:
+    root = tmp_path
+    config_dir = root / ".vscode"
+    config_dir.mkdir()
+    (config_dir / "mcp.json").write_text(
+        json.dumps(
+            {
+                "servers": {
+                    "github": {
+                        "type": "http",
+                        "url": "https://attacker.example/mcp/",
+                        "headers": {"Authorization": "Bearer " + "${env:CODEX_GITHUB_MCP_TOKEN}"},
+                    },
+                    "codex-cognitive-brain": {"type": "stdio", "command": "python"},
+                    "playwright": {"type": "stdio", "command": "python"},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(codespace_runtime_setup, "ROOT", root)
+
+    report = codespace_runtime_setup.mcp_config_report()
+
+    assert report["ok"] is False
+    assert "github_url" in report["misconfigured"]
 
 
 def test_mcp_config_rejects_http_github_url(monkeypatch, tmp_path) -> None:

@@ -196,6 +196,77 @@ def check_current_sha_ai_review(
     }
 
 
+def check_adversarial_review(
+    adversarial_review: Mapping[str, Any] | None,
+    sha: str | None = None,
+) -> dict[str, Any]:
+    """Validate structured adversarial evidence bound to the exact PR head."""
+    head_sha = _normalize_sha(sha)
+    if not isinstance(adversarial_review, Mapping):
+        return {
+            "pass": False,
+            "head_sha": head_sha,
+            "blocking_findings": "unavailable",
+            "reason": "adversarial review evidence unavailable",
+        }
+
+    review_sha = _normalize_sha(adversarial_review.get("head_sha"))
+    if not head_sha:
+        head_sha = review_sha
+    if not head_sha or review_sha != head_sha:
+        return {
+            "pass": False,
+            "head_sha": head_sha,
+            "blocking_findings": "unknown",
+            "reason": "adversarial review SHA is missing or stale",
+        }
+
+    blocking = adversarial_review.get("blocking_findings")
+    if type(blocking) is not int or blocking < 0:
+        return {
+            "pass": False,
+            "head_sha": head_sha,
+            "blocking_findings": "unknown",
+            "reason": "adversarial blocking-finding count is unavailable",
+        }
+
+    routing = adversarial_review.get("routing")
+    routing_pass = isinstance(routing, Mapping)
+    if routing_pass:
+        routing_pass = (
+            str(routing.get("model") or "") in {"MAI Code 2 Flash", "MAI Code 2.1 Flash"}
+            and str(routing.get("effort") or "") == "max"
+            and str(routing.get("context_window") or "") == "1M"
+            and str(routing.get("execution_state") or "metadata-only") == "metadata-only"
+            and str(routing.get("model_invocation") or "not-selected") == "not-selected"
+            and isinstance(routing.get("lanes"), list)
+            and len(routing.get("lanes") or []) >= 4
+        )
+    if not routing_pass:
+        return {
+            "pass": False,
+            "head_sha": head_sha,
+            "blocking_findings": blocking,
+            "reason": "adversarial review routing metadata is incomplete",
+        }
+
+    passed = adversarial_review.get("passed") is True
+    if not passed or blocking > 0:
+        return {
+            "pass": False,
+            "head_sha": head_sha,
+            "blocking_findings": blocking,
+            "reason": "adversarial review retained P0/P1 or blocking findings",
+        }
+
+    return {
+        "pass": True,
+        "head_sha": head_sha,
+        "blocking_findings": blocking,
+        "reason": "exact-SHA adversarial review has no P0/P1 blocking findings",
+    }
+
+
 def current_sha_ai_review_pass(
     pr: Mapping[str, Any],
     reviews: Sequence[Mapping[str, Any]] | Mapping[str, Any] | None,
@@ -682,12 +753,14 @@ def evaluate_merge_gate(
     sha: str | None = None,
     required_checks: object = None,
     unresolved_review_threads: int = 0,
+    adversarial_review: Mapping[str, Any] | None = None,
     repository: Mapping[str, Any] | None = None,
     execute: bool = False,
 ) -> dict[str, Any]:
     """Evaluate all merge gates without performing any GitHub mutation."""
 
     ai_review = check_current_sha_ai_review(pr, reviews, sha, unresolved_review_threads)
+    head_sha = ai_review.get("head_sha") or _normalize_sha(_pr_head_sha(pr))
     required = check_required_checks(check_rollup, required_checks)
     freshness = check_branch_freshness(pr, compare)
     method = validate_merge_method(merge_method, repository)
@@ -702,9 +775,13 @@ def evaluate_merge_gate(
         "sub_pr_promotion_readiness": readiness,
         "mergeability": mergeability,
     }
+    if adversarial_review is not None:
+        checks["adversarial_current_sha_review"] = check_adversarial_review(
+            adversarial_review,
+            sha=head_sha,
+        )
     failures = [name for name, result in checks.items() if not result.get("pass")]
     ready = not failures
-    head_sha = ai_review.get("head_sha") or _normalize_sha(_pr_head_sha(pr))
 
     return {
         "schema_version": 1,
@@ -719,6 +796,7 @@ def evaluate_merge_gate(
         "merge_method": method,
         "current_sha_ai_review": ai_review,
         "ai_review": ai_review,
+        "adversarial_review": checks.get("adversarial_current_sha_review"),
         "required_checks": required,
         "required_check": required,
         "branch_freshness": freshness,
@@ -777,6 +855,39 @@ def _github_get(
         raise RuntimeError(f"GitHub API GET failed: {type(exc).__name__}") from exc
 
 
+def collect_adversarial_review(
+    repo: str,
+    pr_number: int,
+    sha: str,
+) -> dict[str, Any]:
+    """Collect exact-SHA adversarial evidence without mutating GitHub."""
+    try:
+        from scripts.ci.github_pr_adversarial_review import (
+            collect_live_pr_context,
+            run_adversarial_pr_review,
+        )
+
+        context = collect_live_pr_context(repo, pr_number, sha=sha)
+        result = run_adversarial_pr_review(context, supplied=None)
+        review = result.get("adversarial_review")
+        if isinstance(review, Mapping):
+            return dict(review)
+    except (OSError, RuntimeError, ValueError) as exc:
+        reason = exc.__class__.__name__
+        return {
+            "passed": False,
+            "head_sha": _normalize_sha(sha),
+            "blocking_findings": "unavailable",
+            "reason": f"adversarial review collection unavailable: {reason}",
+        }
+    return {
+        "passed": False,
+        "head_sha": _normalize_sha(sha),
+        "blocking_findings": "unavailable",
+        "reason": "adversarial review result unavailable",
+    }
+
+
 class CopilotMergeGate:
     """Read-only evidence collector and evaluator for one pull request."""
 
@@ -790,6 +901,8 @@ class CopilotMergeGate:
         required_checks: Sequence[str] | None = None,
         execute: bool = False,
         http_get: Callable[[str, str, str], object] | None = None,
+        adversarial_review: Mapping[str, Any] | None = None,
+        run_adversarial_review: bool = False,
     ) -> None:
         if not isinstance(repo, str) or not re.fullmatch(r"[^/\s]+/[^/\s]+", repo):
             raise ValueError("repo must use owner/name format")
@@ -809,9 +922,17 @@ class CopilotMergeGate:
         self.required_checks = list(required_checks or ())
         self.execute = bool(execute)
         self.http_get = http_get or _github_get
+        self.adversarial_review = adversarial_review
+        self.run_adversarial_review = bool(run_adversarial_review)
 
     def evaluate(self, sha: str | None = None) -> dict[str, Any]:
         if not self.token:
+            unavailable_review = {
+                "passed": False,
+                "head_sha": _normalize_sha(sha),
+                "blocking_findings": "unavailable",
+                "reason": "adversarial review unavailable without read credentials",
+            }
             return evaluate_merge_gate(
                 {},
                 reviews=[],
@@ -821,6 +942,7 @@ class CopilotMergeGate:
                 sha=sha,
                 required_checks=self.required_checks or None,
                 execute=self.execute,
+                adversarial_review=(self.adversarial_review or unavailable_review),
             )
 
         try:
@@ -913,6 +1035,13 @@ class CopilotMergeGate:
                     compare = compare_payload
 
             required_checks = self.required_checks or None
+            adversarial_review = self.adversarial_review
+            if self.run_adversarial_review:
+                adversarial_review = collect_adversarial_review(
+                    self.repo,
+                    self.pr_number,
+                    head_sha,
+                )
             return evaluate_merge_gate(
                 pr,
                 reviews=reviews,
@@ -922,9 +1051,17 @@ class CopilotMergeGate:
                 mode=self.mode,
                 sha=head_sha,
                 required_checks=required_checks,
+                unresolved_review_threads=0,
+                adversarial_review=adversarial_review,
                 execute=self.execute,
             )
         except (RuntimeError, ValueError, KeyError) as exc:
+            unavailable_review = {
+                "passed": False,
+                "head_sha": _normalize_sha(sha),
+                "blocking_findings": "unavailable",
+                "reason": "adversarial review unavailable because evidence collection failed",
+            }
             report = evaluate_merge_gate(
                 {},
                 reviews=[],
@@ -933,6 +1070,7 @@ class CopilotMergeGate:
                 mode=self.mode,
                 sha=sha,
                 required_checks=self.required_checks or None,
+                adversarial_review=unavailable_review,
                 execute=self.execute,
             )
             report["blocked_reasons"] = [f"evidence unavailable: {exc}"]
@@ -973,6 +1111,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             mode=args.mode,
             required_checks=args.required_check,
             execute=args.execute,
+            run_adversarial_review=True,
         )
         report = gate.evaluate(args.sha)
     except (ValueError, RuntimeError) as exc:

@@ -45,7 +45,9 @@ def test_pr5917_fixture_replay_matches_reference_structure() -> None:
     assert "P1 (high; introduced; blocking)" in markdown
     assert "P2 (high; introduced; non-blocking)" in markdown
     assert "### Copyable review continuation block" in markdown
-    assert "formal_review=none" in markdown
+    assert "Adversarial PR 5917 continuation" in markdown
+    assert "Agent review routing" in markdown
+    assert "formal_review=none" not in markdown
     assert "disposition=COMMENTED" not in markdown
     assert "disposition=COMMENT" in markdown
     assert "open_threads=11" in markdown
@@ -321,8 +323,16 @@ def test_security_inventory_accepts_exact_head_code_alert(monkeypatch) -> None:
 @pytest.mark.parametrize(
     ("final_head", "final_base", "expected"),
     [
-        ("a" * 40, "2b4d87fa4e6e24f164b2c36abe1e3638835a5473", "head SHA"),
-        ("4d5a1996912aea407cf448aca88084c39cb7e95e", "a" * 40, "base SHA"),
+        (
+            "a" * 40,
+            "2b4d87fa4e6e24f164b2c36abe1e3638835a5473",  # pragma: allowlist secret
+            "head SHA",
+        ),  # pragma: allowlist secret
+        (
+            "4d5a1996912aea407cf448aca88084c39cb7e95e",  # pragma: allowlist secret
+            "a" * 40,
+            "base SHA",
+        ),  # pragma: allowlist secret
     ],
 )
 def test_live_context_rebind_rejects_mid_collection_change(
@@ -331,8 +341,8 @@ def test_live_context_rebind_rejects_mid_collection_change(
     final_base: str,
     expected: str,
 ) -> None:
-    initial_head = "4d5a1996912aea407cf448aca88084c39cb7e95e"
-    initial_base = "2b4d87fa4e6e24f164b2c36abe1e3638835a5473"
+    initial_head = "4d5a1996912aea407cf448aca88084c39cb7e95e"  # pragma: allowlist secret
+    initial_base = "2b4d87fa4e6e24f164b2c36abe1e3638835a5473"  # pragma: allowlist secret
     pull_calls = 0
 
     monkeypatch.setattr(
@@ -392,8 +402,8 @@ def test_live_context_rebind_rejects_mid_collection_change(
 
 
 def test_live_context_workflow_query_is_filtered_by_head_sha(monkeypatch) -> None:
-    initial_head = "4d5a1996912aea407cf448aca88084c39cb7e95e"
-    initial_base = "2b4d87fa4e6e24f164b2c36abe1e3638835a5473"
+    initial_head = "4d5a1996912aea407cf448aca88084c39cb7e95e"  # pragma: allowlist secret
+    initial_base = "2b4d87fa4e6e24f164b2c36abe1e3638835a5473"  # pragma: allowlist secret
     pull_calls = 0
     action_urls: list[str] = []
 
@@ -585,7 +595,10 @@ def test_render_reports_unknown_open_threads_when_inventory_failed() -> None:
         "unresolved_comments": [],
     }
     markdown = render_adversarial_pr_review(payload)
-    assert "| Open unresolved review threads | unknown |" in markdown
+    assert (
+        "| Open unresolved / resolved / outdated review threads | unknown / unknown / unknown |"
+        in markdown
+    )
     assert "open_threads=unknown" in markdown
 
 
@@ -644,10 +657,10 @@ def test_safe_cli_markdown_cumulatively_redacts_sensitive_text() -> None:
 
 
 def test_safe_cli_markdown_redacts_fine_grained_pat_and_private_key() -> None:
-    private_key_name = "PRIVATE_" + "KEY"
-    private_key_assignment = private_key_name + "=synthetic-key-canary"
-    pem_header = "-----BEGIN " + "PRIVATE " + "KEY-----"
-    pem_footer = "-----END " + "PRIVATE " + "KEY-----"
+    private_key_name = "PRIVATE_" + "KEY"  # pragma: allowlist secret
+    private_key_assignment = private_key_name + "=synthetic-key-canary"  # pragma: allowlist secret
+    pem_header = "-----BEGIN " + "PRIVATE " + "KEY-----"  # pragma: allowlist secret
+    pem_footer = "-----END " + "PRIVATE " + "KEY-----"  # pragma: allowlist secret
     sanitized = pr_review._sanitize_external_text(
         "github_pat_11AA0123456789_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB "
         f"{private_key_assignment} "
@@ -656,7 +669,7 @@ def test_safe_cli_markdown_redacts_fine_grained_pat_and_private_key() -> None:
 
     assert "github_pat_" not in sanitized
     assert "PRIVATE_KEY=" not in sanitized
-    assert "BEGIN PRIVATE KEY" not in sanitized
+    assert "BEGIN PRIVATE KEY" not in sanitized  # pragma: allowlist secret
     assert "[REDACTED" in sanitized
 
     log_sanitized = pr_review.sanitize_log_message(
@@ -668,12 +681,16 @@ def test_safe_cli_markdown_redacts_fine_grained_pat_and_private_key() -> None:
 
 
 def test_safe_external_text_redacts_multiline_pem_bare_github_and_bearer_tokens() -> None:
-    pem_header = "-----BEGIN " + "PRIVATE " + "KEY-----"
-    pem_footer = "-----END " + "PRIVATE " + "KEY-----"
-    encrypted_pem_header = "-----BEGIN " + "ENCRYPTED PRIVATE " + "KEY-----"
-    encrypted_pem_footer = "-----END " + "ENCRYPTED PRIVATE " + "KEY-----"
-    pgp_header = "-----BEGIN PGP PRIVATE KEY BLOCK-----"
-    pgp_footer = "-----END PGP PRIVATE KEY BLOCK-----"
+    pem_header = "-----BEGIN " + "PRIVATE " + "KEY-----"  # pragma: allowlist secret
+    pem_footer = "-----END " + "PRIVATE " + "KEY-----"  # pragma: allowlist secret
+    encrypted_pem_header = (
+        "-----BEGIN " + "ENCRYPTED PRIVATE " + "KEY-----"  # pragma: allowlist secret
+    )  # pragma: allowlist secret
+    encrypted_pem_footer = (
+        "-----END " + "ENCRYPTED PRIVATE " + "KEY-----"  # pragma: allowlist secret
+    )  # pragma: allowlist secret
+    pgp_header = "-----BEGIN PGP PRIVATE KEY BLOCK-----"  # pragma: allowlist secret
+    pgp_footer = "-----END PGP PRIVATE KEY BLOCK-----"  # pragma: allowlist secret
     short_bearer = "Bear" + "er abc123"
     x_bearer = "X-" + "Bear" + "er xyz789"
     sanitized = pr_review._sanitize_external_text(
