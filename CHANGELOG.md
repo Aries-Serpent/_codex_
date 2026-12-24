@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (live bot head merge reconciliation — PR #5964)
+- Normal-merged live bot head `71a056a72e1a858d4c8cdb0cf4d453f5cc74cc4f` into merge head `0416b82d8bbf095c7b618967ffc2644d26352be5` [direct-execution]
+
 ### Fixed (Fast Validation baseline closeout — PR #5964)
 - Baselined the exact `.codex/aftermath/pda_iterations.jsonl` false-positive row for line 546 at final head `b6b4bc1f3035fb7eb78bd72a606af860bcad965e` [direct-execution]
 

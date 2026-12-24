@@ -1,3 +1,17 @@
+## SESSION SUMMARY — 2026-12-24T16:07Z LIVE BOT HEAD MERGE RECONCILIATION (PR #5964)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Normal-merging reconciled live bot head `71a056a72e1a858d4c8cdb0cf4d453f5cc74cc4f` into merge head `0416b82d8bbf095c7b618967ffc2644d26352be5`.
+- Resolved the baseline conflict by preserving the bot's `is_secret:false` metadata for PDA line 546 and retaining the exact line 547 false-positive entry.
+
+### Validation Evidence
+- JSONL parsing and the focused detect-secrets hook pass locally; live terminal CI/AI-review remain the external gate.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T16:02Z FAST VALIDATION BASELINE CLOSEOUT (PR #5964)
 
 ### Agents Used
