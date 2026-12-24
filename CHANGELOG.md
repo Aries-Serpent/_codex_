@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (canonical closeout — PR #5965)
+- Canonical unit CLI merge repair bound to head `2df550d4cb` for PR #5965 [direct-execution]
+
 ### Fixed (auto-update — PR #5963)
 - Auto-fix: `session_wrapup_autofix.py` updated accountability report and CHANGELOG for PR #5963 (SHA `bbb9dd3e030d79a895c1ef4014bbc41fab04888d`) at 2026-12-24T10:55:44Z [auto-generated]
 
