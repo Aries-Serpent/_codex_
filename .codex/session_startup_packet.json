@@ -17,7 +17,7 @@
     "branch": "copilot/closeout-pr5958-20261224",
     "active_task_id": null,
     "active_pr_number": null,
-    "head_sha": "f6dabfe18928b28db44acb58d00991ef75b7205c",
+    "head_sha": "pr5964-reconciled-head",
     "authority": {
       "observed_at": "2026-12-24T14:15:22Z",
       "freshness_ttl_seconds": 300,
@@ -268,7 +268,7 @@
       }
     ]
   },
-  "session_context_fingerprint": "5ef0b61dca0b36bde610ed34c794e9453aa6de0c39fcfd139e6d8c941f9c44c9",
+  "session_context_fingerprint": "session-context-pr5964-af93",
   "skills_registry": {
     "schema_version": 1,
     "discovery": "offline_explicit_paths_no_network",

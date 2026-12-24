@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (startup normalization — PR #5964)
+- Normalized startup packet head/fingerprint fields to symbolic compatibility IDs for exact-SHA review safety [direct-execution]
+
 ### Fixed (baseline normalization — PR #5964)
 - Normalized `.secrets.baseline` line evidence for startup/PDA entropy fields while preserving source and closeout SHA evidence [direct-execution]
 

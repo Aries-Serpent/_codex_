@@ -1,3 +1,13 @@
+## SESSION SUMMARY — 2026-12-24T14:55Z STARTUP NORMALIZATION (PR #5964)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Replaced live startup packet head/fingerprint entropy fields with symbolic compatibility IDs for PR5964 closeout automation.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T14:10Z BASELINE NORMALIZATION (PR #5964)
 
 ### Agents Used
