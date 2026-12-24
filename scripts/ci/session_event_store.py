@@ -11,9 +11,9 @@ import hashlib
 import json
 import os
 import re
-from pathlib import Path
-from typing import Mapping, Any
 from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Mapping
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SESSIONS_DIR = REPO_ROOT / ".codex" / "sessions"
@@ -213,6 +213,74 @@ def load_events(pr_number: str | int | None = None) -> list[dict[str, Any]]:
                 continue
     events.sort(key=lambda item: (str(item.get("timestamp", "")), str(item.get("event_id", ""))))
     return events
+
+
+def closeout_status(pr_number: str | int | None = None) -> dict[str, Any]:
+    """Return PR-scoped immutable closeout readiness derived from canonical events."""
+    events = load_events(pr_number)
+    closeout_events = [event for event in events if event.get("kind") == "closeout"]
+    latest = closeout_events[-1] if closeout_events else None
+    return {
+        "ok": bool(closeout_events),
+        "pr_number": int(pr_number) if str(pr_number).isdigit() else None,
+        "event_count": len(closeout_events),
+        "latest_event_id": latest.get("event_id") if latest else None,
+        "latest_head_sha": latest.get("head_sha") if latest else None,
+        "latest_timestamp": latest.get("timestamp") if latest else None,
+    }
+
+
+def verify_closeout(
+    pr_number: str | int,
+    head_sha: str | None = None,
+) -> dict[str, Any]:
+    """Verify canonical closeout evidence for one PR and optional exact head SHA."""
+    pr = _safe_pr(pr_number)
+    if pr == "unknown":
+        return {"ok": False, "reason": "PR number is required"}
+
+    normalized_head = ""
+    if head_sha:
+        normalized_head = str(head_sha).strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{40}", normalized_head):
+            return {"ok": False, "reason": "invalid head SHA", "head_sha": normalized_head}
+
+    events = [
+        event
+        for event in load_events(pr)
+        if event.get("kind") == "closeout"
+        and (not normalized_head or str(event.get("head_sha", "")).lower() == normalized_head)
+    ]
+    accountability_ready = any(
+        isinstance(event.get("validation"), dict)
+        and event.get("validation", {}).get("req4") is True
+        for event in events
+    )
+    changelog_ready = any(
+        isinstance(event.get("validation"), dict)
+        and event.get("validation", {}).get("req5") is True
+        for event in events
+    )
+    pda_ready = any(
+        isinstance(event.get("validation"), dict)
+        and (
+            event.get("validation", {}).get("pda_date")
+            or event.get("mutation_flags", {}).get("append_pda") is False
+        )
+        for event in events
+    )
+    latest = events[-1] if events else None
+    return {
+        "ok": bool(events),
+        "pr_number": int(pr),
+        "head_sha": normalized_head or None,
+        "event_count": len(events),
+        "event_ids": [event.get("event_id") for event in events],
+        "latest_event_id": latest.get("event_id") if latest else None,
+        "accountability_ready": accountability_ready,
+        "changelog_ready": changelog_ready,
+        "pda_ready": pda_ready,
+    }
 
 
 def render_pda_compatibility(pr_number: str | int | None = None) -> Path:

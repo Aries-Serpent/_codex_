@@ -91,6 +91,129 @@ def test_identity_requires_exact_hex_shas(base_sha: str, head_sha: str) -> None:
         validate_identity("Aries-Serpent/_codex_", 5917, base_sha, head_sha)
 
 
+def test_review_routing_allows_only_mai_code_2_flash() -> None:
+    assert pr_review.AGENT_REVIEW_MODEL_ALLOWLIST == ("MAI Code 2 Flash",)
+    assert pr_review.AGENT_REVIEW_DEFAULT_MODEL == "MAI Code 2 Flash"
+
+    payload = load_fixture(FIXTURE)
+    with pytest.raises(ValueError, match="MAI Code 2 Flash"):
+        pr_review.build_skill_payload(
+            payload,
+            supplied={"agent_review_routing": {"model": "MAI Code 2.1 Flash"}},
+        )
+
+
+def test_right_side_changed_lines_are_derived_from_patch_hunks() -> None:
+    lines = pr_review._right_side_changed_lines([
+        {
+            "filename": "scripts/example.py",
+            "patch": "@@ -10,2 +20,3 @@\n-old\n+new\n context\n+tail",
+        }
+    ])
+
+    assert lines == {"scripts/example.py": {20, 21, 22}}
+
+
+def test_collect_open_pr_numbers_deduplicates_and_paginates(monkeypatch) -> None:
+    credential = SimpleNamespace(token="read-token", source="test")
+    monkeypatch.setattr(pr_review, "resolve_credential", lambda *_args, **_kwargs: credential)
+
+    def fake_get(url, _token):
+        if "page=1" in url:
+            return [{"number": 5917}, {"number": 5958}, {"number": 5917}]
+        return []
+
+    monkeypatch.setattr(pr_review, "_get_json", fake_get)
+
+    assert pr_review.collect_open_pr_numbers("Aries-Serpent/_codex_") == [5917, 5958]
+
+
+def test_comment_payload_is_commit_bound_and_comment_only() -> None:
+    payload = pr_review.build_comment_review_payload(
+        repository="Aries-Serpent/_codex_",
+        pr_number=5917,
+        base_sha="2" * 40,
+        head_sha="4" * 40,
+        body="Adversarial current-SHA review — COMMENT",
+        inline_comments=[],
+    )
+
+    assert payload == {
+        "commit_id": "4" * 40,
+        "event": "COMMENT",
+        "body": "Adversarial current-SHA review — COMMENT",
+        "comments": [],
+    }
+
+
+def test_publication_actor_requires_mbaetiong(monkeypatch) -> None:
+    credential = SimpleNamespace(token="secret", source="test")
+    monkeypatch.setattr(pr_review, "resolve_credential", lambda *_args, **_kwargs: credential)
+    monkeypatch.setattr(pr_review, "_get_json", lambda *_args: {"login": "unexpected-bot"})
+
+    with pytest.raises(RuntimeError, match="unexpected-bot"):
+        pr_review._verify_publication_actor("Aries-Serpent/_codex_")
+
+
+def test_publish_comment_rejects_stale_head(monkeypatch) -> None:
+    credential = SimpleNamespace(token="secret", source="test")
+    monkeypatch.setattr(pr_review, "resolve_credential", lambda *_args, **_kwargs: credential)
+    monkeypatch.setattr(pr_review, "_verify_publication_actor", lambda *_args: {"actor": "mbaetiong"})
+    monkeypatch.setattr(
+        pr_review,
+        "_get_json",
+        lambda *_args: {
+            "state": "open",
+            "base": {"sha": "2" * 40},
+            "head": {"sha": "5" * 40},
+        },
+    )
+
+    with pytest.raises(RuntimeError, match="head changed"):
+        pr_review.publish_comment_review(
+            repository="Aries-Serpent/_codex_",
+            pr_number=5917,
+            base_sha="2" * 40,
+            head_sha="4" * 40,
+            body="review",
+        )
+
+
+def test_publish_comment_posts_one_atomic_comment(monkeypatch) -> None:
+    credential = SimpleNamespace(token="secret", source="test")
+    posts: list[dict] = []
+    monkeypatch.setattr(pr_review, "resolve_credential", lambda *_args, **_kwargs: credential)
+    monkeypatch.setattr(pr_review, "_verify_publication_actor", lambda *_args: {"actor": "mbaetiong"})
+    monkeypatch.setattr(
+        pr_review,
+        "_get_json",
+        lambda *_args: {
+            "state": "open",
+            "base": {"sha": "2" * 40},
+            "head": {"sha": "4" * 40},
+        },
+    )
+
+    def fake_post(_url, _token, payload):
+        posts.append(payload)
+        return {"id": 123}
+
+    monkeypatch.setattr(pr_review, "_post_json", fake_post)
+
+    published = pr_review.publish_comment_review(
+        repository="Aries-Serpent/_codex_",
+        pr_number=5917,
+        base_sha="2" * 40,
+        head_sha="4" * 40,
+        body="Adversarial current-SHA review — COMMENT",
+    )
+
+    assert len(posts) == 1
+    assert posts[0]["event"] == "COMMENT"
+    assert posts[0]["commit_id"] == "4" * 40
+    assert published["review_id"] == 123
+
+
 def test_outdated_thread_does_not_suppress_current_finding() -> None:
     nodes = [
         {

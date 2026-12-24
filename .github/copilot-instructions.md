@@ -17,14 +17,15 @@ an override of the user's task or a grant of GitHub access.
 
 - Respect explicit read-only/user boundaries and preserve all existing dirty
   work. Do not reset, stash, rebase or discard it as a startup ritual.
-- Before every concluding PR commit, explicitly update
-  `docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md`, `CHANGELOG.md`, and
-  `.codex/aftermath/pda_iterations.jsonl`. Run:
+- Before every concluding PR commit, seal one canonical immutable event under
+  `.codex/sessions/<PR>/` and render compatibility views instead of manually
+  appending `docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md`, `CHANGELOG.md`,
+  or `.codex/aftermath/pda_iterations.jsonl`. Run:
   `python scripts/ci/session_wrapup_autofix.py --pre-conclusion --pr-number <PR> --sha "$(git rev-parse HEAD)" --direct-execution`
   immediately before the final commit and:
   `python scripts/ci/session_wrapup_autofix.py --pre-push --base-ref main`
-  immediately before push. A missing PDA, accountability, or changelog record
-  blocks conclusion.
+  immediately before push. A missing canonical closeout event blocks conclusion;
+  live accountability/PDA/changelog files are compatibility evidence only.
 - Direct scoped inspection, editing and validation are permitted. Delegate
   only when useful, authorized, and supported by actual tools. No compulsory
   first-response agents, lane count, or agent-binding format applies.

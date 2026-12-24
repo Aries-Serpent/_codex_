@@ -23,8 +23,12 @@ import re
 import sqlite3
 import sys
 
+from scripts.ci.session_event_store import render_compatibility_views, seal_event
+
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-REPORT = REPO_ROOT / "docs" / "accountability" / ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
+REPORT = (
+    REPO_ROOT / "docs" / "accountability" / ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
+)
 DB_PATH = REPO_ROOT / ".codex" / "codex_corpus.db"
 
 
@@ -149,22 +153,8 @@ def list_recent_sessions(n: int = 10) -> None:
 
 
 def append_entry(session_data: dict, dry_run: bool = False) -> None:
-    """Append a W-NNN entry to the accountability report."""
-    if not REPORT.exists():
-        print(f"WARNING: Accountability report not found: {REPORT}")
-        print("Creating minimal report...")
-        REPORT.parent.mkdir(parents=True, exist_ok=True)
-        REPORT.write_text(
-            "# Agent Accountability Report\n\n"
-            "| W-ID | Session | Agent | PR | Tier | Violations | Handoffs | "
-            "Summary | Start | End | Appended |\n"
-            "|------|---------|-------|----|------|-----------|----------|"
-            "---------|-------|-----|----------|\n\n---\n",
-            encoding="utf-8",
-        )
-
-    report_text = REPORT.read_text(encoding="utf-8")
-    w_num = get_next_w_number(report_text)
+    """Seal accountability evidence in the canonical event store."""
+    w_num = get_next_w_number(REPORT.read_text(encoding="utf-8")) if REPORT.exists() else 1
     entry = format_entry(
         w_num=w_num,
         session_id=session_data["session_id"],
@@ -179,20 +169,35 @@ def append_entry(session_data: dict, dry_run: bool = False) -> None:
     )
 
     if dry_run:
-        print(f"DRY-RUN: Would append to {REPORT}:\n{entry}")
+        print(f"DRY-RUN: Would seal canonical accountability event:\n{entry}")
         return
 
-    # Insert before the last --- separator
-    parts = report_text.rsplit("---", 1)
-    updated = parts[0] + entry + "---" + parts[1] if len(parts) == 2 else report_text + entry
-
-    REPORT.write_text(updated, encoding="utf-8")
-    print(f"Appended W-{w_num:03d} for session {session_data['session_id'][:8]}")
+    pr_number = session_data.get("pr_number") or "unknown"
+    event, created = seal_event(
+        repository="Aries-Serpent/_codex_",
+        pr_number=pr_number,
+        branch="0D_base_",
+        base_sha="unknown",
+        head_sha="unknown",
+        kind="closeout",
+        outcome="completed",
+        summary=entry.strip(),
+        actor=str(session_data.get("agent_id") or "direct-execution"),
+        session_id=str(session_data.get("session_id") or ""),
+        validation={"req4": True, "compatibility_view": True},
+        mutation_flags={"append_accountability": False},
+    )
+    pr_filter = None if str(pr_number) == "unknown" else str(pr_number)
+    render_compatibility_views(pr_filter)
+    print(
+        f"{'Created' if created else 'Reused'} canonical accountability event "
+        f"{event['event_id']} for session {session_data['session_id'][:8]}"
+    )
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(
-        description="Auto-append W-NNN entry to .codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
+        description="Seal session accountability as a canonical immutable event"
     )
     ap.add_argument("--session-id", type=str, default=None, help="Session UUID to record")
     ap.add_argument("--list-recent", action="store_true", help="List last 10 sessions and exit")

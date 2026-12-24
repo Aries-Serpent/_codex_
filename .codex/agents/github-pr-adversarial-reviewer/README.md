@@ -21,7 +21,24 @@ python scripts/ci/github_pr_adversarial_review.py \
 ```
 
 The live command requires read authentication and emits bounded PR context plus
-an adversarial review. It never posts a review, reply, comment, or merge action.
+an adversarial review. Analysis does not mutate PR state.
+
+To publish one COMMENT-only review after exact-SHA rebind and runtime
+confirmation, use:
+
+```bash
+python scripts/ci/github_pr_adversarial_review.py \
+  --repo Aries-Serpent/_codex_ \
+  --pr 5917 \
+  --sha 4d5a1996912aea407cf448aca88084c39cb7e95e \
+  --publish-comment \
+  --confirm-mai-code-2-flash \
+  --json
+```
+
+Publication requires the live actor to be `mbaetiong`, performs a second live
+head rebind immediately before submission, and posts exactly one create-review
+request with `event: "COMMENT"`. It never approves or requests changes.
 
 For machine-readable and Markdown artifact output, use the allowlisted CLI
 interfaces:
