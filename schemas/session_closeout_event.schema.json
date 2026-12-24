@@ -1,0 +1,102 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://aries-serpent.github.io/_codex_/schemas/session-closeout-event.schema.json",
+    "title": "Canonical closeout session event",
+    "type": "object",
+    "required": [
+        "schema_version",
+        "event_id",
+        "session_id",
+        "repository",
+        "pr_number",
+        "branch",
+        "base_sha",
+        "head_sha",
+        "timestamp",
+        "actor",
+        "kind",
+        "outcome",
+        "summary",
+        "validation",
+        "mutation_flags"
+    ],
+    "properties": {
+        "schema_version": {
+            "const": "1.0"
+        },
+        "event_id": {
+            "type": "string",
+            "pattern": "^evt-[a-f0-9]{24}$"
+        },
+        "session_id": {
+            "type": "string"
+        },
+        "repository": {
+            "type": "string",
+            "pattern": "^[^/]+/[^/]+$"
+        },
+        "pr_number": {
+            "type": "integer",
+            "minimum": 1
+        },
+        "branch": {
+            "type": "string",
+            "minLength": 1
+        },
+        "base_sha": {
+            "type": "string",
+            "pattern": "^([0-9a-f]{40}|unknown)$"
+        },
+        "head_sha": {
+            "type": "string",
+            "pattern": "^([0-9a-f]{40}|unknown)$"
+        },
+        "timestamp": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+        },
+        "actor": {
+            "type": "string",
+            "minLength": 1
+        },
+        "kind": {
+            "type": "string",
+            "enum": [
+                "closeout",
+                "diagnose",
+                "validate",
+                "seal",
+                "publish",
+                "document",
+                "gate",
+                "legacy-pda-migration"
+            ]
+        },
+        "outcome": {
+            "type": "string",
+            "enum": [
+                "success",
+                "failure",
+                "blocked",
+                "ready",
+                "unknown",
+                "completed",
+                "autonomous",
+                "live_head_evidence_ready"
+            ]
+        },
+        "summary": {
+            "type": "string",
+            "minLength": 1
+        },
+        "validation": {
+            "type": "object",
+            "additionalProperties": true
+        },
+        "mutation_flags": {
+            "type": "object",
+            "additionalProperties": true
+        }
+    },
+    "additionalProperties": true
+}

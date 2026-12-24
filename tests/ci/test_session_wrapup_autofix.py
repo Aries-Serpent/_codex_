@@ -7,7 +7,21 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from scripts.ci import session_event_store as ses
 from scripts.ci import session_wrapup_autofix as swa
+
+
+def _configure_event_store_tmp(tmp_path, monkeypatch):
+    monkeypatch.setattr(ses, "SESSIONS_DIR", tmp_path / "sessions")
+    monkeypatch.setattr(ses, "COMPATIBILITY_DIR", tmp_path / "compatibility")
+    monkeypatch.setattr(
+        ses, "PDA_COMPATIBILITY", tmp_path / "compatibility" / "pda_iterations.jsonl"
+    )
+    monkeypatch.setattr(
+        ses, "ACCOUNTABILITY_COMPATIBILITY", tmp_path / "compatibility" / "accountability.md"
+    )
+    monkeypatch.setattr(ses, "CHANGELOG_COMPATIBILITY", tmp_path / "compatibility" / "CHANGELOG.md")
+    monkeypatch.setattr(ses, "LEGACY_PDA", tmp_path / "legacy_pda.jsonl")
 
 
 def test_accountability_report_targets_active_report():
@@ -64,9 +78,11 @@ def test_accountability_report_must_match_pr_context(tmp_path, monkeypatch):
         lambda path, head_sha="": report.read_text(encoding="utf-8"),
     )
 
-    assert swa._accountability_report_is_current("5919", "787d21efb479d2d85615b33016561005f903a3dc")
+    assert swa._accountability_report_is_current(
+        "5919", "787d21efb479d2d85615b33016561005f903a3dc"  # pragma: allowlist secret
+    )  # pragma: allowlist secret
     assert not swa._accountability_report_is_current(
-        "5918", "787d21efb479d2d85615b33016561005f903a3dc"
+        "5918", "787d21efb479d2d85615b33016561005f903a3dc"  # pragma: allowlist secret
     )
     assert swa._accountability_report_is_current("5919", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
@@ -88,30 +104,35 @@ def test_changelog_is_current_only_in_unreleased_and_for_pr(tmp_path, monkeypatc
         lambda path, head_sha="": changelog.read_text(encoding="utf-8"),
     )
 
-    assert swa._changelog_is_current("5919", "787d21efb479d2d85615b33016561005f903a3dc")
-    assert not swa._changelog_is_current("5918", "787d21efb479d2d85615b33016561005f903a3dc")
+    assert swa._changelog_is_current(
+        "5919", "787d21efb479d2d85615b33016561005f903a3dc"  # pragma: allowlist secret
+    )  # pragma: allowlist secret
+    assert not swa._changelog_is_current(
+        "5918", "787d21efb479d2d85615b33016561005f903a3dc"  # pragma: allowlist secret
+    )  # pragma: allowlist secret
     assert swa._changelog_is_current("5919", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
 
 def test_fix_pda_entry_today_is_pr_specific(tmp_path, monkeypatch):
+    _configure_event_store_tmp(tmp_path, monkeypatch)
     pda_file = tmp_path / "pda_iterations.jsonl"
-    today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
-    pda_file.write_text(
-        '{"timestamp":"%s","pr_number":5918,"session":"old"}\n' % today,
-        encoding="utf-8",
-    )
     monkeypatch.setattr(swa, "PDA_FILE", pda_file)
     monkeypatch.setattr(swa, "_short_sha", lambda: "0de7d5bc")
 
     assert swa.fix_pda_entry_today(
         pr_number="5919",
-        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",
+        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",  # pragma: allowlist secret
     )
-    lines = pda_file.read_text(encoding="utf-8").splitlines()
-    assert any('"pr_number": 5919' in line for line in lines)
+    events = ses.load_events("5919")
+    assert len(events) == 1
+    assert events[0]["pr_number"] == 5919
+    compatibility = ses.PDA_COMPATIBILITY.read_text(encoding="utf-8")
+    assert '"pr_number": 5919' in compatibility
+    assert not pda_file.exists()
 
 
 def test_pre_conclusion_guard_includes_pda_readiness(tmp_path, monkeypatch):
+    _configure_event_store_tmp(tmp_path, monkeypatch)
     pda_file = tmp_path / "pda_iterations.jsonl"
     monkeypatch.setattr(swa, "PDA_FILE", pda_file)
     monkeypatch.setattr(swa, "_accountability_report_is_current", lambda *args, **kwargs: True)
@@ -120,37 +141,41 @@ def test_pre_conclusion_guard_includes_pda_readiness(tmp_path, monkeypatch):
     monkeypatch.setattr(swa, "fix_pda_entry_today", lambda **kwargs: False)
     monkeypatch.setattr(swa, "check_req14_agents_used", lambda: True)
 
-    today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
-    pda_file.write_text(
-        '{"timestamp":"%s","pr_number":5919,"session":"current"}\n' % today,
-        encoding="utf-8",
+    ses.seal_event(
+        repository="Aries-Serpent/_codex_",
+        pr_number="5919",
+        branch="0D_base_",
+        base_sha="unknown",
+        head_sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",  # pragma: allowlist secret
+        kind="closeout",
+        outcome="completed",
+        summary="PDA readiness test",
     )
     guard = swa.pre_conclusion_required_docs(
         pr_number="5919",
-        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",
+        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",  # pragma: allowlist secret
         direct_execution=True,
     )
     assert guard["pda_ready"] is True
 
 
 def test_pda_entry_is_pr_specific(tmp_path, monkeypatch):
+    _configure_event_store_tmp(tmp_path, monkeypatch)
     pda_file = tmp_path / "pda_iterations.jsonl"
     monkeypatch.setattr(swa, "PDA_FILE", pda_file)
-    today = swa.datetime.now(tz=swa.timezone.utc).strftime("%Y-%m-%d")
-    pda_file.write_text(
-        f'{{"timestamp":"{today}T12:00Z","pr_number":5918,"session":"old"}}\n',
-        encoding="utf-8",
-    )
     assert swa.fix_pda_entry_today(
         pr_number="5919",
-        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",
+        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",  # pragma: allowlist secret
         run_url="https://example.invalid/run",
     )
-    lines = pda_file.read_text(encoding="utf-8").splitlines()
-    assert any('"pr_number": 5919' in line for line in lines)
+    events = ses.load_events("5919")
+    assert events[0]["pr_number"] == 5919
+    assert '"pr_number": 5919' in ses.PDA_COMPATIBILITY.read_text(encoding="utf-8")
+    assert not pda_file.exists()
 
 
 def test_pre_conclusion_guard_requires_pda_readiness(tmp_path, monkeypatch):
+    _configure_event_store_tmp(tmp_path, monkeypatch)
     monkeypatch.setattr(swa, "PDA_FILE", tmp_path / "pda_iterations.jsonl")
     monkeypatch.setattr(swa, "_accountability_report_is_current", lambda *args, **kwargs: True)
     monkeypatch.setattr(swa, "_changelog_is_current", lambda *args, **kwargs: True)
@@ -160,7 +185,7 @@ def test_pre_conclusion_guard_requires_pda_readiness(tmp_path, monkeypatch):
 
     guard = swa.pre_conclusion_required_docs(
         pr_number="5919",
-        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",
+        sha="0de7d5bcebd4025466e228d7f7e092de934c3d48",  # pragma: allowlist secret
         direct_execution=True,
     )
     assert guard["accountability_ready"] is True

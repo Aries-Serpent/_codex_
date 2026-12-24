@@ -310,6 +310,38 @@ def test_merge_gate_paginates_reviews_until_exact_sha_approval() -> None:
     assert report["ai_review"]["pass"] is True
 
 
+def test_adversarial_review_requires_exact_sha_and_model_routing() -> None:
+    sha = "d" * 40
+    routing = {
+        "model": "MAI Code 2.1 Flash",
+        "effort": "max",
+        "context_window": "1M",
+        "lanes": ["intent", "adversarial", "sha", "publication"],
+    }
+    exact = gate.check_adversarial_review(
+        {
+            "passed": True,
+            "head_sha": sha,
+            "blocking_findings": 0,
+            "routing": routing,
+        },
+        sha,
+    )
+    stale = gate.check_adversarial_review(
+        {
+            "passed": True,
+            "head_sha": "c" * 40,
+            "blocking_findings": 0,
+            "routing": routing,
+        },
+        sha,
+    )
+
+    assert exact["pass"] is True
+    assert stale["pass"] is False
+    assert "stale" in stale["reason"]
+
+
 def test_module_reload_does_not_create_mutation_side_effects() -> None:
     reloaded = importlib.reload(gate)
     assert callable(reloaded.evaluate_merge_gate)

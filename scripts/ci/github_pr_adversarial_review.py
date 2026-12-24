@@ -34,6 +34,19 @@ SAFE_CONVERGENCES = {
     "stop_safely",
     "irreducible_uncertainty",
 }
+AGENT_REVIEW_MODEL_ALLOWLIST = (
+    "MAI Code 2 Flash",
+    "MAI Code 2.1 Flash",
+)
+AGENT_REVIEW_DEFAULT_MODEL = "MAI Code 2.1 Flash"
+AGENT_REVIEW_EFFORT = "max"
+AGENT_REVIEW_CONTEXT_WINDOW = "1M"
+AGENT_REVIEW_LANES = (
+    "intent-and-ordinary-path",
+    "adversarial-boundaries",
+    "current-sha-evidence",
+    "publication-safety",
+)
 EMAIL_PATTERN = re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
 PHONE_PATTERN = re.compile(
     r"(?<!\w)(?:\+?1[-.\s]?)?(?:(?:\(\d{3}\)|\d{3})[-.\s]\d{3}[-.\s]\d{4})(?!\w)"
@@ -73,15 +86,16 @@ GITHUB_TOKEN_PATTERN = re.compile(
     r"xapp-[A-Za-z0-9-]{10,})",
 )
 BEARER_PATTERN = re.compile(
-    r"(?i)\b(?:Bearer|X-Bearer)\s*[:=]?\s*(?:Bearer\s+)?"
-    r"[A-Za-z0-9._~+/=-]{4,}",
+    r"(?i)\b(?:Bearer|X-Bearer)\s*[:=]?\s*(?:Bearer\s+)?" r"[A-Za-z0-9._~+/=-]{4,}",
 )
 PRIVATE_KEY_PATTERN = re.compile(
-    r"-----BEGIN(?: [A-Z0-9 ]+)? PRIVATE KEY-----.*?" r"-----END(?: [A-Z0-9 ]+)? PRIVATE KEY-----",
+    r"-----BEGIN(?: [A-Z0-9 ]+)? PRIVATE KEY-----.*?"
+    r"-----END(?: [A-Z0-9 ]+)? PRIVATE KEY-----",  # pragma: allowlist secret
     re.IGNORECASE | re.DOTALL,
 )
 PGP_PRIVATE_KEY_PATTERN = re.compile(
-    r"-----BEGIN PGP PRIVATE KEY BLOCK-----.*?" r"-----END PGP PRIVATE KEY BLOCK-----",
+    r"-----BEGIN PGP PRIVATE KEY BLOCK-----.*?"  # pragma: allowlist secret
+    r"-----END PGP PRIVATE KEY BLOCK-----",  # pragma: allowlist secret
     re.IGNORECASE | re.DOTALL,
 )
 
@@ -983,8 +997,12 @@ def render_adversarial_pr_review(
     threads_nested = review_threads
     if review_threads.get("available") is False:
         open_threads: int | str = "unknown"
+        resolved_threads: int | str = "unknown"
+        outdated_threads: int | str = "unknown"
     else:
         open_threads = _safe_int(review_threads.get("unresolved"))
+        resolved_threads = _safe_int(review_threads.get("resolved"))
+        outdated_threads = _safe_int(review_threads.get("outdated"))
 
     check_runs = payload.get("check_runs")
     if not isinstance(check_runs, dict):
@@ -1036,11 +1054,13 @@ def render_adversarial_pr_review(
             f"| Repository / PR | `{repository}` / `#{pr_number}` |",
             f"| Base SHA | `{base_sha}` |",
             f"| Reviewed head SHA | `{head_sha}` |",
+            f"| Agent review routing | `{payload.get('agent_review_routing', {}).get('model', 'MAI Code 2.1 Flash')}` / effort=`max` / context=`1M` / lanes=`parallel-and-sequential` |",
             f"| Changed files | {_safe_int(payload.get('changed_files'))} |",
             f"| Commits | {_safe_int(payload.get('commits'))} |",
-            f"| Open unresolved review threads | {open_threads} |",
+            f"| Open unresolved / resolved / outdated review threads | {open_threads} / {resolved_threads} / {outdated_threads} |",
             f"| Issue comments | {_safe_int(payload.get('issue_comments'))} |",
             f"| Failed/pending current-SHA checks | {failed_checks}/{pending_checks} |",
+            f"| Current-SHA workflow states | {json.dumps(payload.get('workflow_runs', {}), sort_keys=True)} |",
             (
                 "| Bounded diff | Truncated |"
                 if payload.get("diff_truncated") is True
@@ -1117,11 +1137,10 @@ def render_adversarial_pr_review(
             "### Copyable review continuation block",
             "",
             "```text",
-            "Adversarial PR review continuation",
+            f"Adversarial PR {pr_number} continuation",
             f"repository={repository}",
             f"base={base_sha}",
             f"head={head_sha}",
-            "formal_review=none",
             f"disposition={disposition}",
             f"open_threads={open_threads}",
             f"failed_current_sha_checks={failed_checks}",
@@ -1190,6 +1209,26 @@ def build_skill_payload(
 
     required_checks = ["negative", "boundary", "regression", "holdout"]
     payload["required_checks"] = required_checks
+    routing = payload.get("agent_review_routing")
+    if not isinstance(routing, dict):
+        routing = {}
+    model = str(routing.get("model") or AGENT_REVIEW_DEFAULT_MODEL).strip()
+    if model not in AGENT_REVIEW_MODEL_ALLOWLIST:
+        raise ValueError("Agent Review model must be MAI Code 2 Flash or MAI Code 2.1 Flash")
+    effort = str(routing.get("effort") or AGENT_REVIEW_EFFORT).strip().lower()
+    if effort != "max":
+        raise ValueError("Agent Review effort must be max")
+    context_window = str(routing.get("context_window") or AGENT_REVIEW_CONTEXT_WINDOW).strip()
+    if context_window != "1M":
+        raise ValueError("Agent Review context window must be 1M")
+    payload["agent_review_routing"] = {
+        "model": model,
+        "effort": "max",
+        "context_window": "1M",
+        "lanes": list(AGENT_REVIEW_LANES),
+        "execution": "parallel-and-sequential",
+        "review_mode": "adversarial-current-sha-comment",
+    }
     payload["validation"] = {
         "required_checks": required_checks,
         "checks": payload.get("checks") if isinstance(payload.get("checks"), list) else [],
@@ -1266,6 +1305,13 @@ def run_adversarial_pr_review(
     payload = build_skill_payload(context, supplied)
     reconciler = rubber_duck_adversarial_review(payload)
     review_markdown = _sanitize_external_text(render_adversarial_pr_review(payload, reconciler))
+    findings = payload.get("findings") if isinstance(payload.get("findings"), list) else []
+    blocking_findings = sum(
+        1
+        for finding in findings
+        if isinstance(finding, Mapping)
+        and (finding.get("severity") in {"P0", "P1"} or finding.get("blocking") is True)
+    )
     return {
         "status": reconciler.get("status", "unknown"),
         "convergence": reconciler.get("convergence", "continue"),
@@ -1277,6 +1323,14 @@ def run_adversarial_pr_review(
         },
         "reconciler": reconciler,
         "review_markdown": review_markdown,
+        "adversarial_review": {
+            "passed": blocking_findings == 0,
+            "base_sha": str(payload["base_sha"]),
+            "head_sha": str(payload["head_sha"]),
+            "blocking_findings": blocking_findings,
+            "convergence": str(reconciler.get("convergence") or "continue"),
+            "routing": payload["agent_review_routing"],
+        },
         "publication": {
             "formal_review_authorized": False,
             "comment_mutation_authorized": False,

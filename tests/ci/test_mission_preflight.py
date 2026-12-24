@@ -34,7 +34,13 @@ def _patch_live_sources(monkeypatch, pr: dict, checks: list[dict], unresolved: i
         if "/pulls/5906" in url and url.endswith("/pulls/5906"):
             return pr
         if "/reviews?" in url:
-            return [{"commit_id": pr["head"]["sha"], "state": "APPROVED", "user": {"login": "cognitive-brain[bot]"}}]
+            return [
+                {
+                    "commit_id": pr["head"]["sha"],
+                    "state": "APPROVED",
+                    "user": {"login": "cognitive-brain[bot]"},
+                }
+            ]
         if "/check-runs?" in url:
             return {"check_runs": checks}
         if url.endswith("/status"):
@@ -46,13 +52,23 @@ def _patch_live_sources(monkeypatch, pr: dict, checks: list[dict], unresolved: i
         raise AssertionError(f"unexpected URL: {url}")
 
     monkeypatch.setattr(mission_preflight, "_get_json", fake_get)
-    monkeypatch.setattr(mission_preflight, "_unresolved_review_threads", lambda *args, **kwargs: unresolved)
-    monkeypatch.setattr(mission_preflight, "_wec_context", lambda pr_payload: {"present_in_pr": True, "canonical_marker_present": True})
+    monkeypatch.setattr(
+        mission_preflight, "_unresolved_review_threads", lambda *args, **kwargs: unresolved
+    )
+    monkeypatch.setattr(
+        mission_preflight,
+        "_wec_context",
+        lambda pr_payload: {"present_in_pr": True, "canonical_marker_present": True},
+    )
 
 
 def test_stale_sha_stops(monkeypatch) -> None:
     pr = _pr()
-    _patch_live_sources(monkeypatch, pr, [{"name": "Workflow Execution Gate", "status": "completed", "conclusion": "success"}])
+    _patch_live_sources(
+        monkeypatch,
+        pr,
+        [{"name": "Workflow Execution Gate", "status": "completed", "conclusion": "success"}],
+    )
 
     report = mission_preflight.preflight("Aries-Serpent/_codex_", 5906, "main", sha="f" * 40)
 
@@ -62,9 +78,16 @@ def test_stale_sha_stops(monkeypatch) -> None:
 
 def test_unresolved_thread_fixes(monkeypatch) -> None:
     pr = _pr()
-    _patch_live_sources(monkeypatch, pr, [{"name": "Workflow Execution Gate", "status": "completed", "conclusion": "success"}], unresolved=1)
+    _patch_live_sources(
+        monkeypatch,
+        pr,
+        [{"name": "Workflow Execution Gate", "status": "completed", "conclusion": "success"}],
+        unresolved=1,
+    )
 
-    report = mission_preflight.preflight("Aries-Serpent/_codex_", 5906, "main", sha=pr["head"]["sha"])
+    report = mission_preflight.preflight(
+        "Aries-Serpent/_codex_", 5906, "main", sha=pr["head"]["sha"]
+    )
 
     assert report["recommendation"] == "fix"
     assert report["unresolved_threads"] == 1
@@ -87,9 +110,15 @@ def test_graphql_errors_fail_closed(monkeypatch) -> None:
 
 def test_pending_check_waits(monkeypatch) -> None:
     pr = _pr()
-    _patch_live_sources(monkeypatch, pr, [{"name": "Workflow Execution Gate", "status": "in_progress", "conclusion": None}])
+    _patch_live_sources(
+        monkeypatch,
+        pr,
+        [{"name": "Workflow Execution Gate", "status": "in_progress", "conclusion": None}],
+    )
 
-    report = mission_preflight.preflight("Aries-Serpent/_codex_", 5906, "main", sha=pr["head"]["sha"])
+    report = mission_preflight.preflight(
+        "Aries-Serpent/_codex_", 5906, "main", sha=pr["head"]["sha"]
+    )
 
     assert report["recommendation"] == "wait"
     assert report["checks"]["pending"] == 1
