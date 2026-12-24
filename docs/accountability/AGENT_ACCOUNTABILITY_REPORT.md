@@ -1,3 +1,16 @@
+## SESSION SUMMARY — 2026-12-24T16:24Z BASELINE REINDEX CLOSEOUT (PR #5964)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Reproduced the exact Fast Validation baseline cleanup and removed stale test findings/filter metadata from `.secrets.baseline` at branch head `72d72e2c4e47cbc7e5ab17d2fb3e614fe9895284`.
+
+### Validation Evidence
+- Baseline JSON parsing and focused/full-file detect-secrets hooks pass locally; Fast Validation rerun remains authoritative.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T16:17Z STARTUP PACKET ENTROPY NORMALIZATION (PR #5964)
 
 ### Agents Used

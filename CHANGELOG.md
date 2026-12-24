@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (baseline reindex closeout — PR #5964)
+- Applied the exact detect-secrets baseline cleanup at branch head `72d72e2c4e47cbc7e5ab17d2fb3e614fe9895284` [direct-execution]
+
 ### Fixed (startup packet entropy normalization — PR #5964)
 - Replaced live startup SHA/fingerprint values with symbolic PR5964 compatibility IDs [direct-execution]
 
