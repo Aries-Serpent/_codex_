@@ -12,6 +12,8 @@
 - Normalized startup packet head/fingerprint fields to symbolic compatibility IDs for exact-SHA review safety [direct-execution]
 
 ### Fixed (PDA live entropy fix — PR #5965)
+- Bound the live-PDA normalization commit to head `b61d7acef19d3bf2a3f0553b19d74f21ffc6c894` [direct-execution]
+
 - Normalized the live PDA row at exact fix head `98a9cbddb8` [direct-execution]
 
 ### Fixed (startup/PDA normalization — PR #5965)

@@ -1,3 +1,17 @@
+## SESSION SUMMARY — 2026-12-24T14:50Z LIVE PDA NORMALIZATION COMMIT (PR #5965)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Fixed the live PR5965 PDA entropy row and normalized startup/PDA compatibility fields.
+- Preserved full closeout evidence in CHANGLE/accountability and canonical event storage.
+
+### Validation Evidence
+- PDA JSONL is line-parseable; exact-CI recheck remains the external gate.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T14:35Z LIVE PDA NORMALIZATION (PR #5965)
 
 ### Agents Used
