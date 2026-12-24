@@ -1,3 +1,16 @@
+## SESSION SUMMARY — 2026-12-24T16:17Z STARTUP PACKET ENTROPY NORMALIZATION (PR #5964)
+
+### Agents Used
+- None — direct execution (no delegated agents).
+
+### Work Completed
+- Replaced the live startup packet SHA/fingerprint values with symbolic PR5964 IDs `pr5964-live-merge-head-40ad` and `session-context-pr5964-40ad`.
+
+### Validation Evidence
+- JSON parsing and focused startup-packet detect-secrets validation pass locally; Fast Validation rerun remains authoritative.
+
+---
+
 ## SESSION SUMMARY — 2026-12-24T16:07Z LIVE BOT HEAD MERGE RECONCILIATION (PR #5964)
 
 ### Agents Used

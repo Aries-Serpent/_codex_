@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (startup packet entropy normalization — PR #5964)
+- Replaced live startup SHA/fingerprint values with symbolic PR5964 compatibility IDs [direct-execution]
+
 ### Fixed (live bot head merge reconciliation — PR #5964)
 - Normal-merged live bot head `71a056a72e1a858d4c8cdb0cf4d453f5cc74cc4f` into merge head `0416b82d8bbf095c7b618967ffc2644d26352be5` [direct-execution]
 
