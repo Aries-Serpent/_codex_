@@ -2,27 +2,33 @@
   "task_id": "AGENT-SELF-IMPROVEMENT-001",
   "plan_version": "v4",
   "base_sha": "4a7d955b8b214d6002932261afdebd60f37ede8e",
-  "current_sha": "0f7eac6a030953e060d6cbb9bc31be19eff4dc93",
-  "branch": "copilot/agent-self-improvement-001-evidence-gated-skills",
+  "current_sha": "9a690c5fb27473c89e45c9185bb0c8c9d9be360f",
+  "branch": "fix/phase5-agent-profile-validation-20261225",
   "phase": 4,
-  "phase_status": "partial",
+  "phase_status": "completed_local_with_limits",
   "completed": [
     "Offline deterministic fixture composes measured signal, bounded proposal, read-only critique and independent validation observations",
     "Fixture test disables sockets, writes a machine-readable evidence bundle only in pytest tmp_path",
     "Stale evidence and session-productivity signals cannot silently become actionable code-quality proposals",
-    "Briefs cap correction cycles and preserve falsification criteria without granting execution authority"
+    "Briefs cap correction cycles and preserve falsification criteria without granting execution authority",
+    "Evidence-bundle runner now enforces negative, boundary, regression and holdout requirements",
+    "Session preload now prefers runtime authority packets and fails closed when no valid packet exists",
+    "Focused evidence-bundle and session-preload tests pass locally"
   ],
   "pending": [
-    "Wire live Chronicle/CI/package signals into the new briefs with current evidence",
+    "Wire live Chronicle/CI/private package signals into the briefs with authenticated evidence",
     "Route implementation through existing ImprovementPipeline/AuthorityEnvelope and isolated verifier with genuine authorization",
     "Connect independent validation and outcome recording to authorized integration"
   ],
   "blocked": ["No live dispatch, merge or implementation authority inferred from a fixture or Chronicle signal"],
-  "changed_paths": ["src/aries_serpent_core/skills/assurance.py", "tests/skills/test_assurance_skills.py"],
-  "tests": [{"command": "python -m pytest tests/skills/test_assurance_skills.py -q --override-ini=addopts=''", "result": "16 passed; fixture-backed assessment, not real agent implementation"}],
+  "changed_paths": ["src/aries_serpent_core/skills/assurance.py", "src/codex/cognitive_brain/improvement_loop_runner.py", "tests/skills/test_assurance_skills.py", "tests/self_improvement/test_evidence_bundle_runner.py", ".github/scripts/session_preload.py", "tests/ci/test_agent_instruction_contract.py"],
+  "tests": [
+    {"command": "python -m pytest tests/skills/test_assurance_skills.py -q --override-ini=addopts=''", "result": "Passed fixture-backed assurance skill assessment, not real agent implementation"},
+    {"command": "python -m pytest tests/self_improvement/test_evidence_bundle_runner.py tests/ci/test_agent_instruction_contract.py -q", "result": "Evidence-bundle and session-preload focused tests passed after holdout and runtime-packet fixes"}
+  ],
   "d_mode_value_recorded": false,
   "approvals_required": ["Genuine implementation/integration approval remains required"],
   "main_activation_pending": [],
-  "next_action": "Continue Phase 4 live-signal and existing-pipeline integration after Phase 1 evidence gaps",
-  "updated_at_utc": "2026-10-31T20:30:00Z"
+  "next_action": "Continue only authenticated live-signal and private-pipeline integration; do not infer implementation or approval authority from fixtures",
+  "updated_at_utc": "2026-12-25T00:32:00Z"
 }

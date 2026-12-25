@@ -8,45 +8,56 @@ branding:
   color: blue
 inputs:
   check-freshness:
+    type: boolean
     description: Enable freshness checking
     required: false
-    default: 'true'
+    default: true
   validate-links:
+    type: boolean
     description: Enable link validation
     required: false
-    default: 'true'
+    default: true
   semantic-drift-threshold:
+    type: number
     description: Similarity threshold for semantic drift (0.0-1.0)
     required: false
-    default: '0.7'
+    default: 0.7
   freshness-threshold-days:
+    type: number
     description: Days threshold for stale documentation
     required: false
-    default: '90'
+    default: 90
   fail-on-issues:
+    type: boolean
     description: Fail the workflow if issues are found
     required: false
-    default: 'false'
+    default: false
   output-format:
+    type: string
     description: Report output format (text|json|markdown)
     required: false
     default: markdown
   docs-path:
+    type: string
     description: Path to documentation directory
     required: false
     default: docs/
   code-path:
+    type: string
     description: Path to source code directory for semantic drift detection
     required: false
     default: src/
 outputs:
   issues-found:
+    type: number
     description: Number of issues found
     value: ${{ steps.validate.outputs.issues }}
   report-path:
+    type: file
     description: Path to generated report file
     value: ${{ steps.validate.outputs.report }}
   severity-high:
+    type: number
     description: Number of high severity issues
     value: ${{ steps.validate.outputs.high }}
 runs:

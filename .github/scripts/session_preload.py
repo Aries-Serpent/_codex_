@@ -229,19 +229,29 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 def authority_summary() -> str:
     """Describe observed session capabilities without printing credentials."""
-    packet_path = Path(
-        os.environ.get(
-            "SESSION_STARTUP_PACKET_PATH",
-            str(REPO_ROOT / ".codex" / "session_startup_packet.json"),
-        )
-    )
-    packet = _read_json(packet_path)
-    try:
-        from scripts.ci.startup_health import validate_packet
+    configured = os.environ.get("SESSION_STARTUP_PACKET_PATH")
+    candidates = (
+        [Path(configured)] if configured else []
+    ) + [
+        REPO_ROOT / ".codex" / "runtime" / "session_startup_packet.json",
+        REPO_ROOT / ".codex" / "session_startup_packet.json",
+    ]
+    packet: dict[str, Any] = {}
+    for candidate_index, candidate in enumerate(candidates):
+        loaded = _read_json(candidate)
+        if loaded:
+            try:
+                from scripts.ci.startup_health import validate_packet
 
-        validate_packet(packet)
-    except (ImportError, TypeError, ValueError) as exc:
-        raise RuntimeError("Session authority packet failed validation") from exc
+                validate_packet(loaded)
+                packet = loaded
+                break
+            except (ImportError, TypeError, ValueError):
+                if configured and candidate_index == 0:
+                    raise RuntimeError("Session authority packet failed validation")
+                continue
+    if not packet:
+        return "Observed session evidence only; startup packet unavailable or stale.\nAuthority and GitHub operations are not granted by this preload."
     session = packet.get("session_context")
     manifest = _read_json(REPO_ROOT / ".codex" / "session_access_manifest.json")
     if not isinstance(session, dict):

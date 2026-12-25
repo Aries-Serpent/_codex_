@@ -189,7 +189,7 @@ def assess_evidence_record(
     declared_commands = payload["verification_commands"]
     checks = validation.get("checks", [])
     if (
-        validation.get("required_checks") != ["negative", "boundary", "regression"]
+        validation.get("required_checks") != ["negative", "boundary", "regression", "holdout"]
         or not isinstance(declared_commands, list)
         or not declared_commands
         or not isinstance(checks, list)

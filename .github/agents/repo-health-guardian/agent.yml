@@ -10,10 +10,10 @@ capabilities:
 - reporting_alerts
 triggers:
   events:
-  - push_to_main
+  - push
   - pull_request
-  - scheduled_daily
-  - manual_invoke
+  - schedule
+  - manual
 configuration:
   auto_fix: false
   severity_threshold: 7
@@ -38,11 +38,14 @@ integrations:
   deep_thinking: true
   cognitive_brain: true
 outputs:
-  values:
-  - health_report_json
-  - pr_comments
-  - slack_alerts
-  - issue_tracking
+  health_report_json:
+    type: object
+  pr_comments:
+    type: object
+  slack_alerts:
+    type: object
+  issue_tracking:
+    type: object
 id: repo-health-guardian
 status: active
 maturity: beta
