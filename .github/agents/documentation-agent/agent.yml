@@ -4,11 +4,11 @@ description: Auto-generate API docs, tutorials, changelogs, and architecture dia
 author: Cognitive Brain V10 Team
 created: '2026-01-03'
 capabilities:
-- API documentation from code (docstrings + type hints)
-- Tutorial generation from usage patterns
-- Changelog automation (from git commits)
-- Architecture diagram updates (mermaid)
-- Documentation versioning
+- api_documentation
+- tutorial_generation
+- changelog_automation
+- architecture_diagram_updates
+- documentation_versioning
 integration:
   cognitive_brain: true
   pda_loop: true

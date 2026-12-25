@@ -1,28 +1,21 @@
 {
   "active_issue": null,
   "active_pr": null,
-  "artifact_state": "historical",
-  "branch": null,
+  "artifact_state": "live",
+  "branch": "0D_base_",
   "checkpoint": {
-    "checkpoint_id": null,
-    "path": null
+    "checkpoint_id": "cp_20261225_07bdd357",
+    "path": "/home/vscode/.codex/runtime/checkpoints/v1/live-continuation-20261224/checkpoint_cp_20261225_07bdd357.json.gz"
   },
   "completed_tasks": [
-    "PR 5933 merged by squash at 43eee7ff8157ed2f23d7514556a1d2e5d99815f0",
-    "PR 5935 alignment sub-PR merged into 0D_base_ at bb295357dc4128192f5fc64f348c84decacf1b91",
-    "PR 5937 resolved live-main ancestry conflicts and merged into 0D_base_ at 6fccdd45bf0541f5353998c95565810ccf973494",
-    "Preserved main ancestry with signed merge commit 8c3446d03c1459d32701200fb809057bf535bb28",
-    "Original dirty main worktree reconciled without reset, stash, clean, rebase, or discard",
-    "External dirty-work patch, archive, and status snapshots preserved and SHA-256 verified",
-    "Local main fast-forwarded to live origin/main",
-    "No stale replay-only source implementation delta remains",
-    "Canonical MCP credential, remoteEnv, discovery, and runtime configuration retained",
-    "Keepalive remains active at PID 6236",
-    "Created signed reconciliation closeout commit 5bd0b21ec0b2dc9b7f6a6c65ccaf4c1e9c36d2d8",
-    "Restored local Node/npx and native Chromium",
-    "Restored keepalive and verified GitHub MCP",
-    "Fixed PR 5935 heredoc credential and MCP structural review findings",
-    "Corrected nested snapshot patch hashes"
+    "Live branch aligned: HEAD, origin/main and origin/0D_base_ point to 9a690c5fb27473c89e45c9185bb0c8c9d9be360f",
+    "PR 5967 promotion is closed and merged at b3a5082d7e2f66f85d04c7e2015f09c200f666e6",
+    "No open pull request remains",
+    "The worktree is clean; no staged or unstaged source changes remain",
+    "Latest canonical and runtime checkpoints are 25c7fda1, 7bf61b1b, 4278e2e0 and 07bdd357",
+    "Tracked continuation prompt and handoff were superseded with live branch, PR and checkpoint state",
+    "Runtime startup packet rebuilt and validated at 0D_base_/9a690c5fb27473c89e45c9185bb0c8c9d9be360f",
+    "Chronicle reindex completed with 2 sessions and 12 turns"
   ],
   "files": {
     "created": [],
@@ -40,23 +33,30 @@
       "tests/autonomous/test_user_installers.py"
     ]
   },
-  "generated_at": "2026-12-18T21:45:30Z",
-  "head": null,
+  "generated_at": "2026-12-25T00:01:05Z",
+  "head": "9a690c5fb27473c89e45c9185bb0c8c9d9be360f",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
-  "objective": "Historical continuity snapshot only; verify live branch, PR, SHA, review, and check state before resuming.",
+  "objective": "Refresh the live continuation checkpoint and advance only the quickest permitted high-value evidence gap.",
   "origin_refs": {
-    "0D_base_": "6fccdd45bf0541f5353998c95565810ccf973494",
-    "main": "9f1a06ab4864f9bdad4467f8f1144a5e3bd1a71e"
+    "0D_base_": "9a690c5fb27473c89e45c9185bb0c8c9d9be360f",
+    "main": "9a690c5fb27473c89e45c9185bb0c8c9d9be360f"
   },
   "owner": "mbaetiong",
-  "pending_tasks": [],
+  "pending_tasks": [
+    "Advance AGENT-SELF-IMPROVEMENT-001 phase 4/5 only with permitted live or local evidence",
+    "Do not replay PR 5967 promotion or merge work"
+  ],
   "preservation_bundle": {
     "path": null,
     "sha256": null
   },
   "reindex": {
-    "reason": "disabled",
-    "reindexed": false
+    "reason": "completed",
+    "reindexed": true,
+    "sessions": 2,
+    "turns": 12,
+    "files": 121,
+    "refs": 1
   },
   "remote": "https://github.com/Aries-Serpent/_codex_",
   "repository": "Aries-Serpent/_codex_",
@@ -71,53 +71,41 @@
   ],
   "validation": {
     "blockers": [],
-    "generated_at": "2026-12-18T18:30:02Z",
+    "generated_at": "2026-12-25T00:01:05Z",
     "keepalive": {
-      "active": true,
-      "codespace": "glorious-dollop-qgg97744x5whxrx4",
-      "connection": {
-        "active": true,
-        "mode": "codespace_ssh",
-        "pid": 6895
-      },
-      "elapsed_seconds": 725,
-      "heartbeat_at": "2026-12-18T18:29:02Z",
-      "marker": "/home/vscode/.codex/runtime/agent-session.active",
-      "marker_ttl_seconds": 43200,
-      "max_duration_seconds": 43200,
-      "overrides_platform_idle_policy": false,
-      "pid": 6236,
-      "platform_idle_timeout_minutes": 30,
-      "platform_last_used_at": "2026-12-18T11:42:41-06:00",
-      "platform_note": "Forced-TTY terminal output refreshes inactivity; no platform policy is overridden.",
-      "platform_policy_observed": true,
-      "platform_state": "Available",
-      "remaining_seconds": 42475,
-      "running": true,
-      "schema_version": 1,
+      "active": false,
+      "running": false,
+      "marker": null,
+      "heartbeat_at": null,
+      "pid": null,
       "service": {
-        "error_type": "url_error",
         "http_status": null,
         "reachable": false
-      },
-      "started_at": "2026-12-18T18:16:57Z"
+      }
     },
-    "ready": false,
-    "repository_processes": [],
+    "ready": true,
+    "repository_processes": [
+      {
+        "cwd": "/workspaces/_codex_",
+        "kind": "scripts/autonomous/mcp_server.py",
+        "pid": 1915,
+        "ports": []
+      }
+    ],
     "schema_version": 1,
     "stashes": 0,
     "worktrees": [
       {
-        "branch": "copilot/align-live-main-into-0d-20261218",
-        "dirty": true,
+        "branch": "0D_base_",
+        "dirty": false,
         "divergence": {
-          "ahead": 3,
+          "ahead": 0,
           "behind": 0
         },
-        "head": "5cda9b09cd46b8557d5d284e38ddba8e0d6378f9",
+        "head": "9a690c5fb27473c89e45c9185bb0c8c9d9be360f",
         "operation_state": "none",
-        "path": null,
-        "status_entries": 10,
+        "path": "/workspaces/_codex_",
+        "status_entries": 0,
         "upstream": "origin/0D_base_"
       }
     ]

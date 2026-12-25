@@ -13,7 +13,7 @@ from codex.cognitive_brain.improvement_pipeline import ImprovementPipeline
 
 SHA = "a" * 40
 NOW = datetime(2026, 11, 1, 0, 0, 10, tzinfo=timezone.utc)
-COMMANDS = [["pytest", f"test_{kind}"] for kind in ("negative", "boundary", "regression")]
+COMMANDS = [["pytest", f"test_{kind}"] for kind in ("negative", "boundary", "regression", "holdout")]
 
 
 @pytest.fixture
@@ -79,7 +79,7 @@ def attach_validation(record, result):
         "proposal_id": result["proposal"]["proposal_id"],
         "patch_hash": result["event"]["proposal"]["patch_hash"],
         "evidence_digest": result["evidence_digest"],
-        "required_checks": ["negative", "boundary", "regression"],
+        "required_checks": ["negative", "boundary", "regression", "holdout"],
         "checks": [
             {
                 "name": kind,
@@ -94,12 +94,13 @@ def attach_validation(record, result):
                 "patch_hash": result["event"]["proposal"]["patch_hash"],
                 "evidence_digest": result["evidence_digest"],
             }
-            for kind, command in zip(("negative", "boundary", "regression"), COMMANDS, strict=True)
+            for kind, command in zip(("negative", "boundary", "regression", "holdout"), COMMANDS, strict=True)
         ],
     }
 
 
 def test_real_pipeline_and_bound_observations_never_authorize_execution(record, pipeline):
+    record["brief"]["verification_commands"] = COMMANDS
     before = deepcopy(record)
     first = assess(record, pipeline, human_approved=True)
     assert first["status"] == "unknown"
@@ -139,6 +140,7 @@ def test_foreign_validation_is_unknown(record, pipeline, key):
     ],
 )
 def test_independent_checks_fail_closed(record, pipeline, scenario, status):
+    record["brief"]["verification_commands"] = COMMANDS
     attach_validation(record, assess(record, pipeline, human_approved=True))
     validation = record["validation"]
     if scenario == "self-review":
@@ -272,6 +274,7 @@ def test_cli_emits_complete_assessment_and_retains_valid_records(
 ):
     from codex.cognitive_brain import improvement_loop_runner as runner
 
+    record["brief"]["verification_commands"] = COMMANDS
     attach_validation(record, assess(record, pipeline, human_approved=True))
     monkeypatch.setattr(runner, "AgentBrainInterface", lambda **kwargs: pipeline.brain)
     original = runner.assess_evidence_record

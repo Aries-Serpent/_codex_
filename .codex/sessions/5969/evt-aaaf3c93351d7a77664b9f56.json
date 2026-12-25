@@ -1,0 +1,23 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "9a690c5fb27473c89e45c9185bb0c8c9d9be360f",
+  "branch": "copilot/phase5-agent-profile-validation-20261225",
+  "event_id": "evt-aaaf3c93351d7a77664b9f56",
+  "head_sha": "507f188de4390bb34f33179ead8fcad19e1af702",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_accountability": false,
+    "append_changelog": false,
+    "append_pda": false
+  },
+  "outcome": "implementation_verified_with_local_gates",
+  "pr_number": 5969,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "",
+  "summary": "PR 5969 phase 5 profile and evidence gate implementation finalized",
+  "timestamp": "2026-12-25T02:08:42Z",
+  "validation": {
+    "explicit_cli": true
+  }
+}

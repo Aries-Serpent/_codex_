@@ -1983,7 +1983,7 @@ agents:
   directory: .github/agents
 - id: unified-security-scanner
   name: Unified Security Scanner
-  file: .github/agents/unified-security-scanner.md
+  file: .github/agents/unified-security-scanner.agent.md
   status: active
   maturity: production
   category: security
@@ -2339,7 +2339,7 @@ agents:
   directory: .github/agents
 - id: unified-governance-gate
   name: Unified Governance Gate Agent
-  file: .github/agents/unified-governance-gate.md
+  file: .github/agents/unified-governance-gate.agent.md
   status: active
   maturity: production
   category: governance

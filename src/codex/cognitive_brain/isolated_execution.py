@@ -70,7 +70,7 @@ DEFAULT_GATES: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ),
 )
 _GATE_NAMES = frozenset(
-    {"compile", "behavior", "tests", "regression", "lint", "typecheck", "security"}
+    {"compile", "behavior", "tests", "regression", "holdout", "lint", "typecheck", "security"}
 )
 
 _SECRET_ENV = re.compile(r"(TOKEN|SECRET|PASSWORD|API_?KEY|PRIVATE_?KEY)", re.IGNORECASE)

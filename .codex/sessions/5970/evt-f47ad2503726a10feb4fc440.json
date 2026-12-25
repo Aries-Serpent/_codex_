@@ -1,0 +1,22 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "unknown",
+  "branch": "0D_base_",
+  "event_id": "evt-f47ad2503726a10feb4fc440",
+  "head_sha": "12a33a40ab529e07ce75434cf9536efc99930f1a",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_changelog": false
+  },
+  "outcome": "completed",
+  "pr_number": 5970,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "",
+  "summary": "Changelog closeout evidence for PR #5970 at SHA 12a33a40ab529e07ce75434cf9536efc99930f1a.",
+  "timestamp": "2026-12-25T03:56:06Z",
+  "validation": {
+    "compatibility_view": true,
+    "req5": true
+  }
+}
