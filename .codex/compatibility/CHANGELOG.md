@@ -11,3 +11,6 @@
 - PR #5968 — `64852b83ba20f84ddfd2e6d216fe4ab512d05b4a` — Accountability closeout evidence for PR #5968 at SHA 64852b83ba20f84ddfd2e6d216fe4ab512d05b4a. Run: N/A. (evt-32c3a26865000cd8288ef3da)
 - PR #5968 — `64852b83ba20f84ddfd2e6d216fe4ab512d05b4a` — Changelog closeout evidence for PR #5968 at SHA 64852b83ba20f84ddfd2e6d216fe4ab512d05b4a. (evt-8fa345cd04ae20d80c38da45)
 - PR #5968 — `64852b83ba20f84ddfd2e6d216fe4ab512d05b4a` — PDA closeout evidence for 2026-12-25, PR #5968, SHA 64852b83ba20f84ddfd2e6d216fe4ab512d05b4a. Run: N/A. (evt-94c63b2e7400d3d1476cc66d)
+- PR #5968 — `6fb7d7546841e1bba5f98125593d2f3f2791e250` — Accountability closeout evidence for PR #5968 at SHA 6fb7d7546841e1bba5f98125593d2f3f2791e250. Run: N/A. (evt-3a95ab216d21f994d1dd4abc)
+- PR #5968 — `6fb7d7546841e1bba5f98125593d2f3f2791e250` — PDA closeout evidence for 2026-12-25, PR #5968, SHA 6fb7d7546841e1bba5f98125593d2f3f2791e250. Run: N/A. (evt-7f391658ae2c6d16c8e5eb6b)
+- PR #5968 — `6fb7d7546841e1bba5f98125593d2f3f2791e250` — Changelog closeout evidence for PR #5968 at SHA 6fb7d7546841e1bba5f98125593d2f3f2791e250. (evt-e8e30a27d90591621c22e0f2)
