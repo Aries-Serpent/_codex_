@@ -2,7 +2,6 @@
 
 ## [Unreleased]
 
-- PR #5969 — `507f188de4390bb34f33179ead8fcad19e1af702` — PDA closeout evidence for 2026-12-25, PR #5969, SHA 507f188de4390bb34f33179ead8fcad19e1af702. Run: N/A. (evt-0473c72e36bbe496ba9d0bde)
-- PR #5969 — `507f188de4390bb34f33179ead8fcad19e1af702` — Changelog closeout evidence for PR #5969 at SHA 507f188de4390bb34f33179ead8fcad19e1af702. (evt-38e8d32934eb95c940d5b377)
-- PR #5969 — `507f188de4390bb34f33179ead8fcad19e1af702` — Accountability closeout evidence for PR #5969 at SHA 507f188de4390bb34f33179ead8fcad19e1af702. Run: N/A. (evt-fd6561681901660f09eb38ed)
-- PR #5969 — `507f188de4390bb34f33179ead8fcad19e1af702` — PR 5969 phase 5 profile and evidence gate implementation finalized (evt-aaaf3c93351d7a77664b9f56)
+- PR #5970 — `691e6ef1ef6d271a1be3be38a8932e181992838e` — Accountability closeout evidence for PR #5970 at SHA 691e6ef1ef6d271a1be3be38a8932e181992838e. Run: N/A. (evt-6b61117b293a8f7d38fd95a2)
+- PR #5970 — `691e6ef1ef6d271a1be3be38a8932e181992838e` — Changelog closeout evidence for PR #5970 at SHA 691e6ef1ef6d271a1be3be38a8932e181992838e. (evt-770bdbedc92b9321682e81e4)
+- PR #5970 — `691e6ef1ef6d271a1be3be38a8932e181992838e` — PDA closeout evidence for 2026-12-25, PR #5970, SHA 691e6ef1ef6d271a1be3be38a8932e181992838e. Run: N/A. (evt-d9403b24813f8a560122b632)
