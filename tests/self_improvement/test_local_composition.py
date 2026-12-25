@@ -27,10 +27,13 @@ CHECKS = (
     ("negative", "assert bounded(-1) == 0"),
     ("boundary", "assert bounded(10) == 9"),
     ("regression", "assert bounded(3) == 3"),
+    ("holdout", "assert bounded(7) == 7"),
 )
 GATES = tuple(
     (
-        "regression" if kind == "negative" else ("tests" if kind == "boundary" else "behavior"),
+        "regression"
+        if kind == "negative"
+        else ("tests" if kind == "boundary" else ("holdout" if kind == "holdout" else "behavior")),
         (sys.executable, "-c", f"from src.repair import bounded; {assertion}"),
     )
     for kind, assertion in CHECKS
@@ -182,7 +185,7 @@ def reviewed(local):
         **binding,
         "author": record["author"],
         "observer": "independent-local-fixture",
-        "required_checks": ["negative", "boundary", "regression"],
+        "required_checks": ["negative", "boundary", "regression", "holdout"],
         "checks": checks,
     }
     record["local_review"] = {

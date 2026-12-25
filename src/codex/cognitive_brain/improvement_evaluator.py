@@ -43,7 +43,7 @@ _REQUIRED_LINKS = (
     "confidence_update",
 )
 _GATE_NAMES = frozenset(
-    {"compile", "behavior", "tests", "regression", "lint", "typecheck", "security"}
+    {"compile", "behavior", "tests", "regression", "holdout", "lint", "typecheck", "security"}
 )
 _BEHAVIOR_GATES = frozenset({"behavior", "tests", "regression"})
 

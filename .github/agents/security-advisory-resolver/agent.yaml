@@ -13,10 +13,10 @@ metadata:
   estimated_effort: 3-4 days
 triggers:
   events:
-  - security_scan
-  - dependabot_alert
+  - workflow_dispatch
+  - issue_comment
   - manual
-  - scheduled
+  - schedule
 capabilities:
 - scan_advisories
 - analyze_impact

@@ -13,7 +13,7 @@ metadata:
   estimated_effort: 3-4 days
 triggers:
   events:
-  - workflow_failure
+  - workflow_dispatch
   - manual
 capabilities:
 - parse_logs

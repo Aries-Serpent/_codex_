@@ -40,9 +40,9 @@
     "Iteration 2: pre-existing startup-packet bytes preserved; automatic first progress commit captured timestamp, then index-only restoration removed the accidental churn while leaving original working content untouched"
   ],
   "pending": [
-    "Phase 1 actual restricted-registry C1/C3/C5 assessment, hosted C2 proof and authorized profile documentation updates; local C1/C4 validators now implemented",
-    "Phase 4 Chronicle/package collectors, private CI reader access and authenticated independent validator execution, authorized isolated patch verification and measured outcome integration; public CI metadata collector and exported-input proposal assessment now implemented",
-    "Phase 5 registry/profile inventory and mappings",
+    "Phase 1 actual restricted-registry C1/C3/C5 assessment and hosted C2 proof",
+    "Phase 4 live authenticated Chronicle/CI/package collector access and authorized isolated outcome integration",
+    "Phase 5 hosted profile activation, hosted D-capable promotion and maintainer profile review",
     "Maintainer hosted activation/provenance and external PyPI protections"
   ],
   "blocked": [
@@ -153,6 +153,6 @@
       "No new dependency declarations; public reader lazily uses the existing optional requests dependency; no release rebuild because packaging was unchanged"
     ]
   },
-  "next_action": "Recheck HEAD/worktree; obtain permitted registry/profile and hosted C2 evidence; continue Chronicle/package source collectors and authorized isolated/outcome integration. Do not treat CI collection or supplied observer identity as approval. Phase 4/5 and hosted/PyPI gates remain incomplete.",
+  "next_action": "Continue permitted local/live evidence gaps only; local Phase 5 registry/spec validation is complete, while hosted activation, profile mappings, independent review, and PyPI gates remain maintainer-owned.",
   "updated_at_utc": "2026-11-01T02:54:49Z"
 }

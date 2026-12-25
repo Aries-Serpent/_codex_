@@ -2,24 +2,49 @@
   "task_id": "AGENT-SELF-IMPROVEMENT-001",
   "plan_version": "v4",
   "base_sha": "4a7d955b8b214d6002932261afdebd60f37ede8e",
-  "current_sha": "0f7eac6a030953e060d6cbb9bc31be19eff4dc93",
-  "branch": "copilot/agent-self-improvement-001-evidence-gated-skills",
+  "current_sha": "9a690c5fb27473c89e45c9185bb0c8c9d9be360f",
+  "branch": "fix/phase5-agent-profile-validation-20261225",
   "phase": 5,
-  "phase_status": "blocked",
-  "completed": ["Kept registry/profile files untouched; no promotion, profile deletion, mass conversion or tool-filter expansion"],
-  "pending": [
-    "Authorized registry counts/schema/profile inventory and repeatable stale-total/selectability validator",
-    "Correct D_CAPABLE UNLOCKED and missing-workflow profile claims against actual evidence",
-    "Map review/validation/handoff skills to Orchestrator and Deep Research",
-    "Map adversarial/replay/evidence skills to relevant test/CI and improvement profiles",
-    "Map release assurance to PyPI operations; retain deprecated agents as policy documents"
+  "phase_status": "completed_local_with_limits",
+  "completed": [
+    "Kept no profile promotion or tool-filter expansion; no hosted activation claim",
+    "Validated local AGENT_REGISTRY.yaml: 124 entries, 105 active, 19 archived, every declared file exists",
+    "D-capable dry-run found 8 already D-capable and 0 newly eligible agents",
+    "Strict agent-spec validation passed 248 compliant and 0 non-compliant profiles",
+    "Normalized invalid trigger, capability, tool, input and output schemas in 12 local YAML profiles",
+    "Renamed two unified Markdown profiles to recognized .agent.md definitions and updated registry references"
   ],
-  "blocked": ["Registry/profile file access unavailable; supplied counts and selectable-profile claims remain unverified"],
-  "changed_paths": [],
-  "tests": [],
+  "pending": [
+    "Hosted profile activation and restricted-profile selectability inventory",
+    "Correct hosted D_CAPABLE UNLOCKED and missing-workflow profile claims against actual evidence",
+    "Maintainer review of profile-to-workflow mappings and hosted activation",
+    "Map release assurance to actual PyPI operations and retain deprecated agents as policy documents"
+  ],
+  "blocked": ["Hosted registry/profile access and hosted activation evidence remain unavailable; local manifest evidence is not hosted proof"],
+  "changed_paths": [
+    ".github/agents/AGENT_REGISTRY.yaml",
+    ".github/agents/cache-logic-validator/agent.yaml",
+    ".github/agents/ci-failure-diagnostician/agent.yaml",
+    ".github/agents/dependency-conflict-resolver/agent.yaml",
+    ".github/agents/doc-test-scribe/agent.yml",
+    ".github/agents/documentation-agent/agent.yml",
+    ".github/agents/documentation-sync-validator/agent.yaml",
+    ".github/agents/repo-health-guardian/agent.yml",
+    ".github/agents/security-advisory-resolver/agent.yaml",
+    ".github/agents/security-vulnerability-patcher/agent.yaml",
+    ".github/agents/service-integration-tester/agent.yaml",
+    ".github/agents/test-assertion-updater/agent.yaml",
+    ".github/agents/test-coverage-enforcer/agent.yaml",
+    ".github/agents/unified-security-scanner.agent.md",
+    ".github/agents/unified-governance-gate.agent.md"
+  ],
+  "tests": [
+    {"command": "python -m scripts.validate_agent_specs --strict --report --report-path /tmp/agent-spec-validation-final.json", "result": "248 compliant, 0 non-compliant"},
+    {"command": "python scripts/cognitive/d_capable_promotion.py", "result": "8 already D-capable, 0 newly eligible; dry-run"}
+  ],
   "d_mode_value_recorded": false,
   "approvals_required": ["Authorized maintainer must perform profile/registry review; local manifests do not establish hosted capability"],
   "main_activation_pending": [],
-  "next_action": "Maintainer inspects profile/registry evidence and reviews only necessary skill mappings",
-  "updated_at_utc": "2026-10-31T20:35:00Z"
+  "next_action": "Maintainer reviews hosted profile/registry activation separately; do not claim local selectability as hosted activation",
+  "updated_at_utc": "2026-12-25T00:32:00Z"
 }

@@ -13,9 +13,9 @@ metadata:
   estimated_effort: 2-3 days
 triggers:
   events:
-  - file_change
+  - pull_request
   - manual
-  - scheduled
+  - schedule
 capabilities:
 - property_generation
 - test_execution
