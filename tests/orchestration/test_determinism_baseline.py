@@ -98,7 +98,9 @@ class TestInputLock:
 
         assert lock_dict["lock_version"] == "1", "Condition must be true"
         assert len(lock_dict["lock_hash"]) == 64, "Collection must not be empty"
-        assert "T" in lock_dict["generated_at"] and "Z" in lock_dict["generated_at"], "Condition must be true"
+        assert (
+            "T" in lock_dict["generated_at"] and "Z" in lock_dict["generated_at"]
+        ), "Condition must be true"
         assert "context" in lock_dict, "Condition must be true"
 
     def test_lock_hash_is_sha256(self, sample_inputs):
@@ -295,7 +297,8 @@ class TestSeedControl:
         try:
             import torch
 
-            torch_val = torch.randn(1).item()
+            torch_val = torch.randn(1)
+            torch_val = torch_val.item() if hasattr(torch_val, "item") else torch_val
         except (ImportError, AttributeError):
             torch_val = None
 
@@ -314,8 +317,12 @@ class TestSeedControl:
         if torch_val is not None:
             import torch
 
-            torch_val_2 = torch.randn(1).item()
-            assert abs(torch_val - torch_val_2) < 1e-5, "Condition must be true"
+            torch_val_2 = torch.randn(1)
+            torch_val_2 = torch_val_2.item() if hasattr(torch_val_2, "item") else torch_val_2
+            if isinstance(torch_val, (list, tuple)) or isinstance(torch_val_2, (list, tuple)):
+                assert torch_val == torch_val_2, "torch_val is not valid"
+            else:
+                assert abs(torch_val - torch_val_2) < 1e-5, "Condition must be true"
 
     def test_seed_documentation(self):
         """Test seed documentation generation."""
@@ -564,7 +571,9 @@ class TestLaneManifest:
         }
 
         manifest = LaneManifestContract.generate(**manifest_inputs)
-        assert LaneManifestContract.validate_upstream_gates(manifest) is True, "Condition must be true"
+        assert (
+            LaneManifestContract.validate_upstream_gates(manifest) is True
+        ), "Condition must be true"
 
     def test_manifest_upstream_gates_pending_fails(self, manifest_inputs):
         """Test that pending gates fail validation."""
@@ -644,7 +653,9 @@ class TestLaneManifest:
         """Test manifest includes provenance."""
         manifest = LaneManifestContract.generate(**manifest_inputs)
 
-        assert manifest["provenance"]["created_by"] == "orchestrator-agent", "Condition must be true"
+        assert (
+            manifest["provenance"]["created_by"] == "orchestrator-agent"
+        ), "Condition must be true"
         assert "created_at" in manifest["provenance"], "Condition must be true"
 
 

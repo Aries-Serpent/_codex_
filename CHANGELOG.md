@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed (issue/checkpoint reconciliation — PR #5989)
+- Reconciled 20 open issues, closed superseded #5798/#5799/#5810/#5859/#5865/#5866/#5915 candidates, and created checkpoint issues #5980-#5988 for T00-T08.
+- Refreshed the canonical Azimuthal campaign plan for PR 5969/5970, exact 0D/main alignment, keepalive, and checkpoint evidence [direct-execution].
+
 ### Fixed (main promotion — PR #5970)
 - Promoted the merged Phase 4/5 agent self-improvement integration commit `691e6ef1ef6d271a1be3be38a8932e181992838e` from `0D_base_` toward `main` with exact-SHA closeout, bot review, and canonical evidence.
 - Preserved the 53-check staging validation result and sealed canonical accountability, changelog, and PDA closeout events [direct-execution].

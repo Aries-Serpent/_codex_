@@ -1,13 +1,14 @@
 # Azimuthal Session Continuity Campaign
 
-> **Campaign status:** Active continuation, PR #5868 promotion readiness
+> **Campaign status:** Reconciled continuation; PR #5970 promotion complete
 **Campaign feature:** GitHub issue #5858
 > **Campaign owner:** @mbaetiong
 > **Execution model:** Copilot-maintained, multi-lane, evidence-bounded, fail-closed
 > **Canonical plan:** this file
 > **Completed continuity feature:** Issue #5854 / merged PR #5857
-> **Integrated dependency/auth PR:** merged PR #5882 into merged PR #5876
-> **Active promotion PR:** PR #5868 (`0D_base_` to `main`)
+> **Completed integration PR:** PR #5969 to `0D_base_`
+> **Completed promotion PR:** PR #5970 (`0D_base_` to `main`)
+> **Active promotion PR:** None
 
 ## Objective
 
@@ -17,20 +18,22 @@ The campaign must reuse existing repository primitives rather than create a seco
 
 ## Live Anchors
 
-These anchors are current for the PR #5868 continuation and must be re-fetched before every mutation:
+These anchors are current for the 2026-12-25 reconciliation and must be re-fetched before every mutation:
 
 - Repository: `Aries-Serpent/_codex_`
-- Continuity issue: `#5854` (completed preservation lineage)
+- Continuity issue: `#5854` (preservation lineage)
 - Continuity PR: `#5857` (merged)
 - Campaign epic: `#5858`
 - Lane issues: `#5859` L1, `#5860` L2, `#5861` L3, `#5862` L4, `#5863` L5, `#5864` L6, `#5865` L7, `#5866` L8
-- Active promotion PR: `#5868`
-- Active promotion head/base: `0D_base_` -> `main`
-- Exact 0D head at continuation start: `25f187afb0fadf95c93f0a3efb996b4f257cedbe`
-- Exact main base at continuation start: `4e0b834d369dc4ff6acf92932bc1f678ec7d70f3`
-- Integrated source PRs: `#5876` at merge `25f187...`; `#5882` at merge `cafa6522...`
-- At start, `main` was an ancestor of 0D, 0D was 74 commits ahead, and the three-way merge tree was conflict-free.
-- The continuation branch publishes fixes through sub-PRs into `0D_base_`; PR #5868 rebinds to each resulting exact 0D head.
+- Integration PR: `#5969`, squash merge `691e6ef1ef6d271a1be3be38a8932e181992838e`
+- Promotion PR: `#5970`, squash merge `26fb9f20513ca32f88173092876bd76c67706709`
+- Current `main` and `0D_base_` head: `26fb9f20513ca32f88173092876bd76c67706709`
+- Current `0D_base_` and `main` trees: identical
+- Active open PR count: zero
+- Required checks on the final promotion head: 65 passed, 0 pending, 0 failed
+- Exact-SHA AI review: `cognitive-brain[bot]` approved the promotion head
+- Latest runtime continuity checkpoint: `cp_20261225_0e0fc783`
+- Keepalive: active until the owner says exactly `Begin wrapping up VSCode Codespace and prepare for clean session closure.`
 - No historical handoff, checkpoint, PR comment, CHANGELOG entry, or older-SHA approval is live evidence by itself.
 
 ## Scope
@@ -180,6 +183,23 @@ Partial evidence cannot close an objective.
 - L7 Branch/PR Alignment: https://github.com/Aries-Serpent/_codex_/issues/5865
 - L8 Independent Validation/Handoff: https://github.com/Aries-Serpent/_codex_/issues/5866
 
+## Checkpoint Issue Registry
+
+The checkpoint ledger has dedicated durable issues so no task depends on historical comments alone:
+
+| Checkpoint | Current issue | Live scope |
+|---|---|---|
+| T00 / B01-B10 | https://github.com/Aries-Serpent/_codex_/issues/5980 | Missing branch-review evidence and B-entry meaning |
+| T01 / G01-G06 | https://github.com/Aries-Serpent/_codex_/issues/5981 | Authority, executor, interpreter, sandbox and reject paths |
+| T02 / G07-G08/G11-G12 | https://github.com/Aries-Serpent/_codex_/issues/5982 | Durable evidence, reconciliation and exactly-once outcomes |
+| T03 / G09-G10/G13-G17 | https://github.com/Aries-Serpent/_codex_/issues/5983 | Brain, PDA, calibration and SQLite compatibility |
+| T04 / G31-G33 | https://github.com/Aries-Serpent/_codex_/issues/5984 | Approval, D-capable promotion and E-to-D hosted authority |
+| T05 / G34-G37 | https://github.com/Aries-Serpent/_codex_/issues/5985 | Publishing provenance and Trusted Publisher controls |
+| T06 / G29 | https://github.com/Aries-Serpent/_codex_/issues/5986 | Skills, retained evidence and independent review |
+| T07 / G27-G28 | https://github.com/Aries-Serpent/_codex_/issues/5987 | Live observer and post-attempt integration |
+| T08 / G18-G24 | https://github.com/Aries-Serpent/_codex_/issues/5988 | Monitoring, healing, evolution and persistent trends |
+
+G01-G40 remain attached to these T-family issues rather than creating standalone gap-only trackers. A checkpoint issue may be closed only after exact-SHA verification, independent negative/boundary coverage, an explicit owner/mitigation, and a copyable continuation or rollback record.
 
 Create these as separate issues linked to the feature epic:
 
@@ -239,21 +259,70 @@ Stop or reopen if:
 ```text
 Continue the Azimuthal Session Continuity Campaign.
 
-Start from the verified promotion state:
-1. Fetch origin and bind `main`, `0D_base_`, PR #5868, exact head/base SHAs, checks, and review threads.
-2. Read this campaign plan, `.github/AGENT_MAINTAINER_CHARTER.md`, `.codex/CODEBASE_AGENCY_POLICY.md`, and PR #5868 live state.
-3. Confirm local and remote 0D alignment, preserve dirty/untracked work, and classify any local-only continuation artifact before editing.
-4. Create a short-lived remediation branch from `0D_base_`; publish through a sub-PR into 0D so PR #5868 automatically advances.
+Session guard:
+- Keep Codespace keepalive active until the owner says exactly:
+  `Begin wrapping up VSCode Codespace and prepare for clean session closure.`
+- Preserve dirty, staged, ignored, and untracked work.
+- Read the maintainer charter, agency policy, session authority, startup packet,
+  and operation manifest before any GitHub write.
+- Set SESSION_AUTHORITY_ACKNOWLEDGED=true and use canonical credential resolution.
 
-Current continuation objectives:
-- Resolve all unresolved PR #5868 threads in the handoff, auth, reviewer, keepalive, merge-gate, sanitizer, pickle, and AI-review surfaces.
-- Fix merge-commit handling in `.github/workflows/agent-auth-delegation.yml` for REQ-4/REQ-5 and base-range checks.
-- Commit this plan and all active continuation records; no required file may remain local-only.
-- Re-run exact-SHA AI review and all applicable CodeQL, Semgrep, Trivy, quality, determinism, preflight, docs, and workflow gates.
-- Merge the sub-PR only after clean exact evidence, then rebind PR #5868 to the new 0D head.
-- Merge PR #5868 into `main` only after terminal current-SHA evidence, then align and clean the workspace.
+Live binding:
+1. Fetch origin and bind `main`, `0D_base_`, exact head SHAs, open PRs,
+   open issues, checks, reviews, unresolved threads, branch protection,
+   and worktree state.
+2. Current state: PR #5969 and PR #5970 are merged; PR #5970 is the
+   exact-SHA promotion to main. No open PR currently exists.
+3. Confirm main and 0D tree equality. Recreate 0D_base_ from main if
+   and only if no open PR depends on it and no live control denies the ref.
+4. Do not reset, stash, force-push, bypass controls, mutate tenant state,
+   activate workflows, publish packages, or merge stale evidence.
 
-Do not force-push, bypass controls, dismiss real security alerts, reuse old-SHA approval, or delete any branch still depended on by an open PR.
+Issue reconciliation:
+- Reconcile all open issues 5798, 5799, 5800, 5801, 5802, 5804, 5808,
+  5810, 5854, 5858, 5859, 5860, 5861, 5862, 5863, 5864, 5865,
+  5866, 5915, and 5916.
+- Replace stale PR #5766, #5855, and #5868 instructions with current
+  PR #5969/#5970 evidence.
+- Record exact SHAs, 65/0/0 promotion checks, 89 Phase 4 tests,
+  84 continuity/orchestration tests, 248/0 profile validation,
+  and M365 structural validation where applicable.
+- Close only issue work whose fresh acceptance evidence is complete.
+- Keep 5916 external-blocked and never infer tenant enablement or
+  hosted activation from local package success.
 
-The final output must include exact SHAs, validation counts, resolved/unresolved findings, live check state, cleanup evidence, rollback state, and a self-contained next-continuation prompt.
+Checkpoint issue creation:
+- Search before creation for an exact marker in issue title/body.
+- Idempotently create:
+  checkpoint:T00-B01-B10, T01, T02, T03, T04, T05, T06, T07, T08.
+- Attach G01-G40 to the appropriate T-family issue rather than creating
+  standalone gaps.
+- Link each issue to #5858 and relevant existing lane issue.
+- Include current SHA, completed evidence, remaining criteria, owner,
+  blocker, falsification condition, validation commands, bounded PR,
+  rollback state, labels, and stop condition.
+
+Implementation and validation:
+- Use short-lived copilot/ branches and bounded sub-PRs.
+- Parallelize independent read-only lanes; serialize implementation writes.
+- Use the Rubber-Duck Reconciler and GitHub PR Adversarial Reviewer.
+- Run focused tests, formatting, lint, type, YAML, security, diff,
+  closeout, exact-SHA review, and merge-gate checks.
+- Re-run no cached/current-SHA evidence as fresh proof.
+- Seal canonical PR closeout events and compatibility views.
+- Stop after three unsuccessful retries and publish the exact blocker,
+  attempted commands, residual owner, and next authorized action.
+
+Final output:
+- exact SHAs and branch alignment
+- issue operation table
+- PR/commit table
+- validation counts and limitations
+- unresolved owners and blockers
+- rollback and cleanup evidence
+- one self-contained continuation prompt
+
+Final preference question:
+Do you prefer future sessions to use issue-led staging, direct 0D/main
+alignment, or a stricter current-SHA PR-review gate?
 ```
