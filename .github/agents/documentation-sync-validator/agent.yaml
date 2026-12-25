@@ -81,7 +81,12 @@ runs:
       OUTPUT_FORMAT: ${{ inputs.output-format }}
       FAIL_ON_ISSUES: ${{ inputs.fail-on-issues }}
     run: |
-      PYTHONPATH="${GITHUB_ACTION_PATH}/src:$PYTHONPATH"       python -m agent validate "$DOCS_PATH"         --code-dir "$CODE_PATH"         --output-format "$OUTPUT_FORMAT"         > "validation_report.${OUTPUT_FORMAT}"
+      PYTHONPATH="${GITHUB_ACTION_PATH}/src:${PYTHONPATH}" \
+        python -m agent validate \
+        "$DOCS_PATH" \
+        --code-dir "$CODE_PATH" \
+        --output-format "$OUTPUT_FORMAT" \
+        > "validation_report.${OUTPUT_FORMAT}"
 
       if [ "$OUTPUT_FORMAT" = "json" ]; then
         ISSUES=$(jq 'length' validation_report.json)

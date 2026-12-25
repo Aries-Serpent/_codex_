@@ -104,7 +104,12 @@ runs:
       cd "$GITHUB_WORKSPACE/.github/agents/test-coverage-enforcer"
 
       if [ "$CHECK_COVERAGE" = "true" ]; then
-        python -m src.agent enforce           --path "$SOURCE_PATH"           --threshold "$THRESHOLD"           --format "$OUTPUT_FORMAT"           --output "$OUTPUT_FILE" > enforcement_output.txt
+        python -m src.agent enforce \
+          --path "$SOURCE_PATH" \
+          --threshold "$THRESHOLD" \
+          --format "$OUTPUT_FORMAT" \
+          --output "$OUTPUT_FILE" \
+          > enforcement_output.txt
 
         COVERAGE=$(grep -oP 'Current coverage: \K[\d.]+' enforcement_output.txt || echo "0")
         PASSED=$(grep -q "PASSED" enforcement_output.txt && echo "true" || echo "false")

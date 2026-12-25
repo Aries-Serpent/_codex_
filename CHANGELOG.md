@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed (Phase 5 profile and evidence gates — PR #5969)
+- Normalized 12 local agent specifications and unified two profile definitions under the agent registry.
+- Added holdout gate coverage and runtime-packet fail-close behavior for local evidence composition.
+- Strict agent validation passes with 248 compliant and 0 non-compliant profiles.
+
 ### Fixed (main promotion — PR #5967)
 - Promoted merged PR5966 integration commit `1314c8eb625029dda0c55724003a9092711a4fbb` from `0D_base_` toward `main` with exact-SHA closeout and AI-review evidence.
 
