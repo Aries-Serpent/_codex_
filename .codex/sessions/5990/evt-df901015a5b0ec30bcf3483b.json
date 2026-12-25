@@ -1,0 +1,22 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "unknown",
+  "branch": "0D_base_",
+  "event_id": "evt-df901015a5b0ec30bcf3483b",
+  "head_sha": "11167c3b2ec7bb57dab1eb1d4069f2200d70d4e0",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_changelog": false
+  },
+  "outcome": "completed",
+  "pr_number": 5990,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "",
+  "summary": "Changelog closeout evidence for PR #5990 at SHA 11167c3b2ec7bb57dab1eb1d4069f2200d70d4e0.",
+  "timestamp": "2026-12-25T08:09:40Z",
+  "validation": {
+    "compatibility_view": true,
+    "req5": true
+  }
+}

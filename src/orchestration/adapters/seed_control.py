@@ -97,11 +97,12 @@ class SeedControlSystem:
             # Set PyTorch seeds if available
             if HAS_TORCH:
                 torch.manual_seed(seed)
-                torch.cuda.manual_seed(seed)
-                torch.cuda.manual_seed_all(seed)
-                # Disable benchmark to ensure reproducibility
-                torch.backends.cudnn.deterministic = True
-                torch.backends.cudnn.benchmark = False
+                if torch.cuda.is_available():
+                    torch.cuda.manual_seed(seed)
+                    torch.cuda.manual_seed_all(seed)
+                    # Disable benchmark to ensure reproducibility
+                    torch.backends.cudnn.deterministic = True
+                    torch.backends.cudnn.benchmark = False
 
         except Exception as e:
             raise SeedControlError(f"Failed to set seed: {e}")
