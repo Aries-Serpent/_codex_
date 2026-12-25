@@ -14,3 +14,5 @@
 - PR #5968 — `6fb7d7546841e1bba5f98125593d2f3f2791e250` — Accountability closeout evidence for PR #5968 at SHA 6fb7d7546841e1bba5f98125593d2f3f2791e250. Run: N/A. (evt-3a95ab216d21f994d1dd4abc)
 - PR #5968 — `6fb7d7546841e1bba5f98125593d2f3f2791e250` — PDA closeout evidence for 2026-12-25, PR #5968, SHA 6fb7d7546841e1bba5f98125593d2f3f2791e250. Run: N/A. (evt-7f391658ae2c6d16c8e5eb6b)
 - PR #5968 — `6fb7d7546841e1bba5f98125593d2f3f2791e250` — Changelog closeout evidence for PR #5968 at SHA 6fb7d7546841e1bba5f98125593d2f3f2791e250. (evt-e8e30a27d90591621c22e0f2)
+- PR #5968 — `45cfc3684238c15167e3aed25b659f63235a0af2` — Finalize PR 5968 phase 5 profile and evidence gate implementation (evt-bc904807774a794ea83a33fb)
+- PR #5968 — `45cfc3684238c15167e3aed25b659f63235a0af2` — PR 5968 implementation and closeout evidence finalized on exact head (evt-7db85c1495de213529846aec)

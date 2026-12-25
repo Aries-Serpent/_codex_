@@ -121,3 +121,23 @@ Generated from `.codex/sessions/` immutable events.
 - Timestamp: `2026-12-25T01:53:04Z`
 - Outcome: `completed`
 - Summary: Changelog closeout evidence for PR #5968 at SHA 6fb7d7546841e1bba5f98125593d2f3f2791e250.
+
+## finalize — evt-bc904807774a794ea83a33fb
+- Repository: `Aries-Serpent/_codex_`
+- PR: #5968
+- Branch: `0D_base_`
+- Base SHA: `unknown`
+- Head SHA: `45cfc3684238c15167e3aed25b659f63235a0af2`
+- Timestamp: `2026-12-25T01:56:25Z`
+- Outcome: `implementation_verified_with_hosted_gates_pending`
+- Summary: Finalize PR 5968 phase 5 profile and evidence gate implementation
+
+## closeout — evt-7db85c1495de213529846aec
+- Repository: `Aries-Serpent/_codex_`
+- PR: #5968
+- Branch: `fix/phase5-agent-profile-validation-20261225`
+- Base SHA: `9a690c5fb27473c89e45c9185bb0c8c9d9be360f`
+- Head SHA: `45cfc3684238c15167e3aed25b659f63235a0af2`
+- Timestamp: `2026-12-25T01:58:41Z`
+- Outcome: `completed`
+- Summary: PR 5968 implementation and closeout evidence finalized on exact head
