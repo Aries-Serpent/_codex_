@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed (CLI training config handoff — PR #5993)
+- 2026-12-27: Preserved mapping and attribute access across train/resume config handoff, resolving the bounded Phase 5B CLI failure group [direct-execution].
+- Retained the generated manifest and baseline refresh at `674338b2bb` in the exact PR ancestry.
+
 ### Fixed (main promotion — PR #5992)
 - 2026-12-27: Promoted PR #5991 urgent auto-fix reconciliation from `0D_base_` toward `main` with exact-SHA checks and canonical closeout evidence [direct-execution].
 
