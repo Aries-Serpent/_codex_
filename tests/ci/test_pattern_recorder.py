@@ -53,6 +53,55 @@ hook = _load("scripts/hooks/pre_commit_pattern_check.py")
 pr = _load("scripts/ci/pattern_recorder.py")
 
 
+class TestUrgentAutoFixQuickWins:
+    def test_pattern_25_targets_active_accountability_report(self, tmp_path, monkeypatch):
+        mod = _load_auto_fix()
+        repo_root = tmp_path / "repo"
+        (repo_root / ".git").mkdir(parents=True)
+        fixer = mod.CommonIssueFixer(repo_root, check_only=True)
+        active_path = "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md"
+        monkeypatch.setattr(mod, "_resolve_acct_diff_base", lambda *_args, **_kwargs: "HEAD~1")
+        monkeypatch.setattr(
+            mod.subprocess,
+            "run",
+            lambda *args, **kwargs: subprocess.CompletedProcess(
+                args=args[0], returncode=0, stdout=f"{active_path}\n", stderr=""
+            ),
+        )
+
+        assert fixer.fix_last_commit_accountability() == []
+
+    def test_pattern_25_appends_to_active_accountability_report(self, tmp_path):
+        mod = _load_auto_fix()
+        active_report = tmp_path / "docs" / "accountability" / "AGENT_ACCOUNTABILITY_REPORT.md"
+        active_report.parent.mkdir(parents=True)
+        active_report.write_text("# Accountability\n", encoding="utf-8")
+
+        assert mod.CommonIssueFixer(tmp_path)._append_minimal_accountability_entry()
+        assert "[auto-generated]" in active_report.read_text(encoding="utf-8")
+
+    def test_pattern_34_ignores_venv_agent(self, tmp_path):
+        mod = _load_auto_fix()
+        generated_file = tmp_path / ".venv_agent" / "package.py"
+        source_file = tmp_path / "src" / "module.py"
+        generated_file.parent.mkdir(parents=True)
+        source_file.parent.mkdir(parents=True)
+        generated_file.write_bytes(b"generated")
+        source_file.write_bytes(b"source")
+
+        fixer = mod.CommonIssueFixer(tmp_path, check_only=True)
+        files = list(fixer._iter_pattern_34_python_files())
+
+        assert generated_file not in files
+        assert source_file in files
+
+    def test_sync_targets_active_accountability_report(self):
+        sync = _load("scripts/ci/sync_tracked_files.py")
+        assert sync.ACCOUNTABILITY_PATH == (
+            _ROOT / "docs" / "accountability" / "AGENT_ACCOUNTABILITY_REPORT.md"
+        )
+
+
 class TestPattern30MergeReadiness:
     def test_pattern_30_uses_noarg_scorecard(self, tmp_path):
         mod = _load_auto_fix()
