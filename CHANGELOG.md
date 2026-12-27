@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (main promotion — PR #5992)
+- 2026-12-27: Promoted PR #5991 urgent auto-fix reconciliation from `0D_base_` toward `main` with exact-SHA checks and canonical closeout evidence [direct-execution].
+
 ### Fixed (urgent auto-fix scorecard — PR #5991)
 - 2026-12-27: Corrected Pattern 25 to target the active accountability report and excluded `.venv_agent` from Pattern 34 EOF scans.
 - Added focused regressions and refreshed same-day accountability/PDA closeout evidence [direct-execution].
