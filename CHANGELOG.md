@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (High Priority promotion reconciliation — PR #6006)
+- 2026-12-27: Promoted the reconciled 0D integration head to main-promotion review, preserving monitored failure evidence and verified closeout contracts [direct-execution].
+
 ### Fixed (publishing truth and provenance scope — PR #6005)
 - 2026-12-27: Aligned the publishing guide with active token mode, attestation-only OIDC, external Trusted Publisher migration, and same-run bundle limits [direct-execution].
 
