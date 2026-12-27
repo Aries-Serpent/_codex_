@@ -275,16 +275,54 @@ class ActionProposer:
         }
 
 
+def run_monitoring_cycle(
+    sensor: Any,
+    proposer: ActionProposer,
+    validator: Any,
+    *,
+    dry_run: bool = True,
+) -> dict[str, Any]:
+    """Run one sensor-to-receipt monitoring cycle with an injected validator."""
+    failures = sensor.get_active_failures()
+    actions = proposer.propose_actions(failures)
+    outcomes = [proposer.execute_action(action, dry_run=dry_run) for action in actions]
+    validations: list[dict[str, Any]] = []
+    trends: dict[str, dict[str, Any]] = {}
+
+    for action, outcome in zip(actions, outcomes):
+        if not isinstance(outcome.get("receipt"), dict):
+            continue
+        validation = validator.validate_action_outcome(action, outcome)
+        validations.append(validation)
+        trend_key = f"{action.get('workflow')}:{action.get('action_type')}"
+        trends[trend_key] = validator.get_trend(action.get("action_type"), action.get("workflow"))
+
+    return {
+        "system_health": sensor.get_system_health(),
+        "failures": failures,
+        "actions": actions,
+        "outcomes": outcomes,
+        "validations": validations,
+        "trends": trends,
+    }
+
+
 def main():
     """CLI interface for action proposer."""
     import argparse
 
+    from scripts.cognitive.self_healing_validation import SelfHealingValidator
     from scripts.cognitive.sensors.monitoring_sensor import MonitoringSensor
 
     parser = argparse.ArgumentParser(description="Monitoring Actions for Cognitive Brain")
     parser.add_argument("--propose", action="store_true", help="Propose actions for failures")
     parser.add_argument("--execute", action="store_true", help="Execute proposed actions")
-    parser.add_argument("--dry-run", action="store_true", default=True, help="Simulate execution")
+    parser.add_argument(
+        "--dry-run",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Simulate execution",
+    )
     args = parser.parse_args()
 
     sensor = MonitoringSensor()
@@ -301,9 +339,13 @@ def main():
     if args.propose:
         print(json.dumps(actions, indent=2))
     elif args.execute:
-        for action in actions:
-            result = proposer.execute_action(action, dry_run=args.dry_run)
-            print(json.dumps(result, indent=2))
+        report = run_monitoring_cycle(
+            sensor,
+            proposer,
+            SelfHealingValidator(),
+            dry_run=args.dry_run,
+        )
+        print(json.dumps(report, indent=2))
     else:
         print(f"Proposed {len(actions)} actions for {len(failures)} failures")
         for action in actions:

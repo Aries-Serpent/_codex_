@@ -1,0 +1,23 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "unknown",
+  "branch": "0D_base_",
+  "event_id": "evt-2b5d24243c15faa23d95c495",
+  "head_sha": "9f7b5db191731de42724d09fc7575853f920a5da",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_accountability": false,
+    "append_changelog": false
+  },
+  "outcome": "completed",
+  "pr_number": 6004,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "",
+  "summary": "Accountability closeout evidence for PR #6004 at SHA 9f7b5db191731de42724d09fc7575853f920a5da. Run: N/A.",
+  "timestamp": "2026-12-27T12:26:35Z",
+  "validation": {
+    "compatibility_view": true,
+    "req4": true
+  }
+}

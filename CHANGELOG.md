@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (receipt-verified monitoring cycle — PR #6004)
+- 2026-12-27: Normalized artifact-monitor state, wired maintained action validation, and persisted verified healing trends through one fail-closed cycle [direct-execution].
+
 ### Fixed (operation-bound authority — PR #6003)
 - 2026-12-27: Required explicit tool allowlists and verified operation-specific session receipts before mutation routes execute [direct-execution].
 

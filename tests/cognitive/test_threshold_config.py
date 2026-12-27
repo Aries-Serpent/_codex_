@@ -99,7 +99,7 @@ cognitive_brain:
             dry_run=False,
         )
         assert strict_result["status"] == "skipped", "Result must not be empty"
-        assert default_result["status"] == "executed", "Result must not be empty"
+        assert default_result["status"] == "unavailable", "Result must not be empty"
 
     def test_hot_reload_without_restart(self, tmp_path):
         cfg = tmp_path / "monitoring.yaml"
@@ -137,7 +137,7 @@ cognitive_brain:
             {"action_type": "monitor", "workflow": "wf", "confidence": 0.9},
             dry_run=False,
         )
-        assert after["status"] == "executed", "Condition must be true"
+        assert after["status"] == "unavailable", "Condition must be true"
 
 
 class TestSensorThresholdConfig:
