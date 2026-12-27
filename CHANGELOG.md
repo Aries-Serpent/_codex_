@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Security (sqlparse advisory — PR #5999)
+- 2026-12-27: Updated the exact `uv.lock` resolution from `sqlparse 0.6.0` to `0.6.1`, removing `GHSA-xmww-55xg-h3vc` [direct-execution].
+
 ### Fixed (monitor action receipt policy — PR #5998)
 - 2026-12-27: Made unavailable monitor state fail closed, required authorized action receipts, and atomically persisted receipt-verified healing trends [direct-execution].
 
