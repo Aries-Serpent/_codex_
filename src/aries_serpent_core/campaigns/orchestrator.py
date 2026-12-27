@@ -412,12 +412,6 @@ cc: @mbaetiong
             solutions=[json.dumps(learnings, sort_keys=True)],
             diagnosis_steps=list(self.campaign.success_criteria),
         )
-        brain.submit_learning(
-            pattern_id=pattern_id,
-            outcome="success" if learnings["success"] else "failure",
-            context={"campaign_id": self.campaign.campaign_id},
-            resolution_details=json.dumps(learnings, sort_keys=True),
-        )
 
     def _save_execution_record(self) -> None:
         """Save campaign execution record to JSONL log."""
