@@ -17,6 +17,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
+from codex.cognitive_brain.ci_signal_collection import AuthenticatedMetadataReader
 from codex.cognitive_brain.evidence_store import EvidenceIntegrityError, EvidenceStore
 from codex.cognitive_brain.merged_observation import observe_merged_pr
 from codex.cognitive_brain.pattern_calibration import calibrate_pattern
@@ -49,6 +50,8 @@ class RecordedFixtureReader:
     environment discovery, redirects, headers, sockets or network are involved.
     ``source_id`` is a nonsecret fixture identifier, never an authorization claim.
     """
+
+    origin_authenticated = False
 
     def __init__(
         self,
@@ -144,7 +147,7 @@ def compose_post_attempt_handoff(
     patch_hash: str | None = None,
     attempt_id: str | None = None,
     observation_context: Mapping[str, Any] | None = None,
-    reader: RecordedFixtureReader | None = None,
+    reader: RecordedFixtureReader | AuthenticatedMetadataReader | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Join durable identities without executing, consuming, recovering or learning.
@@ -340,8 +343,11 @@ def compose_post_attempt_handoff(
                 )
             ):
                 result["observation"]["reason"] = "persisted attempt-bound merged PR unavailable"
-            elif type(reader) is not RecordedFixtureReader:
-                result["observation"]["reason"] = "no supported bounded live transport"
+            elif reader is None or type(reader) not in (
+                RecordedFixtureReader,
+                AuthenticatedMetadataReader,
+            ):
+                result["observation"]["reason"] = "no supported bounded metadata transport"
             elif (
                 reader.repo != context["repo"]
                 or reader.evidence_origin != context["evidence_origin"]
@@ -356,8 +362,10 @@ def compose_post_attempt_handoff(
                             raise EvidenceIntegrityError("mismatched observed merge timestamp")
                 result["observation"] = observation.to_dict()
                 result["observation"]["source_id"] = reader.source_id
-                result["observation"]["origin_authenticated"] = False
-                result["observation"]["fresh_live_evidence"] = False
+                result["observation"]["origin_authenticated"] = reader.origin_authenticated
+                live = observation.availability == "measured" and reader.evidence_origin == "live"
+                result["observation"]["fresh_live_evidence"] = live
+                result["integration_authorized"] = live and reader.origin_authenticated
         if result["observation"]["availability"] != "measured":
             result["reasons"].append(result["observation"]["reason"])
         final_digest = EvidenceStore(store.path)._journal_sha256

@@ -237,6 +237,40 @@ def test_public_transport_rejects_non_metadata_paths(path):
         public_actions_reader(path)
 
 
+def test_authenticated_transport_is_bounded_and_path_scoped(monkeypatch):
+    from codex.cognitive_brain import ci_signal_collection as collection
+
+    reader = collection.AuthenticatedMetadataReader(
+        repo=REPO,
+        token="fixture-token",
+        actor="cognitive-brain[bot]",
+        credential_source="CODEX_MASTER_KEY",
+    )
+    seen = []
+
+    def bounded(path, output, worker, timeout):
+        seen.append((path, output, worker, timeout))
+        return 200, {"id": 42}
+
+    monkeypatch.setattr(collection, "_bounded_metadata_read", bounded)
+    assert reader(f"/repos/{REPO}/pulls/12") == (200, {"id": 42})
+    assert reader.repo == REPO
+    assert reader.evidence_origin == "live"
+    assert reader.origin_authenticated is True
+    assert reader.source_id == "github:cognitive-brain[bot]:CODEX_MASTER_KEY"
+    assert seen[0][0] == f"/repos/{REPO}/pulls/12"
+    assert seen[0][2][2] == "fixture-token"
+    with pytest.raises(ValueError):
+        reader(f"/repos/{REPO}/issues/12")
+    with pytest.raises(ValueError):
+        collection.AuthenticatedMetadataReader(
+            repo=REPO,
+            token="fixture-token\nforged-header",
+            actor="cognitive-brain[bot]",
+            credential_source="CODEX_MASTER_KEY",
+        )
+
+
 def test_transport_no_auth_redirects_or_ambient_config(monkeypatch, tmp_path):
     import requests
 

@@ -46,6 +46,7 @@ from codex.cognitive_brain.improvement_pipeline import (
 )
 from codex.cognitive_brain.isolated_execution import IsolatedExecutor
 from codex.cognitive_brain.post_attempt_handoff import (
+    AuthenticatedMetadataReader,
     RecordedFixtureReader,
 )
 from codex.cognitive_brain.post_attempt_handoff import (
@@ -477,7 +478,7 @@ def compose_post_attempt_handoff(
     patch_hash: str | None = None,
     attempt_id: str | None = None,
     observation_context: Mapping[str, Any] | None = None,
-    reader: RecordedFixtureReader | None = None,
+    reader: RecordedFixtureReader | AuthenticatedMetadataReader | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Explicit post-attempt diagnostics; never part of local preparation.
