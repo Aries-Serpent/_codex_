@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (operation-bound authority — PR #6003)
+- 2026-12-27: Required explicit tool allowlists and verified operation-specific session receipts before mutation routes execute [direct-execution].
+
 ### Fixed (durable session receipts — PR #6002)
 - 2026-12-27: Added receipt-aware idempotent session-pattern writes, conflict rejection, and legacy SQLite migration across maintained adapters [direct-execution].
 
