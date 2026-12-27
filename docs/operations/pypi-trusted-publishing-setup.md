@@ -1,17 +1,34 @@
-# PyPI Trusted Publishing Setup for GitHub Actions
+# PyPI Publishing and Trusted Publisher Setup for GitHub Actions
 
-**Version**: v0.4.0
-**Last Updated:** 2026-09-12
+**Version**: v0.5.0
+**Last Updated:** 2026-12-27
 
 > **Generated:** 2026-02-10T08:00:00Z | **Author:** mbaetiong
 > **Type:** Operations Guide
-> **Status:** Complete Setup Documentation
+> **Status:** Current workflow documented; Trusted Publisher activation remains external
 
 ---
 
 ## Overview
 
-This guide provides **end-to-end, click-by-click instructions** for configuring PyPI Trusted Publishing (OIDC) to allow GitHub Actions workflows to publish Python packages without API tokens.
+This guide records the active publishing path and the separate future migration to PyPI Trusted Publishing (OIDC). Repository workflow/tests are the source of truth; a Trusted Publisher entry or OIDC exchange is not inferred from local files.
+
+## Current Publish Mode (Active)
+
+The active `.github/workflows/pypi-publish.yml` publishes with token-based API secrets:
+
+- TestPyPI: `TEST_PYPI_API_TOKEN`
+- PyPI: `PYPI_TOKEN`
+
+Publish jobs use `contents: read`, do not request `id-token: write`, and pass the applicable secret to `pypa/gh-action-pypi-publish`. The separate attestation job requests `id-token: write` and emits GitHub build attestations; that permission proves neither publish authentication nor a configured PyPI Trusted Publisher.
+
+## Same-Run Artifact Binding
+
+A publication downloads the artifact set built, validated, and attested in the same workflow run, verifies `SHA256SUMS`, and uploads those exact retained bytes. This is same-run artifact integrity. It is **not a TestPyPI-to-PyPI promotion**: `publish-pypi` depends on validation, not on `publish-testpypi`, and a later PyPI dispatch rebuilds artifacts. Any cross-index promotion must independently compare the prior TestPyPI bundle identity with the new PyPI bundle.
+
+## Trusted Publisher Migration (Inactive)
+
+The steps below describe a future owner-controlled migration. Hosted publisher registration, environment protection, and a successful OIDC exchange must be captured from PyPI/TestPyPI and GitHub before treating Trusted Publishing as active.
 
 ### Current multi-distribution workflow
 
@@ -27,19 +44,23 @@ versioned distribution:
 | `codex-ml-lora` | `packages/lora` | `codex_lora` |
 | `codex-ml-telemetry` | `packages/telemetry` | `codex_ml_telemetry` |
 
-Each PyPI and TestPyPI project must register the same trusted-publisher identity:
-owner `Aries-Serpent`, repository `_codex_`, workflow `pypi-publish.yml`, and the
-matching `pypi` or `testpypi` GitHub environment. A manual dispatch can publish one
+For a future Trusted Publisher migration, each PyPI and TestPyPI project must register
+the same publisher identity: owner `Aries-Serpent`, repository `_codex_`, workflow
+`pypi-publish.yml`, and the matching `pypi` or `testpypi` GitHub environment. A manual
+dispatch can currently publish one
 distribution or all distributions. Release tags select one distribution and must match
 the built package version exactly: `vX.Y.Z` publishes `codex-ml`, while
 `<distribution>-vX.Y.Z` publishes the named standalone distribution.
 
-The publish jobs request `id-token: write`, generate attestations, and do not accept API
-token passwords. Project creation remains a one-time owner operation because an OIDC
-identity cannot create a new PyPI project. Before upload, the workflow validates that
-each artifact bundle contains exactly one wheel and one source distribution, checks for
-duplicate wheel paths, installs the built wheel in an isolated virtual environment, and
-verifies GitHub build provenance with `gh attestation verify`.
+The attestation job, not the publish jobs, requests `id-token: write` and generates
+build provenance. Both publish jobs currently pass repository API-token secrets. Before
+upload, the workflow validates that each artifact bundle contains exactly one wheel and
+one source distribution, checks exact checksums and duplicate wheel paths, installs the
+retained artifacts in isolated virtual environments, and verifies GitHub build
+provenance with `gh attestation verify`.
+
+Project creation remains a one-time owner operation; neither the current token path nor
+a future OIDC identity can create a new PyPI project without an initial owner upload.
 
 ### Context
 
@@ -167,7 +188,7 @@ Checking dist/codex_ml-0.0.0.tar.gz: PASSED
  ```
  Uploading distributions to https://upload.pypi.org/legacy/
  Uploading codex_ml-0.0.0-py3-none-any.whl
- 100% 
+ 100%
 
  View at:
  https://pypi.org/project/codex-ml/0.0.0/
@@ -201,11 +222,15 @@ Checking dist/codex_ml-0.0.0.tar.gz: PASSED
 
 ---
 
-## Phase 2: Configure Trusted Publishing
+## Phase 2: Configure Trusted Publishing (Future Migration)
+
+This phase is inactive until the owner separately verifies publisher registration and
+changes the publish jobs from token authentication to OIDC. Do not mark it complete from
+repository files alone.
 
 ### Step 4: Add GitHub Actions as Trusted Publisher
 
-**Objective:** Allow GitHub Actions workflows to publish without API tokens.
+**Objective:** Prepare the external PyPI/TestPyPI identity for a later OIDC migration.
 
 **Actions:**
 
@@ -257,46 +282,38 @@ Checking dist/codex_ml-0.0.0.tar.gz: PASSED
 
 ---
 
-### Step 5: Verify Workflow Permissions
+### Step 5: Verify the Active Mode and Plan the OIDC Change
 
-**Objective:** Ensure GitHub Actions workflow has correct OIDC permissions.
+**Objective:** Distinguish attestation OIDC from publish OIDC and prevent accidental
+claims that token publication is already Trusted Publishing.
 
 **Actions:**
 
-1. **Open workflow file:**
- ```bash
- cat .github/workflows/pypi-publish.yml
- ```
+1. **Verify the active publish jobs:**
+   - `publish-testpypi` and `publish-pypi` have `contents: read` only.
+   - They pass `password: ${{ secrets.TEST_PYPI_API_TOKEN }}` or
+     `password: ${{ secrets.PYPI_TOKEN }}` to the publish action.
+   - The `attest` job alone has `id-token: write` and `attestations: write`.
 
-2. **Verify permissions block exists (lines 17-19):**
- ```yaml
- permissions:
- contents: read
- id-token: write # Required for OIDC trusted publishing
- ```
-
-3. **Verify publish job uses correct action (lines 91-94):**
- ```yaml
- - name: Publish to PyPI
- uses: pypa/gh-action-pypi-publish@release/v1
- with:
- skip-existing: false
- ```
-
- **Critical:** Do NOT include `password` or `repository-url` parameters when using OIDC.
+2. **Prepare, but do not infer, the future OIDC change:**
+   - Add `id-token: write` to each publish job only after the matching external
+     Trusted Publisher exists.
+   - Remove the corresponding `password` input only as part of that reviewed migration.
+   - Test the hosted OIDC exchange before removing token access.
 
 **Validation:**
-- [ ] `id-token: write` permission present
-- [ ] No `password:` or API token in workflow
-- [ ] Action version is `@release/v1` or newer
+- [ ] Active workflow mode is recorded as token-based.
+- [ ] Trusted Publisher registration is not inferred from the repository.
+- [ ] Future `id-token: write`, password removal, and hosted OIDC validation are tracked as one reviewed migration.
 
 ---
 
 ## Phase 3: Testing & Verification
 
-### Step 6: Test Trusted Publishing with Workflow Dispatch
+### Step 6: Test the Configured Publishing Mode with Workflow Dispatch
 
-**Objective:** Verify end-to-end publishing works before production release.
+**Objective:** Verify the active token path and, after an approved migration, the future
+OIDC path without conflating the two.
 
 **Actions:**
 
@@ -320,24 +337,30 @@ Checking dist/codex_ml-0.0.0.tar.gz: PASSED
  - Expand each step to view logs
  - Wait for completion (~2-3 minutes)
 
-**Expected Workflow Logs:**
+**Expected Active Token-Mode Logs:**
 
 ```
  Build Distribution
- Build package
- Validate release artifacts
- Check distribution
- Install built wheel in isolated virtualenv
- Attest release artifacts
+ Validate retained artifacts and checksums
+ Install wheel and sdist in isolated environments
+ Generate GitHub build provenance
  Verify build provenance
-
- Publish to PyPI
-Requesting OIDC token from GitHub # pragma: allowlist secret
- Token received # pragma: allowlist secret
-Uploading distributions to https://upload.pypi.org/legacy/
-Uploading codex_ml-0.0.0-py3-none-any.whl
- Successfully uploaded codex_ml-0.0.0-py3-none-any.whl
+ Verify exact validated artifact checksums
+ Publish to TestPyPI or PyPI
+ Uploading distributions to the selected index
 ```
+
+The current log must not contain an OIDC exchange for the publish jobs. An OIDC token
+log becomes expected only after a separate Trusted Publisher migration is reviewed and
+deployed.
+
+**Same-Bundle Validation:**
+
+- The publish job must consume the build artifact from that workflow run and pass the
+  retained checksum check before upload.
+- The TestPyPI and PyPI jobs are separate dispatch branches. A later PyPI dispatch is
+  not a TestPyPI-to-PyPI promotion and rebuilds unless a future workflow explicitly
+  accepts a retained prior-run bundle with a verified identity/digest record.
 
 **Validation:**
 ```bash
@@ -400,9 +423,10 @@ curl -s https://pypi.org/pypi/codex-ml/json | jq '.info.version'
 
 ## Phase 4: Security & Maintenance
 
-### Step 8: Revoke Temporary API Token
+### Step 8: Separate One-Time Upload Tokens from Active Publish Secrets
 
-**Objective:** Remove the temporary token used for initial upload.
+**Objective:** Revoke only temporary project-creation credentials; keep active publish
+secrets available until a validated OIDC migration is complete.
 
 **Actions:**
 
@@ -418,8 +442,11 @@ curl -s https://pypi.org/pypi/codex-ml/json | jq '.info.version'
 4. **Confirm deletion:** Click **"Remove token"** in confirmation dialog
 
 **Validation:**
-- [ ] Token no longer appears in token list
-- [ ] Workflow still passes (uses OIDC, not token)
+- [ ] Initial-upload token no longer appears in the token list.
+- [ ] The workflow still documents and supplies its active `PYPI_TOKEN` or
+  `TEST_PYPI_API_TOKEN` until a hosted OIDC exchange has been proven.
+- [ ] Active publish secrets are never removed solely because a local Trusted Publisher
+guide or environment file exists.
 
 ---
 
@@ -431,16 +458,18 @@ curl -s https://pypi.org/pypi/codex-ml/json | jq '.info.version'
 
 - **Project:** codex-ml
 - **Standalone Projects:** codex-cognitive-sdk, codex-contracts, codex-ml-evaluation, codex-ml-lora, codex-ml-telemetry
-- **Publisher:** GitHub Actions
 - **Workflow:** `.github/workflows/pypi-publish.yml`
-- **Environment:** `pypi`
-- **Configured:** 2026-02-10
-- **Configured By:** mbaetiong
+- **Active authentication:** `PYPI_TOKEN` / `TEST_PYPI_API_TOKEN`
+- **Attestation identity:** GitHub Actions `id-token: write` in the `attest` job only
+- **Trusted Publisher status:** not established by repository evidence; verify the external PyPI/TestPyPI publisher and matching GitHub environment
+- **Same-bundle scope:** retained artifacts within one workflow run; no cross-run TestPyPI-to-PyPI promotion
+- **Owner:** @mbaetiong
 
 **Publishing Process:**
 
-1. **Manual:** Trigger via workflow_dispatch
-2. **Automatic:** On GitHub release publication
+1. **Manual:** Trigger via workflow_dispatch for `testpypi` or a release-tagged `pypi` run.
+2. **Automatic:** Publish to PyPI on GitHub release publication after tag and provenance checks.
+3. **Verification:** Validate the published wheel digest against the retained wheel; do not infer the sdist was promoted or byte-verified by index lookup.
 
 **Troubleshooting:**
 
@@ -448,13 +477,13 @@ curl -s https://pypi.org/pypi/codex-ml/json | jq '.info.version'
  - **Cause:** Project doesn't exist on PyPI
  - **Fix:** Follow Phase 1 of setup guide
 
-- **Error:** "Trusted publishing exchange failure"
- - **Cause:** Workflow/environment mismatch
- - **Fix:** Verify environment name matches PyPI config
+- **Error:** upload authentication failed in the active workflow
+  - **Cause:** Missing, expired, or insufficient `PYPI_TOKEN` / `TEST_PYPI_API_TOKEN`.
+  - **Fix:** Rotate the applicable secret through the protected owner process; do not claim an OIDC failure unless the publish job is actually configured for Trusted Publishing.
 
-- **Error:** "Audience claim did not match"
- - **Cause:** Repository or workflow name mismatch
- - **Fix:** Verify exact match (case-sensitive) in PyPI trusted publisher settings
+- **Future OIDC error:** "Trusted publishing exchange failure" or audience mismatch
+  - **Cause:** External publisher, workflow, or environment mismatch.
+  - **Fix:** Verify exact case-sensitive PyPI/TestPyPI publisher values and a successful hosted exchange before removing token inputs.
 
 ---
 
@@ -563,17 +592,24 @@ publishing.
 
 ## Success Criteria
 
-**Definition of Done:**
-- [x] PyPI project `codex-ml` created
-- [x] GitHub Actions added as trusted publisher
-- [x] Workflow successfully publishes to PyPI using OIDC
-- [x] Package installable from PyPI
-- [x] Temporary API token revoked
-- [x] Configuration documented
-- [x] No API tokens stored in repository
-- [x] Security: OIDC-only authentication
-- [x] Release tag matches the published artifact version
-- [x] Wheel and sdist provenance verified before upload
+**Current workflow evidence:**
+- [x] Active TestPyPI/PyPI publish jobs are documented as token-based.
+- [x] Retained wheel/sdist checksums and build identity are verified before upload.
+- [x] Release tag matches the selected artifact version.
+- [x] Wheel and sdist provenance are verified before upload.
+- [ ] A real publication and exact installed-artifact verification are captured for the intended environment.
+
+**Future Trusted Publisher migration evidence:**
+- [ ] External PyPI/TestPyPI publisher registration is owner-verified for every project.
+- [ ] Matching protected GitHub environments are owner-verified.
+- [ ] Publish jobs receive `id-token: write` and remove token password inputs in a reviewed change.
+- [ ] A hosted OIDC exchange succeeds and records the same retained bundle identity.
+
+**Same-bundle promotion evidence:**
+- [x] Same-run build, validation, and publish download the same retained artifact names and checksums.
+- [ ] A separate TestPyPI-to-PyPI promotion path exists and compares the original bundle digests.
+
+Until the future checks are complete, the repository must not claim OIDC-only publishing or automatic cross-index promotion.
 
 ---
 
@@ -659,14 +695,18 @@ Trusted publishing exchange failure: workflow not found
 
 ## Related Workflows
 
-**TestPyPI Setup (Optional):**
+**TestPyPI Setup (Active Token Path or Future OIDC):**
 
 If you want to test on TestPyPI first:
 
-1. **Create TestPyPI account:** https://test.pypi.org/account/register/
-2. **Repeat Phase 1-2** on TestPyPI
-3. **Add trusted publisher** with `environment: testpypi`
-4. **Trigger workflow** with "testpypi" environment selected
+1. **Create a TestPyPI account:** https://test.pypi.org/account/register/
+2. For current publishing, configure the `TEST_PYPI_API_TOKEN` secret through the
+   protected owner process.
+3. For a future OIDC migration, repeat the external publisher setup with
+   `environment: testpypi` and verify the hosted exchange before removing the token.
+4. Trigger the workflow with the `testpypi` environment selected.
+5. Do not treat a successful TestPyPI upload as a retained bundle ready for automatic
+   PyPI promotion; the current PyPI path is a separate dispatch.
 
 ---
 
@@ -699,15 +739,15 @@ If you want to test on TestPyPI first:
 ---
 
 **Policy Compliance:**
-- Follows `.codex/CODEBASE_AGENCY_POLICY.md`
-- Comprehensive documentation (Phase 4, Step 9)
-- Security-first approach (OIDC, no tokens)
-- Maintenance plan included
-- Troubleshooting guide provided
+- Follows `.codex/CODEBASE_AGENCY_POLICY.md`.
+- Separates local token-mode evidence from hosted Trusted Publisher evidence.
+- Requires protected owner handling for API-token secrets and external OIDC migration.
+- Documents same-run artifact binding without claiming cross-run promotion.
+- Maintenance and troubleshooting guidance are included.
 
 ---
 
-**Status:** Complete Setup Guide
+**Status:** Current publish mode documented; hosted Trusted Publisher activation pending
 **Generated:** 2026-02-10T08:00:00Z
 **Author:** mbaetiong
-**Next Review:** 2026-05-10 (Quarterly)
+**Next Review:** After the next publisher, environment, or publish-workflow change

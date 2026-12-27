@@ -2,6 +2,6 @@
 
 ## [Unreleased]
 
-- PR #6004 — `9f7b5db191731de42724d09fc7575853f920a5da` — PDA closeout evidence for 2026-12-27, PR #6004, SHA 9f7b5db191731de42724d09fc7575853f920a5da. Run: N/A. (evt-16d96376ba99157c5c8f802e)
-- PR #6004 — `9f7b5db191731de42724d09fc7575853f920a5da` — Accountability closeout evidence for PR #6004 at SHA 9f7b5db191731de42724d09fc7575853f920a5da. Run: N/A. (evt-2b5d24243c15faa23d95c495)
-- PR #6004 — `9f7b5db191731de42724d09fc7575853f920a5da` — Changelog closeout evidence for PR #6004 at SHA 9f7b5db191731de42724d09fc7575853f920a5da. (evt-b185d8f48c47852e2f6b65bb)
+- PR #6005 — `587f3975bf042bb7e33945870ec44bac336c51b5` — Changelog closeout evidence for PR #6005 at SHA 587f3975bf042bb7e33945870ec44bac336c51b5. (evt-379b52524819eb95dd7da2d6)
+- PR #6005 — `587f3975bf042bb7e33945870ec44bac336c51b5` — PDA closeout evidence for 2026-12-27, PR #6005, SHA 587f3975bf042bb7e33945870ec44bac336c51b5. Run: N/A. (evt-8ecca0839ab17ec8c89d19d4)
+- PR #6005 — `587f3975bf042bb7e33945870ec44bac336c51b5` — Accountability closeout evidence for PR #6005 at SHA 587f3975bf042bb7e33945870ec44bac336c51b5. Run: N/A. (evt-f17b58830731607eaf4a3de5)
