@@ -24,7 +24,11 @@ except Exception:  # pragma: no cover
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-_FAILURE_CONCLUSIONS = frozenset({"failure", "cancelled", "timed_out"})
+_SUCCESS_CONCLUSIONS = frozenset({"success", "neutral", "skipped"})
+_FAILURE_CONCLUSIONS = frozenset(
+    {"failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"}
+)
+_TERMINAL_CONCLUSIONS = _SUCCESS_CONCLUSIONS | _FAILURE_CONCLUSIONS
 
 
 class MonitoringStateUnavailable(RuntimeError):
@@ -62,7 +66,7 @@ class MonitoringSensor:
             return fallback
         try:
             parsed = float(value)
-        except (TypeError, ValueError):
+        except (OverflowError, TypeError, ValueError):
             return fallback
         if (
             not math.isfinite(parsed)
@@ -180,7 +184,9 @@ class MonitoringSensor:
             state = self._load_state()
             workflows = state.get("workflows", {})
             total = len(workflows)
-            failing = sum(1 for w in workflows.values() if w.get("last_status") != "success")
+            failing = sum(
+                1 for w in workflows.values() if w.get("last_status") in _FAILURE_CONCLUSIONS
+            )
             health_score = (total - failing) / total * 100
 
             return {
@@ -215,7 +221,8 @@ class MonitoringSensor:
                         {
                             "workflow": name,
                             "consecutive_failures": data.get("consecutive_failures", 0),
-                            "failure_rate": data.get("failure_rate", 0),
+                            "failure_rate": self._normalized_failure_rate(data),
+                            "failure_rate_unit": "fraction",
                             "last_failure": data.get("last_failure"),
                             "open_issue": data.get("open_issue_number"),
                             "severity": self._calculate_severity(data),
@@ -293,34 +300,43 @@ class MonitoringSensor:
         if not isinstance(state.get("last_run"), str) or not state["last_run"]:
             raise MonitoringStateUnavailable("monitoring state lacks a last-run marker")
         for workflow in workflows.values():
-            if not isinstance(workflow, dict) or workflow.get("last_status") not in {
-                "success",
-                "failure",
-                "cancelled",
-                "timed_out",
-            }:
+            if (
+                not isinstance(workflow, dict)
+                or workflow.get("last_status") not in _TERMINAL_CONCLUSIONS
+            ):
                 raise MonitoringStateUnavailable("monitoring workflow status is incomplete")
         return state
 
-    def _calculate_severity(self, workflow_data: dict[str, Any]) -> float:
-        """Calculate failure severity (0.0-1.0)."""
-        consecutive = workflow_data.get("consecutive_failures", 0)
+    def _normalized_failure_rate(self, workflow_data: dict[str, Any]) -> float:
+        """Return a canonical 0–1 failure rate from persisted monitor state."""
         raw_failure_rate = workflow_data.get("failure_rate", 0)
         if isinstance(raw_failure_rate, bool):
             raise ValueError("failure rate must be numeric")
         try:
             failure_rate = float(raw_failure_rate)
-        except (TypeError, ValueError) as exc:
+        except (OverflowError, TypeError, ValueError) as exc:
             raise ValueError("failure rate must be numeric") from exc
-        if not math.isfinite(failure_rate) or not 0.0 <= failure_rate <= 100.0:
-            raise ValueError("failure rate must be between zero and one hundred")
         rate_unit = workflow_data.get("failure_rate_unit")
         if rate_unit == "percent":
+            if not math.isfinite(failure_rate) or not 0.0 <= failure_rate <= 100.0:
+                raise ValueError("percentage failure rate must be between zero and one hundred")
             normalized_rate = failure_rate / 100.0
-        elif rate_unit in (None, "fraction"):
+        elif rate_unit == "fraction":
+            if not math.isfinite(failure_rate) or not 0.0 <= failure_rate <= 1.0:
+                raise ValueError("fraction failure rate must be between zero and one")
+            normalized_rate = failure_rate
+        elif rate_unit is None:
+            if not math.isfinite(failure_rate) or not 0.0 <= failure_rate <= 100.0:
+                raise ValueError("failure rate must be between zero and one hundred")
             normalized_rate = failure_rate / 100.0 if failure_rate > 1.0 else failure_rate
         else:
             raise ValueError("failure rate unit is invalid")
+        return normalized_rate
+
+    def _calculate_severity(self, workflow_data: dict[str, Any]) -> float:
+        """Calculate failure severity (0.0-1.0)."""
+        consecutive = workflow_data.get("consecutive_failures", 0)
+        normalized_rate = self._normalized_failure_rate(workflow_data)
         return min((consecutive / 10 * 0.6) + (normalized_rate * 0.4), 1.0)
 
 

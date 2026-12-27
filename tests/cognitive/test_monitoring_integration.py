@@ -329,6 +329,8 @@ def test_artifact_monitor_state_is_consumable_by_cognitive_sensor(monkeypatch, t
     assert failures[0]["workflow"] == "wf_bad.yml"
     assert failures[0]["consecutive_failures"] == 5
     assert failures[0]["severity"] == pytest.approx(0.66)
+    assert failures[0]["failure_rate"] == pytest.approx(0.9)
+    assert failures[0]["failure_rate_unit"] == "fraction"
 
 
 def test_artifact_monitor_counts_terminal_failure_conclusions(monkeypatch):
@@ -358,6 +360,46 @@ def test_artifact_monitor_counts_terminal_failure_conclusions(monkeypatch):
     assert metrics["failure_rate_unit"] == "percent"
     assert metrics["consecutive_failures"] == 3
     assert metrics["total_failures"] == 3
+
+
+@pytest.mark.parametrize(
+    "latest_conclusion",
+    ["success", "neutral", "skipped", "action_required", "startup_failure", "stale"],
+)
+def test_artifact_monitor_preserves_latest_terminal_outcome(
+    monkeypatch, tmp_path, latest_conclusion
+):
+    github_module = types.ModuleType("github")
+    github_module.Github = object
+    github_module.GithubException = Exception
+    workflow_run_module = types.ModuleType("github.WorkflowRun")
+    workflow_run_module.WorkflowRun = object
+    monkeypatch.setitem(sys.modules, "github", github_module)
+    monkeypatch.setitem(sys.modules, "github.WorkflowRun", workflow_run_module)
+
+    monitor_module = _load_module(
+        _REPO_ROOT / "scripts" / "monitoring" / "artifact_monitor.py",
+        "artifact_monitor_terminal_contract",
+    )
+    state_file = tmp_path / "monitor_state.json"
+    monitor = object.__new__(monitor_module.ArtifactMonitor)
+    monitor.state = monitor_module.MonitorState(state_file)
+    monitor._check_rate_limit = lambda: None
+    monitor._get_workflow_runs = lambda _name: [
+        types.SimpleNamespace(id=43, conclusion=None, status="in_progress"),
+        types.SimpleNamespace(id=42, conclusion=latest_conclusion, status="completed"),
+        types.SimpleNamespace(id=41, conclusion="failure", status="completed"),
+    ]
+    monitor._should_create_issue = lambda _name, _metrics: False
+
+    event = monitor.check_workflow("wf_active.yml")
+
+    assert event is None
+    assert monitor.state.get_workflow_state("wf_active.yml")["last_status"] == latest_conclusion
+    monitor.state.save_state()
+    sensor = MonitoringSensor(state_file=state_file)
+    expected_healthy = latest_conclusion in {"success", "neutral", "skipped"}
+    assert (sensor.get_system_health()["status"] == "healthy") is expected_healthy
 
 
 # ---------------------------------------------------------------------------

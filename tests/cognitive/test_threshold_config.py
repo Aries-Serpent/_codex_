@@ -166,6 +166,10 @@ cognitive_brain:
             == "rerun_workflow"
         )
 
+    def test_numeric_overflow_uses_fallback(self, tmp_path):
+        proposer = ActionProposer(config_file=tmp_path / "missing.yaml")
+        assert proposer._safe_float(10**400, 0.8) == 0.8
+
 
 class TestSensorThresholdConfig:
     def test_should_propose_action_uses_defaults(self, tmp_path):
@@ -242,3 +246,10 @@ cognitive_brain:
             "consecutive_threshold": 3.0,
             "confidence_threshold": 0.8,
         }
+
+    def test_numeric_overflow_uses_fallback(self, tmp_path):
+        sensor = MonitoringSensor(
+            state_file=_state_path(tmp_path, {"wf": {"last_status": "success"}}),
+            config_file=tmp_path / "missing.yaml",
+        )
+        assert sensor._safe_float(10**400, 0.8) == 0.8

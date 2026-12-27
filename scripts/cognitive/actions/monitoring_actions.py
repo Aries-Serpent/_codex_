@@ -60,7 +60,7 @@ class ActionProposer:
             return fallback
         try:
             parsed = float(value)
-        except (TypeError, ValueError):
+        except (OverflowError, TypeError, ValueError):
             return fallback
         if (
             not math.isfinite(parsed)

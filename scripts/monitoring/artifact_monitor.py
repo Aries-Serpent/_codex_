@@ -46,7 +46,11 @@ logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
-_FAILURE_CONCLUSIONS = frozenset({"failure", "cancelled", "timed_out"})
+_SUCCESS_CONCLUSIONS = frozenset({"success", "neutral", "skipped"})
+_FAILURE_CONCLUSIONS = frozenset(
+    {"failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"}
+)
+_TERMINAL_CONCLUSIONS = _SUCCESS_CONCLUSIONS | _FAILURE_CONCLUSIONS
 
 
 class MonitorState:
@@ -286,7 +290,13 @@ class ArtifactMonitor:
             logger.warning(f"No runs found for {workflow_name}")
             return None
 
-        latest_run = runs[0]
+        terminal_runs = [
+            run for run in runs if getattr(run, "conclusion", None) in _TERMINAL_CONCLUSIONS
+        ]
+        if not terminal_runs:
+            logger.info(f"{workflow_name}: No completed supported outcome available")
+            return None
+        latest_run = terminal_runs[0]
 
         # Detect status change
         changed, old_status, new_status = self._detect_status_change(workflow_name, latest_run)
@@ -296,7 +306,7 @@ class ArtifactMonitor:
         )
 
         checked_at = datetime.now(timezone.utc).isoformat()
-        metrics = self._calculate_failure_metrics(runs)
+        metrics = self._calculate_failure_metrics(terminal_runs)
 
         # Update state using the schema consumed by the cognitive sensor.
         self.state.state["last_check_timestamp"] = checked_at
@@ -316,7 +326,7 @@ class ArtifactMonitor:
         # Process every terminal conclusion treated as a failure by the sensor.
         if new_status not in _FAILURE_CONCLUSIONS:
             # Check if workflow recovered
-            if old_status in _FAILURE_CONCLUSIONS and new_status == "success":
+            if old_status in _FAILURE_CONCLUSIONS and new_status in _SUCCESS_CONCLUSIONS:
                 logger.info(f"{workflow_name}: Workflow recovered!")
                 return {"workflow_name": workflow_name, "event": "recovered", "run": latest_run}
             return None
@@ -336,7 +346,7 @@ class ArtifactMonitor:
                 "event": "failure_detected",
                 "run": latest_run,
                 "metrics": metrics,
-                "runs": runs[:5],  # Include last 5 runs for context
+                "runs": terminal_runs[:5],  # Include last 5 completed runs for context
             }
 
         return None
