@@ -316,6 +316,38 @@ def test_default_and_live_callable_are_explicitly_unavailable(tmp_path: Path) ->
     assert result["observation"]["availability"] == "unavailable"
 
 
+def test_authenticated_live_reader_enables_only_read_integration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixture = reader()
+    live = handoff.AuthenticatedMetadataReader(
+        repo=REPO,
+        token="fixture-token",
+        actor="cognitive-brain[bot]",
+        credential_source="CODEX_MASTER_KEY",
+    )
+
+    def read(path: str) -> tuple[int, Any]:
+        return fixture(path)
+
+    monkeypatch.setattr(
+        handoff.AuthenticatedMetadataReader, "__call__", lambda self, path: read(path)
+    )
+    result = handoff.compose_post_attempt_handoff(
+        persisted(tmp_path / "evidence.jsonl"),
+        event_id="event",
+        observation_context={**context(), "evidence_origin": "live"},
+        reader=live,
+        now=NOW,
+    )
+    assert result["observation"]["availability"] == "measured"
+    assert result["observation"]["origin_authenticated"] is True
+    assert result["observation"]["fresh_live_evidence"] is True
+    assert result["integration_authorized"] is True
+    assert result["learning_eligible"] is False
+    assert result["causal_evidence"] is False
+
+
 @pytest.mark.parametrize("origin", ["recorded", "synthetic"])
 def test_origin_cannot_be_promoted(tmp_path: Path, origin: str) -> None:
     result = handoff.compose_post_attempt_handoff(

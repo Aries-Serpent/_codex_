@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added (authenticated post-attempt observer — PR #5997)
+- 2026-12-27: Added a subprocess-bounded authenticated GitHub metadata reader for post-attempt read integration without enabling learning or execution [direct-execution].
+
 ### Fixed (thread-safe session patterns — PR #5996)
 - 2026-12-27: Persisted session pattern records atomically in ThreadSafeSessionDB and added full detail-snapshot reads [direct-execution].
 
