@@ -110,6 +110,21 @@ def test_publish_jobs_validate_tag_and_provenance_before_upload() -> None:
         assert len(job["steps"]) == 3
 
 
+def test_publishing_guide_matches_active_token_mode_and_bundle_scope() -> None:
+    guide = (
+        WORKFLOW_PATH.parents[1] / ".." / "docs" / "operations" / "pypi-trusted-publishing-setup.md"
+    ).resolve()
+    text = guide.read_text(encoding="utf-8")
+    jobs = _load_workflow()["jobs"]
+
+    assert "## Current Publish Mode (Active)" in text
+    assert "token-based API secrets" in text
+    assert "## Trusted Publisher Migration (Inactive)" in text
+    assert "not a TestPyPI-to-PyPI promotion" in text
+    assert jobs["publish-pypi"]["needs"] == ["validate"]
+    assert "publish-testpypi" not in jobs["publish-pypi"]["needs"]
+
+
 def test_job_conditions_are_matrix_free_and_selection_guards_operational_steps() -> None:
     workflow = _load_workflow()
     jobs = workflow["jobs"]
