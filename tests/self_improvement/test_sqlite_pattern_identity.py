@@ -12,10 +12,11 @@ import pytest
 from aries_serpent_core.logging.pattern_event_recorder import PatternEventRecorder
 from aries_serpent_core.logging.session_database import SessionDatabase
 from aries_serpent_core.logging.session_db import SessionDB
+from aries_serpent_core.logging.thread_safe_session_db import ThreadSafeSessionDB
 
-Adapter = SessionDatabase | SessionDB
-AdapterType = type[SessionDatabase] | type[SessionDB]
-ADAPTERS = [SessionDatabase, SessionDB]
+Adapter = SessionDatabase | SessionDB | ThreadSafeSessionDB
+AdapterType = type[SessionDatabase] | type[SessionDB] | type[ThreadSafeSessionDB]
+ADAPTERS = [SessionDatabase, SessionDB, ThreadSafeSessionDB]
 IDENTIFIERS = ("RP-019", "0012", "12", "000", "0", "pattern'); DROP TABLE sessions; --")
 
 
@@ -32,7 +33,7 @@ def _session(session_id: str, identifiers: tuple[str | int, ...] = ()) -> dict[s
 
 
 def _record(db: Adapter, session_id: str, pattern_id: str) -> bool:
-    recorder = db if isinstance(db, SessionDB) else PatternEventRecorder(db)
+    recorder = db if isinstance(db, (SessionDB, ThreadSafeSessionDB)) else PatternEventRecorder(db)
     return recorder.add_pattern_to_session(session_id, pattern_id, "identity", success=True)
 
 
@@ -69,13 +70,17 @@ def test_text_identity_survives_closed_connections_and_reopen(
     assert _identifiers(db, "identity") == list(IDENTIFIERS)
 
     # Adapter operations close their connections; reopening must not normalize rows.
-    database = db._database if isinstance(db, SessionDB) else db
-    with database.get_connection() as connection:
-        columns = connection.execute("PRAGMA table_info(session_patterns)").fetchall()
-    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
-        connection.execute("SELECT 1")
+    if isinstance(db, ThreadSafeSessionDB):
+        with db._get_connection() as connection:
+            columns = connection.execute("PRAGMA table_info(session_patterns)").fetchall()
+    else:
+        database = db._database if isinstance(db, SessionDB) else db
+        with database.get_connection() as connection:
+            columns = connection.execute("PRAGMA table_info(session_patterns)").fetchall()
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            connection.execute("SELECT 1")
     assert next(column[2] for column in columns if column[1] == "pattern_id") == "TEXT"
-    del database, db
+    del db
 
     reopened = adapter_type(str(path))
     assert _identifiers(reopened, "identity") == list(IDENTIFIERS)
