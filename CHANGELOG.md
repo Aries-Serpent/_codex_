@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (thread-safe session patterns — PR #5996)
+- 2026-12-27: Persisted session pattern records atomically in ThreadSafeSessionDB and added full detail-snapshot reads [direct-execution].
+
 ### Fixed (maintained campaign writer — PR #5995)
 - 2026-12-27: Routed campaign pattern learning through the locked AgentBrainInterface writer and preserved canonical store schema/extensions [direct-execution].
 
