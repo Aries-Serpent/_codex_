@@ -111,6 +111,38 @@ def test_campaign_writer_uses_maintained_store_protocol_and_preserves_schema(
     assert pattern["success_rate"] == 0.0
 
 
+def test_campaign_writer_preserves_relative_custom_store_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    store = Path("custom/state/pattern_learning_store.json")
+    campaign = CampaignDefinition(
+        campaign_id="relative-store",
+        name="Relative store",
+        description="Relative path fixture",
+        category="testing",
+        objectives=["write to the configured path"],
+        phases=[CampaignPhase("phase-1", "Phase 1", "Bounded phase", [])],
+        success_criteria=["no duplicate path components"],
+    )
+    orchestrator = CampaignOrchestrator(campaign, pattern_store_path=store)
+    learnings = {
+        "campaign_id": campaign.campaign_id,
+        "category": campaign.category,
+        "status": "complete",
+        "duration_seconds": 1.0,
+        "success": True,
+        "timestamp": "2026-12-27T07:00:00+00:00",
+    }
+
+    orchestrator._update_pattern_store(learnings)
+
+    assert store.is_file()
+    assert not Path("custom/custom/state/pattern_learning_store.json").exists()
+    saved = json.loads(store.read_text(encoding="utf-8"))
+    assert len(saved["patterns"]) == 1
+
+
 def _pending(root: Path, window: str = "pending") -> EvidenceStore:
     store = EvidenceStore(root / "evidence.jsonl", measurement_verifier=lambda _: True)
     store.record_event(

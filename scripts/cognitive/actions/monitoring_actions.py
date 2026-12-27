@@ -11,6 +11,7 @@ Version: 1.0.0
 
 import json
 import logging
+import math
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
 
@@ -46,11 +47,29 @@ class ActionProposer:
             "confidence_threshold": 0.8,
         }
 
-    def _safe_float(self, value: Any, fallback: float) -> float:
-        try:
-            return float(value)
-        except (TypeError, ValueError):
+    def _safe_float(
+        self,
+        value: Any,
+        fallback: float,
+        *,
+        minimum: float | None = None,
+        maximum: float | None = None,
+        integer: bool = False,
+    ) -> float:
+        if isinstance(value, bool):
             return fallback
+        try:
+            parsed = float(value)
+        except (OverflowError, TypeError, ValueError):
+            return fallback
+        if (
+            not math.isfinite(parsed)
+            or (minimum is not None and parsed < minimum)
+            or (maximum is not None and parsed > maximum)
+            or (integer and not parsed.is_integer())
+        ):
+            return fallback
+        return parsed
 
     def _load_threshold_config(self, force: bool = False):
         defaults = self._default_thresholds()
@@ -84,13 +103,22 @@ class ActionProposer:
 
             loaded = {
                 "severity_threshold": self._safe_float(
-                    thresholds.get("severity_threshold"), defaults["severity_threshold"]
+                    thresholds.get("severity_threshold"),
+                    defaults["severity_threshold"],
+                    minimum=0.0,
+                    maximum=1.0,
                 ),
                 "consecutive_threshold": self._safe_float(
-                    thresholds.get("consecutive_threshold"), defaults["consecutive_threshold"]
+                    thresholds.get("consecutive_threshold"),
+                    defaults["consecutive_threshold"],
+                    minimum=1.0,
+                    integer=True,
                 ),
                 "confidence_threshold": self._safe_float(
-                    thresholds.get("confidence_threshold"), defaults["confidence_threshold"]
+                    thresholds.get("confidence_threshold"),
+                    defaults["confidence_threshold"],
+                    minimum=0.0,
+                    maximum=1.0,
                 ),
             }
 
@@ -129,13 +157,22 @@ class ActionProposer:
             override = self._workflow_overrides.get(workflow, {})
             if isinstance(override, dict):
                 thresholds["severity_threshold"] = self._safe_float(
-                    override.get("severity_threshold"), thresholds["severity_threshold"]
+                    override.get("severity_threshold"),
+                    thresholds["severity_threshold"],
+                    minimum=0.0,
+                    maximum=1.0,
                 )
                 thresholds["consecutive_threshold"] = self._safe_float(
-                    override.get("consecutive_threshold"), thresholds["consecutive_threshold"]
+                    override.get("consecutive_threshold"),
+                    thresholds["consecutive_threshold"],
+                    minimum=1.0,
+                    integer=True,
                 )
                 thresholds["confidence_threshold"] = self._safe_float(
-                    override.get("confidence_threshold"), thresholds["confidence_threshold"]
+                    override.get("confidence_threshold"),
+                    thresholds["confidence_threshold"],
+                    minimum=0.0,
+                    maximum=1.0,
                 )
         return thresholds
 

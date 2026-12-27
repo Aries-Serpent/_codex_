@@ -2,10 +2,11 @@
   "actor": "direct-execution",
   "base_sha": "unknown",
   "branch": "0D_base_",
-  "event_id": "evt-f240a56a865a2052d59e1ff6",
-  "head_sha": "293c88a4b14387891f66dab9d18e3dabc4ce762f",
+  "event_id": "evt-8175440c1a7c0a6c80f73d4b",
+  "head_sha": "1faeeb1832382d6da491a957a5cd8581492b54d2",
   "kind": "closeout",
   "mutation_flags": {
+    "append_accountability": false,
     "append_changelog": false
   },
   "outcome": "completed",
@@ -13,10 +14,10 @@
   "repository": "Aries-Serpent/_codex_",
   "schema_version": "1.0",
   "session_id": "",
-  "summary": "Changelog closeout evidence for PR #6006 at SHA 293c88a4b14387891f66dab9d18e3dabc4ce762f.",
-  "timestamp": "2026-12-27T13:39:41Z",
+  "summary": "Accountability closeout evidence for PR #6006 at SHA 1faeeb1832382d6da491a957a5cd8581492b54d2. Run: N/A.",
+  "timestamp": "2026-12-27T23:06:31Z",
   "validation": {
     "compatibility_view": true,
-    "req5": true
+    "req4": true
   }
 }

@@ -212,9 +212,11 @@ def main():
         history = validator._load_history()
         total = len(history)
         successful = len([h for h in history if h.get("success")])
+        success_rate = successful / total * 100 if total else 0.0
+        failure_rate = (total - successful) / total * 100 if total else 0.0
         print(f"Total Validations: {total}")
-        print(f"Successful: {successful} ({successful/total*100:.1f}%)")
-        print(f"Failed: {total-successful} ({(total-successful)/total*100:.1f}%)")
+        print(f"Successful: {successful} ({success_rate:.1f}%)")
+        print(f"Failed: {total-successful} ({failure_rate:.1f}%)")
     else:
         print("Self-Healing Validator ready")
         print("Use --history to view history or --stats for statistics")

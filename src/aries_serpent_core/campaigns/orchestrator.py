@@ -398,11 +398,12 @@ cc: @mbaetiong
 
     def _update_pattern_store(self, learnings: dict[str, Any]) -> None:
         """Update the maintained pattern store through its writer protocol."""
+        pattern_store_path = self.pattern_store_path.resolve()
         brain = AgentBrainInterface(
             agent_id="campaign-orchestrator",
-            repo_root=self.pattern_store_path.parent.parent.parent,
+            repo_root=pattern_store_path.parent.parent.parent,
             auto_register=False,
-            pattern_store_path=self.pattern_store_path,
+            pattern_store_path=pattern_store_path,
         )
         pattern_id = f"campaign_{self.campaign.campaign_id}_{learnings['timestamp']}"
         brain.submit_pattern(

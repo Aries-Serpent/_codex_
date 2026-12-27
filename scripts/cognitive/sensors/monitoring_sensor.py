@@ -12,6 +12,7 @@ Version: 1.0.0
 
 import json
 import logging
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -23,6 +24,11 @@ except Exception:  # pragma: no cover
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+_SUCCESS_CONCLUSIONS = frozenset({"success", "neutral", "skipped"})
+_FAILURE_CONCLUSIONS = frozenset(
+    {"failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"}
+)
+_TERMINAL_CONCLUSIONS = _SUCCESS_CONCLUSIONS | _FAILURE_CONCLUSIONS
 
 
 class MonitoringStateUnavailable(RuntimeError):
@@ -47,11 +53,29 @@ class MonitoringSensor:
             "confidence_threshold": 0.8,
         }
 
-    def _safe_float(self, value: Any, fallback: float) -> float:
-        try:
-            return float(value)
-        except (TypeError, ValueError):
+    def _safe_float(
+        self,
+        value: Any,
+        fallback: float,
+        *,
+        minimum: float | None = None,
+        maximum: float | None = None,
+        integer: bool = False,
+    ) -> float:
+        if isinstance(value, bool):
             return fallback
+        try:
+            parsed = float(value)
+        except (OverflowError, TypeError, ValueError):
+            return fallback
+        if (
+            not math.isfinite(parsed)
+            or (minimum is not None and parsed < minimum)
+            or (maximum is not None and parsed > maximum)
+            or (integer and not parsed.is_integer())
+        ):
+            return fallback
+        return parsed
 
     def _load_threshold_config(self, force: bool = False):
         defaults = self._default_thresholds()
@@ -83,13 +107,22 @@ class MonitoringSensor:
 
             self._thresholds = {
                 "severity_threshold": self._safe_float(
-                    thresholds.get("severity_threshold"), defaults["severity_threshold"]
+                    thresholds.get("severity_threshold"),
+                    defaults["severity_threshold"],
+                    minimum=0.0,
+                    maximum=1.0,
                 ),
                 "consecutive_threshold": self._safe_float(
-                    thresholds.get("consecutive_threshold"), defaults["consecutive_threshold"]
+                    thresholds.get("consecutive_threshold"),
+                    defaults["consecutive_threshold"],
+                    minimum=1.0,
+                    integer=True,
                 ),
                 "confidence_threshold": self._safe_float(
-                    thresholds.get("confidence_threshold"), defaults["confidence_threshold"]
+                    thresholds.get("confidence_threshold"),
+                    defaults["confidence_threshold"],
+                    minimum=0.0,
+                    maximum=1.0,
                 ),
             }
             overrides = thresholds.get("per_workflow_overrides", {})
@@ -126,13 +159,22 @@ class MonitoringSensor:
             override = self._workflow_overrides.get(workflow, {})
             if isinstance(override, dict):
                 thresholds["severity_threshold"] = self._safe_float(
-                    override.get("severity_threshold"), thresholds["severity_threshold"]
+                    override.get("severity_threshold"),
+                    thresholds["severity_threshold"],
+                    minimum=0.0,
+                    maximum=1.0,
                 )
                 thresholds["consecutive_threshold"] = self._safe_float(
-                    override.get("consecutive_threshold"), thresholds["consecutive_threshold"]
+                    override.get("consecutive_threshold"),
+                    thresholds["consecutive_threshold"],
+                    minimum=1.0,
+                    integer=True,
                 )
                 thresholds["confidence_threshold"] = self._safe_float(
-                    override.get("confidence_threshold"), thresholds["confidence_threshold"]
+                    override.get("confidence_threshold"),
+                    thresholds["confidence_threshold"],
+                    minimum=0.0,
+                    maximum=1.0,
                 )
         return thresholds
 
@@ -142,7 +184,9 @@ class MonitoringSensor:
             state = self._load_state()
             workflows = state.get("workflows", {})
             total = len(workflows)
-            failing = sum(1 for w in workflows.values() if w.get("last_status") != "success")
+            failing = sum(
+                1 for w in workflows.values() if w.get("last_status") in _FAILURE_CONCLUSIONS
+            )
             health_score = (total - failing) / total * 100
 
             return {
@@ -170,14 +214,15 @@ class MonitoringSensor:
 
             for name, data in workflows.items():
                 if (
-                    data.get("last_status") == "failure"
+                    data.get("last_status") in _FAILURE_CONCLUSIONS
                     and data.get("consecutive_failures", 0) >= 2
                 ):
                     active_failures.append(
                         {
                             "workflow": name,
                             "consecutive_failures": data.get("consecutive_failures", 0),
-                            "failure_rate": data.get("failure_rate", 0),
+                            "failure_rate": self._normalized_failure_rate(data),
+                            "failure_rate_unit": "fraction",
                             "last_failure": data.get("last_failure"),
                             "open_issue": data.get("open_issue_number"),
                             "severity": self._calculate_severity(data),
@@ -255,20 +300,44 @@ class MonitoringSensor:
         if not isinstance(state.get("last_run"), str) or not state["last_run"]:
             raise MonitoringStateUnavailable("monitoring state lacks a last-run marker")
         for workflow in workflows.values():
-            if not isinstance(workflow, dict) or workflow.get("last_status") not in {
-                "success",
-                "failure",
-                "cancelled",
-                "timed_out",
-            }:
+            if (
+                not isinstance(workflow, dict)
+                or workflow.get("last_status") not in _TERMINAL_CONCLUSIONS
+            ):
                 raise MonitoringStateUnavailable("monitoring workflow status is incomplete")
         return state
+
+    def _normalized_failure_rate(self, workflow_data: dict[str, Any]) -> float:
+        """Return a canonical 0–1 failure rate from persisted monitor state."""
+        raw_failure_rate = workflow_data.get("failure_rate", 0)
+        if isinstance(raw_failure_rate, bool):
+            raise ValueError("failure rate must be numeric")
+        try:
+            failure_rate = float(raw_failure_rate)
+        except (OverflowError, TypeError, ValueError) as exc:
+            raise ValueError("failure rate must be numeric") from exc
+        rate_unit = workflow_data.get("failure_rate_unit")
+        if rate_unit == "percent":
+            if not math.isfinite(failure_rate) or not 0.0 <= failure_rate <= 100.0:
+                raise ValueError("percentage failure rate must be between zero and one hundred")
+            normalized_rate = failure_rate / 100.0
+        elif rate_unit == "fraction":
+            if not math.isfinite(failure_rate) or not 0.0 <= failure_rate <= 1.0:
+                raise ValueError("fraction failure rate must be between zero and one")
+            normalized_rate = failure_rate
+        elif rate_unit is None:
+            if not math.isfinite(failure_rate) or not 0.0 <= failure_rate <= 100.0:
+                raise ValueError("failure rate must be between zero and one hundred")
+            normalized_rate = failure_rate / 100.0 if failure_rate > 1.0 else failure_rate
+        else:
+            raise ValueError("failure rate unit is invalid")
+        return normalized_rate
 
     def _calculate_severity(self, workflow_data: dict[str, Any]) -> float:
         """Calculate failure severity (0.0-1.0)."""
         consecutive = workflow_data.get("consecutive_failures", 0)
-        failure_rate = workflow_data.get("failure_rate", 0)
-        return min((consecutive / 10 * 0.6) + (failure_rate * 0.4), 1.0)
+        normalized_rate = self._normalized_failure_rate(workflow_data)
+        return min((consecutive / 10 * 0.6) + (normalized_rate * 0.4), 1.0)
 
 
 def main():

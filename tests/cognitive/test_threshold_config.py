@@ -139,6 +139,37 @@ cognitive_brain:
         )
         assert after["status"] == "unavailable", "Condition must be true"
 
+    def test_nonfinite_and_out_of_range_thresholds_fall_back_to_defaults(self, tmp_path):
+        cfg = tmp_path / "monitoring.yaml"
+        _write_config(
+            cfg,
+            """
+cognitive_brain:
+  thresholds:
+    severity_threshold: .nan
+    consecutive_threshold: .inf
+    confidence_threshold: 1.5
+""".strip(),
+        )
+
+        proposer = ActionProposer(config_file=cfg)
+
+        assert proposer._thresholds == {
+            "severity_threshold": 0.8,
+            "consecutive_threshold": 3.0,
+            "confidence_threshold": 0.8,
+        }
+        assert (
+            proposer.propose_actions(
+                [{"workflow": "wf", "severity": 0.9, "consecutive_failures": 3}]
+            )[0]["action_type"]
+            == "rerun_workflow"
+        )
+
+    def test_numeric_overflow_uses_fallback(self, tmp_path):
+        proposer = ActionProposer(config_file=tmp_path / "missing.yaml")
+        assert proposer._safe_float(10**400, 0.8) == 0.8
+
 
 class TestSensorThresholdConfig:
     def test_should_propose_action_uses_defaults(self, tmp_path):
@@ -189,3 +220,36 @@ cognitive_brain:
         should_act, _, confidence = sensor.should_propose_action()
         assert should_act is False, "should_act is not valid"
         assert confidence == 0.5, "confidence is not valid"
+
+    def test_nonfinite_and_out_of_range_overrides_fall_back_to_defaults(self, tmp_path):
+        cfg = tmp_path / "monitoring.yaml"
+        _write_config(
+            cfg,
+            """
+cognitive_brain:
+  thresholds:
+    per_workflow_overrides:
+      wf:
+        severity_threshold: .inf
+        consecutive_threshold: 0
+        confidence_threshold: .nan
+""".strip(),
+        )
+
+        sensor = MonitoringSensor(
+            state_file=_state_path(tmp_path, {"wf": {"last_status": "success"}}),
+            config_file=cfg,
+        )
+
+        assert sensor._thresholds_for_workflow("wf") == {
+            "severity_threshold": 0.8,
+            "consecutive_threshold": 3.0,
+            "confidence_threshold": 0.8,
+        }
+
+    def test_numeric_overflow_uses_fallback(self, tmp_path):
+        sensor = MonitoringSensor(
+            state_file=_state_path(tmp_path, {"wf": {"last_status": "success"}}),
+            config_file=tmp_path / "missing.yaml",
+        )
+        assert sensor._safe_float(10**400, 0.8) == 0.8
