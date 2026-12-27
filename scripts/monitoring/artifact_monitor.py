@@ -46,6 +46,7 @@ logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
+_FAILURE_CONCLUSIONS = frozenset({"failure", "cancelled", "timed_out"})
 
 
 class MonitorState:
@@ -206,13 +207,13 @@ class ArtifactMonitor:
             return {"failure_rate": 0.0, "flakiness_score": 0.0, "consecutive_failures": 0}
 
         # Count failures
-        failures = sum(1 for run in runs if run.conclusion == "failure")
+        failures = sum(1 for run in runs if run.conclusion in _FAILURE_CONCLUSIONS)
         failure_rate = failures / len(runs) * 100
 
         # Calculate consecutive failures from most recent
         consecutive_failures = 0
         for run in runs:
-            if run.conclusion == "failure":
+            if run.conclusion in _FAILURE_CONCLUSIONS:
                 consecutive_failures += 1
             else:
                 break
@@ -221,7 +222,9 @@ class ArtifactMonitor:
         # Real implementation would analyze time intervals between failures
         if len(runs) >= 10:
             # Check for intermittent failures
-            failure_pattern = [1 if run.conclusion == "failure" else 0 for run in runs[:10]]
+            failure_pattern = [
+                1 if run.conclusion in _FAILURE_CONCLUSIONS else 0 for run in runs[:10]
+            ]
             if 0 < sum(failure_pattern) < 10:
                 flakiness_score = 1.0 - abs(sum(failure_pattern) / 10 - 0.5) * 2
             else:
@@ -304,10 +307,10 @@ class ArtifactMonitor:
             },
         )
 
-        # Only process failures
-        if new_status != "failure":
+        # Process every terminal conclusion treated as a failure by the sensor.
+        if new_status not in _FAILURE_CONCLUSIONS:
             # Check if workflow recovered
-            if old_status == "failure" and new_status == "success":
+            if old_status in _FAILURE_CONCLUSIONS and new_status == "success":
                 logger.info(f"{workflow_name}: Workflow recovered!")
                 return {"workflow_name": workflow_name, "event": "recovered", "run": latest_run}
             return None

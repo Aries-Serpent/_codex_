@@ -12,6 +12,7 @@ Version: 1.0.0
 
 import json
 import logging
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -23,6 +24,7 @@ except Exception:  # pragma: no cover
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+_FAILURE_CONCLUSIONS = frozenset({"failure", "cancelled", "timed_out"})
 
 
 class MonitoringStateUnavailable(RuntimeError):
@@ -47,11 +49,29 @@ class MonitoringSensor:
             "confidence_threshold": 0.8,
         }
 
-    def _safe_float(self, value: Any, fallback: float) -> float:
+    def _safe_float(
+        self,
+        value: Any,
+        fallback: float,
+        *,
+        minimum: float | None = None,
+        maximum: float | None = None,
+        integer: bool = False,
+    ) -> float:
+        if isinstance(value, bool):
+            return fallback
         try:
-            return float(value)
+            parsed = float(value)
         except (TypeError, ValueError):
             return fallback
+        if (
+            not math.isfinite(parsed)
+            or (minimum is not None and parsed < minimum)
+            or (maximum is not None and parsed > maximum)
+            or (integer and not parsed.is_integer())
+        ):
+            return fallback
+        return parsed
 
     def _load_threshold_config(self, force: bool = False):
         defaults = self._default_thresholds()
@@ -83,13 +103,22 @@ class MonitoringSensor:
 
             self._thresholds = {
                 "severity_threshold": self._safe_float(
-                    thresholds.get("severity_threshold"), defaults["severity_threshold"]
+                    thresholds.get("severity_threshold"),
+                    defaults["severity_threshold"],
+                    minimum=0.0,
+                    maximum=1.0,
                 ),
                 "consecutive_threshold": self._safe_float(
-                    thresholds.get("consecutive_threshold"), defaults["consecutive_threshold"]
+                    thresholds.get("consecutive_threshold"),
+                    defaults["consecutive_threshold"],
+                    minimum=1.0,
+                    integer=True,
                 ),
                 "confidence_threshold": self._safe_float(
-                    thresholds.get("confidence_threshold"), defaults["confidence_threshold"]
+                    thresholds.get("confidence_threshold"),
+                    defaults["confidence_threshold"],
+                    minimum=0.0,
+                    maximum=1.0,
                 ),
             }
             overrides = thresholds.get("per_workflow_overrides", {})
@@ -126,13 +155,22 @@ class MonitoringSensor:
             override = self._workflow_overrides.get(workflow, {})
             if isinstance(override, dict):
                 thresholds["severity_threshold"] = self._safe_float(
-                    override.get("severity_threshold"), thresholds["severity_threshold"]
+                    override.get("severity_threshold"),
+                    thresholds["severity_threshold"],
+                    minimum=0.0,
+                    maximum=1.0,
                 )
                 thresholds["consecutive_threshold"] = self._safe_float(
-                    override.get("consecutive_threshold"), thresholds["consecutive_threshold"]
+                    override.get("consecutive_threshold"),
+                    thresholds["consecutive_threshold"],
+                    minimum=1.0,
+                    integer=True,
                 )
                 thresholds["confidence_threshold"] = self._safe_float(
-                    override.get("confidence_threshold"), thresholds["confidence_threshold"]
+                    override.get("confidence_threshold"),
+                    thresholds["confidence_threshold"],
+                    minimum=0.0,
+                    maximum=1.0,
                 )
         return thresholds
 
@@ -170,7 +208,7 @@ class MonitoringSensor:
 
             for name, data in workflows.items():
                 if (
-                    data.get("last_status") == "failure"
+                    data.get("last_status") in _FAILURE_CONCLUSIONS
                     and data.get("consecutive_failures", 0) >= 2
                 ):
                     active_failures.append(
@@ -267,8 +305,17 @@ class MonitoringSensor:
     def _calculate_severity(self, workflow_data: dict[str, Any]) -> float:
         """Calculate failure severity (0.0-1.0)."""
         consecutive = workflow_data.get("consecutive_failures", 0)
-        failure_rate = workflow_data.get("failure_rate", 0)
-        return min((consecutive / 10 * 0.6) + (failure_rate * 0.4), 1.0)
+        raw_failure_rate = workflow_data.get("failure_rate", 0)
+        if isinstance(raw_failure_rate, bool):
+            raise ValueError("failure rate must be numeric")
+        try:
+            failure_rate = float(raw_failure_rate)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("failure rate must be numeric") from exc
+        if not math.isfinite(failure_rate) or not 0.0 <= failure_rate <= 100.0:
+            raise ValueError("failure rate must be between zero and one hundred")
+        normalized_rate = failure_rate / 100.0 if failure_rate > 1.0 else failure_rate
+        return min((consecutive / 10 * 0.6) + (normalized_rate * 0.4), 1.0)
 
 
 def main():

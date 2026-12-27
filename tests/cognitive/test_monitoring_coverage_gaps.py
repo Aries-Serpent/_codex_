@@ -366,17 +366,32 @@ class TestSelfHealingValidatorGapFill:
         with patch.object(sys, "argv", ["self_healing_validation.py", "--stats"]):
             captured = StringIO()
             with patch("sys.stdout", captured):
-                try:
-                    with patch.object(
-                        _shv_mod.SelfHealingValidator,
-                        "__init__",
-                        lambda self, **kw: setattr(self, "history_file", history_file) or None,
-                    ):
-                        _shv_mod.main()
-                except (SystemExit, AttributeError, ZeroDivisionError):
-                    # Coverage test: tolerate exit/attribute/math edge cases while exercising stats path.
-                    pass
-            assert True, "True is not valid"
+                with patch.object(
+                    _shv_mod.SelfHealingValidator,
+                    "__init__",
+                    lambda self, **kw: setattr(self, "history_file", history_file) or None,
+                ):
+                    _shv_mod.main()
+            assert "50.0%" in captured.getvalue()
+
+    def test_main_stats_flag_with_empty_history(self, tmp_path):
+        history_file = tmp_path / "hist.json"
+        history_file.write_text("[]")
+
+        with patch.object(sys, "argv", ["self_healing_validation.py", "--stats"]):
+            captured = StringIO()
+            with patch("sys.stdout", captured):
+                with patch.object(
+                    _shv_mod.SelfHealingValidator,
+                    "__init__",
+                    lambda self, **kw: setattr(self, "history_file", history_file) or None,
+                ):
+                    _shv_mod.main()
+
+        output = captured.getvalue()
+        assert "Total Validations: 0" in output
+        assert "Successful: 0 (0.0%)" in output
+        assert "Failed: 0 (0.0%)" in output
 
     def test_main_no_flags(self, tmp_path):
         """main() default path prints 'ready' message."""

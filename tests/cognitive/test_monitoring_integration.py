@@ -327,6 +327,35 @@ def test_artifact_monitor_state_is_consumable_by_cognitive_sensor(monkeypatch, t
     assert len(failures) == 1
     assert failures[0]["workflow"] == "wf_bad.yml"
     assert failures[0]["consecutive_failures"] == 5
+    assert failures[0]["severity"] == pytest.approx(0.66)
+
+
+def test_artifact_monitor_counts_terminal_failure_conclusions(monkeypatch):
+    github_module = types.ModuleType("github")
+    github_module.Github = object
+    github_module.GithubException = Exception
+    workflow_run_module = types.ModuleType("github.WorkflowRun")
+    workflow_run_module.WorkflowRun = object
+    monkeypatch.setitem(sys.modules, "github", github_module)
+    monkeypatch.setitem(sys.modules, "github.WorkflowRun", workflow_run_module)
+
+    monitor_module = _load_module(
+        _REPO_ROOT / "scripts" / "monitoring" / "artifact_monitor.py",
+        "artifact_monitor_failure_contract",
+    )
+    monitor = object.__new__(monitor_module.ArtifactMonitor)
+    runs = [
+        types.SimpleNamespace(conclusion="failure"),
+        types.SimpleNamespace(conclusion="cancelled"),
+        types.SimpleNamespace(conclusion="timed_out"),
+        types.SimpleNamespace(conclusion="success"),
+    ]
+
+    metrics = monitor._calculate_failure_metrics(runs)
+
+    assert metrics["failure_rate"] == 75.0
+    assert metrics["consecutive_failures"] == 3
+    assert metrics["total_failures"] == 3
 
 
 # ---------------------------------------------------------------------------
