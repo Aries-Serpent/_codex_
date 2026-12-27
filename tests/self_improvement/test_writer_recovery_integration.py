@@ -107,8 +107,8 @@ def test_campaign_writer_uses_maintained_store_protocol_and_preserves_schema(
     assert pattern["symptoms"] == campaign.objectives
     assert pattern["diagnosis_steps"] == campaign.success_criteria
     assert json.loads(pattern["solutions"][0]) == learnings
-    assert pattern["times_applied"] == 1
-    assert 0 < pattern["success_rate"] <= 1
+    assert pattern["times_applied"] == 0
+    assert pattern["success_rate"] == 0.0
 
 
 def _pending(root: Path, window: str = "pending") -> EvidenceStore:
