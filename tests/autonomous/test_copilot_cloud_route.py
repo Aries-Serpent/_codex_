@@ -88,6 +88,14 @@ def test_mutation_authority_requires_verified_operation_receipt(
         return types.SimpleNamespace(returncode=0, stdout=stdout)
 
     monkeypatch.setattr(route.subprocess, "run", fake_run)
+    monkeypatch.setattr(
+        route,
+        "resolve_credential",
+        lambda *_args, **_kwargs: types.SimpleNamespace(
+            authenticated=True,
+            repository=route.REPOSITORY,
+        ),
+    )
 
     assert (
         route.mutation_authority_error(
@@ -95,6 +103,59 @@ def test_mutation_authority_requires_verified_operation_receipt(
             operation="pull_request.comment",
         )
         == expected
+    )
+
+
+def test_mutation_authority_rejects_unavailable_live_credential(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    monkeypatch.setattr(route, "ROOT", tmp_path)
+    monkeypatch.setenv("SESSION_AUTHORITY_ACKNOWLEDGED", "true")
+    observed_at = route.datetime.now(route.timezone.utc).isoformat()
+    packet = tmp_path / ".codex" / "session_startup_packet.json"
+    packet.parent.mkdir(parents=True)
+    packet.write_text(
+        json.dumps(
+            {
+                "artifact_state": "live",
+                "session_context": {
+                    "branch": "copilot/fixture",
+                    "head_sha": "a" * 40,
+                    "active_pr_number": 6003,
+                    "authority": {
+                        "observed_at": observed_at,
+                        "freshness_ttl_seconds": 300,
+                        "freshness": "fresh",
+                        "operation_plan": {
+                            "pull_request.comment": {"state": "verified"},
+                        },
+                    },
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def fake_run(args: list[str], **_kwargs: Any) -> types.SimpleNamespace:
+        stdout = "copilot/fixture" if args == ["git", "branch", "--show-current"] else "a" * 40
+        return types.SimpleNamespace(returncode=0, stdout=stdout)
+
+    monkeypatch.setattr(route.subprocess, "run", fake_run)
+    monkeypatch.setattr(
+        route,
+        "resolve_credential",
+        lambda *_args, **_kwargs: types.SimpleNamespace(
+            authenticated=False,
+            repository=route.REPOSITORY,
+        ),
+    )
+
+    assert (
+        route.mutation_authority_error(
+            pr_number=6003,
+            operation="pull_request.comment",
+        )
+        == "session_authority_live_credential_unavailable"
     )
 
 

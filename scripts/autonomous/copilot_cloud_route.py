@@ -159,6 +159,27 @@ def mutation_authority_error(
         receipt = operation_plan.get(operation) if isinstance(operation_plan, dict) else None
         if not isinstance(receipt, dict) or receipt.get("state") != "verified":
             return "session_authority_operation_not_authorized"
+
+        resolver_operation = {
+            "workflow.dispatch": "workflow_dispatch",
+            "pull_request.comment": "pr_comment",
+            "pull_request.create": "pull_request_write",
+            "pull_request.merge": "pull_request_write",
+            "branch.push": "pull_request_write",
+            "admin_write": "admin_write",
+        }.get(operation)
+        if resolver_operation is not None:
+            try:
+                resolution = resolve_credential(
+                    resolver_operation,
+                    repository=REPOSITORY,
+                )
+            except Exception:
+                return "session_authority_live_credential_unavailable"
+            if getattr(resolution, "authenticated", False) is not True or getattr(
+                resolution, "repository", REPOSITORY
+            ) not in (None, REPOSITORY):
+                return "session_authority_live_credential_unavailable"
     return None
 
 

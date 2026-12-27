@@ -138,7 +138,47 @@ def test_campaign_writer_preserves_relative_custom_store_path(
     orchestrator._update_pattern_store(learnings)
 
     assert store.is_file()
-    assert not Path("custom/custom/state/pattern_learning_store.json").exists()
+
+
+def test_campaign_writer_relative_store_is_rooted_at_explicit_repo_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo_root = tmp_path / "repo"
+    other_cwd = tmp_path / "other"
+    repo_root.mkdir()
+    other_cwd.mkdir()
+    monkeypatch.chdir(other_cwd)
+
+    campaign = CampaignDefinition(
+        campaign_id="rooted-relative-store",
+        name="Rooted relative store",
+        description="Relative store fixture",
+        category="testing",
+        objectives=["root the configured store"],
+        phases=[CampaignPhase("phase-1", "Phase 1", "Bounded phase", [])],
+        success_criteria=["store remains repo-relative"],
+    )
+    orchestrator = CampaignOrchestrator(
+        campaign,
+        artifact_dir=repo_root / "artifacts",
+        pattern_store_path=Path("custom/state/pattern_learning_store.json"),
+        repo_root=repo_root,
+    )
+    orchestrator._update_pattern_store(
+        {
+            "campaign_id": campaign.campaign_id,
+            "category": campaign.category,
+            "status": "complete",
+            "duration_seconds": 1.0,
+            "success": True,
+            "timestamp": "2026-12-27T07:00:00+00:00",
+        }
+    )
+
+    store = repo_root / "custom" / "state" / "pattern_learning_store.json"
+    assert store.is_file()
+    assert not (other_cwd / "custom" / "state" / "pattern_learning_store.json").exists()
+    assert not (repo_root / "custom" / "custom" / "state" / "pattern_learning_store.json").exists()
     saved = json.loads(store.read_text(encoding="utf-8"))
     assert len(saved["patterns"]) == 1
 

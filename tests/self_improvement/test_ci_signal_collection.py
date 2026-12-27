@@ -14,6 +14,7 @@ from codex.cognitive_brain.ci_signal_collection import (
     public_actions_reader,
 )
 from codex.cognitive_brain.improvement_loop_runner import assess_evidence_record
+from scripts.ci._token_resolver import CredentialResolution
 
 REPO = "Aries-Serpent/_codex_"
 SHA = "a" * 40
@@ -240,11 +241,17 @@ def test_public_transport_rejects_non_metadata_paths(path):
 def test_authenticated_transport_is_bounded_and_path_scoped(monkeypatch):
     from codex.cognitive_brain import ci_signal_collection as collection
 
+    credential = CredentialResolution(
+        token="fixture-token",
+        source="CODEX_MASTER_KEY",
+        operation="read",
+        scopes=("repo",),
+        authenticated=True,
+        repository=REPO,
+    )
     reader = collection.AuthenticatedMetadataReader(
         repo=REPO,
-        token="fixture-token",
-        actor="cognitive-brain[bot]",
-        credential_source="CODEX_MASTER_KEY",
+        credential=credential,
     )
     seen = []
 
@@ -257,17 +264,24 @@ def test_authenticated_transport_is_bounded_and_path_scoped(monkeypatch):
     assert reader.repo == REPO
     assert reader.evidence_origin == "live"
     assert reader.origin_authenticated is True
-    assert reader.source_id == "github:cognitive-brain[bot]:CODEX_MASTER_KEY"
+    assert reader.source_id == "github:CODEX_MASTER_KEY"
     assert seen[0][0] == f"/repos/{REPO}/pulls/12"
     assert seen[0][2][2] == "fixture-token"
     with pytest.raises(ValueError):
         reader(f"/repos/{REPO}/issues/12")
     with pytest.raises(ValueError):
+        reader("/repos/other-owner/other-repo/pulls/12")
+    with pytest.raises(ValueError):
         collection.AuthenticatedMetadataReader(
             repo=REPO,
-            token="fixture-token\nforged-header",
-            actor="cognitive-brain[bot]",
-            credential_source="CODEX_MASTER_KEY",
+            credential=CredentialResolution(
+                token="fixture-token",
+                source="CODEX_MASTER_KEY",
+                operation="read",
+                scopes=("repo",),
+                authenticated=False,
+                repository=REPO,
+            ),
         )
 
 

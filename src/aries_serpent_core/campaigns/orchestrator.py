@@ -111,6 +111,7 @@ class CampaignOrchestrator:
         campaign_def: CampaignDefinition,
         artifact_dir: Path = Path(".codex/campaign_artifacts"),
         pattern_store_path: Path = Path(".codex/cognitive_brain/pattern_learning_store.json"),
+        repo_root: Path | None = None,
     ):
         """Initialize campaign orchestrator.
 
@@ -118,11 +119,18 @@ class CampaignOrchestrator:
             campaign_def: Campaign definition with phases and objectives
             artifact_dir: Directory to store campaign artifacts
             pattern_store_path: Path to pattern learning store for cognitive brain
+            repo_root: Repository root used to anchor relative store paths
         """
         self.campaign = campaign_def
         self.execution = CampaignExecution(campaign_id=campaign_def.campaign_id)
         self.artifact_dir = artifact_dir
-        self.pattern_store_path = pattern_store_path
+        self.repo_root = (repo_root if repo_root is not None else Path.cwd()).resolve()
+        injected_store = Path(pattern_store_path)
+        self.pattern_store_path = (
+            injected_store.resolve()
+            if injected_store.is_absolute()
+            else (self.repo_root / injected_store).resolve()
+        )
         self._setup_artifact_dir()
 
     def _setup_artifact_dir(self) -> None:
@@ -401,7 +409,7 @@ cc: @mbaetiong
         pattern_store_path = self.pattern_store_path.resolve()
         brain = AgentBrainInterface(
             agent_id="campaign-orchestrator",
-            repo_root=pattern_store_path.parent.parent.parent,
+            repo_root=self.repo_root,
             auto_register=False,
             pattern_store_path=pattern_store_path,
         )

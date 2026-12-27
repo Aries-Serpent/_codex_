@@ -143,38 +143,47 @@ def _bounded_metadata_read(path: str, output: str, worker: Any, timeout: float) 
 
 
 class AuthenticatedMetadataReader:
-    """Fixed-origin, bounded GitHub reader for operation-scoped credentials."""
+    """Fixed-origin, bounded GitHub reader for verified operation-scoped credentials."""
 
     evidence_origin = "live"
-    origin_authenticated = True
 
     def __init__(
         self,
         *,
         repo: str,
-        token: str,
-        actor: str,
-        credential_source: str,
+        credential: object,
         timeout: float = 20,
     ) -> None:
+        try:
+            from scripts.ci._token_resolver import CredentialResolution
+        except ImportError as exc:
+            raise ValueError("trusted credential resolver unavailable") from exc
+
+        if not isinstance(repo, str):
+            raise ValueError("invalid authenticated reader context")
+        if not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+", repo):
+            raise ValueError("invalid authenticated reader context")
+        if repo.split("/")[1] in (".", ".."):
+            raise ValueError("invalid authenticated reader context")
+        if not isinstance(credential, CredentialResolution):
+            raise ValueError("authenticated reader requires a resolved credential")
         if (
-            not isinstance(repo, str)
-            or not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+", repo)
-            or repo.split("/")[1] in (".", "..")
-            or not isinstance(token, str)
-            or not token
-            or "\n" in token
-            or not isinstance(actor, str)
-            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}(?:\[bot\])?", actor)
-            or not isinstance(credential_source, str)
-            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", credential_source)
+            credential.authenticated is not True
+            or credential.repository not in (None, repo)
+            or "repo" not in credential.scopes
+            or not isinstance(credential.token, str)
+            or not credential.token
+            or "\n" in credential.token
+            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", credential.source)
             or not 0 < timeout <= 20
         ):
             raise ValueError("invalid authenticated reader context")
+
         self._repo = repo
-        self._token = token
+        self._token = credential.token
         self._timeout = timeout
-        self.source_id = f"github:{actor}:{credential_source}"
+        self.source_id = f"github:{credential.source}"
+        self.origin_authenticated = True
         self._deadline = time.monotonic() + 60
         self._reads = 0
 
@@ -183,9 +192,11 @@ class AuthenticatedMetadataReader:
         return self._repo
 
     def __call__(self, path: str) -> tuple[int, Any]:
-        self._reads += 1
         if not isinstance(path, str) or not _PATH.fullmatch(path):
             raise ValueError("only bounded GitHub metadata paths are permitted")
+        if not path.startswith(f"/repos/{self._repo}/"):
+            raise ValueError("authenticated reader repository mismatch")
+        self._reads += 1
         if self._reads > 9 or time.monotonic() >= self._deadline:
             raise ValueError("authenticated reader budget exhausted")
         timeout = min(self._timeout, self._deadline - time.monotonic())

@@ -84,6 +84,11 @@
           "http_status": null,
           "required_permission": "contents:write"
         },
+        "admin_write": {
+          "state": "unverified",
+          "http_status": null,
+          "required_permission": "administration:write"
+        },
         "workflow.dispatch": {
           "state": "unverified",
           "http_status": null,
@@ -212,6 +217,11 @@
         "state": "unverified",
         "http_status": null,
         "required_permission": "contents:write"
+      },
+      "admin_write": {
+        "state": "unverified",
+        "http_status": null,
+        "required_permission": "administration:write"
       },
       "workflow.dispatch": {
         "state": "unverified",

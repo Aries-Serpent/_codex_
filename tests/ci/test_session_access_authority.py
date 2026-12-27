@@ -67,6 +67,8 @@ def test_authority_manifest_classifies_failures_and_selects_redacted_actor() -> 
     assert authority.operation_plan["branch.push"].state == "unverified"
     assert authority.operation_plan["pull_request.merge"].state == "requires_current_sha_evidence"
     assert authority.operation_plan["deployment.execute"].state == "requires_protected_controls"
+    assert authority.operation_plan["admin_write"].state == "unverified"
+    assert authority.operation_plan["admin_write"].required_permission == "administration:write"
     assert authority.credentials[0].state == "invalid_credential"
     assert authority.freshness_ttl_seconds == 300
     assert authority.observed_at.endswith("Z")

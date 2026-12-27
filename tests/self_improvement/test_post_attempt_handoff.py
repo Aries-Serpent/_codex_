@@ -13,6 +13,7 @@ from aries_serpent_core.cognitive.brain_interface import AgentBrainInterface
 from codex.cognitive_brain import post_attempt_handoff as handoff
 from codex.cognitive_brain.evidence_store import EvidenceStore
 from codex.cognitive_brain.pattern_calibration import event_partition
+from scripts.ci._token_resolver import CredentialResolution
 
 NOW = datetime(2026, 11, 2, 1, tzinfo=timezone.utc)
 REPO = "example/repository"
@@ -322,9 +323,14 @@ def test_authenticated_live_reader_enables_only_read_integration(
     fixture = reader()
     live = handoff.AuthenticatedMetadataReader(
         repo=REPO,
-        token="fixture-token",
-        actor="cognitive-brain[bot]",
-        credential_source="CODEX_MASTER_KEY",
+        credential=CredentialResolution(
+            token="fixture-token",
+            source="CODEX_MASTER_KEY",
+            operation="read",
+            scopes=("repo",),
+            authenticated=True,
+            repository=REPO,
+        ),
     )
 
     def read(path: str) -> tuple[int, Any]:
