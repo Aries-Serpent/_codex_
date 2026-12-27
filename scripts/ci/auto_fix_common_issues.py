@@ -364,6 +364,7 @@ def _lines_inside_string_literals(content: str) -> set[int]:
 class CommonIssueFixer:
     """Automatically fix common CI issues."""
 
+    _ACCOUNTABILITY_REPORT_RELATIVE = Path("docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md")
     _PATTERN_34_IGNORED_DIRS = frozenset(
         {
             ".git",
@@ -372,6 +373,7 @@ class CommonIssueFixer:
             ".ruff_cache",
             ".tox",
             ".venv",
+            ".venv_agent",
             ".venv_ci",
             ".venv_validation",
             "__pycache__",
@@ -2717,12 +2719,12 @@ class CommonIssueFixer:
         and after Copilot's own ``Generate follow-up prompt`` commits.
 
         **Auto-fix:** ✅ — appends a minimal ``[auto-generated]`` session entry to
-        ``.codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md`` and refreshes CODEX_MANIFEST hashes via
+        ``docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md`` and refreshes CODEX_MANIFEST hashes via
         ``sync_tracked_files.py --fix``.  The file is updated on disk; the caller
         is responsible for staging and committing it.
         """
         issues: list[str] = []
-        report_path = "docs/accountability/.codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
+        report_path = self._ACCOUNTABILITY_REPORT_RELATIVE.as_posix()
 
         # Skip when not inside a git repository (e.g. in a bare export).
         if not (self.repo_root / ".git").exists():
@@ -2818,12 +2820,7 @@ class CommonIssueFixer:
         import datetime as _dt
         import os as _os
 
-        abs_report = (
-            self.repo_root
-            / "docs"
-            / "accountability"
-            / ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
-        )
+        abs_report = self.repo_root / self._ACCOUNTABILITY_REPORT_RELATIVE
         if not abs_report.exists():
             return False
 

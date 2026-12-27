@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed (urgent auto-fix scorecard — PR #5991)
+- 2026-12-27: Corrected Pattern 25 to target the active accountability report and excluded `.venv_agent` from Pattern 34 EOF scans.
+- Added focused regressions and refreshed same-day accountability/PDA closeout evidence [direct-execution].
+
 ### Fixed (main promotion — PR #5990)
 - Promoted PR #5989 issue/checkpoint reconciliation work from `0D_base_` toward `main` with exact-SHA closeout and canonical campaign evidence.
 - Preserved 20-issue reconciliation, nine T00-T08 checkpoint issues, live 0D/main alignment, and the CPU-only seed-control fix [direct-execution].
