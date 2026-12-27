@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Generator, Optional
 
+from .session_pattern_receipts import ensure_pattern_receipt_schema, insert_session_pattern
+
 
 @dataclass
 class CacheEntry:
@@ -122,6 +124,7 @@ class SessionDatabase:
         if not schema_path.exists():
             # Fallback: create schema inline if file not found
             self._create_inline_schema()
+            self._ensure_schema_columns()
             return
 
         with open(schema_path, "r") as f:
@@ -156,6 +159,7 @@ class SessionDatabase:
             for column_name, column_type in required_columns.items():
                 if column_name not in existing:
                     cursor.execute(f"ALTER TABLE sessions ADD COLUMN {column_name} {column_type}")
+            ensure_pattern_receipt_schema(conn)
             conn.commit()
 
     def _create_inline_schema(self) -> None:
@@ -398,17 +402,13 @@ class SessionDatabase:
                     # Insert patterns if provided
                     if "patterns" in session:
                         for pattern in session["patterns"]:
-                            cursor.execute(
-                                """
-                                INSERT INTO session_patterns (session_id, pattern_id, pattern_name, success)
-                                VALUES (?, ?, ?, ?)
-                                """,  # noqa: E501
-                                (
-                                    session["session_id"],
-                                    pattern.get("pattern_id"),
-                                    pattern.get("pattern_name"),
-                                    pattern.get("success", True),
-                                ),
+                            insert_session_pattern(
+                                cursor,
+                                session_id=session["session_id"],
+                                pattern_id=pattern.get("pattern_id"),
+                                pattern_name=pattern.get("pattern_name"),
+                                success=pattern.get("success", True),
+                                receipt_id=pattern.get("receipt_id"),
                             )
 
                     conn.commit()
@@ -478,7 +478,7 @@ class SessionDatabase:
 
             # Get patterns
             cursor.execute(
-                "SELECT pattern_id, pattern_name, success FROM session_patterns WHERE session_id = ?",  # noqa: E501
+                "SELECT pattern_id, pattern_name, success, receipt_id FROM session_patterns WHERE session_id = ?",  # noqa: E501
                 (session_id,),
             )
             patterns = [dict(row) for row in cursor.fetchall()]

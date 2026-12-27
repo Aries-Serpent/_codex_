@@ -11,6 +11,7 @@ Provides:
 from typing import Optional
 
 from .session_database import SessionDatabase
+from .session_pattern_receipts import insert_session_pattern
 
 
 class PatternEventRecorder:
@@ -34,7 +35,12 @@ class PatternEventRecorder:
         self.db = db
 
     def add_pattern_to_session(
-        self, session_id: str, pattern_id: str, pattern_name: str, success: bool = True
+        self,
+        session_id: str,
+        pattern_id: str,
+        pattern_name: str,
+        success: bool = True,
+        receipt_id: str | None = None,
     ) -> bool:
         """
         Add a pattern record to a session.
@@ -44,24 +50,26 @@ class PatternEventRecorder:
             pattern_id: Pattern identifier
             pattern_name: Human-readable pattern name
             success: Whether pattern was successfully applied
+            receipt_id: Stable observation receipt used for idempotent writes
 
         Returns:
-            True if added successfully.
+            True if a new row was added.
         """
         self.db._invalidate_cache()
 
         with self.db._lock:
             with self.db._get_connection() as conn:
                 cursor = conn.cursor()
-                cursor.execute(
-                    """
-                    INSERT INTO session_patterns (session_id, pattern_id, pattern_name, success)
-                    VALUES (?, ?, ?, ?)
-                    """,
-                    (session_id, pattern_id, pattern_name, success),
+                inserted = insert_session_pattern(
+                    cursor,
+                    session_id=session_id,
+                    pattern_id=pattern_id,
+                    pattern_name=pattern_name,
+                    success=success,
+                    receipt_id=receipt_id,
                 )
                 conn.commit()
-                return cursor.rowcount > 0
+                return inserted
 
     def add_event_to_session(
         self, session_id: str, event_type: str, event_details: Optional[str] = None
