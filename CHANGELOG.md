@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Security (Transformers advisory — PR #6000)
+- 2026-12-27: Updated the exact `uv.lock` resolution from `transformers 5.20.2` to `5.25.0`, removing `GHSA-p9cj-vqc4-6qf6` [direct-execution].
+
 ### Security (sqlparse advisory — PR #5999)
 - 2026-12-27: Updated the exact `uv.lock` resolution from `sqlparse 0.6.0` to `0.6.1`, removing `GHSA-xmww-55xg-h3vc` [direct-execution].
 
