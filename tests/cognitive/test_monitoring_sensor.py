@@ -300,19 +300,35 @@ class TestCalculateSeverity:
         result = sensor._calculate_severity({"consecutive_failures": 0, "failure_rate": 1.0})
         assert abs(result - 0.4) < 1e-9, "Result must not be empty"
 
-    @pytest.mark.parametrize("failure_rate", [0.9, 90.0])
-    def test_monitor_percentage_and_fraction_scales_are_equivalent(self, sensor, failure_rate):
+    @pytest.mark.parametrize(
+        ("failure_rate", "failure_rate_unit"),
+        [(0.9, "fraction"), (90.0, "percent"), (1.0, "percent")],
+    )
+    def test_monitor_percentage_and_fraction_scales_are_equivalent(
+        self, sensor, failure_rate, failure_rate_unit
+    ):
         result = sensor._calculate_severity(
-            {"consecutive_failures": 0, "failure_rate": failure_rate}
+            {
+                "consecutive_failures": 0,
+                "failure_rate": failure_rate,
+                "failure_rate_unit": failure_rate_unit,
+            }
         )
+        expected = 0.004 if failure_rate == 1.0 else 0.36
+        assert result == pytest.approx(expected)
+
+    def test_monitor_legacy_percentage_is_normalized(self, sensor):
+        result = sensor._calculate_severity({"failure_rate": 90.0})
         assert result == pytest.approx(0.36)
 
     @pytest.mark.parametrize("failure_rate", [float("nan"), float("inf"), -0.1, 101.0])
     def test_invalid_failure_rate_is_rejected(self, sensor, failure_rate):
         with pytest.raises(ValueError):
-            sensor._calculate_severity(
-                {"consecutive_failures": 1, "failure_rate": failure_rate}
-            )
+            sensor._calculate_severity({"consecutive_failures": 1, "failure_rate": failure_rate})
+
+    def test_invalid_failure_rate_unit_is_rejected(self, sensor):
+        with pytest.raises(ValueError):
+            sensor._calculate_severity({"failure_rate": 0.5, "failure_rate_unit": "basis-points"})
 
 
 # ---------------------------------------------------------------------------

@@ -204,7 +204,12 @@ class ArtifactMonitor:
     def _calculate_failure_metrics(self, runs: list[WorkflowRun]) -> dict[str, Any]:
         """Calculate failure rate and flakiness metrics."""
         if not runs:
-            return {"failure_rate": 0.0, "flakiness_score": 0.0, "consecutive_failures": 0}
+            return {
+                "failure_rate": 0.0,
+                "failure_rate_unit": "percent",
+                "flakiness_score": 0.0,
+                "consecutive_failures": 0,
+            }
 
         # Count failures
         failures = sum(1 for run in runs if run.conclusion in _FAILURE_CONCLUSIONS)
@@ -234,6 +239,7 @@ class ArtifactMonitor:
 
         return {
             "failure_rate": failure_rate,
+            "failure_rate_unit": "percent",
             "flakiness_score": flakiness_score,
             "consecutive_failures": consecutive_failures,
             "total_runs_analyzed": len(runs),

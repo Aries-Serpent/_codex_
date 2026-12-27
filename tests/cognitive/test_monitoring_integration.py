@@ -314,6 +314,7 @@ def test_artifact_monitor_state_is_consumable_by_cognitive_sensor(monkeypatch, t
     ]
     monitor._calculate_failure_metrics = lambda _runs: {
         "failure_rate": 90.0,
+        "failure_rate_unit": "percent",
         "consecutive_failures": 5,
         "flakiness_score": 0.8,
     }
@@ -354,6 +355,7 @@ def test_artifact_monitor_counts_terminal_failure_conclusions(monkeypatch):
     metrics = monitor._calculate_failure_metrics(runs)
 
     assert metrics["failure_rate"] == 75.0
+    assert metrics["failure_rate_unit"] == "percent"
     assert metrics["consecutive_failures"] == 3
     assert metrics["total_failures"] == 3
 

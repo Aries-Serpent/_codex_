@@ -314,7 +314,13 @@ class MonitoringSensor:
             raise ValueError("failure rate must be numeric") from exc
         if not math.isfinite(failure_rate) or not 0.0 <= failure_rate <= 100.0:
             raise ValueError("failure rate must be between zero and one hundred")
-        normalized_rate = failure_rate / 100.0 if failure_rate > 1.0 else failure_rate
+        rate_unit = workflow_data.get("failure_rate_unit")
+        if rate_unit == "percent":
+            normalized_rate = failure_rate / 100.0
+        elif rate_unit in (None, "fraction"):
+            normalized_rate = failure_rate / 100.0 if failure_rate > 1.0 else failure_rate
+        else:
+            raise ValueError("failure rate unit is invalid")
         return min((consecutive / 10 * 0.6) + (normalized_rate * 0.4), 1.0)
 
 
