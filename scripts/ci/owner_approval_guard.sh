@@ -9,12 +9,11 @@
 #     — honored only when OWNER_APPROVAL_PROTECTED=true
 #   - COPILOT_AGENT_AUTH_ENABLED ("true") — requires OWNER_APPROVAL_PROTECTED=true;
 #     retains the environment bypass for cost-gated workflows (S112).
-#   - COPILOT_AGENT_AUTH_BYPASS_TOOLS (comma-separated, optional, S113) — allowlist of TOOL_KEYs
-#     eligible for the COPILOT_AGENT_AUTH_ENABLED bypass. If unset or empty, all TOOL_KEYs are
-#     eligible (backward compatible). Set to e.g. "docker-build-push,security-scans" to restrict.
+#   - COPILOT_AGENT_AUTH_BYPASS_TOOLS (comma-separated, required for agent-auth bypass, S113)
+#     — allowlist of exact TOOL_KEYs eligible for the COPILOT_AGENT_AUTH_ENABLED bypass.
 # Behavior:
 #   - If COPILOT_AGENT_AUTH_ENABLED=true, OWNER_APPROVAL_PROTECTED=true, and TOOL_KEY
-#     is in COPILOT_AGENT_AUTH_BYPASS_TOOLS (or the allowlist is unset/empty), bypass is granted.
+#     is in a non-empty COPILOT_AGENT_AUTH_BYPASS_TOOLS allowlist, bypass is granted.
 #   - Else evaluate explicit environment approval windows (protected marker
 #     required); missing approval denies.
 #   - Worktree JSON/YAML files are evidence only, never approval authority.
@@ -84,8 +83,8 @@ approve_via_env() {
   # ── Protected environment: COPILOT_AGENT_AUTH_ENABLED ────────────────────
   # The caller must establish owner approval through a protected environment;
   # a delegation flag or PR checkbox alone does not establish that guarantee.
-  # COPILOT_AGENT_AUTH_BYPASS_TOOLS (optional, S113) restricts which TOOL_KEYs are eligible;
-  # if unset or empty every TOOL_KEY is eligible (backward compatible with S112).
+  # COPILOT_AGENT_AUTH_BYPASS_TOOLS (required, S113) restricts which TOOL_KEYs are eligible.
+  # Missing or blank allowlists cannot authorize a bypass.
 
   if [ "${COPILOT_AGENT_AUTH_ENABLED:-}" = "true" ]; then
     if [ "${OWNER_APPROVAL_PROTECTED:-}" != "true" ]; then
@@ -94,29 +93,19 @@ approve_via_env() {
       return 2
     fi
 
-    local bypass_allowed="true"
+    local bypass_allowed="false"
     local bypass_tools="${COPILOT_AGENT_AUTH_BYPASS_TOOLS:-}"
-    if [ -n "${bypass_tools}" ]; then
-      # Check whether TOOL_KEY appears in the comma-separated allowlist (exact match).
-      bypass_allowed="false"
-      while IFS=, read -r -d '' item || [ -n "${item}" ]; do
-        item_trimmed="$(printf '%s' "${item}" | trim)"
-        if [ "${item_trimmed}" = "${TOOL_KEY}" ]; then
+    if [ -n "${bypass_tools//[[:space:]]/}" ]; then
+      IFS=',' read -ra tools <<< "${bypass_tools}"
+      for tool in "${tools[@]}"; do
+        tool_clean="$(printf '%s' "${tool}" | trim)"
+        if [ "${tool_clean}" = "${TOOL_KEY}" ]; then
           bypass_allowed="true"
           break
         fi
-      done < <(printf '%s\0' "${bypass_tools}")
-      # Fallback: use a simple IFS loop for portability
-      if [ "${bypass_allowed}" = "false" ]; then
-        IFS=',' read -ra _tools <<< "${bypass_tools}"
-        for _t in "${_tools[@]}"; do
-          _t_clean="$(printf '%s' "${_t}" | trim)"
-          if [ "${_t_clean}" = "${TOOL_KEY}" ]; then
-            bypass_allowed="true"
-            break
-          fi
-        done
-      fi
+      done
+    else
+      echo "[approval] COPILOT_AGENT_AUTH_ENABLED=true requires a non-empty COPILOT_AGENT_AUTH_BYPASS_TOOLS allowlist; falling through" >&2
     fi
 
     if [ "${bypass_allowed}" = "true" ]; then

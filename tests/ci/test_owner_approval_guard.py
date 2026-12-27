@@ -75,6 +75,23 @@ _PROTECTED = {"OWNER_APPROVAL_PROTECTED": "true"}
             2,
             "env-missing",
         ),
+        (
+            {
+                "OWNER_APPROVAL_PROTECTED": "true",
+                "COPILOT_AGENT_AUTH_ENABLED": "true",
+            },
+            2,
+            "env-missing",
+        ),
+        (
+            {
+                "OWNER_APPROVAL_PROTECTED": "true",
+                "COPILOT_AGENT_AUTH_ENABLED": "true",
+                "COPILOT_AGENT_AUTH_BYPASS_TOOLS": "   ",
+            },
+            2,
+            "env-missing",
+        ),
     ],
 )
 @pytest.mark.parametrize("token_override", [False, True])

@@ -41,6 +41,63 @@ def test_mutation_authority_rejects_historical_tracked_packet(
     assert route.mutation_authority_error(pr_number=5936) == "session_authority_packet_historical"
 
 
+@pytest.mark.parametrize(
+    ("operation_plan", "expected"),
+    [
+        ({}, "session_authority_operation_not_authorized"),
+        (
+            {"pull_request.comment": {"state": "unverified"}},
+            "session_authority_operation_not_authorized",
+        ),
+        ({"pull_request.comment": {"state": "verified"}}, None),
+    ],
+)
+def test_mutation_authority_requires_verified_operation_receipt(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
+    operation_plan: dict[str, dict[str, str]],
+    expected: str | None,
+) -> None:
+    monkeypatch.setattr(route, "ROOT", tmp_path)
+    monkeypatch.setenv("SESSION_AUTHORITY_ACKNOWLEDGED", "true")
+    observed_at = route.datetime.now(route.timezone.utc).isoformat()
+    packet = tmp_path / ".codex" / "session_startup_packet.json"
+    packet.parent.mkdir(parents=True)
+    packet.write_text(
+        json.dumps(
+            {
+                "artifact_state": "live",
+                "session_context": {
+                    "branch": "copilot/fixture",
+                    "head_sha": "a" * 40,
+                    "active_pr_number": 6003,
+                    "authority": {
+                        "observed_at": observed_at,
+                        "freshness_ttl_seconds": 300,
+                        "freshness": "fresh",
+                        "operation_plan": operation_plan,
+                    },
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def fake_run(args: list[str], **_kwargs: Any) -> types.SimpleNamespace:
+        stdout = "copilot/fixture" if args == ["git", "branch", "--show-current"] else "a" * 40
+        return types.SimpleNamespace(returncode=0, stdout=stdout)
+
+    monkeypatch.setattr(route.subprocess, "run", fake_run)
+
+    assert (
+        route.mutation_authority_error(
+            pr_number=6003,
+            operation="pull_request.comment",
+        )
+        == expected
+    )
+
+
 def test_refresh_authority_targets_runtime_packet(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
@@ -326,7 +383,9 @@ def test_live_session_chain_requires_authority(monkeypatch: pytest.MonkeyPatch) 
 def test_live_pr_comment_requires_exact_pr_authority(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SESSION_AUTHORITY_ACKNOWLEDGED", "true")
     monkeypatch.setattr(
-        route, "mutation_authority_error", lambda pr_number=None: "session_authority_pr_mismatch"
+        route,
+        "mutation_authority_error",
+        lambda pr_number=None, operation=None: "session_authority_pr_mismatch",
     )
 
     args = route.parse_args([]).parse_args(

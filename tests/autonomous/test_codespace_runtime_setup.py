@@ -193,10 +193,7 @@ def test_mcp_config_rejects_missing_transport_fields(monkeypatch, tmp_path) -> N
 
 def test_setup_workflow_reports_unknown_branch_status() -> None:
     workflow = (
-        codespace_runtime_setup.ROOT
-        / ".github"
-        / "workflows"
-        / "copilot-setup-steps.yml"
+        codespace_runtime_setup.ROOT / ".github" / "workflows" / "copilot-setup-steps.yml"
     ).read_text(encoding="utf-8")
 
     assert "COPILOT_BRANCH_BEHIND=unknown" in workflow
@@ -374,7 +371,7 @@ def test_apply_platform_limits_requires_fresh_authority(monkeypatch) -> None:
     monkeypatch.setattr(
         codespace_runtime_setup,
         "mutation_authority_error",
-        lambda: "session_authority_branch_mismatch",
+        lambda **_kwargs: "session_authority_branch_mismatch",
     )
     monkeypatch.setattr(
         codespace_runtime_setup,
@@ -393,7 +390,7 @@ def test_apply_platform_limits_requires_both_platform_fields(monkeypatch) -> Non
     monkeypatch.setattr(
         codespace_runtime_setup,
         "mutation_authority_error",
-        lambda: None,
+        lambda **_kwargs: None,
     )
     monkeypatch.setattr(
         codespace_runtime_setup,
@@ -428,7 +425,7 @@ def test_apply_platform_limits_reports_missing_retention(monkeypatch) -> None:
     monkeypatch.setattr(
         codespace_runtime_setup,
         "mutation_authority_error",
-        lambda: None,
+        lambda **_kwargs: None,
     )
     monkeypatch.setattr(
         codespace_runtime_setup,
@@ -462,7 +459,7 @@ def test_apply_platform_limits_reports_policy_cap(monkeypatch) -> None:
     monkeypatch.setattr(
         codespace_runtime_setup,
         "mutation_authority_error",
-        lambda: None,
+        lambda **_kwargs: None,
     )
     monkeypatch.setattr(
         codespace_runtime_setup,

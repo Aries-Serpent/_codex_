@@ -235,7 +235,7 @@ def github_mcp_report() -> dict[str, Any]:
 
 
 def apply_platform_limits() -> dict[str, Any]:
-    authority_error = mutation_authority_error()
+    authority_error = mutation_authority_error(operation="admin_write")
     if authority_error:
         return {
             "ok": False,
