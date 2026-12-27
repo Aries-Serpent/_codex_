@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -181,6 +183,33 @@ class TestPipelineCriticalFailure:
 
 
 class TestPipelineValidationFeedback:
+    def test_live_cycle_validates_executed_receipt_and_persists_trend(self, pipeline):
+        sensor, proposer, validator, sf = pipeline
+        _write_state(
+            sf,
+            {
+                "wf_bad": {
+                    "last_status": "failure",
+                    "consecutive_failures": 8,
+                    "failure_rate": 0.9,
+                }
+            },
+        )
+
+        report = _actions_mod.run_monitoring_cycle(
+            sensor,
+            proposer,
+            validator,
+            dry_run=False,
+        )
+
+        assert report["outcomes"][0]["status"] == "executed"
+        assert report["validations"][0]["validation_status"] == "validated"
+        trend = report["trends"]["wf_bad:rerun_workflow"]
+        assert trend["available"] is True
+        assert trend["verified_count"] == 1
+        assert trend["success_rate"] == 1.0
+
     def test_successful_action_validated_correctly(self, pipeline):
         sensor, proposer, validator, sf = pipeline
         _write_state(
@@ -256,6 +285,48 @@ class TestPipelineValidationFeedback:
             actions[0]["action_type"], actions[0]["workflow"]
         )
         assert final_confidence < initial_confidence, "final_confidence is not valid"
+
+
+# ---------------------------------------------------------------------------
+# TestProducerConsumerIntegration
+# ---------------------------------------------------------------------------
+
+
+def test_artifact_monitor_state_is_consumable_by_cognitive_sensor(monkeypatch, tmp_path):
+    github_module = types.ModuleType("github")
+    github_module.Github = object
+    github_module.GithubException = Exception
+    workflow_run_module = types.ModuleType("github.WorkflowRun")
+    workflow_run_module.WorkflowRun = object
+    monkeypatch.setitem(sys.modules, "github", github_module)
+    monkeypatch.setitem(sys.modules, "github.WorkflowRun", workflow_run_module)
+
+    monitor_module = _load_module(
+        _REPO_ROOT / "scripts" / "monitoring" / "artifact_monitor.py",
+        "artifact_monitor_receipt_contract",
+    )
+    state_file = tmp_path / "monitor_state.json"
+    monitor = object.__new__(monitor_module.ArtifactMonitor)
+    monitor.state = monitor_module.MonitorState(state_file)
+    monitor._check_rate_limit = lambda: None
+    monitor._get_workflow_runs = lambda _name: [
+        types.SimpleNamespace(id=42, conclusion="failure", status="completed")
+    ]
+    monitor._calculate_failure_metrics = lambda _runs: {
+        "failure_rate": 90.0,
+        "consecutive_failures": 5,
+        "flakiness_score": 0.8,
+    }
+    monitor._should_create_issue = lambda _name, _metrics: False
+
+    monitor.check_workflow("wf_bad.yml")
+    monitor.state.save_state()
+
+    sensor = MonitoringSensor(state_file=state_file)
+    failures = sensor.get_active_failures()
+    assert len(failures) == 1
+    assert failures[0]["workflow"] == "wf_bad.yml"
+    assert failures[0]["consecutive_failures"] == 5
 
 
 # ---------------------------------------------------------------------------

@@ -43,8 +43,7 @@ except ImportError as e:
 
 # Configure logging
 logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
 
@@ -66,40 +65,41 @@ class MonitorState:
                 logger.warning(f"Failed to load state file: {e}. Creating new state.")
 
         return {
-            'last_check_timestamp': None,
-            'workflows': {},
-            'stats': {
-                'total_runs_checked': 0,
-                'failures_detected': 0,
-                'patterns_matched': 0,
-                'issues_created': 0,
-                'issues_closed': 0
-            }
+            "last_check_timestamp": None,
+            "last_run": None,
+            "workflows": {},
+            "stats": {
+                "total_runs_checked": 0,
+                "failures_detected": 0,
+                "patterns_matched": 0,
+                "issues_created": 0,
+                "issues_closed": 0,
+            },
         }
 
     def save_state(self) -> None:
         """Save current state to file."""
         self.state_file.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.state_file, 'w') as f:
+        with open(self.state_file, "w") as f:
             json.dump(self.state, f, indent=2)
         logger.debug(f"State saved to {self.state_file}")
 
     def get_workflow_state(self, workflow_name: str) -> dict[str, Any]:
         """Get state for specific workflow."""
-        return self.state['workflows'].get(workflow_name, {})
+        return self.state["workflows"].get(workflow_name, {})
 
     def update_workflow_state(self, workflow_name: str, data: dict[str, Any]) -> None:
         """Update state for specific workflow."""
-        if workflow_name not in self.state['workflows']:
-            self.state['workflows'][workflow_name] = {}
-        self.state['workflows'][workflow_name].update(data)
+        if workflow_name not in self.state["workflows"]:
+            self.state["workflows"][workflow_name] = {}
+        self.state["workflows"][workflow_name].update(data)
 
     def update_stats(self, stat_name: str, increment: int = 1) -> None:
         """Update statistics counter."""
-        if stat_name in self.state['stats']:
-            self.state['stats'][stat_name] += increment
+        if stat_name in self.state["stats"]:
+            self.state["stats"][stat_name] += increment
         else:
-            self.state['stats'][stat_name] = increment
+            self.state["stats"][stat_name] = increment
 
 
 class ArtifactMonitor:
@@ -119,12 +119,12 @@ class ArtifactMonitor:
         self.dry_run = dry_run
 
         # Initialize GitHub client
-        token = os.getenv('GITHUB_TOKEN') or get_token(required_elevated=True)[0]
+        token = os.getenv("GITHUB_TOKEN") or get_token(required_elevated=True)[0]
         if not token:
             raise ValueError("GitHub token not found in GITHUB_TOKEN or CODEX_MASTER_KEY")
 
         self.github = Github(token)
-        self.repo_name = os.getenv('GITHUB_REPOSITORY', 'Aries-Serpent/_codex_')
+        self.repo_name = os.getenv("GITHUB_REPOSITORY", "Aries-Serpent/_codex_")
         self.repo = self.github.get_repo(self.repo_name)
 
         logger.info(f"Initialized monitor for repository: {self.repo_name}")
@@ -138,32 +138,31 @@ class ArtifactMonitor:
         with open(config_path) as f:
             return yaml.safe_load(f)
 
-
     def _matches_pattern(self, workflow_name: str, patterns: list[str]) -> bool:
         """Check if workflow name matches any pattern."""
         for pattern in patterns:
             # Convert glob-style pattern to regex
-            regex_pattern = pattern.replace('*', '.*').replace('?', '.')
+            regex_pattern = pattern.replace("*", ".*").replace("?", ".")
             if re.match(regex_pattern, workflow_name):
                 return True
         return False
 
     def _should_monitor_workflow(self, workflow_name: str) -> bool:
         """Determine if workflow should be monitored."""
-        config = self.config['monitoring']['workflows']
+        config = self.config["monitoring"]["workflows"]
 
         # Check exclusion patterns first
-        if self._matches_pattern(workflow_name, config.get('exclude_patterns', [])):
+        if self._matches_pattern(workflow_name, config.get("exclude_patterns", [])):
             return False
 
         # Check inclusion patterns
-        return bool(self._matches_pattern(workflow_name, config.get('include_patterns', [])))
+        return bool(self._matches_pattern(workflow_name, config.get("include_patterns", [])))
 
     def _check_rate_limit(self) -> None:
         """Check GitHub API rate limit and wait if necessary."""
         rate_limit = self.github.get_rate_limit()
         core_remaining = rate_limit.core.remaining
-        margin = self.config['monitoring']['failure_detection']['rate_limit_margin']
+        margin = self.config["monitoring"]["failure_detection"]["rate_limit_margin"]
 
         if core_remaining < margin:
             reset_time = rate_limit.core.reset
@@ -175,11 +174,7 @@ class ArtifactMonitor:
             if wait_seconds > 0:
                 time.sleep(wait_seconds + 10)  # Add 10s buffer
 
-    def _get_workflow_runs(
-        self,
-        workflow_name: str,
-        limit: int = 20
-    ) -> list[WorkflowRun]:
+    def _get_workflow_runs(self, workflow_name: str, limit: int = 20) -> list[WorkflowRun]:
         """Get recent runs for a workflow."""
         try:
             workflow = self.repo.get_workflow(workflow_name)
@@ -190,9 +185,7 @@ class ArtifactMonitor:
             return []
 
     def _detect_status_change(
-        self,
-        workflow_name: str,
-        current_run: WorkflowRun
+        self, workflow_name: str, current_run: WorkflowRun
     ) -> tuple[bool, str, str]:
         """
         Detect if workflow status has changed.
@@ -201,28 +194,25 @@ class ArtifactMonitor:
             (changed, old_status, new_status)
         """
         workflow_state = self.state.get_workflow_state(workflow_name)
-        old_status = workflow_state.get('status', 'unknown')
+        old_status = workflow_state.get("status", "unknown")
         new_status = current_run.conclusion or current_run.status
 
         changed = old_status != new_status
         return changed, old_status, new_status
 
-    def _calculate_failure_metrics(
-        self,
-        runs: list[WorkflowRun]
-    ) -> dict[str, Any]:
+    def _calculate_failure_metrics(self, runs: list[WorkflowRun]) -> dict[str, Any]:
         """Calculate failure rate and flakiness metrics."""
         if not runs:
-            return {'failure_rate': 0.0, 'flakiness_score': 0.0, 'consecutive_failures': 0}
+            return {"failure_rate": 0.0, "flakiness_score": 0.0, "consecutive_failures": 0}
 
         # Count failures
-        failures = sum(1 for run in runs if run.conclusion == 'failure')
+        failures = sum(1 for run in runs if run.conclusion == "failure")
         failure_rate = failures / len(runs) * 100
 
         # Calculate consecutive failures from most recent
         consecutive_failures = 0
         for run in runs:
-            if run.conclusion == 'failure':
+            if run.conclusion == "failure":
                 consecutive_failures += 1
             else:
                 break
@@ -231,7 +221,7 @@ class ArtifactMonitor:
         # Real implementation would analyze time intervals between failures
         if len(runs) >= 10:
             # Check for intermittent failures
-            failure_pattern = [1 if run.conclusion == 'failure' else 0 for run in runs[:10]]
+            failure_pattern = [1 if run.conclusion == "failure" else 0 for run in runs[:10]]
             if 0 < sum(failure_pattern) < 10:
                 flakiness_score = 1.0 - abs(sum(failure_pattern) / 10 - 0.5) * 2
             else:
@@ -240,23 +230,19 @@ class ArtifactMonitor:
             flakiness_score = 0.0
 
         return {
-            'failure_rate': failure_rate,
-            'flakiness_score': flakiness_score,
-            'consecutive_failures': consecutive_failures,
-            'total_runs_analyzed': len(runs),
-            'total_failures': failures
+            "failure_rate": failure_rate,
+            "flakiness_score": flakiness_score,
+            "consecutive_failures": consecutive_failures,
+            "total_runs_analyzed": len(runs),
+            "total_failures": failures,
         }
 
-    def _should_create_issue(
-        self,
-        workflow_name: str,
-        metrics: dict[str, Any]
-    ) -> bool:
+    def _should_create_issue(self, workflow_name: str, metrics: dict[str, Any]) -> bool:
         """Determine if an issue should be created for this failure."""
-        threshold = self.config['monitoring']['failure_detection']['consecutive_failures_threshold']
+        threshold = self.config["monitoring"]["failure_detection"]["consecutive_failures_threshold"]
 
         # Check if consecutive failures exceed threshold
-        if metrics['consecutive_failures'] < threshold:
+        if metrics["consecutive_failures"] < threshold:
             logger.debug(
                 f"{workflow_name}: Only {metrics['consecutive_failures']} consecutive failures "
                 f"(threshold: {threshold})"
@@ -265,8 +251,10 @@ class ArtifactMonitor:
 
         # Check if issue already exists for this workflow
         workflow_state = self.state.get_workflow_state(workflow_name)
-        if workflow_state.get('issue_number'):
-            logger.debug(f"{workflow_name}: Issue already exists (#{workflow_state['issue_number']})")
+        if workflow_state.get("issue_number"):
+            logger.debug(
+                f"{workflow_name}: Issue already exists (#{workflow_state['issue_number']})"
+            )
             return False
 
         return True
@@ -295,31 +283,34 @@ class ArtifactMonitor:
         changed, old_status, new_status = self._detect_status_change(workflow_name, latest_run)
 
         logger.info(
-            f"{workflow_name}: status={new_status}, changed={changed}, "
-            f"run_id={latest_run.id}"
+            f"{workflow_name}: status={new_status}, changed={changed}, " f"run_id={latest_run.id}"
         )
 
-        # Update state
-        self.state.update_workflow_state(workflow_name, {
-            'last_run_id': latest_run.id,
-            'status': new_status,
-            'last_check': datetime.now(timezone.utc).isoformat()
-        })
+        checked_at = datetime.now(timezone.utc).isoformat()
+        metrics = self._calculate_failure_metrics(runs)
+
+        # Update state using the schema consumed by the cognitive sensor.
+        self.state.state["last_check_timestamp"] = checked_at
+        self.state.state["last_run"] = checked_at
+        self.state.update_workflow_state(
+            workflow_name,
+            {
+                "last_run_id": latest_run.id,
+                "status": new_status,
+                "last_status": new_status,
+                "last_check": checked_at,
+                "last_run": checked_at,
+                **metrics,
+            },
+        )
 
         # Only process failures
-        if new_status != 'failure':
+        if new_status != "failure":
             # Check if workflow recovered
-            if old_status == 'failure' and new_status == 'success':
+            if old_status == "failure" and new_status == "success":
                 logger.info(f"{workflow_name}: Workflow recovered!")
-                return {
-                    'workflow_name': workflow_name,
-                    'event': 'recovered',
-                    'run': latest_run
-                }
+                return {"workflow_name": workflow_name, "event": "recovered", "run": latest_run}
             return None
-
-        # Calculate metrics
-        metrics = self._calculate_failure_metrics(runs)
 
         # Determine if issue should be created
         should_create = self._should_create_issue(workflow_name, metrics)
@@ -332,11 +323,11 @@ class ArtifactMonitor:
             )
 
             return {
-                'workflow_name': workflow_name,
-                'event': 'failure_detected',
-                'run': latest_run,
-                'metrics': metrics,
-                'runs': runs[:5]  # Include last 5 runs for context
+                "workflow_name": workflow_name,
+                "event": "failure_detected",
+                "run": latest_run,
+                "metrics": metrics,
+                "runs": runs[:5],  # Include last 5 runs for context
             }
 
         return None
@@ -350,11 +341,13 @@ class ArtifactMonitor:
         """
         logger.info("Starting workflow monitoring check...")
 
-        # Update last check timestamp
-        self.state.state['last_check_timestamp'] = datetime.now(timezone.utc).isoformat()
+        # Update the compatibility timestamp fields consumed by the sensor.
+        checked_at = datetime.now(timezone.utc).isoformat()
+        self.state.state["last_check_timestamp"] = checked_at
+        self.state.state["last_run"] = checked_at
 
         # Load workflow inventory
-        inventory_path = Path('.codex/monitoring/workflow_inventory.json')
+        inventory_path = Path(".codex/monitoring/workflow_inventory.json")
         if not inventory_path.exists():
             logger.error("Workflow inventory not found. Run discovery first.")
             return []
@@ -365,8 +358,8 @@ class ArtifactMonitor:
         events = []
         workflows_checked = 0
 
-        for workflow_data in inventory['workflows']:
-            workflow_name = Path(workflow_data['path']).name
+        for workflow_data in inventory["workflows"]:
+            workflow_name = Path(workflow_data["path"]).name
 
             # Check if should be monitored
             if not self._should_monitor_workflow(workflow_name):
@@ -383,8 +376,10 @@ class ArtifactMonitor:
                 logger.error(f"Error checking {workflow_name}: {e}")
 
         # Update stats
-        self.state.update_stats('total_runs_checked', workflows_checked)
-        self.state.update_stats('failures_detected', len([e for e in events if e['event'] == 'failure_detected']))
+        self.state.update_stats("total_runs_checked", workflows_checked)
+        self.state.update_stats(
+            "failures_detected", len([e for e in events if e["event"] == "failure_detected"])
+        )
 
         # Save state
         if not self.dry_run:
@@ -402,33 +397,24 @@ class ArtifactMonitor:
 
 def main():
     """Main entry point."""
-    parser = argparse.ArgumentParser(description='GitHub Actions Artifact Monitor')
+    parser = argparse.ArgumentParser(description="GitHub Actions Artifact Monitor")
     parser.add_argument(
-        '--config',
+        "--config",
         type=Path,
-        default=Path('.codex/config/monitoring.yaml'),
-        help='Path to monitoring configuration'
+        default=Path(".codex/config/monitoring.yaml"),
+        help="Path to monitoring configuration",
     )
     parser.add_argument(
-        '--state',
+        "--state",
         type=Path,
-        default=Path('.codex/monitoring/state/monitor_state.json'),
-        help='Path to state file'
+        default=Path(".codex/monitoring/state/monitor_state.json"),
+        help="Path to state file",
     )
+    parser.add_argument("--workflow", help="Check specific workflow only")
     parser.add_argument(
-        '--workflow',
-        help='Check specific workflow only'
+        "--dry-run", action="store_true", help="Run without creating issues or modifying state"
     )
-    parser.add_argument(
-        '--dry-run',
-        action='store_true',
-        help='Run without creating issues or modifying state'
-    )
-    parser.add_argument(
-        '--verbose',
-        action='store_true',
-        help='Enable verbose logging'
-    )
+    parser.add_argument("--verbose", action="store_true", help="Enable verbose logging")
 
     args = parser.parse_args()
 
@@ -467,5 +453,5 @@ def main():
         return 1
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())

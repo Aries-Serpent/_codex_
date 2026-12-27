@@ -66,7 +66,13 @@ class SelfHealingValidator:
             "completed",
             "succeeded",
         }
-        success = receipt_verified and receipt_succeeded and outcome.get("status") == "success"
+        execution_succeeded = outcome.get("status") in {
+            "executed",
+            "success",
+            "completed",
+            "succeeded",
+        }
+        success = receipt_verified and receipt_succeeded and execution_succeeded
 
         if not receipt_verified:
             confidence_delta = 0.0
