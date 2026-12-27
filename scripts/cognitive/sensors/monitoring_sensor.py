@@ -25,6 +25,10 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+class MonitoringStateUnavailable(RuntimeError):
+    """Monitoring state is absent, incomplete, or malformed."""
+
+
 class MonitoringSensor:
     """Cognitive Brain sensor for artifact monitoring system."""
 
@@ -78,9 +82,15 @@ class MonitoringSensor:
             thresholds = cb.get("thresholds", {}) if isinstance(cb, dict) else {}
 
             self._thresholds = {
-                "severity_threshold": self._safe_float(thresholds.get("severity_threshold"), defaults["severity_threshold"]),
-                "consecutive_threshold": self._safe_float(thresholds.get("consecutive_threshold"), defaults["consecutive_threshold"]),
-                "confidence_threshold": self._safe_float(thresholds.get("confidence_threshold"), defaults["confidence_threshold"]),
+                "severity_threshold": self._safe_float(
+                    thresholds.get("severity_threshold"), defaults["severity_threshold"]
+                ),
+                "consecutive_threshold": self._safe_float(
+                    thresholds.get("consecutive_threshold"), defaults["consecutive_threshold"]
+                ),
+                "confidence_threshold": self._safe_float(
+                    thresholds.get("confidence_threshold"), defaults["confidence_threshold"]
+                ),
             }
             overrides = thresholds.get("per_workflow_overrides", {})
             self._workflow_overrides = overrides if isinstance(overrides, dict) else {}
@@ -95,13 +105,16 @@ class MonitoringSensor:
                 self._config_mtime = attempted_mtime
 
     def _maybe_reload_config(self):
-        if not self.config_file.exists():
-            if self._config_mtime is not None:
+        config_file = getattr(self, "config_file", None)
+        if config_file is None:
+            return
+        if not config_file.exists():
+            if getattr(self, "_config_mtime", None) is not None:
                 self._load_threshold_config(force=True)
             return
 
         try:
-            current = self.config_file.stat().st_mtime
+            current = config_file.stat().st_mtime
             if self._config_mtime is None or current != self._config_mtime:
                 self._load_threshold_config(force=True)
         except Exception as e:
@@ -129,16 +142,20 @@ class MonitoringSensor:
             state = self._load_state()
             workflows = state.get("workflows", {})
             total = len(workflows)
-            failing = sum(1 for w in workflows.values() if w.get("last_status") == "failure")
-            health_score = (total - failing) / total * 100 if total > 0 else 100
+            failing = sum(1 for w in workflows.values() if w.get("last_status") != "success")
+            health_score = (total - failing) / total * 100
 
             return {
-                "status": "healthy" if health_score >= 80 else "degraded" if health_score >= 50 else "critical",
+                "status": (
+                    "healthy"
+                    if health_score >= 80
+                    else "degraded" if health_score >= 50 else "critical"
+                ),
                 "health_score": health_score,
                 "total_workflows": total,
                 "failing_workflows": failing,
                 "last_check": state.get("last_run"),
-                "metrics": state.get("metrics", {})
+                "metrics": state.get("metrics", {}),
             }
         except Exception as e:
             logger.error(f"Error getting system health: {e}")
@@ -152,15 +169,20 @@ class MonitoringSensor:
             active_failures = []
 
             for name, data in workflows.items():
-                if data.get("last_status") == "failure" and data.get("consecutive_failures", 0) >= 2:
-                    active_failures.append({
-                        "workflow": name,
-                        "consecutive_failures": data.get("consecutive_failures", 0),
-                        "failure_rate": data.get("failure_rate", 0),
-                        "last_failure": data.get("last_failure"),
-                        "open_issue": data.get("open_issue_number"),
-                        "severity": self._calculate_severity(data)
-                    })
+                if (
+                    data.get("last_status") == "failure"
+                    and data.get("consecutive_failures", 0) >= 2
+                ):
+                    active_failures.append(
+                        {
+                            "workflow": name,
+                            "consecutive_failures": data.get("consecutive_failures", 0),
+                            "failure_rate": data.get("failure_rate", 0),
+                            "last_failure": data.get("last_failure"),
+                            "open_issue": data.get("open_issue_number"),
+                            "severity": self._calculate_severity(data),
+                        }
+                    )
 
             active_failures.sort(key=lambda x: x["severity"], reverse=True)
             return active_failures
@@ -175,13 +197,24 @@ class MonitoringSensor:
             health = self.get_system_health()
             failures = self.get_active_failures()
 
-            health_score = health.get("health_score", 100)
+            health_status = health.get("status")
+            raw_health_score = health.get("health_score")
+            if (
+                health_status not in {"healthy", "degraded", "critical"}
+                or isinstance(raw_health_score, bool)
+                or not isinstance(raw_health_score, (int, float))
+            ):
+                return False, "Monitoring evidence unavailable", 0.0
+            health_score = float(raw_health_score)
             critical_failures = 0
             for failure in failures:
                 thresholds = self._thresholds_for_workflow(failure.get("workflow"))
                 severity_threshold = thresholds["severity_threshold"]
                 consecutive_threshold = int(thresholds["consecutive_threshold"])
-                if failure.get("severity", 0) >= severity_threshold and failure.get("consecutive_failures", 0) >= consecutive_threshold:
+                if (
+                    failure.get("severity", 0) >= severity_threshold
+                    and failure.get("consecutive_failures", 0) >= consecutive_threshold
+                ):
                     critical_failures += 1
 
             if health_score < 50 and critical_failures >= 3:
@@ -202,19 +235,34 @@ class MonitoringSensor:
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "system_health": self.get_system_health(),
             "active_failures": self.get_active_failures(),
-            "action_recommendation": self.should_propose_action()
+            "action_recommendation": self.should_propose_action(),
         }
 
     def _load_state(self) -> dict[str, Any]:
-        """Load monitoring state from JSON file."""
+        """Load complete monitoring state, failing closed on absence or invalidity."""
+        if not self.state_file.exists():
+            raise MonitoringStateUnavailable("monitoring state file is unavailable")
         try:
-            if self.state_file.exists():
-                with open(self.state_file) as f:
-                    return json.load(f)
-            return {}
-        except Exception as e:
-            logger.error(f"Error loading state: {e}")
-            return {}
+            with open(self.state_file, encoding="utf-8") as stream:
+                state = json.load(stream)
+        except Exception as exc:
+            raise MonitoringStateUnavailable("monitoring state is unreadable") from exc
+        if not isinstance(state, dict):
+            raise MonitoringStateUnavailable("monitoring state must be an object")
+        workflows = state.get("workflows")
+        if not isinstance(workflows, dict) or not workflows:
+            raise MonitoringStateUnavailable("monitoring state has no workflows")
+        if not isinstance(state.get("last_run"), str) or not state["last_run"]:
+            raise MonitoringStateUnavailable("monitoring state lacks a last-run marker")
+        for workflow in workflows.values():
+            if not isinstance(workflow, dict) or workflow.get("last_status") not in {
+                "success",
+                "failure",
+                "cancelled",
+                "timed_out",
+            }:
+                raise MonitoringStateUnavailable("monitoring workflow status is incomplete")
+        return state
 
     def _calculate_severity(self, workflow_data: dict[str, Any]) -> float:
         """Calculate failure severity (0.0-1.0)."""
@@ -244,7 +292,9 @@ def main():
     else:
         health = sensor.get_system_health()
         should_act, reason, confidence = sensor.should_propose_action()
-        print(f"System Health: {health['status']} ({health['health_score']:.1f}%)")
+        score = health.get("health_score")
+        score_text = f"{score:.1f}%" if type(score) in (int, float) else "unavailable"
+        print(f"System Health: {health['status']} ({score_text})")
         print(f"Action Needed: {should_act}")
         if should_act:
             print(f"Reason: {reason} (Confidence: {confidence:.2f})")

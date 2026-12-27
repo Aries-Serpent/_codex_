@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (monitor action receipt policy — PR #5998)
+- 2026-12-27: Made unavailable monitor state fail closed, required authorized action receipts, and atomically persisted receipt-verified healing trends [direct-execution].
+
 ### Added (authenticated post-attempt observer — PR #5997)
 - 2026-12-27: Added a subprocess-bounded authenticated GitHub metadata reader for post-attempt read integration without enabling learning or execution [direct-execution].
 

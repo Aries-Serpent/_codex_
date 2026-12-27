@@ -107,19 +107,18 @@ class TestGetSystemHealth:
         h = sensor.get_system_health()
         assert h["status"] == "critical", "Condition must be true"
 
-    def test_empty_workflows_returns_100(self, tmp_path):
-        """No workflows tracked → guard returns 100 (nothing to fail)."""
+    def test_empty_workflows_are_unavailable(self, tmp_path):
+        """A persisted state with no workflows cannot prove healthy observation."""
         sensor = _sensor(tmp_path, _make_state({}))
         h = sensor.get_system_health()
-        assert h["status"] == "healthy", "Condition must be true"
-        assert h["health_score"] == 100, "Condition must be true"
+        assert h["status"] == "unknown", "Condition must be true"
+        assert "health_score" not in h
 
     def test_missing_state_file_is_resilient(self, tmp_path):
         """Non-existent state file → returns gracefully (no exception)."""
         sensor = MonitoringSensor(state_file=tmp_path / "nonexistent.json")
         h = sensor.get_system_health()
-        # Either 'healthy' (empty state) or 'unknown' (error path) — both acceptable
-        assert h["status"] in ("healthy", "unknown")
+        assert h["status"] == "unknown"
 
     def test_metrics_field_present(self, tmp_path):
         """Metrics block from state should be surfaced in result."""
