@@ -17,6 +17,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from aries_serpent_core.cognitive.brain_interface import AgentBrainInterface
+
 
 class CampaignStatus(Enum):
     """Campaign execution status."""
@@ -395,32 +397,27 @@ cc: @mbaetiong
         self._save_execution_record()
 
     def _update_pattern_store(self, learnings: dict[str, Any]) -> None:
-        """Update pattern learning store with campaign outcomes."""
-        try:
-            if self.pattern_store_path.exists():
-                with open(self.pattern_store_path, "r") as f:
-                    pattern_store = json.load(f)
-            else:
-                pattern_store = {"patterns": []}
-
-            # Record campaign as a pattern
-            pattern_entry = {
-                "pattern_id": f"campaign_{self.campaign.campaign_id}_{learnings['timestamp']}",
-                "type": "campaign_execution",
-                "campaign_id": self.campaign.campaign_id,
-                "category": self.campaign.category,
-                "success_rate": 1.0 if learnings["success"] else 0.0,
-                "avg_fix_time_seconds": learnings["duration_seconds"],
-                "occurrences": 1,
-                "documented_fix": json.dumps(learnings),
-            }
-
-            pattern_store["patterns"].append(pattern_entry)
-
-            with open(self.pattern_store_path, "w") as f:
-                json.dump(pattern_store, f, indent=2)
-        except (IOError, OSError, ModuleNotFoundError, ImportError) as e:
-            self._log_event("pattern_store_update_error", {"error": str(e)})
+        """Update the maintained pattern store through its writer protocol."""
+        brain = AgentBrainInterface(
+            agent_id="campaign-orchestrator",
+            repo_root=self.pattern_store_path.parent.parent.parent,
+            auto_register=False,
+            pattern_store_path=self.pattern_store_path,
+        )
+        pattern_id = f"campaign_{self.campaign.campaign_id}_{learnings['timestamp']}"
+        brain.submit_pattern(
+            pattern_id=pattern_id,
+            category=self.campaign.category,
+            symptoms=list(self.campaign.objectives),
+            solutions=[json.dumps(learnings, sort_keys=True)],
+            diagnosis_steps=list(self.campaign.success_criteria),
+        )
+        brain.submit_learning(
+            pattern_id=pattern_id,
+            outcome="success" if learnings["success"] else "failure",
+            context={"campaign_id": self.campaign.campaign_id},
+            resolution_details=json.dumps(learnings, sort_keys=True),
+        )
 
     def _save_execution_record(self) -> None:
         """Save campaign execution record to JSONL log."""

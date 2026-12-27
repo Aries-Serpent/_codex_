@@ -316,6 +316,7 @@ class AgentBrainInterface:
         agent_id: str,
         repo_root: Optional[str | Path] = None,
         auto_register: bool = True,
+        pattern_store_path: Optional[str | Path] = None,
     ):
         """
         Initialize the Agent Brain Interface.
@@ -324,14 +325,22 @@ class AgentBrainInterface:
             agent_id: Unique identifier for the agent using this interface
             repo_root: Root directory of the repository (defaults to cwd)
             auto_register: Automatically register the agent with the brain
+            pattern_store_path: Exact maintained store path to use instead of the default
         """
         self.agent_id = agent_id
         self.agent_category = self.AGENT_CATEGORY_MAP.get(agent_id, AgentCategory.UNKNOWN)
         self.repo_root = Path(repo_root) if repo_root else Path.cwd()
 
         # Set up paths
-        self.cognitive_brain_dir = self.repo_root / self.DEFAULT_COGNITIVE_BRAIN_DIR
-        self.pattern_store_path = self.cognitive_brain_dir / self.DEFAULT_PATTERN_STORE
+        if pattern_store_path is None:
+            self.cognitive_brain_dir = self.repo_root / self.DEFAULT_COGNITIVE_BRAIN_DIR
+            self.pattern_store_path = self.cognitive_brain_dir / self.DEFAULT_PATTERN_STORE
+        else:
+            injected_path = Path(pattern_store_path)
+            self.pattern_store_path = (
+                injected_path if injected_path.is_absolute() else self.repo_root / injected_path
+            )
+            self.cognitive_brain_dir = self.pattern_store_path.parent
         self.session_tracker_path = self.cognitive_brain_dir / self.DEFAULT_SESSION_TRACKER
         self.objectives_path = self.cognitive_brain_dir / self.DEFAULT_OBJECTIVES_TRACKER
 
