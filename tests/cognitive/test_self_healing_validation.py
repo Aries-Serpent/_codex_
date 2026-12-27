@@ -57,7 +57,17 @@ def _make_action(
 
 
 def _make_outcome(success: bool = True) -> dict:
-    return {"status": "success" if success else "failure"}
+    status = "success" if success else "failure"
+    return {
+        "status": status,
+        "receipt": {
+            "authorized": True,
+            "receipt_id": f"receipt-{status}",
+            "action_type": "rerun_workflow",
+            "workflow": "wf_test",
+            "status": status,
+        },
+    }
 
 
 def _validator(tmp_path: Path) -> SelfHealingValidator:
@@ -85,6 +95,14 @@ class TestValidateActionOutcome:
         assert result["confidence_adjustment"] == -0.1, "Result must not be empty"
         assert abs(result["new_confidence"] - 0.75) < 1e-9, "Result must not be empty"
         assert result["success"] is False, "Result must not be empty"
+
+    def test_missing_receipt_does_not_change_confidence(self, tmp_path):
+        v = _validator(tmp_path)
+        result = v.validate_action_outcome(_make_action(confidence=0.85), {"status": "success"})
+        assert result["validation_status"] == "unavailable"
+        assert result["confidence_adjustment"] == 0.0
+        assert result["new_confidence"] == 0.85
+        assert result["receipt_verified"] is False
 
     def test_confidence_clamped_at_maximum_1(self, tmp_path):
         """confidence + 0.05 > 1.0 → clamped to 1.0."""
@@ -174,6 +192,19 @@ class TestGetConfidenceForAction:
             v.validate_action_outcome(_make_action(confidence=0.80), _make_outcome(True))
         conf = v.get_confidence_for_action("rerun_workflow", "wf_test")
         assert abs(conf - 0.85) < 1e-9, "Condition must be true"
+
+    def test_verified_trend_reloads_from_persistent_history(self, tmp_path):
+        history_file = tmp_path / "history.json"
+        v = SelfHealingValidator(history_file=history_file)
+        v.validate_action_outcome(_make_action(), _make_outcome(True))
+        v.validate_action_outcome(_make_action(), _make_outcome(False))
+
+        reopened = SelfHealingValidator(history_file=history_file)
+        trend = reopened.get_trend("rerun_workflow", "wf_test")
+        assert trend["available"] is True
+        assert trend["sample_count"] == 2
+        assert trend["verified_count"] == 2
+        assert trend["success_rate"] == 0.5
 
     def test_last_10_window_ignores_older_entries(self, tmp_path):
         """16 entries: first 15 failures then 1 success → last-10 avg computed correctly."""
@@ -277,9 +308,13 @@ class TestHistoryPersistence:
         # Should not raise; parent dir should exist
         assert v.history_file.parent.exists(), "Condition must be true"
 
-    def test_load_history_resilient_to_corrupt_file(self, tmp_path):
-        """Corrupt JSON in history file → returns [] gracefully."""
+    def test_load_history_rejects_corrupt_file(self, tmp_path):
         history_file = tmp_path / "history.json"
         history_file.write_text("NOT VALID JSON {{{")
         v = SelfHealingValidator(history_file=history_file)
-        assert v._load_history() == [], "Condition must be true"
+        try:
+            v._load_history()
+        except Exception as exc:
+            assert type(exc).__name__ == "HistoryPersistenceError"
+        else:
+            raise AssertionError("corrupt history must fail closed")

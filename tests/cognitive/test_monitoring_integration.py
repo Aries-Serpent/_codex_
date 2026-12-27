@@ -63,10 +63,34 @@ def pipeline(tmp_path: Path):
     sf = tmp_path / "state.json"
     return (
         MonitoringSensor(state_file=sf),
-        ActionProposer(),
+        ActionProposer(action_runner=_successful_runner),
         SelfHealingValidator(history_file=tmp_path / "history.json"),
         sf,
     )
+
+
+def _successful_runner(action: dict) -> dict:
+    return {
+        "authorized": True,
+        "receipt_id": "receipt-001",
+        "action_type": action["action_type"],
+        "workflow": action["workflow"],
+        "status": "success",
+    }
+
+
+def _receipt_outcome(action: dict, success: bool = True) -> dict:
+    status = "success" if success else "failure"
+    return {
+        "status": status,
+        "receipt": {
+            "authorized": True,
+            "receipt_id": f"receipt-{status}",
+            "action_type": action["action_type"],
+            "workflow": action["workflow"],
+            "status": status,
+        },
+    }
 
 
 def _write_state(state_file: Path, workflows: dict) -> None:
@@ -122,7 +146,9 @@ class TestPipelineCriticalFailure:
         actions = proposer.propose_actions(failures)
         assert len(actions) == 1, "Actions must not be empty"
         assert actions[0]["action_type"] == "rerun_workflow", "Condition must be true"
-        assert actions[0]["confidence"] >= proposer.confidence_threshold, "Value must be greater than zero"
+        assert (
+            actions[0]["confidence"] >= proposer.confidence_threshold
+        ), "Value must be greater than zero"
 
     def test_dry_run_execution_returns_simulated(self, pipeline):
         # consecutive=8, failure_rate=0.9 → severity=0.84 ≥ 0.8 AND consecutive ≥ 3
@@ -162,9 +188,11 @@ class TestPipelineValidationFeedback:
             {"wf_bad": {"last_status": "failure", "consecutive_failures": 5, "failure_rate": 0.8}},
         )
         actions = proposer.propose_actions(sensor.get_active_failures())
-        validation = validator.validate_action_outcome(actions[0], {"status": "success"})
+        validation = validator.validate_action_outcome(actions[0], _receipt_outcome(actions[0]))
         assert validation["validation_status"] == "validated", "Condition must be true"
-        assert validation["new_confidence"] > actions[0]["confidence"], "Value must be greater than zero"
+        assert (
+            validation["new_confidence"] > actions[0]["confidence"]
+        ), "Value must be greater than zero"
 
     def test_failed_action_validated_with_lower_confidence(self, pipeline):
         sensor, proposer, validator, sf = pipeline
@@ -173,7 +201,9 @@ class TestPipelineValidationFeedback:
             {"wf_bad": {"last_status": "failure", "consecutive_failures": 5, "failure_rate": 0.8}},
         )
         actions = proposer.propose_actions(sensor.get_active_failures())
-        validation = validator.validate_action_outcome(actions[0], {"status": "failure"})
+        validation = validator.validate_action_outcome(
+            actions[0], _receipt_outcome(actions[0], success=False)
+        )
         assert validation["validation_status"] == "failed", "Condition must be true"
         assert validation["new_confidence"] < actions[0]["confidence"], "Condition must be true"
 
@@ -196,7 +226,7 @@ class TestPipelineValidationFeedback:
 
         for _ in range(3):
             for action in actions:
-                validator.validate_action_outcome(action, {"status": "success"})
+                validator.validate_action_outcome(action, _receipt_outcome(action))
 
         final_confidence = validator.get_confidence_for_action(
             actions[0]["action_type"], actions[0]["workflow"]
@@ -220,7 +250,7 @@ class TestPipelineValidationFeedback:
 
         for _ in range(5):
             for action in actions:
-                validator.validate_action_outcome(action, {"status": "failure"})
+                validator.validate_action_outcome(action, _receipt_outcome(action, success=False))
 
         final_confidence = validator.get_confidence_for_action(
             actions[0]["action_type"], actions[0]["workflow"]
@@ -283,7 +313,7 @@ class TestPipelineExportIntegration:
         assert len(actions) == 2, "Actions must not be empty"
         for action in actions:
             result = proposer.execute_action(action, dry_run=True)
-            validation = validator.validate_action_outcome(action, {"status": "success"})
+            validation = validator.validate_action_outcome(action, _receipt_outcome(action))
             assert result["status"] == "simulated", "Result must not be empty"
             assert validation["validation_status"] == "validated", "Condition must be true"
 
