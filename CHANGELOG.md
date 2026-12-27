@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (maintained campaign writer — PR #5995)
+- 2026-12-27: Routed campaign pattern learning through the locked AgentBrainInterface writer and preserved canonical store schema/extensions [direct-execution].
+
 ### Fixed (isolated gate interpreter policy — PR #5994)
 - 2026-12-27: Restricted isolated quality gates to the current Python interpreter and rejected unsupported or symlinked executables before launch [direct-execution].
 
