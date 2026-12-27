@@ -1,0 +1,22 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "unknown",
+  "branch": "0D_base_",
+  "event_id": "evt-780062fe98042b2db0fb34de",
+  "head_sha": "051bf5b55e14cc6b7e53db7fe9135d88d46617a4",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_changelog": false
+  },
+  "outcome": "completed",
+  "pr_number": 6001,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "",
+  "summary": "Changelog closeout evidence for PR #6001 at SHA 051bf5b55e14cc6b7e53db7fe9135d88d46617a4.",
+  "timestamp": "2026-12-27T10:56:40Z",
+  "validation": {
+    "compatibility_view": true,
+    "req5": true
+  }
+}

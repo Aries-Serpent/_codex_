@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (verified learning authority — PR #6001)
+- 2026-12-27: Preserved campaign pattern evidence without advancing calibration state until an independently verified outcome is recorded [direct-execution].
+
 ### Security (Transformers advisory — PR #6000)
 - 2026-12-27: Updated the exact `uv.lock` resolution from `transformers 5.20.2` to `5.25.0`, removing `GHSA-p9cj-vqc4-6qf6` [direct-execution].
 
