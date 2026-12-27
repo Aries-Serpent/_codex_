@@ -76,6 +76,21 @@ _GATE_NAMES = frozenset(
 _SECRET_ENV = re.compile(r"(TOKEN|SECRET|PASSWORD|API_?KEY|PRIVATE_?KEY)", re.IGNORECASE)
 
 
+def _normalize_gate_command(command: Sequence[str]) -> tuple[str, ...]:
+    """Allow only the current Python interpreter for isolated gates."""
+    normalized = tuple(command)
+    if not normalized or any(
+        not isinstance(argument, str) or not argument or "\x00" in argument
+        for argument in normalized
+    ):
+        raise ValueError("gate command is malformed")
+    if normalized[0] in {"python", "python3"}:
+        return (sys.executable, *normalized[1:])
+    if normalized[0] != sys.executable:
+        raise ValueError("unsupported gate interpreter")
+    return normalized
+
+
 class _ExecutionCancelled(Exception):
     """Cooperative stop; the durable execution claim must never be released."""
 
@@ -415,6 +430,12 @@ class IsolatedExecutor:
             or not any(gate[0] in {"behavior", "tests", "regression"} for gate in self.gates)
         ):
             return self._reject(event_id, decision, "required behavioral gates absent or malformed")
+        try:
+            self.gates = tuple(
+                (name, _normalize_gate_command(command)) for name, command in self.gates
+            )
+        except ValueError:
+            return self._reject(event_id, decision, "unsupported gate interpreter")
         attempt_id = self.ledger.claim(event_id, actual_hash, resolved_base)
         if attempt_id is None:
             return ExecutionOutcome(
@@ -852,9 +873,17 @@ class IsolatedExecutor:
         cancellation_event: Optional[threading.Event] = None,
     ) -> GateLog:
         start = time.monotonic()
-        command = tuple(command)
-        if command[0] in {"python", "python3"}:
-            command = (sys.executable, *command[1:])
+        try:
+            command = _normalize_gate_command(command)
+        except ValueError:
+            return GateLog(
+                name,
+                tuple(command),
+                126,
+                (time.monotonic() - start) * 1000,
+                hashlib.sha256(b"interpreter_rejected").hexdigest(),
+                "interpreter_rejected",
+            )
         deadline = deadline or start + self.authority.limits.timeout_seconds
         try:
             with tempfile.TemporaryFile() as output:

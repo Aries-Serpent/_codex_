@@ -384,7 +384,7 @@ def test_malformed_pending_claim_fails_closed_without_repair(
 @pytest.mark.parametrize(
     ("command", "deadline_offset", "expected"),
     [
-        (("/nonexistent/cancellation-fixture",), 5, ("launch_error", 127)),
+        (("/nonexistent/cancellation-fixture",), 5, ("interpreter_rejected", 126)),
         ((sys.executable, "-c", "import time; time.sleep(60)"), 0.1, ("timeout", 124)),
     ],
 )
