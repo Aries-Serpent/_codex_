@@ -94,7 +94,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = REPO_ROOT / "CODEX_MANIFEST.json"
 SECRETS_BASELINE = REPO_ROOT / ".secrets.baseline"
 CHANGELOG_PATH = REPO_ROOT / "CHANGELOG.md"
-ACCOUNTABILITY_PATH = REPO_ROOT / "docs" / "accountability" / ".codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md"
+ACCOUNTABILITY_PATH = REPO_ROOT / "docs" / "accountability" / "AGENT_ACCOUNTABILITY_REPORT.md"
 # RP-007: agent_context.json rotates frequently; its baseline entry drifts every session
 AGENT_CONTEXT_PATH = REPO_ROOT / ".codex" / "agent_context.json"
 # RP-007 variant: agent_auth_session.json rotates on every agent-auth-delegation run
@@ -123,8 +123,7 @@ def _set_repo_root(root: Path) -> None:
         "MANIFEST_PATH": root / "CODEX_MANIFEST.json",
         "SECRETS_BASELINE": root / ".secrets.baseline",
         "CHANGELOG_PATH": root / "CHANGELOG.md",
-        "ACCOUNTABILITY_PATH": root
-        / "docs/accountability/.codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md",
+        "ACCOUNTABILITY_PATH": root / "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md",
         "AGENT_CONTEXT_PATH": root / ".codex/agent_context.json",
         "AGENT_AUTH_SESSION_PATH": root / ".codex/agent_auth_session.json",
     }
@@ -377,7 +376,11 @@ def check_secrets_baseline(result: SyncResult, *, fix: bool) -> None:
         return
 
     if not fix:
-        stored_hash = (existing_entries[0].get("hashed_secret", "?")[:12] + "…") if existing_entries else "missing"
+        stored_hash = (
+            (existing_entries[0].get("hashed_secret", "?")[:12] + "…")
+            if existing_entries
+            else "missing"
+        )
         result.record(
             ".secrets.baseline",
             ok=False,
@@ -484,8 +487,14 @@ def check_agent_context_baseline(result: SyncResult, *, fix: bool) -> None:
         return
 
     if not fix:
-        stored_hash = (existing_entries[0].get("hashed_secret", "?")[:12] + "…") if existing_entries else "missing"
-        expected_hash = (new_entries[0].get("hashed_secret", "?")[:12] + "…") if new_entries else "no-entry"
+        stored_hash = (
+            (existing_entries[0].get("hashed_secret", "?")[:12] + "…")
+            if existing_entries
+            else "missing"
+        )
+        expected_hash = (
+            (new_entries[0].get("hashed_secret", "?")[:12] + "…") if new_entries else "no-entry"
+        )
         result.record(
             ".secrets.baseline (agent_context)",
             ok=False,
@@ -574,9 +583,7 @@ def check_agent_auth_session_baseline(result: SyncResult, *, fix: bool) -> None:
     existing_entries = baseline.get("results", {}).get(agent_rel, [])
 
     def _snapshot(entries: list[dict]) -> list[tuple]:
-        return sorted(
-            (e.get("hashed_secret", ""), e.get("line_number", 0)) for e in entries
-        )
+        return sorted((e.get("hashed_secret", ""), e.get("line_number", 0)) for e in entries)
 
     if not new_entries and not existing_entries:
         result.record(
@@ -671,7 +678,7 @@ def check_changelog(result: SyncResult, *, fix: bool) -> None:
     # Check that there is at least one entry below [Unreleased] before the next H2
     match = _UNRELEASED_RE.search(content)
     assert match is not None
-    after_unreleased = content[match.end():]
+    after_unreleased = content[match.end() :]
     next_h2 = _SECTION_RE.search(after_unreleased)
     unreleased_content = after_unreleased[: next_h2.start() if next_h2 else len(after_unreleased)]
 
@@ -696,7 +703,7 @@ def check_changelog(result: SyncResult, *, fix: bool) -> None:
             "- Auto-sync placeholder added by sync_tracked_files.py\n"
         )
         new_content = content.replace(
-            content[match.start(): match.start() + len("## [Unreleased]")],
+            content[match.start() : match.start() + len("## [Unreleased]")],
             "## [Unreleased]" + placeholder,
             1,
         )
@@ -957,9 +964,7 @@ def preflight_rebase(*, quiet: bool = False) -> bool:
         return True
 
     # Count commits remote is ahead of local
-    ahead_proc = _run(
-        ["git", "rev-list", "--count", f"HEAD..origin/{branch}"]
-    )
+    ahead_proc = _run(["git", "rev-list", "--count", f"HEAD..origin/{branch}"])
     try:
         commits_behind = int(ahead_proc.stdout.strip())
     except ValueError:
@@ -980,10 +985,7 @@ def preflight_rebase(*, quiet: bool = False) -> bool:
     status = _run(["git", "status", "--porcelain"])
     if status.stdout.strip():
         if not quiet:
-            print(
-                "⚠️  preflight_rebase: uncommitted changes detected — "
-                "stashing before rebase"
-            )
+            print("⚠️  preflight_rebase: uncommitted changes detected — " "stashing before rebase")
         stash = _run(["git", "stash", "--include-untracked"])
         if stash.returncode != 0:
             if not quiet:
@@ -1132,7 +1134,9 @@ def main(argv: list[str] | None = None) -> int:
         check_manifest_integrity(sync, fix=do_fix)
         check_secrets_baseline(sync, fix=do_fix)
         check_agent_context_baseline(sync, fix=do_fix)  # RP-007: agent_context.json drift
-        check_agent_auth_session_baseline(sync, fix=do_fix)  # RP-007 variant: agent_auth_session.json drift
+        check_agent_auth_session_baseline(
+            sync, fix=do_fix
+        )  # RP-007 variant: agent_auth_session.json drift
 
     if docs_scope:
         check_changelog(sync, fix=do_fix)
