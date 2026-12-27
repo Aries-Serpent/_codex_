@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (publishing truth and provenance scope — PR #6005)
+- 2026-12-27: Aligned the publishing guide with active token mode, attestation-only OIDC, external Trusted Publisher migration, and same-run bundle limits [direct-execution].
+
 ### Fixed (receipt-verified monitoring cycle — PR #6004)
 - 2026-12-27: Normalized artifact-monitor state, wired maintained action validation, and persisted verified healing trends through one fail-closed cycle [direct-execution].
 
