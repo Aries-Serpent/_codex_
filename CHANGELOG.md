@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (isolated gate interpreter policy — PR #5994)
+- 2026-12-27: Restricted isolated quality gates to the current Python interpreter and rejected unsupported or symlinked executables before launch [direct-execution].
+
 ### Fixed (CLI training config handoff — PR #5993)
 - 2026-12-27: Preserved mapping and attribute access across train/resume config handoff, resolving the bounded Phase 5B CLI failure group [direct-execution].
 - Retained the generated manifest and baseline refresh at `674338b2bb` in the exact PR ancestry.
