@@ -16,8 +16,8 @@ from .pattern_event_recorder import PatternEventRecorder
 from .session_analytics import SessionAnalytics
 
 # Re-export CacheEntry for backward compatibility
+from .session_database import CacheEntry  # noqa: F401
 from .session_database import (
-    CacheEntry,  # noqa: F401
     SessionDatabase,
 )
 from .session_query_builder import SessionQueryBuilder
@@ -269,7 +269,12 @@ class SessionDB:
         return self._analytics.get_stats(timeframe)
 
     def add_pattern_to_session(
-        self, session_id: str, pattern_id: str, pattern_name: str, success: bool = True
+        self,
+        session_id: str,
+        pattern_id: str,
+        pattern_name: str,
+        success: bool = True,
+        receipt_id: str | None = None,
     ) -> bool:
         """
         Add a pattern record to a session.
@@ -279,11 +284,14 @@ class SessionDB:
             pattern_id: Pattern identifier
             pattern_name: Human-readable pattern name
             success: Whether pattern was successfully applied
+            receipt_id: Stable observation receipt used for idempotent writes
 
         Returns:
-            True if added successfully.
+            True if a new row was added.
         """
-        return self._recorder.add_pattern_to_session(session_id, pattern_id, pattern_name, success)
+        return self._recorder.add_pattern_to_session(
+            session_id, pattern_id, pattern_name, success, receipt_id
+        )
 
     def add_event_to_session(
         self, session_id: str, event_type: str, event_details: Optional[str] = None

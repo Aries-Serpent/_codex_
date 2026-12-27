@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed (durable session receipts — PR #6002)
+- 2026-12-27: Added receipt-aware idempotent session-pattern writes, conflict rejection, and legacy SQLite migration across maintained adapters [direct-execution].
+
 ### Fixed (verified learning authority — PR #6001)
 - 2026-12-27: Preserved campaign pattern evidence without advancing calibration state until an independently verified outcome is recorded [direct-execution].
 

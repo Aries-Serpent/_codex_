@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-27T10:57:34Z",
+  "generated_at": "2026-12-27T11:30:29Z",
   "agents": [
     {
       "name": "m365-copilot-agent-maintainer",
@@ -1409,5 +1409,5 @@
     "transition_active": true
   },
   "violation_rate_30d": 0.0,
-  "integrity_sha256": "ed71c1d4b7f0cc873096e676ceb4a34bc402daa349af8a9be6b52ec62448fda2"
+  "integrity_sha256": "6a5f42f41d241a33a19094aa985cec6334735931ed70db1ef31628cdafb09524"
 }
