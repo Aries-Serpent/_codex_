@@ -18,6 +18,11 @@ from typing import Any
 import pytest
 
 import aries_serpent_core.cognitive.brain_interface as brain_module
+from aries_serpent_core.campaigns.orchestrator import (
+    CampaignDefinition,
+    CampaignOrchestrator,
+    CampaignPhase,
+)
 from aries_serpent_core.cognitive.brain_interface import (
     AgentBrainInterface,
     LearningFeedback,
@@ -58,6 +63,52 @@ def _brain(root: Path) -> AgentBrainInterface:
             encoding="utf-8",
         )
     return AgentBrainInterface("fixture", repo_root=root, auto_register=False)
+
+
+def test_campaign_writer_uses_maintained_store_protocol_and_preserves_schema(
+    tmp_path: Path,
+) -> None:
+    store = tmp_path / ".codex" / "cognitive_brain" / "pattern_learning_store.json"
+    store.parent.mkdir(parents=True)
+    store.write_text(
+        json.dumps({"extension": {"keep": True}, "patterns": {}, "metadata": {}}),
+        encoding="utf-8",
+    )
+    campaign = CampaignDefinition(
+        campaign_id="fixture-campaign",
+        name="Fixture campaign",
+        description="Writer-policy fixture",
+        category="testing",
+        objectives=["preserve the canonical object schema"],
+        phases=[CampaignPhase("phase-1", "Phase 1", "Bounded phase", [])],
+        success_criteria=["store remains valid"],
+    )
+    orchestrator = CampaignOrchestrator(
+        campaign,
+        artifact_dir=tmp_path / "artifacts",
+        pattern_store_path=store,
+    )
+
+    learnings = {
+        "campaign_id": campaign.campaign_id,
+        "category": campaign.category,
+        "status": "complete",
+        "duration_seconds": 1.25,
+        "success": True,
+        "timestamp": "2026-12-27T07:00:00+00:00",
+    }
+    orchestrator._update_pattern_store(learnings)
+
+    saved = json.loads(store.read_text(encoding="utf-8"))
+    assert saved["extension"] == {"keep": True}
+    assert len(saved["patterns"]) == 1
+    pattern = next(iter(saved["patterns"].values()))
+    assert pattern["category"] == "testing"
+    assert pattern["symptoms"] == campaign.objectives
+    assert pattern["diagnosis_steps"] == campaign.success_criteria
+    assert json.loads(pattern["solutions"][0]) == learnings
+    assert pattern["times_applied"] == 1
+    assert 0 < pattern["success_rate"] <= 1
 
 
 def _pending(root: Path, window: str = "pending") -> EvidenceStore:
