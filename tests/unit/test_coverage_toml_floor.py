@@ -41,6 +41,13 @@ def test_toml_fail_under_from_str_absent_returns_none() -> None:
     assert got is None, "got is not valid"
 
 
+def test_coverage_gate_validator_uses_canonical_floor() -> None:
+    from scripts import validate_coverage_gates
+
+    assert validate_coverage_gates.COVERAGE_PATTERN == r"--cov-fail-under=34"
+    assert "3.5" not in validate_coverage_gates.COVERAGE_PATTERN
+
+
 def test_toml_fail_under_from_str_non_int_returns_none() -> None:
     noxfile = _canonical_noxfile()
 

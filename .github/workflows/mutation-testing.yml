@@ -1,0 +1,97 @@
+name: Mutation Testing
+
+'on':
+  workflow_dispatch:
+    inputs:
+      threshold:
+        description: Minimum mutation score percentage
+        required: true
+        type: number
+        default: 50
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mutation-testing:
+    name: Mutmut with real Torch
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python and real Torch
+        id: setup-python
+        uses: ./.github/actions/setup-python-cached
+        with:
+          python-version: '3.12'
+          extras: runtime,test-ml-integrations
+          install-torch: true
+          cache-tier: common
+
+      - name: Install mutation test dependencies
+        run: |
+          set -euo pipefail
+          "${{ steps.setup-python.outputs.venv-python }}" -m pip install --upgrade pip
+          "${{ steps.setup-python.outputs.venv-python }}" -m pip install \
+            mutmut==3.5.0 \
+            pytest==8.4.2 \
+            pytest-cov==5.0.0 \
+            pytest-xdist==3.8.0
+          "${{ steps.setup-python.outputs.venv-python }}" -m pip install -e '.[runtime,test-ml-integrations]'
+
+      - name: Run mutmut
+        env:
+          MUTATION_THRESHOLD: ${{ inputs.threshold }}
+        run: |
+          set -euo pipefail
+          "${{ steps.setup-python.outputs.venv-python }}" -m mutmut run \
+            --config-file pyproject.toml \
+            --max-children 2 \
+            | tee mutation-results.log
+          "${{ steps.setup-python.outputs.venv-python }}" -m mutmut results \
+            --config-file pyproject.toml \
+            > mutation-results.txt
+
+      - name: Enforce mutation threshold
+        env:
+          MUTATION_THRESHOLD: ${{ inputs.threshold }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          text = Path("mutation-results.txt").read_text(encoding="utf-8")
+          match = re.search(r"Mutation score:\s*([0-9]+(?:\.[0-9]+)?)%", text, re.I)
+          if not match:
+              print("Mutation score not found in mutmut results")
+              raise SystemExit(2)
+
+          score = float(match.group(1))
+          threshold = float(os.environ["MUTATION_THRESHOLD"])
+          print(f"Mutation score: {score:.2f}%")
+          print(f"Required threshold: {threshold:.2f}%")
+          if score < threshold:
+              raise SystemExit(1)
+          PY
+
+      - name: Upload mutation report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mutation-report-${{ github.run_id }}
+          path: |
+            mutation-results.log
+            mutation-results.txt
+          if-no-files-found: warn
+          retention-days: 90

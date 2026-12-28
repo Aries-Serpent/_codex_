@@ -8,27 +8,19 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
-if __package__:
-    from scripts.ci.cdx_context import (
-        CANDIDATE,
-        CANDIDATE_ID,
-        LEGACY_CANDIDATE,
-        build_cdx_context,
-        refresh_cdx_context,
-    )
-else:
-    from cdx_context import (
-        CANDIDATE,
-        CANDIDATE_ID,
-        LEGACY_CANDIDATE,
-        build_cdx_context,
-        refresh_cdx_context,
-    )
+cdx_context = import_module("scripts.ci.cdx_context" if __package__ else "cdx_context")
+CANDIDATE = cdx_context.CANDIDATE
+CANDIDATE_ID = cdx_context.CANDIDATE_ID
+LEGACY_CANDIDATE = cdx_context.LEGACY_CANDIDATE
+build_cdx_context = cdx_context.build_cdx_context
+refresh_cdx_context = cdx_context.refresh_cdx_context
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -36,6 +28,12 @@ if str(ROOT) not in sys.path:
 MANIFEST = ROOT / ".codex" / "session_access_manifest.json"
 CONTEXT = ROOT / ".codex" / "agent_context.json"
 PACKET = ROOT / ".codex" / "session_startup_packet.json"
+SESSION_DB = ROOT / ".codex" / "session_logs.db"
+LIVING_DOC_PATHS = (
+    ROOT / "docs/accountability/.codex/archive/reports/AGENT_ACCOUNTABILITY_REPORT.md",
+    ROOT / "CHANGELOG.md",
+    ROOT / ".codex/aftermath/pda_iterations.jsonl",
+)
 SESSION_CONTEXT_SCHEMA_VERSION = 1
 _CAPABILITY_STATES = {
     "verified",
@@ -82,6 +80,11 @@ def _bounded_int(value: Any) -> int | None:
 
 
 def _parse_timestamp(value: Any) -> datetime | None:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        try:
+            return datetime.fromtimestamp(float(value), tz=timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
     if not isinstance(value, str) or not value:
         return None
     try:
@@ -89,6 +92,49 @@ def _parse_timestamp(value: Any) -> datetime | None:
     except ValueError:
         return None
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _latest_session_end(db_path: Path) -> datetime | None:
+    if not db_path.is_file():
+        return None
+    try:
+        with sqlite3.connect(str(db_path)) as connection:
+            row = connection.execute("""
+                SELECT ts
+                FROM session_events
+                WHERE message LIKE '%session_end%' OR meta LIKE '%session_end%'
+                ORDER BY ts DESC
+                LIMIT 1
+                """).fetchone()
+    except sqlite3.Error:
+        return None
+    return _parse_timestamp(row[0]) if row else None
+
+
+def _living_docs_stale(
+    *,
+    now: datetime | None = None,
+    db_path: Path | None = None,
+    paths: tuple[Path, ...] | None = None,
+) -> bool:
+    current = now or datetime.now(timezone.utc)
+    selected_db = db_path or Path(
+        os.environ.get("CODEX_SESSION_LOG_DB_PATH")
+        or os.environ.get("CODEX_LOG_DB_PATH")
+        or SESSION_DB
+    )
+    reference = _latest_session_end(selected_db) or current
+
+    for path in paths or LIVING_DOC_PATHS:
+        if not path.is_file():
+            return True
+        try:
+            modified = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
+        except OSError:
+            return True
+        if modified + timedelta(hours=24) < reference:
+            return True
+    return False
 
 
 def _active_number(manifest: dict, *keys: str) -> int | None:
@@ -268,7 +314,13 @@ def _capability_fingerprint(context: dict[str, Any]) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _score(manifest: dict, context: dict, token_ok: bool) -> tuple[int, list[str]]:
+def _score(
+    manifest: dict,
+    context: dict,
+    token_ok: bool,
+    *,
+    living_doc_stale: bool = False,
+) -> tuple[int, list[str]]:
     score = 100
     fixes: list[str] = []
     drift = manifest.get("branch_drift_severity", "UNKNOWN")
@@ -294,6 +346,9 @@ def _score(manifest: dict, context: dict, token_ok: bool) -> tuple[int, list[str
     if failure_rate > threshold:
         score -= 10
         fixes.append("Investigate CI failure rate above threshold")
+    if living_doc_stale:
+        score -= 10
+        fixes.append("Refresh stale living documentation")
     return max(0, min(100, score)), fixes
 
 
@@ -319,7 +374,13 @@ def build_packet(manifest: dict | None = None, context: dict | None = None) -> d
     ci_failure_status = (
         rate_status if separator and rate_value and ci_failure_rate_value is not None else None
     )
-    score, fixes = _score(manifest, context, token_ok)
+    living_doc_stale = _living_docs_stale()
+    score, fixes = _score(
+        manifest,
+        context,
+        token_ok,
+        living_doc_stale=living_doc_stale,
+    )
     packet = {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "branch_drift_severity": manifest.get("branch_drift_severity", "UNKNOWN"),
@@ -330,7 +391,8 @@ def build_packet(manifest: dict | None = None, context: dict | None = None) -> d
         "token_contract": token_status,
         "bootstrap_health_score": score,
         "status": "GREEN" if score >= 80 else "YELLOW" if score >= 50 else "RED",
-        "must_fix_before_editing": fixes if score < 80 else [],
+        "living_doc_freshness": "stale" if living_doc_stale else "fresh",
+        "must_fix_before_editing": fixes,
     }
     session_context = build_session_context(manifest)
     packet["session_context"] = session_context

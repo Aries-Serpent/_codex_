@@ -27,6 +27,55 @@ if TYPE_CHECKING:
     from codex.cognitive_brain.evidence_store import EvidenceStore
 
 
+def maintained_writer_inventory() -> dict[str, object]:
+    """Return source-bound participating-writer inventory without deployment claims."""
+    writers = [
+        {
+            "path": "src/aries_serpent_core/cognitive/brain_interface.py",
+            "symbol": "AgentBrainInterface.submit_pattern",
+            "participating": True,
+        },
+        {
+            "path": "src/aries_serpent_core/cognitive/brain_interface.py",
+            "symbol": "AgentBrainInterface.submit_learning",
+            "participating": True,
+        },
+        {
+            "path": "src/aries_serpent_core/cognitive/brain_interface.py",
+            "symbol": "AgentBrainInterface._update_pattern_stats",
+            "participating": True,
+        },
+        {
+            "path": "src/aries_serpent_core/cognitive/brain_interface.py",
+            "symbol": "AgentBrainInterface._save_patterns",
+            "participating": True,
+        },
+        {
+            "path": "src/codex/cognitive_brain/outcome_tracking.py",
+            "symbol": "OutcomeTracker.track",
+            "participating": True,
+        },
+        {
+            "path": "src/aries_serpent_core/campaigns/orchestrator.py",
+            "symbol": "CampaignOrchestrator._update_pattern_store",
+            "participating": True,
+        },
+        {
+            "path": "scripts/cognitive/session_manager.py",
+            "symbol": "SessionManager._save_patterns",
+            "participating": True,
+        },
+    ]
+    return {
+        "scope": "maintained_writers_only",
+        "participating_writers_only": True,
+        "live_deployment_proof": False,
+        "older_sdks_excluded": False,
+        "filesystem_editors_excluded": False,
+        "writers": sorted(writers, key=lambda row: (row["path"], row["symbol"])),
+    }
+
+
 class MaintainedWriterRecovery:
     """Inject trusted policy, consumption and measurement verifiers explicitly.
 

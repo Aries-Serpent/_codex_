@@ -239,16 +239,39 @@ def test_transport_error_reason_is_safe(transport):
     assert str(caught.value.reason) == "GitHub API transport failed"
 
 
-def test_cli_requires_existing_explicit_token_without_environment_fallback(monkeypatch, caplog):
-    monkeypatch.setenv("GITHUB_TOKEN", TOKEN)
-    monkeypatch.setattr(sys, "argv", ["proactive_ci_monitor.py", "--repo", "fixture/repo"])
+def test_cli_explicit_token_bypasses_resolver(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "environment-only-token")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["proactive_ci_monitor.py", "--repo", "fixture/repo", "--token", TOKEN, "--dry-run"],
+    )
 
     def forbidden(*args, **kwargs):
-        pytest.fail("No explicit token must fail before scanning")
+        pytest.fail("Explicit token must bypass canonical resolver")
 
-    monkeypatch.setattr(monitor, "scan", forbidden)
-    assert monitor.main() == 1
-    assert "--token is required" in caplog.messages
+    monkeypatch.setattr(monitor, "resolve_credential", forbidden)
+
+    def fake_scan(repo, token, dry_run, max_age_h, **kwargs):
+        assert repo == "fixture/repo"
+        assert token == TOKEN
+        assert dry_run is True
+        return {
+            "complete": True,
+            "exit_code": 0,
+            "scanned_prs": 0,
+            "failed_runs": 0,
+            "escalated": 0,
+            "skipped_transient": 0,
+            "below_confidence": 0,
+            "already_addressed": 0,
+            "planned": 0,
+            "details": [],
+            "config": {},
+        }
+
+    monkeypatch.setattr(monitor, "scan", fake_scan)
+    assert monitor.main() == 0
 
 
 @pytest.mark.parametrize("posting", [False, True])

@@ -4122,8 +4122,20 @@ class CommonIssueFixer:
                 indent = m.group(1)
                 condition = m.group(2).strip()
 
+                trivial_conditions = {
+                    "True",
+                    "False",
+                    "...",
+                    "Ellipsis",
+                    "None",
+                    "NotImplemented",
+                }
                 if (
-                    len(condition) > 80
+                    condition in trivial_conditions
+                    or condition.startswith("(")
+                    or condition.startswith("pytest.")
+                    or condition.startswith(("isinstance(", "hasattr(", "callable("))
+                    or len(condition) > 80
                     or condition.count(" and ") > 1
                     or condition.count(" or ") > 1
                 ):

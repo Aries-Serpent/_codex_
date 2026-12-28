@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 import urllib.error
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -74,6 +76,26 @@ def test_reader_only_bounded_convergence(monkeypatch):
     assert result["pending_integrations"] == ["maintained-health", "evolution", "local-fixer"]
 
 
+def test_monitor_until_converged_persists_bounded_trend_history(tmp_path):
+    history_path = tmp_path / "monitor-trend-history.json"
+    states = iter([snapshot("info"), snapshot("passed")])
+
+    result = monitor.monitor_until_converged(
+        lambda: next(states),
+        max_iterations=3,
+        required_checks=["lint"],
+        history_path=history_path,
+    )
+
+    assert result["converged"] is True
+    assert result["trend"]["observations"] == 2
+    assert history_path.is_file()
+    history = json.loads(history_path.read_text(encoding="utf-8"))
+    assert history["observations"] == 2
+    assert history["snapshots"][0]["iteration"] == 1
+    assert history["snapshots"][1]["iteration"] == 2
+
+
 def test_reader_denial_is_explicit_nonzero():
     def reader():
         raise urllib.error.HTTPError("fixture", 403, "Forbidden", {}, None)
@@ -116,6 +138,37 @@ def test_dry_run_counts_plans_not_posts(api):
     assert result["planned"] == 1
     assert result["details"][0]["action"] == "dry-run"
     assert all(method == "GET" for _, method in requests)
+
+
+def test_scan_persists_pr_history_across_invocations(api, tmp_path, monkeypatch):
+    history_path = tmp_path / "proactive-ci-history.json"
+    observed_histories = []
+
+    def classify(log_text, history=None):
+        observed_histories.append(list(history or []))
+        return {
+            "id": "RP-TEST",
+            "category": "code-fix-required",
+            "confidence": 0.9,
+            "fix": "Inspect fixture failure.",
+        }
+
+    monkeypatch.setattr(monitor, "_classify", classify)
+
+    first = monitor.scan("fixture/repo", "fixture", True, 24, history_path=history_path)
+    second = monitor.scan("fixture/repo", "fixture", True, 24, history_path=history_path)
+
+    assert first["complete"] is True
+    assert second["complete"] is True
+    assert observed_histories[1][0]["pattern_id"] == "RP-TEST"
+    assert observed_histories[1][0]["category"] == "code-fix-required"
+    assert observed_histories[1][0]["confidence"] == 0.9
+    payload = json.loads(history_path.read_text(encoding="utf-8"))
+    assert payload["prs"]["7"]["observations"] == 2
+    first = payload["prs"]["7"]["history"][0]
+    assert first["sha"] == "abcdef1234567890"
+    assert first["run_id"] == 12
+    assert first["timestamp"]
 
 
 @pytest.mark.parametrize("post_fails", [False, True])
@@ -220,6 +273,45 @@ def test_target_pr_denied_read_is_incomplete(api, monkeypatch):
     assert not result["complete"]
     assert result["exit_code"] == 1
     assert result["errors"] == ["PR #7: HTTP 403"]
+
+
+def test_cli_resolves_canonical_read_token(monkeypatch):
+    calls = []
+
+    def resolved(*args, **kwargs):
+        calls.append((args, kwargs))
+        return SimpleNamespace(token="canonical-fixture", authenticated=True)
+
+    monkeypatch.setattr(monitor, "resolve_credential", resolved, raising=False)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["monitor", "--repo", "fixture/repo", "--dry-run"],
+    )
+
+    def fake_scan(repo, token, dry_run, max_age_h, **kwargs):
+        assert repo == "fixture/repo"
+        assert token == "canonical-fixture"
+        assert dry_run is True
+        return {
+            "complete": True,
+            "scanned_prs": 0,
+            "failed_runs": 0,
+            "escalated": 0,
+            "skipped_transient": 0,
+            "below_confidence": 0,
+            "already_addressed": 0,
+            "planned": 0,
+            "exit_code": 0,
+            "errors": [],
+            "details": [],
+            "config": {},
+        }
+
+    monkeypatch.setattr(monitor, "scan", fake_scan)
+
+    assert monitor.main() == 0
+    assert calls
 
 
 def test_cli_incomplete_scan_nonzero(api, monkeypatch, capsys):

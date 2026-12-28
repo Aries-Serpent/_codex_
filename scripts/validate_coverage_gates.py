@@ -28,7 +28,6 @@ Author: Codex Team
 Last Updated: 2026-01-16
 """
 
-
 from __future__ import annotations
 
 import logging
@@ -40,7 +39,7 @@ import re
 import sys
 from pathlib import Path
 
-COVERAGE_PATTERN = r"--cov-fail-under=3\.5"
+COVERAGE_PATTERN = r"--cov-fail-under=34"
 
 GREEN = "\033[92m"
 RED = "\033[91m"
@@ -153,7 +152,7 @@ def validate_coverage_gates() -> int:
                 )
             )
         else:
-            detail = snippet if snippet != "<missing>" else "Add --cov-fail-under=3.5"
+            detail = snippet if snippet != "<missing>" else "Add --cov-fail-under=34"
             print(
                 _colour(
                     f"❌ {filepath.as_posix()}\n   {detail}",
@@ -180,7 +179,7 @@ def validate_coverage_gates() -> int:
             print(f"  - {missing.as_posix()}")
         print(
             _colour(
-                "\nTip: add '--cov-fail-under=3.5' to the pytest invocation in the files above.",
+                "\nTip: add '--cov-fail-under=34' to the pytest invocation in the files above.",
                 YELLOW,
             )
         )

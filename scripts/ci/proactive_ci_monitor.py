@@ -47,7 +47,13 @@ import urllib.request
 from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
 from email.message import Message
+from pathlib import Path
 from typing import Any
+
+try:
+    from scripts.ci._token_resolver import resolve_credential
+except ImportError:
+    from _token_resolver import resolve_credential
 
 logger = logging.getLogger("proactive_ci_monitor")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -470,6 +476,76 @@ def _post_rescue_comment(
 # Main logic
 # ---------------------------------------------------------------------------
 
+_HISTORY_MAX_OBSERVATIONS = 100
+
+
+def _empty_proactive_history() -> dict[str, Any]:
+    return {
+        "schema_version": 1,
+        "observations": 0,
+        "prs": {},
+        "last_updated_at": None,
+    }
+
+
+def _load_proactive_history(history_path: Path) -> dict[str, Any]:
+    if not history_path.is_file():
+        return _empty_proactive_history()
+    try:
+        payload = json.loads(history_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError(f"invalid proactive history: {type(exc).__name__}") from None
+    if not isinstance(payload, dict) or not isinstance(payload.get("prs"), dict):
+        raise ValueError("invalid proactive history: prs must be a dictionary")
+    for pr_key, entry in payload["prs"].items():
+        if not isinstance(pr_key, str) or not isinstance(entry, dict):
+            raise ValueError("invalid proactive history: malformed PR entry")
+        history = entry.get("history")
+        if not isinstance(history, list) or any(
+            not isinstance(item, dict)
+            or not isinstance(item.get("pattern_id"), str)
+            or not isinstance(item.get("category"), str)
+            or not isinstance(item.get("confidence"), (int, float))
+            or isinstance(item.get("confidence"), bool)
+            or ("sha" in item and not isinstance(item["sha"], str))
+            or (
+                "run_id" in item
+                and (isinstance(item["run_id"], bool) or not isinstance(item["run_id"], int))
+            )
+            or ("timestamp" in item and not isinstance(item["timestamp"], str))
+            for item in history
+        ):
+            raise ValueError("invalid proactive history: malformed classification")
+    return payload
+
+
+def _persist_proactive_history(
+    history_path: Path,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    bounded_prs: dict[str, Any] = {}
+    total = 0
+    for pr_key, entry in payload["prs"].items():
+        history = entry.get("history", [])[-_HISTORY_MAX_OBSERVATIONS:]
+        observations = len(history)
+        bounded_prs[pr_key] = {
+            "observations": observations,
+            "history": history,
+            "last_updated_at": entry.get("last_updated_at"),
+        }
+        total += observations
+    payload = {
+        "schema_version": 1,
+        "observations": total,
+        "prs": bounded_prs,
+        "last_updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    history_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = history_path.with_name(f".{history_path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    os.replace(temporary, history_path)
+    return payload
+
 
 def scan(
     repo: str,
@@ -478,6 +554,7 @@ def scan(
     max_age_h: int,
     target_pr: int = 0,
     min_confidence: float = 0.5,
+    history_path: str | Path | None = None,
 ) -> dict:
     """Scan open PRs and post rescue comments for unhandled failures.
 
@@ -511,6 +588,17 @@ def scan(
         },
     }
 
+    selected_history_path = Path(history_path) if history_path is not None else None
+    history_payload = _empty_proactive_history()
+    if selected_history_path is not None:
+        try:
+            history_payload = _load_proactive_history(selected_history_path)
+        except ValueError as exc:
+            report["complete"] = False
+            report["exit_code"] = 1
+            report["errors"].append(str(exc))
+            return report
+
     now = datetime.now(timezone.utc)
     age_cutoff_s = max_age_h * 3600
 
@@ -542,10 +630,16 @@ def scan(
     # Per-PR classification history: maps pr_number → list of prior result dicts.
     # Passed to ci.health.analyzer so it can detect recurrence / flap trends.
     _pr_history: dict[int, list[dict]] = {}
+    _loaded_pr_history: set[int] = set()
 
     for pr in prs:
         pr_number: int = pr["number"]
         pr_sha: str = pr["head"]["sha"]
+        if selected_history_path is not None and pr_number not in _loaded_pr_history:
+            entry = history_payload["prs"].get(str(pr_number), {})
+            persistent_history = entry.get("history", []) if isinstance(entry, dict) else []
+            _pr_history[pr_number] = list(persistent_history)[-_HISTORY_MAX_OBSERVATIONS:]
+            _loaded_pr_history.add(pr_number)
         sha12 = pr_sha[:12]
 
         try:
@@ -602,8 +696,33 @@ def scan(
                     "pattern_id": pattern["id"],
                     "category": pattern["category"],
                     "confidence": pattern["confidence"],
+                    "sha": pr_sha,
+                    "run_id": run_id,
+                    "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 }
             )
+
+            if selected_history_path is not None:
+                pr_history = _pr_history[pr_number][-_HISTORY_MAX_OBSERVATIONS:]
+                history_payload["prs"][str(pr_number)] = {
+                    "observations": len(pr_history),
+                    "history": pr_history,
+                    "last_updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                }
+                try:
+                    history_payload = _persist_proactive_history(
+                        selected_history_path,
+                        history_payload,
+                    )
+                except (OSError, TypeError, ValueError) as exc:
+                    report["complete"] = False
+                    report["exit_code"] = 1
+                    report["errors"].append(
+                        f"PR #{pr_number} trend history write failed: {type(exc).__name__}"
+                    )
+                    detail["action"] = "history-write-failed"
+                    report["details"].append(detail)
+                    continue
 
             # Skip transient
             if pattern["category"] in _SKIP_CATEGORIES:
@@ -660,11 +779,73 @@ def scan(
     return report
 
 
+def _summarize_monitor_trend(snapshots: list[dict[str, Any]]) -> dict[str, Any]:
+    observations = len(snapshots)
+    passing = sum(1 for item in snapshots if item.get("converged") is True)
+    ratio = passing / observations if observations else 0.0
+    if observations < 2:
+        label = "insufficient-data"
+    else:
+        previous = snapshots[-2].get("converged") is True
+        latest = snapshots[-1].get("converged") is True
+        if latest and not previous:
+            label = "improving"
+        elif previous and not latest:
+            label = "degrading"
+        else:
+            label = "stable"
+    return {
+        "observations": observations,
+        "passing_observations": passing,
+        "passing_ratio": ratio,
+        "trend_label": label,
+    }
+
+
+def _load_monitor_trend_history(history_path: Path) -> dict[str, Any]:
+    if not history_path.is_file():
+        return {"observations": 0, "snapshots": [], "trend": _summarize_monitor_trend([])}
+    try:
+        payload = json.loads(history_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError(f"invalid trend history: {type(exc).__name__}") from None
+    if not isinstance(payload, dict):
+        raise ValueError("invalid trend history: payload must be a dictionary")
+    snapshots = payload.get("snapshots")
+    if not isinstance(snapshots, list) or any(
+        not isinstance(item, dict) or not isinstance(item.get("iteration"), int)
+        for item in snapshots
+    ):
+        raise ValueError("invalid trend history: snapshots must be dictionaries")
+    if len(snapshots) > 100:
+        snapshots = snapshots[-100:]
+    return {"observations": len(snapshots), "snapshots": snapshots}
+
+
+def _persist_monitor_trend_history(
+    history_path: Path,
+    snapshots: list[dict[str, Any]],
+) -> dict[str, Any]:
+    bounded = snapshots[-100:]
+    payload = {
+        "observations": len(bounded),
+        "last_updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "snapshots": bounded,
+        "trend": _summarize_monitor_trend(bounded),
+    }
+    history_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = history_path.with_name(f".{history_path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    os.replace(temporary, history_path)
+    return payload
+
+
 def monitor_until_converged(
     reader: Callable[[], dict],
     *,
     max_iterations: int = 1,
     required_checks: Sequence[str] = (),
+    history_path: str | Path | None = None,
 ) -> dict:
     """Observe injected local snapshots without fixes, posting or API access.
 
@@ -688,6 +869,14 @@ def monitor_until_converged(
         "errors": [],
         "pending_integrations": ["maintained-health", "evolution", "local-fixer"],
     }
+    trend_history: dict[str, Any] = {"observations": 0, "snapshots": []}
+    selected_history_path = Path(history_path) if history_path is not None else None
+    if selected_history_path is not None:
+        try:
+            trend_history = _load_monitor_trend_history(selected_history_path)
+        except ValueError as exc:
+            report["errors"].append(str(exc))
+            return report
     for iteration in range(1, max_iterations + 1):
         report["iterations"] = iteration
         try:
@@ -705,11 +894,35 @@ def monitor_until_converged(
                 report["errors"].append("Incomplete snapshot")
                 break
             names = {check["name"] for check in checks}
-            if (
+            converged = bool(
                 checks
                 and set(required_checks).issubset(names)
                 and all(check.get("status") in {"passed", "success"} for check in checks)
-            ):
+            )
+            trend_history["snapshots"].append(
+                {
+                    "iteration": iteration,
+                    "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "complete": snapshot.get("complete") is True,
+                    "required_checks": list(required_checks),
+                    "check_statuses": {check["name"]: check.get("status") for check in checks},
+                    "converged": converged,
+                }
+            )
+            if selected_history_path is not None:
+                try:
+                    persisted = _persist_monitor_trend_history(
+                        selected_history_path,
+                        trend_history["snapshots"],
+                    )
+                    trend_history = persisted
+                    report["trend"] = persisted["trend"]
+                except (OSError, TypeError, ValueError) as exc:
+                    report["errors"].append(f"Trend history write failed: {type(exc).__name__}")
+                    break
+            else:
+                report["trend"] = _summarize_monitor_trend(trend_history["snapshots"])
+            if converged:
                 report["converged"] = True
                 report["exit_code"] = 0
                 break
@@ -742,7 +955,7 @@ def main() -> int:
     parser.add_argument(
         "--token",
         default="",
-        help="Explicit caller-supplied GitHub token (no environment lookup)",
+        help="Optional explicit GitHub token; otherwise resolve the canonical read credential",
     )
     parser.add_argument(
         "--dry-run",
@@ -773,14 +986,25 @@ def main() -> int:
         default="",
         help="Write JSON report to this path",
     )
+    parser.add_argument(
+        "--history-path",
+        default=".codex/monitor/proactive-ci-trend-history.json",
+        help="Persistent per-PR classification history path",
+    )
     args = parser.parse_args()
 
     if not args.repo:
         logger.error("--repo is required (or set GITHUB_REPOSITORY)")
         return 1
     if not args.token:
-        logger.error("--token is required")
-        return 1
+        try:
+            resolution = resolve_credential("read", repository=args.repo)
+            if not resolution.authenticated:
+                raise ValueError("canonical read credential is not authenticated")
+            args.token = resolution.token
+        except Exception as exc:
+            logger.error("Canonical read credential unavailable: %s", type(exc).__name__)
+            return 1
 
     report = scan(
         args.repo,
@@ -789,6 +1013,7 @@ def main() -> int:
         args.max_age_h,
         target_pr=args.target_pr,
         min_confidence=args.min_confidence,
+        history_path=args.history_path,
     )
 
     print(json.dumps(report, indent=2))

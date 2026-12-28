@@ -31,7 +31,10 @@ from aries_serpent_core.cognitive.brain_interface import (
 from codex.cognitive_brain.evidence_store import EvidenceIntegrityError, EvidenceStore
 from codex.cognitive_brain.learning_reconciliation import pattern_store_lock
 from codex.cognitive_brain.outcome_tracking import OutcomeTracker
-from codex.cognitive_brain.writer_recovery import MaintainedWriterRecovery
+from codex.cognitive_brain.writer_recovery import (
+    MaintainedWriterRecovery,
+    maintained_writer_inventory,
+)
 
 
 @pytest.fixture
@@ -63,6 +66,26 @@ def _brain(root: Path) -> AgentBrainInterface:
             encoding="utf-8",
         )
     return AgentBrainInterface("fixture", repo_root=root, auto_register=False)
+
+
+def test_participating_writer_inventory_is_bounded_and_honest() -> None:
+    inventory = maintained_writer_inventory()
+
+    assert inventory["scope"] == "maintained_writers_only"
+    assert inventory["participating_writers_only"] is True
+    assert inventory["live_deployment_proof"] is False
+    assert inventory["older_sdks_excluded"] is False
+    assert inventory["filesystem_editors_excluded"] is False
+
+    writers = inventory["writers"]
+    assert isinstance(writers, list)
+    assert writers
+    assert writers == sorted(writers, key=lambda row: (row["path"], row["symbol"]))
+    assert {row["symbol"] for row in writers} >= {
+        "AgentBrainInterface.submit_pattern",
+        "AgentBrainInterface.submit_learning",
+        "OutcomeTracker.track",
+    }
 
 
 def test_campaign_writer_uses_maintained_store_protocol_and_preserves_schema(
