@@ -9,6 +9,7 @@ maximise mutation score in CPU-only CI environments.
 import os
 import random
 
+import codex_ml.utils.determinism as determinism_module
 from codex_ml.utils.determinism import (
     enable_determinism,
     set_deterministic,
@@ -68,6 +69,17 @@ class TestEnableDeterminismReturnShape:
         state = enable_determinism(seed=5, num_threads=2)
         assert "num_threads" in state, "Condition must be true"
         assert state["num_threads"] == 2, "Condition must be true"
+
+    def test_stub_torch_num_threads_is_safe(self, monkeypatch):
+        """A Torch stub without set_num_threads must not break determinism setup."""
+
+        class StubTorch:
+            cuda = type("Cuda", (), {"is_available": staticmethod(lambda: False)})()
+
+        monkeypatch.setattr(determinism_module, "torch", StubTorch(), raising=False)
+        state = enable_determinism(seed=5, num_threads=2)
+        assert state["num_threads"] == 2
+        assert state["torch"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -142,7 +154,9 @@ class TestSetGlobalDeterminism:
         set_deterministic(seed=1337, deterministic=True)
         b = random.random()
 
-        assert (a == b, "a is not valid"
+        assert (
+            a == b,
+            "a is not valid",
         ), "set_global_determinism(1337) must produce same state as set_deterministic(1337)"
 
     def test_default_call_seeds_random(self):
