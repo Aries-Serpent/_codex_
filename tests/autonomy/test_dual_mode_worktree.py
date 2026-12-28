@@ -111,6 +111,42 @@ def test_post_integration_smoke_failure_rolls_back(tmp_path) -> None:
     assert artifact.is_file()
 
 
+def test_candidate_patch_cannot_create_symlink(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    base = _init_repo(repo)
+    plane = GovernanceControlPlane(repo)
+    manager = WorktreeManager(repo, control_plane=plane)
+    patch_engine = DeterministicPatchEngine(plane)
+    worktree, _branch, _recorded_base = manager.prepare("symlink-task", base_sha=base)
+    patch = (
+        "diff --git a/link b/link\n"
+        "new file mode 120000\n"
+        "--- /dev/null\n"
+        "+++ b/link\n"
+        "@@ -0,0 +1 @@\n"
+        "+../sample.txt\n"
+    )
+
+    with pytest.raises(GovernanceDenied, match="symlink"):
+        patch_engine.apply_candidate_diff(worktree, patch)
+    assert (worktree / "link").is_symlink()
+    manager.cleanup_worktree(worktree)
+
+
+def test_failure_artifact_rejects_symlinked_reports_directory(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (repo / ".codex").mkdir(exist_ok=True)
+    (repo / ".codex" / "reports").symlink_to(outside, target_is_directory=True)
+    manager = WorktreeManager(repo, control_plane=GovernanceControlPlane(repo))
+
+    with pytest.raises(GovernanceDenied, match="symlink"):
+        manager.preserve_failure_artifact("artifact-test", {"status": "failed"})
+    assert not (outside / "autonomy" / "artifact-test.json").exists()
+
+
 def test_requested_base_mismatch_is_refused(tmp_path) -> None:
     repo = tmp_path / "repo"
     base = _init_repo(repo)

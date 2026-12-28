@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from codex.autonomy.cli import doctor_command, init_command
+from codex.autonomy.cli import main as unified_main
 from codex.autonomy.doctor import (
     HardwareProbeResult,
     doctor_codespace,
@@ -124,3 +125,58 @@ def test_init_command_creates_unified_database(tmp_path, monkeypatch) -> None:
     config_text = (tmp_path / ".codex" / "config.toml").read_text(encoding="utf-8")
     assert 'profile = "offline-workstation"' in config_text
     assert (tmp_path / ".codex" / "codex.sqlite").is_file()
+
+
+def test_unified_help_returns_success(capsys) -> None:
+    assert unified_main(["--help"]) == 0
+    assert "{init,doctor,verify,heal,daemon}" in capsys.readouterr().out
+
+
+def test_strict_offline_rejects_symlinked_model(tmp_path) -> None:
+    model = tmp_path / "models" / "model.gguf"
+    model.parent.mkdir()
+    model.write_bytes(b"mock model")
+    link = tmp_path / "models" / "linked.gguf"
+    link.symlink_to(model)
+    _write_offline_config(tmp_path, link)
+
+    report = doctor_strict_offline(tmp_path, hardware_probe=MockHardwareProbe())
+    model_check = next(check for check in report.checks if check.name == "pinned_model_metadata")
+    assert not model_check.passed
+
+
+def test_strict_offline_rejects_copilot_credential_family(tmp_path, monkeypatch) -> None:
+    for name in (
+        "GITHUB_TOKEN",
+        "GH_TOKEN",
+        "CODEX_MASTER_KEY",
+        "CODEX_BACKUP_KEY",
+        "OPENAI_API_KEY",
+        "SPARK_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "COPILOT_GITHUB_TOKEN",
+        "GITHUB_APP_TOKEN",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("COPILOT_GITHUB_TOKEN", "ghp_test_value")  # pragma: allowlist secret
+
+    report = doctor_strict_offline(tmp_path, hardware_probe=MockHardwareProbe())
+    credential_check = next(
+        check for check in report.checks if check.name == "zero_github_cloud_credentials"
+    )
+    assert not credential_check.passed
+
+
+def test_doctor_rejects_malformed_profiles_without_crashing(tmp_path) -> None:
+    codex_dir = tmp_path / ".codex"
+    codex_dir.mkdir()
+    (codex_dir / "config.toml").write_text("profiles = []\n", encoding="utf-8")
+
+    assert doctor_codespace(tmp_path).exit_code == 40
+    assert (
+        doctor_strict_offline(
+            tmp_path,
+            hardware_probe=MockHardwareProbe(),
+        ).exit_code
+        == 40
+    )

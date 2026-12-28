@@ -6,6 +6,8 @@ import sqlite3
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from codex.autonomy.state_db import UnifiedStateDB
 
 
@@ -26,8 +28,7 @@ def test_unified_schema_reindex_and_bounded_retrieval(tmp_path) -> None:
     _git(repo, "config", "user.email", "tests@example.invalid")
     _git(repo, "config", "user.name", "Test")
     (repo / "sample.py").write_text(
-        "def repair(value):\n"
-        "    return value\n",
+        "def repair(value):\n" "    return value\n",
         encoding="utf-8",
     )
     _git(repo, "add", "sample.py")
@@ -84,6 +85,18 @@ def test_unified_schema_reindex_and_bounded_retrieval(tmp_path) -> None:
     db.close()
 
 
+def test_default_database_rejects_symlinked_runtime_directory(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (repo / ".codex").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(RuntimeError, match="symlink"):
+        UnifiedStateDB(repo)
+    assert not (outside / "codex.sqlite").exists()
+
+
 def test_full_reindex_prunes_deleted_files_and_supports_leases(tmp_path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -96,15 +109,11 @@ def test_full_reindex_prunes_deleted_files_and_supports_leases(tmp_path) -> None
 
     db = UnifiedStateDB(repo, tmp_path / "leases.sqlite")
     db.reindex()
-    assert db.connection.execute(
-        "SELECT 1 FROM files WHERE path='delete.py'"
-    ).fetchone()
+    assert db.connection.execute("SELECT 1 FROM files WHERE path='delete.py'").fetchone()
 
     (repo / "delete.py").unlink()
     db.reindex()
-    assert db.connection.execute(
-        "SELECT 1 FROM files WHERE path='delete.py'"
-    ).fetchone() is None
+    assert db.connection.execute("SELECT 1 FROM files WHERE path='delete.py'").fetchone() is None
 
     assert db.acquire_task("task-lease", lease_owner="worker-a", lease_seconds=300)
     assert not db.acquire_task("task-lease", lease_owner="worker-b", lease_seconds=300)

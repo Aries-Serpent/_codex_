@@ -14,7 +14,7 @@ import tomllib
 import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Protocol
+from typing import Any, Iterable, Mapping, Protocol
 
 from .provider import TOKEN_BUDGETS
 
@@ -63,12 +63,8 @@ class LiveHardwareProbe:
         # are populated by the workstation cutover after an actual focused
         # llama.cpp workload, never inferred from a snapshot or environment.
         config = _load_config(self.repo_root)
-        profile = (
-            config.get("profiles", {}).get("offline-workstation", {})
-            if isinstance(config, dict)
-            else {}
-        )
-        if isinstance(profile, dict):
+        profile = _profile_config(config, "offline-workstation")
+        if profile:
             try:
                 measured_peak = float(profile.get("measured_peak_vram_gb", 0.0) or 0.0)
             except (TypeError, ValueError):
@@ -77,14 +73,20 @@ class LiveHardwareProbe:
             measured_peak_at = str(profile.get("measured_peak_vram_at", "") or "")
             if measured_peak > 0 and measured_peak_source.startswith("live:") and measured_peak_at:
                 peak_vram = measured_peak
-            try:
-                gpu_layers = int(profile.get("measured_gpu_layers"))
-            except (TypeError, ValueError):
-                gpu_layers = None
-            try:
-                cpu_offload = int(profile.get("measured_cpu_offload"))
-            except (TypeError, ValueError):
-                cpu_offload = None
+            measured_gpu_layers = profile.get("measured_gpu_layers")
+            gpu_layers = (
+                int(measured_gpu_layers)
+                if isinstance(measured_gpu_layers, (str, int))
+                and not isinstance(measured_gpu_layers, bool)
+                else None
+            )
+            measured_cpu_offload = profile.get("measured_cpu_offload")
+            cpu_offload = (
+                int(measured_cpu_offload)
+                if isinstance(measured_cpu_offload, (str, int))
+                and not isinstance(measured_cpu_offload, bool)
+                else None
+            )
             measured_gpu_source = str(profile.get("measured_gpu_source", "") or "")
             measured_gpu_at = str(profile.get("measured_gpu_at", "") or "")
             if not (measured_gpu_source.startswith("live:") and measured_gpu_at):
@@ -140,7 +142,7 @@ def _available_memory_gb() -> float:
     return 0.0
 
 
-def _load_config(repo_root: Path) -> dict[str, object]:
+def _load_config(repo_root: Path) -> dict[str, Any]:
     path = repo_root / ".codex" / "config.toml"
     if not path.is_file():
         return {}
@@ -149,6 +151,14 @@ def _load_config(repo_root: Path) -> dict[str, object]:
             return tomllib.load(handle)
     except (OSError, tomllib.TOMLDecodeError):
         return {}
+
+
+def _profile_config(config: Mapping[str, Any], name: str) -> dict[str, Any]:
+    profiles = config.get("profiles")
+    if not isinstance(profiles, dict):
+        return {}
+    profile = profiles.get(name)
+    return profile if isinstance(profile, dict) else {}
 
 
 def _sha256_file(path: Path) -> str:
@@ -269,7 +279,11 @@ def doctor_codespace(repo_root: str | Path) -> DoctorReport:
         )
     )
     fts_ok = _fts5_available()
-    checks.append(CheckResult("sqlite_fts5", fts_ok, "SQLite FTS5 available" if fts_ok else "SQLite FTS5 unavailable"))
+    checks.append(
+        CheckResult(
+            "sqlite_fts5", fts_ok, "SQLite FTS5 available" if fts_ok else "SQLite FTS5 unavailable"
+        )
+    )
 
     git_ok = shutil.which("git") is not None
     worktrees_ok = git_ok
@@ -291,7 +305,14 @@ def doctor_codespace(repo_root: str | Path) -> DoctorReport:
         )
     )
 
-    command_names = ("G0 policy", "G1 compileall", "G2 test_impact", "G3 pytest", "G4 security", "G5 git")
+    command_names = (
+        "G0 policy",
+        "G1 compileall",
+        "G2 test_impact",
+        "G3 pytest",
+        "G4 security",
+        "G5 git",
+    )
     command_paths = {
         "G0 policy": importlib.util.find_spec("codex.autonomy.control_plane") is not None,
         "G1 compileall": importlib.util.find_spec("compileall") is not None,
@@ -340,8 +361,12 @@ def doctor_codespace(repo_root: str | Path) -> DoctorReport:
         )
     )
 
-    codespace = config.get("profiles", {}).get("codespace", {}) if isinstance(config, dict) else {}
-    workers = int(codespace.get("workers", 4)) if isinstance(codespace, dict) else 4
+    codespace = _profile_config(config, "codespace")
+    worker_value = codespace.get("workers", 4)
+    try:
+        workers = int(worker_value) if not isinstance(worker_value, bool) else 0
+    except (TypeError, ValueError):
+        workers = 0
     worker_ok = 1 <= workers <= 4
     checks.append(
         CheckResult(
@@ -372,8 +397,9 @@ def doctor_strict_offline(
     probe = hardware_probe or LiveHardwareProbe(root)
     hardware = probe.probe()
     checks: list[CheckResult] = []
-    profile = config.get("profiles", {}).get("offline-workstation", {}) if isinstance(config, dict) else {}
-    model = profile.get("model", {}) if isinstance(profile, dict) else {}
+    profile = _profile_config(config, "offline-workstation")
+    model_value = profile.get("model", {})
+    model = model_value if isinstance(model_value, dict) else {}
 
     repository = str(model.get("repository", "") or "").strip()
     filename = str(model.get("filename", "") or "").strip()
@@ -381,7 +407,11 @@ def doctor_strict_offline(
     local_path_value = str(model.get("local_path", "") or "").strip()
     if local_path_value:
         local_candidate = Path(local_path_value).expanduser()
-        local_path = local_candidate if local_candidate.is_absolute() else (root / local_candidate).resolve()
+        local_path = (
+            local_candidate.absolute()
+            if local_candidate.is_absolute()
+            else (root / local_candidate).absolute()
+        )
     else:
         local_path = None
     pin_ok = bool(
@@ -404,7 +434,7 @@ def doctor_strict_offline(
         if not local_path or not local_path.is_file():
             missing.append("model.local_file")
         pin_detail = "missing or mismatched model metadata: " + ", ".join(missing)
-    if pin_ok:
+    if pin_ok and local_path is not None:
         try:
             digest = _sha256_file(local_path)
         except OSError:
@@ -471,21 +501,29 @@ def doctor_strict_offline(
 
     fts_ok = _fts5_available()
     git_ok = shutil.which("git") is not None
-    compiler_ok = shutil.which("python") is not None and importlib.util.find_spec("pytest") is not None
+    compiler_ok = (
+        shutil.which("python") is not None and importlib.util.find_spec("pytest") is not None
+    )
     local_tools_ok = fts_ok and git_ok and compiler_ok
     checks.append(
         CheckResult(
             "sqlite_git_local_compilers",
             local_tools_ok,
-            "SQLite FTS5, Git worktrees and local Python/pytest present"
-            if local_tools_ok
-            else "SQLite FTS5/Git/local compilers/test runner missing",
+            (
+                "SQLite FTS5, Git worktrees and local Python/pytest present"
+                if local_tools_ok
+                else "SQLite FTS5/Git/local compilers/test runner missing"
+            ),
         )
     )
 
     unix_socket = str(profile.get("unix_socket", "") or "").strip()
     endpoint = str(profile.get("llm_endpoint", "") or "").strip()
-    unix_socket_ok = bool(unix_socket) and Path(unix_socket).expanduser().is_absolute() and Path(unix_socket).expanduser().is_socket()
+    unix_socket_ok = (
+        bool(unix_socket)
+        and Path(unix_socket).expanduser().is_absolute()
+        and Path(unix_socket).expanduser().is_socket()
+    )
     endpoint_ok = False
     if endpoint:
         try:
@@ -516,7 +554,14 @@ def doctor_strict_offline(
 
     external_proxy = any(
         os.getenv(name)
-        for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
+        for name in (
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+            "ALL_PROXY",
+            "http_proxy",
+            "https_proxy",
+            "all_proxy",
+        )
     )
     no_proxy_star = os.getenv("NO_PROXY") == "*" or os.getenv("no_proxy") == "*"
     offline_flags = os.getenv("HF_HUB_OFFLINE") == "1" and os.getenv("TRANSFORMERS_OFFLINE") == "1"
@@ -526,9 +571,11 @@ def doctor_strict_offline(
         CheckResult(
             "verification_network_isolation",
             network_ok,
-            "external route disabled and offline verification flags set"
-            if network_ok
-            else "external proxy route or missing offline flags",
+            (
+                "external route disabled and offline verification flags set"
+                if network_ok
+                else "external proxy route or missing offline flags"
+            ),
         )
     )
 
@@ -576,8 +623,17 @@ def doctor_strict_offline(
     credential_names = (
         "GITHUB_TOKEN",
         "GH_TOKEN",
+        "GH_ENTERPRISE_TOKEN",
+        "GITHUB_ENTERPRISE_TOKEN",
         "CODEX_MASTER_KEY",
         "CODEX_BACKUP_KEY",
+        "COPILOT_GITHUB_TOKEN",
+        "COPILOT_AGENT_TOKEN",
+        "GITHUB_APP_TOKEN",
+        "GITHUB_APP_PRIVATE_KEY",
+        "GITHUB_APP_ID",
+        "ACTIONS_ID_TOKEN_REQUEST_URL",
+        "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
         "OPENAI_API_KEY",
         "SPARK_API_KEY",
         "ANTHROPIC_API_KEY",

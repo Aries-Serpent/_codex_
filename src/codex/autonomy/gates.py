@@ -7,16 +7,16 @@ import importlib.util
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
-import sqlite3
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
-from .control_plane import GovernanceControlPlane, GovernanceDenied
+from .control_plane import GovernanceControlPlane, GovernanceDenied, validate_task_id
 from .state_db import UnifiedStateDB
 from .worktree import WorktreeManager
 
@@ -71,7 +71,7 @@ class GateRunner:
     ) -> None:
         self.repo_root = Path(repo_root).resolve()
         self.profile = profile
-        self.task_id = task_id or f"verify-{uuid.uuid4().hex[:12]}"
+        self.task_id = validate_task_id(task_id or f"verify-{uuid.uuid4().hex[:12]}")
         self.base_sha = base_sha
         self.head_sha = head_sha or "HEAD"
         self.worktree = Path(worktree).resolve() if worktree is not None else None
@@ -98,6 +98,31 @@ class GateRunner:
 
     def _offline_env(self) -> dict[str, str]:
         env = dict(os.environ)
+        for name in (
+            "GITHUB_TOKEN",
+            "GH_TOKEN",
+            "GH_ENTERPRISE_TOKEN",
+            "GITHUB_ENTERPRISE_TOKEN",
+            "CODEX_MASTER_KEY",
+            "CODEX_BACKUP_KEY",
+            "CODEX_SCOPED_PAT",
+            "COPILOT_GITHUB_TOKEN",
+            "COPILOT_AGENT_TOKEN",
+            "GITHUB_APP_TOKEN",
+            "GITHUB_APP_PRIVATE_KEY",
+            "GITHUB_APP_ID",
+            "ACTIONS_ID_TOKEN_REQUEST_URL",
+            "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+            "OPENAI_API_KEY",
+            "AZURE_OPENAI_API_KEY",
+            "SPARK_API_KEY",
+            "ANTHROPIC_API_KEY",
+            "HF_TOKEN",
+            "HUGGING_FACE_HUB_TOKEN",
+            "PYPI_API_TOKEN",
+            "NPM_TOKEN",
+        ):
+            env.pop(name, None)
         if self.profile == "offline-workstation":
             env.update(
                 {
@@ -135,7 +160,13 @@ class GateRunner:
                 if resolved.returncode != 0:
                     self.changed_files_error = f"invalid base/head revision: {revision}"
                     return ()
-            command = ("git", "diff", "--name-only", self.base_sha, self.head_sha)
+            command: tuple[str, ...] = (
+                "git",
+                "diff",
+                "--name-only",
+                self.base_sha,
+                self.head_sha,
+            )
         else:
             command = ("git", "diff", "--name-only", "HEAD")
         try:
@@ -163,16 +194,31 @@ class GateRunner:
             check=False,
         )
         values = {
-            line.strip().replace("\\", "/")
-            for line in result.stdout.splitlines()
-            if line.strip()
+            line.strip().replace("\\", "/") for line in result.stdout.splitlines() if line.strip()
         }
-        if staged.returncode == 0:
+        if self.base_sha:
+            unstaged = subprocess.run(
+                ("git", "diff", "--name-only", "HEAD"),
+                cwd=self.worktree or self.repo_root,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+            if unstaged.returncode != 0:
+                self.changed_files_error = "git diff could not enumerate unstaged files"
+                return ()
             values.update(
                 line.strip().replace("\\", "/")
-                for line in staged.stdout.splitlines()
+                for line in unstaged.stdout.splitlines()
                 if line.strip()
             )
+        if staged.returncode != 0:
+            self.changed_files_error = "git diff could not enumerate staged files"
+            return ()
+        values.update(
+            line.strip().replace("\\", "/") for line in staged.stdout.splitlines() if line.strip()
+        )
         untracked = subprocess.run(
             ("git", "ls-files", "--others", "--exclude-standard"),
             cwd=self.worktree or self.repo_root,
@@ -181,52 +227,45 @@ class GateRunner:
             timeout=60,
             check=False,
         )
-        untracked_values: set[str] = set()
-        if untracked.returncode == 0:
-            untracked_values = {
-                line.strip().replace("\\", "/")
-                for line in untracked.stdout.splitlines()
-                if line.strip()
-            }
-            values.update(untracked_values)
+        if untracked.returncode != 0:
+            self.changed_files_error = "git ls-files could not enumerate untracked files"
+            return ()
+        untracked_values = {
+            line.strip().replace("\\", "/")
+            for line in untracked.stdout.splitlines()
+            if line.strip()
+        }
+        values.update(untracked_values)
 
-        numstat_command = (
-            ("git", "diff", "--numstat", self.base_sha, self.head_sha)
-            if self.base_sha
-            else ("git", "diff", "--numstat", "HEAD")
-        )
-        numstat = subprocess.run(
-            numstat_command,
-            cwd=self.worktree or self.repo_root,
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-        )
+        numstat_commands = [
+            (
+                ("git", "diff", "--numstat", self.base_sha, self.head_sha)
+                if self.base_sha
+                else ("git", "diff", "--numstat", "HEAD")
+            ),
+            ("git", "diff", "--cached", "--numstat", "HEAD"),
+        ]
+        if self.base_sha:
+            numstat_commands.append(("git", "diff", "--numstat", "HEAD"))
         changed_line_count = 0
-        if numstat.returncode == 0:
-            for line in numstat.stdout.splitlines():
-                fields = line.split("\t", 2)
-                if len(fields) >= 2:
-                    for value in fields[:2]:
-                        if value.isdigit():
-                            changed_line_count += int(value)
-        if not self.base_sha:
-            staged_numstat = subprocess.run(
-                ("git", "diff", "--cached", "--numstat", "HEAD"),
+        for numstat_command in numstat_commands:
+            numstat = subprocess.run(
+                numstat_command,
                 cwd=self.worktree or self.repo_root,
                 capture_output=True,
                 text=True,
                 timeout=60,
                 check=False,
             )
-            if staged_numstat.returncode == 0:
-                for line in staged_numstat.stdout.splitlines():
-                    fields = line.split("\t", 2)
-                    if len(fields) >= 2:
-                        for value in fields[:2]:
-                            if value.isdigit():
-                                changed_line_count += int(value)
+            if numstat.returncode != 0:
+                self.changed_files_error = "git diff could not enumerate changed lines"
+                return ()
+            for line in numstat.stdout.splitlines():
+                fields = line.split("\t", 2)
+                if len(fields) >= 2:
+                    for value in fields[:2]:
+                        if value.isdigit():
+                            changed_line_count += int(value)
         root = self.worktree or self.repo_root
         for relative in values:
             path = root / relative
@@ -294,8 +333,9 @@ class GateRunner:
         finished_at: str,
     ) -> Path:
         evidence_dir = self.repo_root / ".codex" / "runs" / self.task_id
-        evidence_dir.mkdir(parents=True, exist_ok=True)
         evidence_path = evidence_dir / f"{gate}.json"
+        self.control_plane.validate_mutation(evidence_path)
+        evidence_dir.mkdir(parents=True, exist_ok=True)
         payload = {
             "schema": "codex-gate-evidence/v1",
             "task_id": self.task_id,
@@ -411,10 +451,7 @@ class GateRunner:
                 )
             if self.changed_files:
                 self.control_plane.validate_diff(
-                    "".join(
-                        f"+++ b/{path}\n"
-                        for path in self.changed_files
-                    )
+                    "".join(f"+++ b/{path}\n" for path in self.changed_files)
                 )
             for path in self.changed_files:
                 self.control_plane.validate_mutation(
@@ -541,9 +578,7 @@ class GateRunner:
             "tests/smoke/test_openvino_backend_smoke.py",
         ]
         smoke_root = self.worktree or self.repo_root
-        existing_smoke_paths = [
-            path for path in smoke_paths if (smoke_root / path).is_file()
-        ]
+        existing_smoke_paths = [path for path in smoke_paths if (smoke_root / path).is_file()]
         code, output = self._run_command(
             "G3",
             (
@@ -575,9 +610,7 @@ class GateRunner:
             re.compile(r"AKIA[0-9A-Z]{16,}"),
             re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{20,}\b"),
             re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"),
-            re.compile(
-                r"BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY"  # pragma: allowlist secret
-            ),
+            re.compile(r"BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY"),  # pragma: allowlist secret
             re.compile(
                 r"(?:password|secret|token|api[_-]?key|private[_-]?key)"
                 r"\s*[=:]\s*['\"][^'\"]{8,}['\"]",
@@ -596,9 +629,7 @@ class GateRunner:
                     continue
                 for pattern in secret_patterns:
                     if pattern.search(text):
-                        findings.append(
-                            f"secret pattern in {path}: {pattern.pattern[:80]}"
-                        )
+                        findings.append(f"secret pattern in {path}: {pattern.pattern[:80]}")
                         break
                 lockfile_name = absolute.name.lower()
                 if lockfile_name in {
@@ -621,17 +652,15 @@ class GateRunner:
                         tomllib.loads(text)
                     except tomllib.TOMLDecodeError as exc:
                         findings.append(f"invalid TOML lockfile {path}: {exc}")
-        output = "\n".join(findings) if findings else "G4 secrets/lockfile/prohibited-file scan passed"
+        output = (
+            "\n".join(findings) if findings else "G4 secrets/lockfile/prohibited-file scan passed"
+        )
         return self._record_gate(
             "G4",
             not findings,
             10 if findings else 0,
             output,
-            (
-                output
-                if findings
-                else "secrets, lockfile and prohibited-file checks"
-            ),
+            (output if findings else "secrets, lockfile and prohibited-file checks"),
             started,
         )
 

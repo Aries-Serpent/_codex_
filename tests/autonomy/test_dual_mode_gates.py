@@ -5,6 +5,9 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
+
+from codex.autonomy.control_plane import GovernanceDenied
 from codex.autonomy.gates import GateRunner
 
 
@@ -68,6 +71,64 @@ def test_gate_zero_rejects_invalid_revision_and_untracked_over_caps(tmp_path) ->
         assert "huge.txt" in g0.changed_files
     assert not g0.passed
     assert "changed-line limit exceeded" in g0.detail
+
+
+def test_gate_zero_counts_staged_lines_when_base_is_supplied(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    _git(repo, "config", "user.email", "tests@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    (repo / ".gitignore").write_text(".codex/\n", encoding="utf-8")
+    (repo / "sample.txt").write_text("one\n", encoding="utf-8")
+    _git(repo, "add", ".gitignore", "sample.txt")
+    _git(repo, "commit", "-m", "initial")
+    base = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    (repo / "sample.txt").write_text(
+        "".join(f"line-{index}\n" for index in range(1001)),
+        encoding="utf-8",
+    )
+    _git(repo, "add", "sample.txt")
+
+    with GateRunner(repo, task_id="staged-cap", base_sha=base, head_sha=base) as runner:
+        g0 = runner.g0_policy()
+
+    assert not g0.passed
+    assert "changed-line limit exceeded" in g0.detail
+
+
+def test_gate_subprocess_environment_excludes_credentials(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("CODEX_MASTER_KEY", "master-test")
+    monkeypatch.setenv("COPILOT_GITHUB_TOKEN", "copilot-test")
+    monkeypatch.setenv("GITHUB_APP_PRIVATE_KEY", "private-test")
+
+    with GateRunner(tmp_path, task_id="credential-scrub") as runner:
+        environment = runner._offline_env()
+
+    assert "CODEX_MASTER_KEY" not in environment
+    assert "COPILOT_GITHUB_TOKEN" not in environment
+    assert "GITHUB_APP_PRIVATE_KEY" not in environment
+
+
+def test_gate_evidence_rejects_symlinked_runtime_directory(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    _git(repo, "config", "user.email", "tests@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    (repo / ".gitignore").write_text(".codex/\n", encoding="utf-8")
+    (repo / "sample.txt").write_text("one\n", encoding="utf-8")
+    _git(repo, "add", ".gitignore", "sample.txt")
+    _git(repo, "commit", "-m", "initial")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+
+    with GateRunner(repo, task_id="evidence-symlink") as runner:
+        (repo / ".codex" / "runs").symlink_to(outside, target_is_directory=True)
+        with pytest.raises(GovernanceDenied, match="symlink"):
+            runner.g0_policy()
+
+    assert not (outside / "evidence-symlink" / "G0.json").exists()
 
 
 def test_gate_four_rejects_invalid_lockfile(tmp_path) -> None:

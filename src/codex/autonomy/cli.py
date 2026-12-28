@@ -19,7 +19,6 @@ from .patch_engine import DeterministicPatchEngine
 from .state_db import UnifiedStateDB
 from .worktree import WorktreeManager
 
-
 SUCCESS = 0
 GATE_FAILED = 10
 CIRCUIT_OPEN = 20
@@ -58,7 +57,7 @@ def init_command(argv: Sequence[str]) -> int:
         config_path.write_text(
             f"""profile = "{args.profile}"\n\n"""
             "[governance]\n"
-            "safe_mode = \"fail_closed\"\n"
+            'safe_mode = "fail_closed"\n'
             "max_patch_attempts = 3\n"
             "max_healing_passes = 2\n"
             "max_tool_failures = 5\n"
@@ -70,16 +69,16 @@ def init_command(argv: Sequence[str]) -> int:
             "executor_circuit_failures = 5\n"
             "executor_circuit_recovery_seconds = 300\n\n"
             "[profiles.codespace]\n"
-            "llm_endpoint = \"\"\n"
+            'llm_endpoint = ""\n'
             "mock_by_default = true\n"
             "workers = 4\n"
             "disk_free_min_gb = 4\n"
             "ram_free_min_gb = 3\n"
-            "max_context = \"32k\"\n\n"
+            'max_context = "32k"\n\n'
             "[profiles.offline-workstation]\n"
-            "llm_endpoint = \"http://127.0.0.1:8080/v1\"\n"
-            "unix_socket = \"\"\n"
-            "context = \"16k\"\n"
+            'llm_endpoint = "http://127.0.0.1:8080/v1"\n'
+            'unix_socket = ""\n'
+            'context = "16k"\n'
             "gpu_layers = -1\n"
             "cpu_offload = 0\n"
             "vram_ceiling_gb = 14.5\n"
@@ -89,24 +88,24 @@ def init_command(argv: Sequence[str]) -> int:
             "measured_gpu_layers = 0\n"
             "measured_cpu_offload = 0\n"
             "kv_cache_fit = false\n\n"
-            "measured_peak_vram_source = \"\"\n"
-            "measured_peak_vram_at = \"\"\n"
-            "measured_gpu_source = \"\"\n"
-            "measured_gpu_at = \"\"\n"
-            "kv_cache_fit_source = \"\"\n"
-            "kv_cache_fit_at = \"\"\n\n"
+            'measured_peak_vram_source = ""\n'
+            'measured_peak_vram_at = ""\n'
+            'measured_gpu_source = ""\n'
+            'measured_gpu_at = ""\n'
+            'kv_cache_fit_source = ""\n'
+            'kv_cache_fit_at = ""\n\n'
             "[profiles.offline-workstation.model]\n"
-            "repository = \"\"\n"
-            "filename = \"\"\n"
-            "sha256 = \"\"\n"
-            "local_path = \"\"\n",
+            'repository = ""\n'
+            'filename = ""\n'
+            'sha256 = ""\n'
+            'local_path = ""\n',
             encoding="utf-8",
         )
     else:
         current = config_path.read_text(encoding="utf-8")
         if re.search(r"^profile\s*=", current, flags=re.MULTILINE):
             current = re.sub(
-                r'^profile\s*=.*$',
+                r"^profile\s*=.*$",
                 f'profile = "{args.profile}"',
                 current,
                 count=1,
@@ -157,7 +156,9 @@ def doctor_command(argv: Sequence[str]) -> int:
     if args.json:
         _json_print(payload)
     else:
-        print(f"doctor profile={report.profile} passed={str(report.passed).lower()} exit={report.exit_code}")
+        print(
+            f"doctor profile={report.profile} passed={str(report.passed).lower()} exit={report.exit_code}"
+        )
         for check in report.checks:
             marker = "PASS" if check.passed else "FAIL"
             print(f"[{marker}] {check.name}: {check.detail}")
@@ -208,7 +209,9 @@ def verify_command(argv: Sequence[str]) -> int:
         return CIRCUIT_OPEN
 
     payload = {
-        "status": "passed" if all(result.passed for result in results) and len(results) == 6 else "failed",
+        "status": (
+            "passed" if all(result.passed for result in results) and len(results) == 6 else "failed"
+        ),
         "task_id": task_id,
         "results": [result.as_dict() for result in results],
     }
@@ -217,8 +220,7 @@ def verify_command(argv: Sequence[str]) -> int:
     else:
         for result in results:
             print(
-                f"{result.gate} {'PASS' if result.passed else 'FAIL'} "
-                f"exit={result.exit_code}"
+                f"{result.gate} {'PASS' if result.passed else 'FAIL'} " f"exit={result.exit_code}"
             )
     if all(result.passed for result in results) and len(results) == 6:
         return SUCCESS
@@ -301,7 +303,11 @@ def heal_command(argv: Sequence[str]) -> int:
                 base_sha,
                 reason=str(exc),
             )
-            payload = {"status": "rollback_completed", "detail": str(exc), "artifact": str(artifact)}
+            payload = {
+                "status": "rollback_completed",
+                "detail": str(exc),
+                "artifact": str(artifact),
+            }
             if args.json:
                 _json_print(payload)
             else:
@@ -468,6 +474,9 @@ def chronicle_main(argv: Sequence[str] | None = None) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = list(argv if argv is not None else sys.argv[1:])
+    if arguments in (["-h"], ["--help"]):
+        print("usage: codex {init,doctor,verify,heal,daemon}")
+        return SUCCESS
     if not arguments:
         print(
             "usage: codex {init,doctor,verify,heal,daemon}",

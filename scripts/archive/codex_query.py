@@ -18,12 +18,12 @@ from typing import Any
 from urllib.parse import quote
 from xml.sax.saxutils import escape
 
+from codex.autonomy.state_db import UnifiedStateDB
 from scripts.archive.cdx_common import (
     DEFAULT_MAX_BLOB_BYTES,
     DEFAULT_MAX_TEXT_BYTES,
 )
 from scripts.archive.codex_rehydrate import verify_archive_connection
-from codex.autonomy.state_db import UnifiedStateDB
 
 
 def _xml_safe(value: str) -> str:

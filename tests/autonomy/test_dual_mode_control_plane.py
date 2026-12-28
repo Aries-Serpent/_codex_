@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 import pytest
 
@@ -26,10 +27,7 @@ def test_governance_blocks_governance_git_and_secret_mutations(tmp_path) -> None
 
 def test_patch_attempt_limit_is_three(tmp_path) -> None:
     plane = GovernanceControlPlane(tmp_path)
-    diffs = [
-        f"--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+value-{index}\n"
-        for index in range(4)
-    ]
+    diffs = [f"--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+value-{index}\n" for index in range(4)]
 
     for diff in diffs[:3]:
         plane.record_patch_attempt(diff)
@@ -45,9 +43,7 @@ def test_change_caps_and_diff_hash(tmp_path) -> None:
     with pytest.raises(GovernanceDenied):
         plane.record_patch_attempt(diff)
 
-    files = "\n".join(
-        f"+++ b/file-{index}.txt" for index in range(21)
-    )
+    files = "\n".join(f"+++ b/file-{index}.txt" for index in range(21))
     with pytest.raises(GovernanceDenied):
         plane.validate_diff(files)
 
@@ -125,6 +121,14 @@ def test_bash_allowlist_rejects_shell_invocation(tmp_path) -> None:
         plane.validate_subprocess(("/tmp/git", "status"))
 
 
+def test_python_allowlist_rejects_inline_and_external_code(tmp_path) -> None:
+    plane = GovernanceControlPlane(tmp_path)
+    with pytest.raises(GovernanceDenied, match="inline"):
+        plane.validate_subprocess(("python", "-c", "print('unsafe')"))
+    with pytest.raises(GovernanceDenied, match="script"):
+        plane.validate_subprocess(("python", "/tmp/external.py"))
+
+
 def test_duplicate_patch_hash_is_not_counted_twice(tmp_path) -> None:
     plane = GovernanceControlPlane(tmp_path)
     diff = "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n"
@@ -133,14 +137,33 @@ def test_duplicate_patch_hash_is_not_counted_twice(tmp_path) -> None:
     assert plane.patch_attempts == 1
 
 
+def test_task_id_cannot_escape_runtime_directories(tmp_path) -> None:
+    with pytest.raises(GovernanceDenied, match="task ID"):
+        GovernanceControlPlane(tmp_path, task_id="../outside")
+    with pytest.raises(GovernanceDenied, match="task ID"):
+        GovernanceControlPlane(tmp_path, task_id="x" * 129)
+
+
 def test_explicit_safe_mode_disable_is_fail_closed(tmp_path) -> None:
     codex_dir = tmp_path / ".codex"
     codex_dir.mkdir()
     (codex_dir / "config.toml").write_text(
-        "[governance]\nsafe_mode = \"false\"\n",
+        '[governance]\nsafe_mode = "false"\n',
         encoding="utf-8",
     )
     plane = GovernanceControlPlane(tmp_path)
     assert plane.safe_mode is False
     with pytest.raises(GovernanceDenied, match="SAFE_MODE"):
         plane.assert_task_within_bounds()
+
+
+def test_legacy_autonomy_namespace_resolves_to_canonical_modules() -> None:
+    from aries_serpent_core.autonomy import registry as canonical_registry
+    from codex.autonomy import registry as compatibility_registry
+
+    assert (
+        Path(compatibility_registry.__file__).resolve()
+        == Path(canonical_registry.__file__).resolve()
+    )
+    assert compatibility_registry is canonical_registry
+    assert compatibility_registry.AutonomyRegistry is canonical_registry.AutonomyRegistry

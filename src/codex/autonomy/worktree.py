@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from .control_plane import GovernanceControlPlane, GovernanceDenied
+from .control_plane import GovernanceControlPlane, GovernanceDenied, validate_task_id
 
 
 class WorktreeManager:
@@ -98,12 +98,7 @@ class WorktreeManager:
         if base_sha is not None and base != active_sha:
             raise GovernanceDenied("requested base SHA differs from active HEAD")
 
-        safe_task_id = "".join(
-            char if char.isalnum() or char in ("-", "_") else "_"
-            for char in task_id
-        ).strip("_")
-        if not safe_task_id:
-            raise GovernanceDenied("task ID is empty")
+        safe_task_id = validate_task_id(task_id)
         worktree = (self.worktree_root / safe_task_id).resolve()
         if worktree == self.repo_root or self.repo_root not in worktree.parents:
             raise GovernanceDenied("worktree path escaped repository")
@@ -193,9 +188,11 @@ class WorktreeManager:
             raise GovernanceDenied(f"could not prune worktrees: {prune_output}")
 
     def preserve_failure_artifact(self, task_id: str, payload: dict[str, object]) -> Path:
+        safe_task_id = validate_task_id(task_id)
         artifact_dir = self.repo_root / ".codex" / "reports" / "autonomy"
+        artifact = artifact_dir / f"{safe_task_id}.json"
+        self.control_plane.validate_mutation(artifact)
         artifact_dir.mkdir(parents=True, exist_ok=True)
-        artifact = artifact_dir / f"{task_id}.json"
         content = json.dumps(
             {
                 "task_id": task_id,

@@ -83,6 +83,45 @@ def test_startup_health_import_modes(tmp_path, package_mode):
     assert "validated (offline)" in validated.stdout
 
 
+def test_startup_health_serialization_preserves_full_hashes():
+    packet = {
+        "head_sha": "a" * 40,
+        "session_context": {"head_sha": "b" * 40},
+        "session_context_fingerprint": "c" * 64,
+    }
+    serialized = startup_health._serialize_packet(packet)
+    assert "a" * 40 not in serialized
+    assert "b" * 40 not in serialized
+    assert "c" * 64 not in serialized
+    assert json.loads(serialized) == packet
+
+
+def test_startup_health_refresh_updates_session_fingerprint(tmp_path):
+    authority = _fresh_authority()
+    context = {
+        "schema_version": startup_health.SESSION_CONTEXT_SCHEMA_VERSION,
+        "entry_contract_ack_required": True,
+        "authority": authority,
+    }
+    packet = tmp_path / "packet.json"
+    packet.write_text(
+        json.dumps(
+            {
+                "authority": authority,
+                "session_context": context,
+                "session_context_fingerprint": "stale",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert startup_health.main(["--refresh-context", "--output", str(packet)]) == 0
+    refreshed = json.loads(packet.read_text(encoding="utf-8"))
+    assert refreshed["session_context_fingerprint"] == (
+        startup_health._capability_fingerprint(refreshed["session_context"])
+    )
+
+
 def test_catalog_is_complete_deterministic_and_offline(monkeypatch):
     def forbidden(*_, **__):
         raise AssertionError("discovery must not execute tools or access network")

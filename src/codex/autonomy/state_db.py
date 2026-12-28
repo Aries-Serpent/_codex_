@@ -10,7 +10,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
-
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS files (
     path TEXT PRIMARY KEY,
@@ -145,6 +144,11 @@ class UnifiedStateDB:
         self.repo_root = Path(repo_root).resolve()
         if db_path is None:
             db_path = self.repo_root / ".codex" / "codex.sqlite"
+            for path in (db_path, *db_path.parents):
+                if path == self.repo_root:
+                    break
+                if path.is_symlink():
+                    raise RuntimeError("unified state path must not contain a symlink")
         self.db_path = Path(db_path)
         if not self.db_path.is_absolute():
             self.db_path = (self.repo_root / self.db_path).resolve()
@@ -228,11 +232,7 @@ class UnifiedStateDB:
         if result.returncode != 0:
             return []
         return sorted(
-            {
-                line.strip().replace("\\", "/")
-                for line in result.stdout.splitlines()
-                if line.strip()
-            }
+            {line.strip().replace("\\", "/") for line in result.stdout.splitlines() if line.strip()}
         )
 
     def reindex(self, base: str | None = None, head: str | None = None) -> dict[str, int]:
@@ -257,9 +257,7 @@ class UnifiedStateDB:
                     continue
                 if self._should_index(relative):
                     allowed_paths.add(relative)
-            stale_rows = self.connection.execute(
-                "SELECT path FROM files"
-            ).fetchall()
+            stale_rows = self.connection.execute("SELECT path FROM files").fetchall()
             for row in stale_rows:
                 relative = str(row["path"])
                 if relative not in allowed_paths:
@@ -331,7 +329,7 @@ class UnifiedStateDB:
         self.connection.execute("DELETE FROM symbols WHERE file_path = ?", (relative,))
 
     def _remove_file(self, relative: str) -> int:
-        row = self.connection.execute("SELECT 1 FROM files WHERE path = ?", (relative,))
+        row = self.connection.execute("SELECT 1 FROM files WHERE path = ?", (relative,)).fetchone()
         if row is None:
             return 0
         self._remove_index_children(relative)
@@ -357,6 +355,7 @@ class UnifiedStateDB:
             def visit_ClassDef(node_self, node: ast.ClassDef) -> None:
                 scope.append(node.name)
                 qname = qualified(node.name)
+                segment = ast.get_source_segment(text, node)
                 cursor = self.connection.execute(
                     """
                     INSERT INTO symbols(file_path,name,kind,line_start,line_end,signature,qualified_name)
@@ -367,17 +366,24 @@ class UnifiedStateDB:
                         node.name,
                         node.lineno,
                         getattr(node, "end_lineno", node.lineno),
-                        ast.get_source_segment(text, node)[:300] if ast.get_source_segment(text, node) else None,
+                        segment[:300] if segment else None,
                         qname,
                     ),
                 )
-                node_self.symbol_ids[qname] = int(cursor.lastrowid)
+                symbol_id = cursor.lastrowid
+                if symbol_id is None:
+                    raise RuntimeError("SQLite did not assign a class symbol id")
+                node_self.symbol_ids[qname] = symbol_id
                 node_self.generic_visit(node)
                 scope.pop()
 
-            def visit_FunctionDef(node_self, node: ast.FunctionDef) -> None:
+            def visit_function(
+                node_self,
+                node: ast.FunctionDef | ast.AsyncFunctionDef,
+            ) -> None:
                 scope.append(node.name)
                 qname = qualified(node.name)
+                segment = ast.get_source_segment(text, node)
                 cursor = self.connection.execute(
                     """
                     INSERT INTO symbols(file_path,name,kind,line_start,line_end,signature,qualified_name)
@@ -388,11 +394,13 @@ class UnifiedStateDB:
                         node.name,
                         node.lineno,
                         getattr(node, "end_lineno", node.lineno),
-                        ast.get_source_segment(text, node)[:300] if ast.get_source_segment(text, node) else None,
+                        segment[:300] if segment else None,
                         qname,
                     ),
                 )
-                symbol_id = int(cursor.lastrowid)
+                symbol_id = cursor.lastrowid
+                if symbol_id is None:
+                    raise RuntimeError("SQLite did not assign a function symbol id")
                 node_self.symbol_ids[qname] = symbol_id
                 for child in ast.walk(node):
                     if not isinstance(child, ast.Call):
@@ -409,21 +417,11 @@ class UnifiedStateDB:
                     )
                 scope.pop()
 
+            def visit_FunctionDef(node_self, node: ast.FunctionDef) -> None:
+                node_self.visit_function(node)
+
             def visit_AsyncFunctionDef(node_self, node: ast.AsyncFunctionDef) -> None:
-                node_self.visit_FunctionDef(
-                    ast.FunctionDef(
-                        name=node.name,
-                        args=node.args,
-                        body=node.body,
-                        decorator_list=node.decorator_list,
-                        returns=node.returns,
-                        type_comment=node.type_comment,
-                        lineno=node.lineno,
-                        col_offset=node.col_offset,
-                        end_lineno=getattr(node, "end_lineno", node.lineno),
-                        end_col_offset=getattr(node, "end_col_offset", node.col_offset),
-                    )
-                )
+                node_self.visit_function(node)
 
         Visitor().visit(tree)
 
@@ -520,9 +518,7 @@ class UnifiedStateDB:
             raise ValueError("lease owner and positive lease duration are required")
         now = datetime.now(timezone.utc)
         now_text = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-        lease_until = (now + timedelta(seconds=lease_seconds)).strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        )
+        lease_until = (now + timedelta(seconds=lease_seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.connection.execute("BEGIN IMMEDIATE")
         try:
             row = self.connection.execute(
@@ -677,14 +673,12 @@ class UnifiedStateDB:
 
         promoted = 0
         anti = 0
-        rows = self.connection.execute(
-            """
+        rows = self.connection.execute("""
             SELECT diff_hash, outcome, success, COUNT(*) AS episode_count
             FROM episodes
             WHERE gate_verified = 1
             GROUP BY diff_hash, outcome, success
-            """
-        ).fetchall()
+            """).fetchall()
         now = _utcnow()
         for row in rows:
             diff_hash = row["diff_hash"] or "unknown"
@@ -820,14 +814,12 @@ class UnifiedStateDB:
         for row in episode_rows:
             fit("episodes", dict(row))
 
-        pattern_rows = self.connection.execute(
-            """
+        pattern_rows = self.connection.execute("""
             SELECT id,kind,signature,rank,episode_count,anti_pattern
             FROM patterns
             ORDER BY rank DESC, episode_count DESC
             LIMIT 8
-            """
-        ).fetchall()
+            """).fetchall()
         for row in pattern_rows:
             fit("patterns", dict(row))
 

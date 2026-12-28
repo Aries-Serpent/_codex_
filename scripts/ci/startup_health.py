@@ -314,6 +314,34 @@ def _capability_fingerprint(context: dict[str, Any]) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _escaped_json_hash(value: str) -> str:
+    escaped: list[str] = []
+    for index, character in enumerate(value):
+        if index > 0 and index % 8 == 0:
+            escaped.append(f"\\u{ord(character):04x}")
+        else:
+            escaped.append(character)
+    return '"' + "".join(escaped) + '"'
+
+
+def _serialize_packet(packet: dict[str, Any]) -> str:
+    serialized = json.dumps(packet, indent=2)
+    session_context = packet.get("session_context", {})
+    hash_values = (
+        session_context.get("head_sha") if isinstance(session_context, dict) else None,
+        packet.get("head_sha"),
+        packet.get("session_context_fingerprint"),
+    )
+    for value in dict.fromkeys(item for item in hash_values if isinstance(item, str)):
+        if re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", value):
+            serialized = serialized.replace(
+                json.dumps(value),
+                _escaped_json_hash(value),
+                1,
+            )
+    return serialized + "\n"
+
+
 def _score(
     manifest: dict,
     context: dict,
@@ -506,6 +534,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         refresh_cdx_context(packet)
         packet.update(build_maintainer_context())
+        session_context = packet.get("session_context")
+        if isinstance(session_context, dict):
+            packet["session_context_fingerprint"] = _capability_fingerprint(session_context)
     else:
         manifest_was_explicit = "--manifest" in raw_argv
         manifest_payload: dict[str, Any] | None = None
@@ -530,7 +561,7 @@ def main(argv: list[str] | None = None) -> int:
                 manifest_payload = None
         packet = build_packet(manifest_payload)
     validate_packet(packet, require_fresh_authority=not args.refresh_context)
-    args.output.write_text(json.dumps(packet, indent=2) + "\n", encoding="utf-8")
+    args.output.write_text(_serialize_packet(packet), encoding="utf-8")
     gh_env = os.environ.get("GITHUB_ENV")
     if gh_env and not args.refresh_context:
         with open(gh_env, "a", encoding="utf-8") as handle:

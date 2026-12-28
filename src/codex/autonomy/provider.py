@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import http.client
 import hashlib
+import http.client
 import json
 import os
 import socket
@@ -54,10 +54,7 @@ class TokenBudget:
         response_limit = self.slot("response").tokens
         reserve = self.slot("reserve").tokens
         if response_tokens > response_limit:
-            raise ValueError(
-                f"{self.name} response budget exceeds "
-                f"{response_limit} tokens"
-            )
+            raise ValueError(f"{self.name} response budget exceeds " f"{response_limit} tokens")
         if prompt_tokens + response_tokens + reserve > self.total:
             raise ValueError(
                 f"{self.name} prompt/response usage exceeds "
@@ -257,6 +254,25 @@ class CodespaceGenerationProvider(GenerationProvider):
         )
 
 
+class _RejectRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(
+        self,
+        request: urllib.request.Request,
+        fp: Any,
+        code: int,
+        message: str,
+        headers: Any,
+        new_url: str,
+    ) -> None:
+        del request, fp, code, message, headers, new_url
+        return None
+
+
+def _open_no_redirect(request: urllib.request.Request, *, timeout: float) -> Any:
+    opener = urllib.request.build_opener(_RejectRedirectHandler())
+    return opener.open(request, timeout=timeout)
+
+
 class UnixSocketHTTPConnection(http.client.HTTPConnection):
     """HTTP client connection pinned to a Unix-domain socket."""
 
@@ -288,15 +304,23 @@ class LlamaCppGenerationProvider(GenerationProvider):
         self.model = model
         self.timeout_seconds = timeout_seconds
         self.unix_socket = unix_socket
-        self.model_path = Path(model_path).expanduser().resolve() if model_path else None
+        self.model_path: Path | None
+        if model_path:
+            candidate_model_path = Path(model_path).expanduser()
+            self.model_path = candidate_model_path.absolute()
+        else:
+            self.model_path = None
         self.model_sha256 = model_sha256.lower() if model_sha256 else None
         self._validate_endpoint()
 
     def _verify_model_pin(self) -> None:
         if self.model_path is None or self.model_sha256 is None:
             raise RuntimeError("offline llama.cpp model pin is not configured")
-        if self.model_path.is_symlink():
-            raise RuntimeError("offline llama.cpp model path must not be a symlink")
+        for path in (self.model_path, *self.model_path.parents):
+            if path == Path(path.anchor):
+                break
+            if path.is_symlink():
+                raise RuntimeError("offline llama.cpp model path must not contain a symlink")
         if not self.model_path.is_file():
             raise RuntimeError("offline llama.cpp pinned GGUF is missing")
         digest = hashlib.sha256()
@@ -340,9 +364,7 @@ class LlamaCppGenerationProvider(GenerationProvider):
             data = json.loads(response.read().decode("utf-8"))
             connection.close()
             if response.status != 200:
-                raise RuntimeError(
-                    f"llama.cpp loopback returned HTTP {response.status}"
-                )
+                raise RuntimeError(f"llama.cpp loopback returned HTTP {response.status}")
             return data
 
         path = urllib.parse.urlparse(self.endpoint).path.rstrip("/")
@@ -359,7 +381,7 @@ class LlamaCppGenerationProvider(GenerationProvider):
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as response:
+            with _open_no_redirect(req, timeout=self.timeout_seconds) as response:
                 data = json.loads(response.read().decode("utf-8"))
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             raise RuntimeError(f"llama.cpp loopback call failed: {type(exc).__name__}") from exc
@@ -375,7 +397,8 @@ class LlamaCppGenerationProvider(GenerationProvider):
         try:
             parsed = urllib.parse.urlparse(self.endpoint)
             url = parsed._replace(path="/health").geturl()
-            with urllib.request.urlopen(url, timeout=min(5, self.timeout_seconds)) as response:
+            request = urllib.request.Request(url, method="GET")
+            with _open_no_redirect(request, timeout=min(5, self.timeout_seconds)) as response:
                 return response.status == 200
         except (OSError, ValueError):
             return False
@@ -420,6 +443,14 @@ class LlamaCppGenerationProvider(GenerationProvider):
         )
 
 
+def _profile_config(config: Mapping[str, Any], name: str) -> dict[str, Any]:
+    profiles = config.get("profiles")
+    if not isinstance(profiles, dict):
+        return {}
+    profile = profiles.get(name)
+    return profile if isinstance(profile, dict) else {}
+
+
 class ProfileProvider:
     """Resolve exactly one provider for the active runtime profile."""
 
@@ -455,11 +486,9 @@ class ProfileProvider:
         if mock:
             return MockGenerationProvider()
         if self.profile == "codespace":
-            profile_config = config.get("profiles", {}).get("codespace", {})
+            profile_config = _profile_config(config, "codespace")
             mock_provider = (
-                MockGenerationProvider()
-                if profile_config.get("mock_by_default") is True
-                else None
+                MockGenerationProvider() if profile_config.get("mock_by_default") is True else None
             )
             return CodespaceGenerationProvider(
                 endpoint=profile_config.get("llm_endpoint"),
@@ -467,13 +496,10 @@ class ProfileProvider:
                 mock=mock_provider,
             )
 
-        offline = config.get("profiles", {}).get("offline-workstation", {})
-        model_config = offline.get("model", {}) if isinstance(offline, dict) else {}
-        model = (
-            offline.get("model_filename")
-            or model_config.get("filename")
-            or "14b-q4_k_m"
-        )
+        offline = _profile_config(config, "offline-workstation")
+        model_value = offline.get("model", {})
+        model_config = model_value if isinstance(model_value, dict) else {}
+        model = offline.get("model_filename") or model_config.get("filename") or "14b-q4_k_m"
         endpoint = offline.get("llm_endpoint") or "http://127.0.0.1:8080/v1"
         unix_socket = offline.get("unix_socket")
         model_sha256 = str(model_config.get("sha256", "") or "").lower()
@@ -481,7 +507,11 @@ class ProfileProvider:
         model_path = None
         if local_path_value:
             candidate = Path(local_path_value).expanduser()
-            model_path = candidate if candidate.is_absolute() else (self.repo_root / candidate).resolve()
+            model_path = (
+                candidate.absolute()
+                if candidate.is_absolute()
+                else (self.repo_root / candidate).absolute()
+            )
         return LlamaCppGenerationProvider(
             endpoint=endpoint,
             model=model,
@@ -491,12 +521,14 @@ class ProfileProvider:
         )
 
     def complete(self, request: GenerationRequest) -> GenerationResponse:
-        budget = TOKEN_BUDGETS.get(request.budget_name or self.context)
+        budget_name = request.budget_name or self.context
+        budget = TOKEN_BUDGETS.get(budget_name)
+        if budget is None:
+            raise ValueError(f"unknown token budget: {budget_name}")
         if budget is not None:
-            prompt_tokens = max(1, (
-                len(request.prompt or "")
-                + len(request.system_prompt or "")
-            ) // 4)
+            prompt_tokens = max(
+                1, (len(request.prompt or "") + len(request.system_prompt or "")) // 4
+            )
             budget.validate_usage(
                 prompt_tokens=prompt_tokens,
                 response_tokens=request.max_tokens,

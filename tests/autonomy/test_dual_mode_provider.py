@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
 import pytest
 
 from codex.autonomy.provider import (
+    TOKEN_BUDGETS,
     GenerationRequest,
     LlamaCppGenerationProvider,
     MockGenerationProvider,
     ProfileProvider,
-    TOKEN_BUDGETS,
 )
 
 
@@ -40,9 +45,7 @@ def test_mock_and_profile_provider_are_deterministic(tmp_path) -> None:
 
     profile = ProfileProvider(profile="codespace", repo_root=tmp_path, mock=True)
     assert profile.health_check()
-    assert profile.complete(
-        GenerationRequest(prompt="hello", max_tokens=3000)
-    ).provider == "mock"
+    assert profile.complete(GenerationRequest(prompt="hello", max_tokens=3000)).provider == "mock"
 
 
 def test_codespace_provider_requires_configured_endpoint(tmp_path, monkeypatch) -> None:
@@ -63,6 +66,89 @@ def test_offline_profile_rejects_missing_model_pin(tmp_path) -> None:
         mock=False,
     )
     with pytest.raises(RuntimeError, match="model pin"):
+        profile.complete(GenerationRequest(prompt="hello", max_tokens=3000))
+
+
+def test_offline_model_pin_rejects_symlink(tmp_path) -> None:
+    model = tmp_path / "model.gguf"
+    model.write_bytes(b"mock model")
+    link = tmp_path / "linked.gguf"
+    link.symlink_to(model)
+    provider = LlamaCppGenerationProvider(
+        "http://127.0.0.1:8080/v1",
+        model_path=link,
+        model_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+    )
+    with pytest.raises(RuntimeError, match="symlink"):
+        provider._verify_model_pin()
+
+
+def test_profile_rejects_unknown_budget(tmp_path) -> None:
+    profile = ProfileProvider(profile="codespace", repo_root=tmp_path, mock=True)
+    with pytest.raises(ValueError, match="unknown token budget"):
         profile.complete(
-            GenerationRequest(prompt="hello", max_tokens=3000)
+            GenerationRequest(
+                prompt="hello",
+                max_tokens=100,
+                budget_name="unknown",
+            )
         )
+
+
+def test_profile_rejects_malformed_profile_table_fail_closed(tmp_path) -> None:
+    codex_dir = tmp_path / ".codex"
+    codex_dir.mkdir()
+    (codex_dir / "config.toml").write_text("profiles = []\n", encoding="utf-8")
+
+    profile = ProfileProvider(profile="codespace", repo_root=tmp_path, mock=False)
+    with pytest.raises(RuntimeError, match="endpoint"):
+        profile.complete(GenerationRequest(prompt="hello", max_tokens=100))
+
+
+def test_offline_provider_does_not_follow_loopback_redirect(tmp_path) -> None:
+    model = tmp_path / "model.gguf"
+    model.write_bytes(b"mock model")
+
+    class SuccessHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            body = json.dumps({"choices": [{"message": {"content": "followed"}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_: object) -> None:
+            return
+
+    destination = ThreadingHTTPServer(("127.0.0.1", 0), SuccessHandler)
+    destination_thread = threading.Thread(target=destination.serve_forever, daemon=True)
+    destination_thread.start()
+
+    class RedirectHandler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802
+            destination_url = f"http://127.0.0.1:{destination.server_port}/v1/chat/completions"
+            self.send_response(302)
+            self.send_header("Location", destination_url)
+            self.end_headers()
+
+        def log_message(self, *_: object) -> None:
+            return
+
+    source = ThreadingHTTPServer(("127.0.0.1", 0), RedirectHandler)
+    source_thread = threading.Thread(target=source.serve_forever, daemon=True)
+    source_thread.start()
+    try:
+        provider = LlamaCppGenerationProvider(
+            f"http://127.0.0.1:{source.server_port}/v1",
+            model_path=model,
+            model_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+        )
+        with pytest.raises(RuntimeError, match="loopback call failed"):
+            provider.complete(GenerationRequest(prompt="hello", max_tokens=100))
+    finally:
+        source.shutdown()
+        destination.shutdown()
+        source_thread.join(timeout=5)
+        destination_thread.join(timeout=5)
+        source.server_close()
+        destination.server_close()

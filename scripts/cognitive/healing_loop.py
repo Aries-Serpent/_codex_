@@ -13,6 +13,7 @@ import json
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -60,9 +61,7 @@ def check_lint(
         cwd=repo_root,
     )
     issues = (
-        len([line for line in output.splitlines() if line.strip()])
-        if output and code != 0
-        else 0
+        len([line for line in output.splitlines() if line.strip()]) if output and code != 0 else 0
     )
     return {
         "check": "lint",
@@ -180,7 +179,7 @@ def run_healing_loop(
 ) -> dict:
     """Run bounded healing checks, isolating active execution in a worktree."""
 
-    results: dict[str, object] = {
+    results: dict[str, Any] = {
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "mode": "dry-run" if dry_run else "active",
         "max_iterations": max(1, min(max_iterations, 2)),
@@ -300,23 +299,13 @@ def run_healing_loop(
         else:
             manager.cleanup_worktree(worktree)
 
-    failed = [
-        check
-        for check in results["checks"]
-        if check["status"] == "fail"
-    ]
+    failed = [check for check in results["checks"] if check["status"] == "fail"]
     results["summary"] = {
         "total_checks": len(results["checks"]),
-        "passed": len(
-            [check for check in results["checks"] if check["status"] == "pass"]
-        ),
+        "passed": len([check for check in results["checks"] if check["status"] == "pass"]),
         "failed": len(failed),
-        "skipped": len(
-            [check for check in results["checks"] if check["status"] == "skip"]
-        ),
-        "info": len(
-            [check for check in results["checks"] if check["status"] == "info"]
-        ),
+        "skipped": len([check for check in results["checks"] if check["status"] == "skip"]),
+        "info": len([check for check in results["checks"] if check["status"] == "info"]),
     }
     return results
 
@@ -331,7 +320,9 @@ def main() -> int:
     parser.add_argument("--max-iterations", type=int, default=1)
     parser.add_argument("--task-id")
     parser.add_argument("--base-sha")
-    parser.add_argument("--profile", choices=("codespace", "offline-workstation"), default="codespace")
+    parser.add_argument(
+        "--profile", choices=("codespace", "offline-workstation"), default="codespace"
+    )
     parser.add_argument(
         "--integrate",
         action="store_true",
@@ -353,10 +344,7 @@ def main() -> int:
         print(json.dumps(results, indent=2, sort_keys=True))
     else:
         print(f"🧠 Cognitive Brain Healing Loop — {results['timestamp']}")
-        print(
-            f"   Iterations: {results['total_iterations']}/"
-            f"{results['max_iterations']}"
-        )
+        print(f"   Iterations: {results['total_iterations']}/" f"{results['max_iterations']}")
         print(f"   Overall: {results['overall_status'].upper()}")
     return 1 if results["overall_status"] == "needs_attention" else 0
 

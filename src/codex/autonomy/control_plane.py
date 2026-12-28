@@ -120,6 +120,15 @@ _SECRET_FILENAME_RE = re.compile(
 )
 _SECRET_EXTENSION_RE = re.compile(r"\.(?:pem|key|p12|pfx|jks|kdbx)$", re.IGNORECASE)
 _SHELL_META_RE = re.compile(r"[;&|`<>]|\$\(|\b(?:rm|sudo|curl|wget|ssh|scp)\b")
+_TASK_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+
+
+def validate_task_id(task_id: str) -> str:
+    """Return a bounded task ID that cannot escape runtime directories."""
+
+    if not isinstance(task_id, str) or _TASK_ID_RE.fullmatch(task_id) is None:
+        raise GovernanceDenied("task ID must be 1-128 path-safe ASCII characters")
+    return task_id
 
 
 class GovernanceControlPlane:
@@ -132,18 +141,16 @@ class GovernanceControlPlane:
         profile: str = "codespace",
         limits: TaskLimits | None = None,
         task_id: str = "task",
-        clock: object | None = None,
+        clock: Callable[[], float] | None = None,
     ) -> None:
         self.repo_root = Path(repo_root).resolve()
         self.profile = profile
         self._governance_config_valid = True
         effective_limits = (
-            limits
-            if limits is not None
-            else self._load_governance_limits(TaskLimits())
+            limits if limits is not None else self._load_governance_limits(TaskLimits())
         )
         self.limits = effective_limits
-        self.task_id = task_id
+        self.task_id = validate_task_id(task_id)
         self.started_monotonic = clock() if clock is not None else time.monotonic()
         self._clock = clock or time.monotonic
         self.patch_attempts = 0
@@ -269,7 +276,7 @@ class GovernanceControlPlane:
         if worktree is not None:
             worktree_root = Path(worktree).resolve()
             if not candidate.is_absolute():
-                lexical = (worktree_root / candidate)
+                lexical = worktree_root / candidate
             else:
                 lexical = candidate
         else:
@@ -327,6 +334,41 @@ class GovernanceControlPlane:
         }
         if executable not in allowed:
             raise GovernanceDenied(f"subprocess executable not allowlisted: {executable}")
+        if executable in {"python", "python3"}:
+            if len(argv) < 2:
+                raise GovernanceDenied("Python requires an explicit module or repository script")
+            if argv[1] in {"-c", "-"}:
+                raise GovernanceDenied("Python inline code is not allowlisted")
+            if argv[1] == "-m":
+                if len(argv) < 3 or argv[2] not in {
+                    "codex.autonomy.cli",
+                    "compileall",
+                    "py_compile",
+                    "pytest",
+                    "ruff",
+                }:
+                    raise GovernanceDenied("Python module is not allowlisted")
+            else:
+                script = Path(argv[1])
+                resolved = (
+                    script.resolve()
+                    if script.is_absolute()
+                    else (self.repo_root / script).resolve()
+                )
+                allowed_scripts = (
+                    self.repo_root / "scripts" / "archive",
+                    self.repo_root / "scripts" / "ci",
+                    self.repo_root / "scripts" / "cognitive",
+                )
+                if (
+                    not any(
+                        resolved == root or root in resolved.parents for root in allowed_scripts
+                    )
+                    or resolved.suffix != ".py"
+                ):
+                    raise GovernanceDenied(
+                        "Python script is outside the allowlisted repository roots"
+                    )
         if executable == "git":
             if len(argv) >= 3 and argv[1] == "-C":
                 git_subcommand = argv[3] if len(argv) >= 4 else None
@@ -352,8 +394,10 @@ class GovernanceControlPlane:
         if executable == "bash":
             if len(argv) != 2:
                 raise GovernanceDenied("bash arguments are not allowlisted")
-            script = argv[1].replace("\\", "/")
-            if script != "scripts/codex_local_gates.sh" and not script.startswith("scripts/ci/"):
+            bash_script = argv[1].replace("\\", "/")
+            if bash_script != "scripts/codex_local_gates.sh" and not bash_script.startswith(
+                "scripts/ci/"
+            ):
                 raise GovernanceDenied("bash script is not allowlisted")
         if not self.executor_circuit.can_call():
             raise GovernanceDenied("executor circuit is open")

@@ -12,7 +12,9 @@ def _load_script_module(module_name: str):
     try:
         return __import__(module_name, fromlist=["main"])
     except (ImportError, AttributeError, ModuleNotFoundError) as exc:
-        raise RuntimeError(f"Maintainer module unavailable: {module_name}: {type(exc).__name__}") from exc
+        raise RuntimeError(
+            f"Maintainer module unavailable: {module_name}: {type(exc).__name__}"
+        ) from exc
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -22,7 +24,9 @@ def main(argv: list[str] | None = None) -> int:
 
         return unified_main(arguments)
 
-    parser = argparse.ArgumentParser(prog="codex-maintainer", description="Repository maintainer operations")
+    parser = argparse.ArgumentParser(
+        prog="codex-maintainer", description="Repository maintainer operations"
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     subparsers.add_parser("mission-preflight", add_help=True)
@@ -51,7 +55,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "chronicle-import":
         module = _load_script_module("scripts.ci.chronicle_session_import")
         return module.main(remaining)
-    print(json.dumps({"error": "unknown maintainer command", "command": args.command}), file=sys.stderr)
+    print(
+        json.dumps({"error": "unknown maintainer command", "command": args.command}),
+        file=sys.stderr,
+    )
     return 3
 
 

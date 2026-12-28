@@ -53,7 +53,9 @@ class DeterministicPatchEngine:
             )
             if check.returncode != 0:
                 self.control_plane.record_tool_failure(kind="executor", reason=check.stderr)
-                raise GovernanceDenied(f"candidate diff failed git apply --check: {check.stderr.strip()}")
+                raise GovernanceDenied(
+                    f"candidate diff failed git apply --check: {check.stderr.strip()}"
+                )
             applied = subprocess.run(
                 apply_command,
                 input=diff_text,
@@ -65,7 +67,11 @@ class DeterministicPatchEngine:
             )
             if applied.returncode != 0:
                 self.control_plane.record_tool_failure(kind="executor", reason=applied.stderr)
-                raise GovernanceDenied(f"candidate diff could not be applied: {applied.stderr.strip()}")
+                raise GovernanceDenied(
+                    f"candidate diff could not be applied: {applied.stderr.strip()}"
+                )
+            for relative in attempt.changed_files:
+                self.control_plane.assert_mutation_allowed(relative, worktree=worktree_root)
         except subprocess.TimeoutExpired as exc:
             self.control_plane.record_tool_failure(kind="executor", reason="patch timeout")
             raise GovernanceDenied("deterministic patch timeout") from exc
