@@ -1,0 +1,73 @@
+"""Deterministic patch engine; the only autonomous file-mutation component."""
+
+from __future__ import annotations
+
+import difflib
+import subprocess
+from pathlib import Path
+
+from .control_plane import GovernanceControlPlane, GovernanceDenied, PatchAttempt
+
+
+class DeterministicPatchEngine:
+    """Create and apply candidate diffs inside an isolated Git worktree."""
+
+    def __init__(self, control_plane: GovernanceControlPlane) -> None:
+        self.control_plane = control_plane
+
+    def create_file_patch(self, relative_path: str, old_text: str, new_text: str) -> PatchAttempt:
+        old = old_text.splitlines(keepends=True)
+        new = new_text.splitlines(keepends=True)
+        diff = "".join(
+            difflib.unified_diff(
+                old,
+                new,
+                fromfile=f"a/{relative_path}",
+                tofile=f"b/{relative_path}",
+                lineterm="\n",
+            )
+        )
+        return self.control_plane.record_patch_attempt(diff)
+
+    def apply_candidate_diff(self, worktree: str | Path, diff_text: str) -> PatchAttempt:
+        worktree_root = Path(worktree).resolve()
+        attempt = self.control_plane.record_patch_attempt(diff_text)
+        for relative in attempt.changed_files:
+            self.control_plane.validate_mutation(relative, worktree=worktree_root)
+
+        check_command = self.control_plane.validate_subprocess(
+            ("git", "-C", str(worktree_root), "apply", "--check", "-")
+        )
+        apply_command = self.control_plane.validate_subprocess(
+            ("git", "-C", str(worktree_root), "apply", "-")
+        )
+        try:
+            check = subprocess.run(
+                check_command,
+                input=diff_text,
+                text=True,
+                cwd=worktree_root,
+                capture_output=True,
+                timeout=30,
+                check=False,
+            )
+            if check.returncode != 0:
+                self.control_plane.record_tool_failure(kind="executor", reason=check.stderr)
+                raise GovernanceDenied(f"candidate diff failed git apply --check: {check.stderr.strip()}")
+            applied = subprocess.run(
+                apply_command,
+                input=diff_text,
+                text=True,
+                cwd=worktree_root,
+                capture_output=True,
+                timeout=30,
+                check=False,
+            )
+            if applied.returncode != 0:
+                self.control_plane.record_tool_failure(kind="executor", reason=applied.stderr)
+                raise GovernanceDenied(f"candidate diff could not be applied: {applied.stderr.strip()}")
+        except subprocess.TimeoutExpired as exc:
+            self.control_plane.record_tool_failure(kind="executor", reason="patch timeout")
+            raise GovernanceDenied("deterministic patch timeout") from exc
+        self.control_plane.record_executor_success()
+        return attempt

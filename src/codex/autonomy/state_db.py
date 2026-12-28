@@ -1,0 +1,716 @@
+"""Unified incremental SQLite state and episodic-learning engine."""
+
+from __future__ import annotations
+
+import ast
+import hashlib
+import json
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Iterable, Mapping, Sequence
+
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS files (
+    path TEXT PRIMARY KEY,
+    sha256 TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    mtime_ns INTEGER NOT NULL,
+    language TEXT,
+    reindexed_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS symbols (
+    id INTEGER PRIMARY KEY,
+    file_path TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    line_start INTEGER NOT NULL,
+    line_end INTEGER NOT NULL,
+    signature TEXT,
+    qualified_name TEXT NOT NULL,
+    FOREIGN KEY(file_path) REFERENCES files(path) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS edges (
+    caller_id INTEGER NOT NULL,
+    callee_name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    FOREIGN KEY(caller_id) REFERENCES symbols(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS chunks (
+    id INTEGER PRIMARY KEY,
+    file_path TEXT NOT NULL,
+    start_line INTEGER NOT NULL,
+    end_line INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    FOREIGN KEY(file_path) REFERENCES files(path) ON DELETE CASCADE
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS fts_chunks USING fts5(
+    content,
+    file_path UNINDEXED,
+    start_line UNINDEXED,
+    end_line UNINDEXED,
+    content='chunks',
+    content_rowid='id'
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+    id TEXT PRIMARY KEY,
+    state TEXT NOT NULL,
+    lease_owner TEXT,
+    lease_until TEXT,
+    base_sha TEXT,
+    retries INTEGER NOT NULL DEFAULT 0,
+    counters_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS runs (
+    id TEXT PRIMARY KEY,
+    task_id TEXT,
+    gate TEXT NOT NULL,
+    passed INTEGER NOT NULL CHECK(passed IN (0,1)),
+    exit_code INTEGER NOT NULL,
+    evidence_path TEXT,
+    changed_files_json TEXT NOT NULL DEFAULT '[]',
+    hashes_json TEXT NOT NULL DEFAULT '{}',
+    started_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS episodes (
+    id TEXT PRIMARY KEY,
+    task_id TEXT,
+    traceback_signature TEXT,
+    diff_hash TEXT,
+    outcome TEXT NOT NULL,
+    gate_verified INTEGER NOT NULL CHECK(gate_verified IN (0,1)),
+    success INTEGER NOT NULL CHECK(success IN (0,1)),
+    summary TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS patterns (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    signature TEXT NOT NULL,
+    fix_template TEXT,
+    rank INTEGER NOT NULL DEFAULT 0,
+    episode_count INTEGER NOT NULL DEFAULT 0,
+    anti_pattern INTEGER NOT NULL CHECK(anti_pattern IN (0,1)),
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_symbols_file ON symbols(file_path);
+CREATE INDEX IF NOT EXISTS idx_symbols_name ON symbols(name);
+CREATE INDEX IF NOT EXISTS idx_edges_caller ON edges(caller_id);
+CREATE INDEX IF NOT EXISTS idx_chunks_file ON chunks(file_path);
+CREATE INDEX IF NOT EXISTS idx_tasks_state ON tasks(state);
+CREATE INDEX IF NOT EXISTS idx_runs_task_gate ON runs(task_id, gate);
+CREATE INDEX IF NOT EXISTS idx_episodes_verified ON episodes(gate_verified, success);
+CREATE INDEX IF NOT EXISTS idx_patterns_rank ON patterns(rank DESC);
+
+CREATE TRIGGER IF NOT EXISTS chunks_ai AFTER INSERT ON chunks BEGIN
+    INSERT INTO fts_chunks(rowid, content, file_path, start_line, end_line)
+    VALUES (new.id, new.text, new.file_path, new.start_line, new.end_line);
+END;
+
+CREATE TRIGGER IF NOT EXISTS chunks_ad AFTER DELETE ON chunks BEGIN
+    INSERT INTO fts_chunks(fts_chunks, rowid, content, file_path, start_line, end_line)
+    VALUES ('delete', old.id, old.text, old.file_path, old.start_line, old.end_line);
+END;
+
+CREATE TRIGGER IF NOT EXISTS chunks_au AFTER UPDATE ON chunks BEGIN
+    INSERT INTO fts_chunks(fts_chunks, rowid, content, file_path, start_line, end_line)
+    VALUES ('delete', old.id, old.text, old.file_path, old.start_line, old.end_line);
+    INSERT INTO fts_chunks(rowid, content, file_path, start_line, end_line)
+    VALUES (new.id, new.text, new.file_path, new.start_line, new.end_line);
+END;
+"""
+
+
+def _utcnow() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class UnifiedStateDB:
+    """WAL + FTS5 durable state, run evidence, and repair episode store."""
+
+    def __init__(self, repo_root: str | Path, db_path: str | Path | None = None) -> None:
+        self.repo_root = Path(repo_root).resolve()
+        if db_path is None:
+            db_path = self.repo_root / ".codex" / "codex.sqlite"
+        self.db_path = Path(db_path)
+        if not self.db_path.is_absolute():
+            self.db_path = (self.repo_root / self.db_path).resolve()
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.connection = sqlite3.connect(str(self.db_path), timeout=30)
+        self.connection.row_factory = sqlite3.Row
+        self.connection.execute("PRAGMA foreign_keys = ON")
+        self.connection.execute("PRAGMA journal_mode = WAL")
+        self.connection.execute("PRAGMA synchronous = NORMAL")
+        self.connection.executescript(SCHEMA_SQL)
+        self.connection.commit()
+        try:
+            self.connection.execute(
+                "CREATE VIRTUAL TABLE IF NOT EXISTS fts_probe USING fts5(text)"
+            ).fetchone()
+            self.connection.execute("DROP TABLE IF EXISTS fts_probe")
+        except sqlite3.Error as exc:
+            raise RuntimeError("SQLite FTS5 is required for the unified state engine") from exc
+
+    def __enter__(self) -> "UnifiedStateDB":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        self.connection.close()
+
+    def checkpoint(self) -> None:
+        self.connection.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
+        self.connection.commit()
+
+    def _should_index(self, relative: str) -> bool:
+        normalized = relative.replace("\\", "/").lower()
+        denied_parts = {
+            ".git",
+            ".venv",
+            ".venv_ci",
+            "node_modules",
+            "target",
+            "dist",
+            "build",
+            "models",
+            "datasets",
+            "runs",
+            "artifacts",
+            "mlruns",
+            "wandb",
+        }
+        parts = set(normalized.split("/"))
+        if parts & denied_parts:
+            return False
+        if normalized.startswith((".codex/archive/", ".codex/evidence/", ".codex/reports/")):
+            return False
+        if normalized.startswith("docs/archive/"):
+            return False
+        if normalized.startswith("docker/") or normalized.startswith("k8s/"):
+            return False
+        if normalized.startswith("custom-m365-copilot-agent/"):
+            return False
+        if normalized.startswith(".github/workflows/"):
+            return False
+        suffixes = {".py", ".pyi", ".toml", ".yaml", ".yml", ".json", ".md", ".txt", ".sh"}
+        return Path(normalized).suffix.lower() in suffixes
+
+    def changed_paths(self, base: str | None = None, head: str | None = None) -> list[str]:
+        import subprocess
+
+        if base:
+            command = ["git", "diff", "--name-only", base, head or "HEAD"]
+        else:
+            command = ["git", "ls-files", "-co", "--exclude-standard"]
+        result = subprocess.run(
+            command,
+            cwd=self.repo_root,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        if result.returncode != 0:
+            return []
+        return sorted(
+            {
+                line.strip().replace("\\", "/")
+                for line in result.stdout.splitlines()
+                if line.strip()
+            }
+        )
+
+    def reindex(self, base: str | None = None, head: str | None = None) -> dict[str, int]:
+        changed = self.changed_paths(base=base, head=head)
+        if not base and not head:
+            changed = [
+                str(path.relative_to(self.repo_root)).replace("\\", "/")
+                for path in self.repo_root.rglob("*")
+                if path.is_file()
+            ]
+        candidate_paths = [path for path in changed if self._should_index(path)]
+        indexed = 0
+        removed = 0
+        for relative in candidate_paths:
+            absolute = self.repo_root / relative
+            if not absolute.is_file():
+                removed += self._remove_file(relative)
+                continue
+            try:
+                raw = absolute.read_bytes()
+            except OSError:
+                removed += self._remove_file(relative)
+                continue
+            if len(raw) > 1024 * 1024:
+                continue
+            sha = hashlib.sha256(raw).hexdigest()
+            stat = absolute.stat()
+            row = self.connection.execute(
+                "SELECT sha256 FROM files WHERE path = ?", (relative,)
+            ).fetchone()
+            if row is not None and row["sha256"] == sha:
+                continue
+            text = raw.decode("utf-8", errors="replace")
+            language = absolute.suffix.lower().lstrip(".") or "text"
+            self.connection.execute(
+                """
+                INSERT INTO files(path, sha256, size, mtime_ns, language, reindexed_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(path) DO UPDATE SET
+                    sha256=excluded.sha256,
+                    size=excluded.size,
+                    mtime_ns=excluded.mtime_ns,
+                    language=excluded.language,
+                    reindexed_at=excluded.reindexed_at
+                """,
+                (relative, sha, len(raw), stat.st_mtime_ns, language, _utcnow()),
+            )
+            self._remove_index_children(relative)
+            self._index_symbols(relative, text)
+            self._index_chunks(relative, text)
+            indexed += 1
+        self.connection.commit()
+        self.checkpoint()
+        return {"indexed": indexed, "removed": removed, "candidates": len(candidate_paths)}
+
+    def _remove_index_children(self, relative: str) -> None:
+        for row in self.connection.execute(
+            "SELECT id FROM symbols WHERE file_path = ?", (relative,)
+        ):
+            symbol_id = int(row["id"])
+            self.connection.execute("DELETE FROM edges WHERE caller_id = ?", (symbol_id,))
+        self.connection.execute("DELETE FROM chunks WHERE file_path = ?", (relative,))
+        self.connection.execute("DELETE FROM symbols WHERE file_path = ?", (relative,))
+
+    def _remove_file(self, relative: str) -> int:
+        row = self.connection.execute("SELECT 1 FROM files WHERE path = ?", (relative,))
+        if row is None:
+            return 0
+        self._remove_index_children(relative)
+        self.connection.execute("DELETE FROM files WHERE path = ?", (relative,))
+        return 1
+
+    def _index_symbols(self, relative: str, text: str) -> None:
+        if not relative.lower().endswith(".py"):
+            return
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            return
+        scope: list[str] = []
+
+        def qualified(name: str) -> str:
+            return ".".join([*scope, name])
+
+        class Visitor(ast.NodeVisitor):
+            def __init__(self_outer) -> None:
+                self_outer.symbol_ids: dict[str, int] = {}
+
+            def visit_ClassDef(node_self, node: ast.ClassDef) -> None:
+                scope.append(node.name)
+                qname = qualified(node.name)
+                cursor = self.connection.execute(
+                    """
+                    INSERT INTO symbols(file_path,name,kind,line_start,line_end,signature,qualified_name)
+                    VALUES (?, ?, 'class', ?, ?, ?, ?)
+                    """,
+                    (
+                        relative,
+                        node.name,
+                        node.lineno,
+                        getattr(node, "end_lineno", node.lineno),
+                        ast.get_source_segment(text, node)[:300] if ast.get_source_segment(text, node) else None,
+                        qname,
+                    ),
+                )
+                node_self.symbol_ids[qname] = int(cursor.lastrowid)
+                node_self.generic_visit(node)
+                scope.pop()
+
+            def visit_FunctionDef(node_self, node: ast.FunctionDef) -> None:
+                scope.append(node.name)
+                qname = qualified(node.name)
+                cursor = self.connection.execute(
+                    """
+                    INSERT INTO symbols(file_path,name,kind,line_start,line_end,signature,qualified_name)
+                    VALUES (?, ?, 'function', ?, ?, ?, ?)
+                    """,
+                    (
+                        relative,
+                        node.name,
+                        node.lineno,
+                        getattr(node, "end_lineno", node.lineno),
+                        ast.get_source_segment(text, node)[:300] if ast.get_source_segment(text, node) else None,
+                        qname,
+                    ),
+                )
+                symbol_id = int(cursor.lastrowid)
+                node_self.symbol_ids[qname] = symbol_id
+                for child in ast.walk(node):
+                    if not isinstance(child, ast.Call):
+                        continue
+                    if isinstance(child.func, ast.Name):
+                        callee = child.func.id
+                    elif isinstance(child.func, ast.Attribute):
+                        callee = child.func.attr
+                    else:
+                        continue
+                    self.connection.execute(
+                        "INSERT INTO edges(caller_id,callee_name,kind) VALUES (?, ?, 'call')",
+                        (symbol_id, callee),
+                    )
+                scope.pop()
+
+            def visit_AsyncFunctionDef(node_self, node: ast.AsyncFunctionDef) -> None:
+                node_self.visit_FunctionDef(
+                    ast.FunctionDef(
+                        name=node.name,
+                        args=node.args,
+                        body=node.body,
+                        decorator_list=node.decorator_list,
+                        returns=node.returns,
+                        type_comment=node.type_comment,
+                        lineno=node.lineno,
+                        col_offset=node.col_offset,
+                        end_lineno=getattr(node, "end_lineno", node.lineno),
+                        end_col_offset=getattr(node, "end_col_offset", node.col_offset),
+                    )
+                )
+
+        Visitor().visit(tree)
+
+    def _index_chunks(self, relative: str, text: str) -> None:
+        lines = text.splitlines(keepends=True)
+        for start in range(0, len(lines), 100):
+            chunk_lines = lines[start : start + 100]
+            chunk = "".join(chunk_lines)
+            if not chunk:
+                continue
+            sha = hashlib.sha256(chunk.encode("utf-8")).hexdigest()
+            self.connection.execute(
+                """
+                INSERT INTO chunks(file_path,start_line,end_line,text,sha256)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    relative,
+                    start + 1,
+                    min(start + len(chunk_lines), len(lines)),
+                    chunk,
+                    sha,
+                ),
+            )
+
+    def create_task(
+        self,
+        task_id: str,
+        *,
+        state: str = "pending",
+        lease_owner: str | None = None,
+        lease_until: str | None = None,
+        base_sha: str | None = None,
+    ) -> None:
+        self.connection.execute(
+            """
+            INSERT INTO tasks(id,state,lease_owner,lease_until,base_sha,retries,counters_json,updated_at)
+            VALUES (?, ?, ?, ?, ?, 0, '{}', ?)
+            ON CONFLICT(id) DO UPDATE SET
+                state=excluded.state,
+                lease_owner=excluded.lease_owner,
+                lease_until=excluded.lease_until,
+                base_sha=excluded.base_sha,
+                updated_at=excluded.updated_at
+            """,
+            (task_id, state, lease_owner, lease_until, base_sha, _utcnow()),
+        )
+        self.connection.commit()
+
+    def update_task(
+        self,
+        task_id: str,
+        *,
+        state: str,
+        counters: Mapping[str, int] | None = None,
+        retries: int | None = None,
+        lease_owner: str | None = None,
+        lease_until: str | None = None,
+    ) -> None:
+        values: list[object] = [state]
+        clauses = ["state = ?"]
+        if counters is not None:
+            clauses.append("counters_json = ?")
+            values.append(json.dumps(counters, sort_keys=True))
+        if retries is not None:
+            clauses.append("retries = ?")
+            values.append(retries)
+        if lease_owner is not None:
+            clauses.append("lease_owner = ?")
+            values.append(lease_owner)
+        if lease_until is not None:
+            clauses.append("lease_until = ?")
+            values.append(lease_until)
+        clauses.append("updated_at = ?")
+        values.append(_utcnow())
+        values.append(task_id)
+        self.connection.execute(
+            f"UPDATE tasks SET {', '.join(clauses)} WHERE id = ?",
+            tuple(values),
+        )
+        self.connection.commit()
+
+    def record_run(
+        self,
+        *,
+        run_id: str,
+        task_id: str,
+        gate: str,
+        passed: bool,
+        exit_code: int,
+        evidence_path: str | None,
+        changed_files: Sequence[str] = (),
+        hashes: Mapping[str, str] | None = None,
+        started_at: str | None = None,
+        finished_at: str | None = None,
+    ) -> None:
+        now = _utcnow()
+        self.connection.execute(
+            """
+            INSERT INTO runs(
+                id,task_id,gate,passed,exit_code,evidence_path,
+                changed_files_json,hashes_json,started_at,finished_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                run_id,
+                task_id,
+                gate,
+                1 if passed else 0,
+                exit_code,
+                evidence_path,
+                json.dumps(sorted(set(changed_files))),
+                json.dumps(hashes or {}, sort_keys=True),
+                started_at or now,
+                finished_at or now,
+            ),
+        )
+        self.connection.commit()
+
+    def record_episode(
+        self,
+        *,
+        episode_id: str,
+        task_id: str,
+        traceback_signature: str,
+        diff_hash: str,
+        outcome: str,
+        gate_verified: bool,
+        success: bool,
+        summary: str = "",
+    ) -> None:
+        self.connection.execute(
+            """
+            INSERT INTO episodes(
+                id,task_id,traceback_signature,diff_hash,outcome,
+                gate_verified,success,summary,created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                episode_id,
+                task_id,
+                traceback_signature,
+                diff_hash,
+                outcome,
+                1 if gate_verified else 0,
+                1 if success else 0,
+                summary,
+                _utcnow(),
+            ),
+        )
+        self.connection.commit()
+
+    def consolidate_patterns(self) -> dict[str, int]:
+        """Promote only gate-verified episodes into repair patterns/anti-patterns."""
+
+        promoted = 0
+        anti = 0
+        rows = self.connection.execute(
+            """
+            SELECT diff_hash, outcome, success, COUNT(*) AS episode_count
+            FROM episodes
+            WHERE gate_verified = 1
+            GROUP BY diff_hash, outcome, success
+            """
+        ).fetchall()
+        now = _utcnow()
+        for row in rows:
+            diff_hash = row["diff_hash"] or "unknown"
+            success = bool(row["success"])
+            count = int(row["episode_count"])
+            pattern_id = hashlib.sha256(
+                f"{diff_hash}:{row['outcome']}:{int(success)}".encode()
+            ).hexdigest()
+            kind = "repair" if success else "anti-pattern"
+            rank = count * (100 if success else 80)
+            self.connection.execute(
+                """
+                INSERT INTO patterns(
+                    id,kind,signature,fix_template,rank,episode_count,anti_pattern,updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    rank=excluded.rank,
+                    episode_count=excluded.episode_count,
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    pattern_id,
+                    kind,
+                    diff_hash,
+                    diff_hash if success else None,
+                    rank,
+                    count,
+                    0 if success else 1,
+                    now,
+                ),
+            )
+            if success:
+                promoted += 1
+            else:
+                anti += 1
+        self.connection.commit()
+        return {"repair_patterns": promoted, "anti_patterns": anti}
+
+    def bounded_retrieval(
+        self,
+        query: str,
+        *,
+        max_tokens: int = 6000,
+        symbol_limit: int = 8,
+        neighbor_limit: int = 4,
+        fts_limit: int = 4,
+        episode_limit: int = 3,
+    ) -> dict[str, object]:
+        """Return at most 6,000 estimated tokens of ranked repository context."""
+
+        if max_tokens != 6000:
+            raise ValueError("bounded retrieval must remain at 6,000 tokens")
+        char_budget = max_tokens * 4
+        included: dict[str, list[object]] = {
+            "symbols": [],
+            "neighbors": [],
+            "fts": [],
+            "episodes": [],
+            "patterns": [],
+        }
+        chars = 0
+
+        def fit(item: str, payload: object) -> bool:
+            nonlocal chars
+            estimate = len(json.dumps(payload, sort_keys=True))
+            if chars + estimate > char_budget:
+                return False
+            included[item].append(payload)
+            chars += estimate
+            return True
+
+        symbol_rows = self.connection.execute(
+            """
+            SELECT id,file_path,name,kind,line_start,line_end,signature,qualified_name
+            FROM symbols
+            WHERE name LIKE ? OR qualified_name LIKE ?
+            ORDER BY qualified_name
+            LIMIT ?
+            """,
+            (f"%{query}%", f"%{query}%", max(0, symbol_limit)),
+        ).fetchall()
+        selected_ids: set[int] = set()
+        for row in symbol_rows:
+            payload = dict(row)
+            if fit("symbols", payload):
+                selected_ids.add(int(row["id"]))
+        neighbor_count = 0
+        for symbol_id in selected_ids:
+            if neighbor_count >= neighbor_limit:
+                break
+            rows = self.connection.execute(
+                """
+                SELECT callee_name, kind
+                FROM edges
+                WHERE caller_id = ?
+                LIMIT ?
+                """,
+                (symbol_id, neighbor_limit),
+            ).fetchall()
+            for row in rows:
+                if neighbor_count >= neighbor_limit:
+                    break
+                payload = dict(row)
+                if fit("neighbors", payload):
+                    neighbor_count += 1
+
+        if query:
+            try:
+                fts_rows = self.connection.execute(
+                    """
+                    SELECT file_path,start_line,end_line,content
+                    FROM fts_chunks
+                    WHERE fts_chunks MATCH ?
+                    LIMIT ?
+                    """,
+                    (query, max(0, fts_limit)),
+                ).fetchall()
+            except sqlite3.Error:
+                fts_rows = []
+            for row in fts_rows:
+                fit("fts", dict(row))
+
+        episode_rows = self.connection.execute(
+            """
+            SELECT id,task_id,traceback_signature,diff_hash,outcome,summary
+            FROM episodes
+            WHERE gate_verified = 1
+            ORDER BY success DESC, created_at DESC
+            LIMIT ?
+            """,
+            (max(0, episode_limit),),
+        ).fetchall()
+        for row in episode_rows:
+            fit("episodes", dict(row))
+
+        pattern_rows = self.connection.execute(
+            """
+            SELECT id,kind,signature,rank,episode_count,anti_pattern
+            FROM patterns
+            ORDER BY rank DESC, episode_count DESC
+            LIMIT 8
+            """
+        ).fetchall()
+        for row in pattern_rows:
+            fit("patterns", dict(row))
+
+        estimated_tokens = (chars + 3) // 4
+        if estimated_tokens > max_tokens:
+            raise RuntimeError("bounded retrieval exceeded 6,000-token ceiling")
+        return {
+            "query": query,
+            "estimated_tokens": estimated_tokens,
+            "symbol_matches": included["symbols"],
+            "call_graph_neighbors": included["neighbors"],
+            "fts_matches": included["fts"],
+            "episodic_matches": included["episodes"],
+            "patterns": included["patterns"],
+        }

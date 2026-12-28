@@ -31,6 +31,10 @@ MANIFEST
 # Regenerable SQLite archive artifacts
 *.cdx.sqlite
 .*.cdx.sqlite.*.tmp
+.codex/codex.sqlite
+.codex/*.sqlite
+.codex/*.sqlite-wal
+.codex/*.sqlite-shm
 
 # Virtual environments
 venv/
@@ -70,6 +74,9 @@ Thumbs.db
 .codex/session_context_latest.json
 .codex/runtime/
 .codex/sessions/
+.codex/worktrees/
+.codex/reports/autonomy/
+.codex/runs/
 .codex/.session_cache/
 .codex/phase_10_3_ab_test_log.jsonl
 .codex/phase_10_3_performance_metrics.json

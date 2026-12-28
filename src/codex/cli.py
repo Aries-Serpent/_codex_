@@ -34,3 +34,15 @@ except (ImportError, AttributeError):  # pragma: no cover - optional legacy surf
 
 
 __all__ = ["CLI", "parse_arguments", "cli"]
+
+
+def main(argv=None) -> int:
+    """Compatibility entry point for the unified autonomous core."""
+
+    from codex.autonomy.cli import codex_main
+
+    return codex_main(argv)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

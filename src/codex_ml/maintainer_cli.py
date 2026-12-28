@@ -16,6 +16,12 @@ def _load_script_module(module_name: str):
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = list(argv if argv is not None else sys.argv[1:])
+    if arguments and arguments[0] in {"init", "doctor", "verify", "heal", "daemon"}:
+        from codex.autonomy.cli import main as unified_main
+
+        return unified_main(arguments)
+
     parser = argparse.ArgumentParser(prog="codex-maintainer", description="Repository maintainer operations")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -26,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     subparsers.add_parser("mcp-health", add_help=True)
     subparsers.add_parser("chronicle-import", add_help=True)
 
-    args, remaining = parser.parse_known_args(argv)
+    args, remaining = parser.parse_known_args(argv if argv is not None else arguments)
     if args.command == "mission-preflight":
         module = _load_script_module("scripts.ci.mission_preflight")
         return module.main(remaining)

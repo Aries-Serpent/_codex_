@@ -1,0 +1,50 @@
+# Canonical local runtime policy.  This file is the offline runtime source of truth.
+# It intentionally contains no credentials or live hardware claims.
+profile = "codespace"
+
+[governance]
+safe_mode = "fail_closed"
+max_patch_attempts = 3
+max_healing_passes = 2
+max_tool_failures = 5
+max_wall_seconds = 1200
+max_changed_lines = 1000
+max_changed_files = 20
+model_circuit_failures = 3
+model_circuit_recovery_seconds = 600
+executor_circuit_failures = 5
+executor_circuit_recovery_seconds = 300
+
+[profiles.codespace]
+llm_endpoint = ""
+mock_by_default = true
+workers = 4
+disk_free_min_gb = 4
+ram_free_min_gb = 3
+max_context = "32k"
+
+[profiles.offline-workstation]
+llm_endpoint = "http://127.0.0.1:8080/v1"
+unix_socket = ""
+context = "16k"
+gpu_layers = -1
+cpu_offload = 0
+vram_ceiling_gb = 14.5
+nvme_free_min_gb = 100
+ram_free_min_gb = 8
+# Live measured values remain unknown until the physical workstation runs
+# the focused llama.cpp probe.  Strict-offline rejects 0.0/false/absent values.
+measured_peak_vram_gb = 0.0
+measured_gpu_layers = 0
+measured_cpu_offload = 0
+kv_cache_fit = false
+
+[profiles.offline-workstation.model]
+# Honesty-preserving placeholders: strict-offline intentionally remains exit 40
+# until a physical workstation supplies live pin metadata and the local GGUF.
+repository = ""
+filename = ""
+sha256 = ""
+local_path = ""
+architecture_hint = "14B dense coding model"
+quantization_hint = "Q4_K_M"

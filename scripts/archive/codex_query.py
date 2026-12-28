@@ -8,6 +8,7 @@ import fnmatch
 import hashlib
 import json
 import math
+import os
 import re
 import sqlite3
 import sys
@@ -22,6 +23,7 @@ from scripts.archive.cdx_common import (
     DEFAULT_MAX_TEXT_BYTES,
 )
 from scripts.archive.codex_rehydrate import verify_archive_connection
+from codex.autonomy.state_db import UnifiedStateDB
 
 
 def _xml_safe(value: str) -> str:
@@ -558,6 +560,16 @@ def main(argv: list[str] | None = None) -> int:
             elif args.command == "callgraph":
                 result = archive.query_call_graph(args.symbol)
             else:
+                if os.getenv("CODEX_USE_UNIFIED_STATE_DB") == "1":
+                    root = Path.cwd().resolve()
+                    with UnifiedStateDB(root) as state_db:
+                        state_db.reindex()
+                        result = state_db.bounded_retrieval(
+                            args.query or "",
+                            max_tokens=6000,
+                        )
+                    print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+                    return 0
                 result = archive.build_llm_context(
                     query=args.query,
                     paths=tuple(args.path),
