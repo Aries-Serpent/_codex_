@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-27T12:56:51Z",
+  "generated_at": "2026-12-28T07:36:14Z",
   "agents": [
     {
       "name": "m365-copilot-agent-maintainer",
@@ -914,6 +914,11 @@
       "has_concurrency": true
     },
     {
+      "name": "mutation-testing",
+      "enforcement_tier": "SOFT",
+      "has_concurrency": true
+    },
+    {
       "name": "nox_gates",
       "enforcement_tier": "SOFT",
       "has_concurrency": true
@@ -1409,5 +1414,5 @@
     "transition_active": true
   },
   "violation_rate_30d": 0.0,
-  "integrity_sha256": "d6647c83ab9535c94c4d9fc91104de17544af4e44fdf4f3f2487a773f0dadbc3"
+  "integrity_sha256": "f74717856d1148c8c65485745fc498ed29fc2e45910a072720e5572086340837"
 }
