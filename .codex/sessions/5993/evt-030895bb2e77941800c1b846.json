@@ -1,0 +1,23 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "e1c9185066eac6164f1b42fcf3881ab3543ee1c9",
+  "branch": "0D_base_",
+  "event_id": "evt-030895bb2e77941800c1b846",
+  "head_sha": "674338b2bbefa9b1c6acde73bbf2018e2e02451b",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_accountability": false,
+    "append_changelog": false,
+    "append_pda": false
+  },
+  "outcome": "completed",
+  "pr_number": 5993,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "auto-pda-2026-12-27",
+  "summary": "Exact-head closeout evidence retained after generated manifest refresh for PR #5993.",
+  "timestamp": "2026-12-27T06:48:00Z",
+  "validation": {
+    "explicit_cli": true
+  }
+}

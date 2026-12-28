@@ -18,6 +18,11 @@ from typing import Any
 import pytest
 
 import aries_serpent_core.cognitive.brain_interface as brain_module
+from aries_serpent_core.campaigns.orchestrator import (
+    CampaignDefinition,
+    CampaignOrchestrator,
+    CampaignPhase,
+)
 from aries_serpent_core.cognitive.brain_interface import (
     AgentBrainInterface,
     LearningFeedback,
@@ -58,6 +63,124 @@ def _brain(root: Path) -> AgentBrainInterface:
             encoding="utf-8",
         )
     return AgentBrainInterface("fixture", repo_root=root, auto_register=False)
+
+
+def test_campaign_writer_uses_maintained_store_protocol_and_preserves_schema(
+    tmp_path: Path,
+) -> None:
+    store = tmp_path / ".codex" / "cognitive_brain" / "pattern_learning_store.json"
+    store.parent.mkdir(parents=True)
+    store.write_text(
+        json.dumps({"extension": {"keep": True}, "patterns": {}, "metadata": {}}),
+        encoding="utf-8",
+    )
+    campaign = CampaignDefinition(
+        campaign_id="fixture-campaign",
+        name="Fixture campaign",
+        description="Writer-policy fixture",
+        category="testing",
+        objectives=["preserve the canonical object schema"],
+        phases=[CampaignPhase("phase-1", "Phase 1", "Bounded phase", [])],
+        success_criteria=["store remains valid"],
+    )
+    orchestrator = CampaignOrchestrator(
+        campaign,
+        artifact_dir=tmp_path / "artifacts",
+        pattern_store_path=store,
+    )
+
+    learnings = {
+        "campaign_id": campaign.campaign_id,
+        "category": campaign.category,
+        "status": "complete",
+        "duration_seconds": 1.25,
+        "success": True,
+        "timestamp": "2026-12-27T07:00:00+00:00",
+    }
+    orchestrator._update_pattern_store(learnings)
+
+    saved = json.loads(store.read_text(encoding="utf-8"))
+    assert saved["extension"] == {"keep": True}
+    assert len(saved["patterns"]) == 1
+    pattern = next(iter(saved["patterns"].values()))
+    assert pattern["category"] == "testing"
+    assert pattern["symptoms"] == campaign.objectives
+    assert pattern["diagnosis_steps"] == campaign.success_criteria
+    assert json.loads(pattern["solutions"][0]) == learnings
+    assert pattern["times_applied"] == 0
+    assert pattern["success_rate"] == 0.0
+
+
+def test_campaign_writer_preserves_relative_custom_store_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    store = Path("custom/state/pattern_learning_store.json")
+    campaign = CampaignDefinition(
+        campaign_id="relative-store",
+        name="Relative store",
+        description="Relative path fixture",
+        category="testing",
+        objectives=["write to the configured path"],
+        phases=[CampaignPhase("phase-1", "Phase 1", "Bounded phase", [])],
+        success_criteria=["no duplicate path components"],
+    )
+    orchestrator = CampaignOrchestrator(campaign, pattern_store_path=store)
+    learnings = {
+        "campaign_id": campaign.campaign_id,
+        "category": campaign.category,
+        "status": "complete",
+        "duration_seconds": 1.0,
+        "success": True,
+        "timestamp": "2026-12-27T07:00:00+00:00",
+    }
+
+    orchestrator._update_pattern_store(learnings)
+
+    assert store.is_file()
+
+
+def test_campaign_writer_relative_store_is_rooted_at_explicit_repo_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo_root = tmp_path / "repo"
+    other_cwd = tmp_path / "other"
+    repo_root.mkdir()
+    other_cwd.mkdir()
+    monkeypatch.chdir(other_cwd)
+
+    campaign = CampaignDefinition(
+        campaign_id="rooted-relative-store",
+        name="Rooted relative store",
+        description="Relative store fixture",
+        category="testing",
+        objectives=["root the configured store"],
+        phases=[CampaignPhase("phase-1", "Phase 1", "Bounded phase", [])],
+        success_criteria=["store remains repo-relative"],
+    )
+    orchestrator = CampaignOrchestrator(
+        campaign,
+        artifact_dir=repo_root / "artifacts",
+        pattern_store_path=Path("custom/state/pattern_learning_store.json"),
+        repo_root=repo_root,
+    )
+    orchestrator._update_pattern_store(
+        {
+            "campaign_id": campaign.campaign_id,
+            "category": campaign.category,
+            "status": "complete",
+            "duration_seconds": 1.0,
+            "success": True,
+            "timestamp": "2026-12-27T07:00:00+00:00",
+        }
+    )
+
+    store = repo_root / "custom" / "state" / "pattern_learning_store.json"
+    assert store.is_file()
+    assert not (other_cwd / "custom" / "state" / "pattern_learning_store.json").exists()
+    assert not (repo_root / "custom" / "custom" / "state" / "pattern_learning_store.json").exists()
+    saved = json.loads(store.read_text(encoding="utf-8"))
+    assert len(saved["patterns"]) == 1
 
 
 def _pending(root: Path, window: str = "pending") -> EvidenceStore:

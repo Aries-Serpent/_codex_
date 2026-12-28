@@ -653,9 +653,10 @@ def train(
         if key in effective_training:
             setattr(cfg_obj.training, key, effective_training[key])
 
+    runtime_config = OmegaConf.create(effective_training)
     try:
         with metrics_logger if metrics_logger else nullcontext():
-            run_functional_training(config=effective_training, resume=resume)
+            run_functional_training(config=runtime_config, resume=resume)
         provenance_dir = Path(cfg_obj.training.output_dir) / "provenance"
         _emit_provenance_summary(provenance_dir)
         click.echo("Training complete")
@@ -771,7 +772,7 @@ def resume(
     else:
         effective_training = {}
     effective_training["resume_from"] = checkpoint
-    runtime_config = _training_config_from_container(effective_training)
+    runtime_config = OmegaConf.create(effective_training)
 
     try:
         run_functional_training(config=runtime_config, resume=True)

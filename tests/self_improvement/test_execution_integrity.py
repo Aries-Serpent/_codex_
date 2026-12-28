@@ -106,11 +106,43 @@ def test_supported_interpreter_and_retained_patch(repo, monkeypatch):
     assert (Path(outcome.artifact_path) / "proposal.patch").read_text() == PATCH
 
 
-def test_launch_error_is_not_timeout(repo):
-    outcome = execute(repo, gates=(("behavior", ("/nonexistent/fixture-interpreter",)),))
+def test_launch_error_is_not_timeout(repo, monkeypatch):
+    monkeypatch.setattr(sys, "executable", "/nonexistent/fixture-interpreter")
+    executor = IsolatedExecutor(
+        repo,
+        authority=AuthorityEnvelope(require_human_approval=False),
+    )
+    log = executor._run_gate("behavior", (sys.executable,), repo, {})
+    assert log.returncode == 127
+    assert log.status == "launch_error"
+
+
+@pytest.mark.parametrize("interpreter", ("echo", "env", "sh", "/bin/sh", "python3.12"))
+def test_unsupported_gate_interpreters_rejected_before_launch(repo, monkeypatch, interpreter):
+    outcome = execute(repo, gates=(("behavior", (interpreter,)),))
     assert outcome.status == "rejected"
-    assert outcome.gate_logs[0].returncode == 127
-    assert outcome.gate_logs[0].status == "launch_error"
+    assert outcome.reason == "unsupported gate interpreter"
+    assert not outcome.gate_logs
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("unsupported gate interpreter launched a process")
+
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    executor = IsolatedExecutor(
+        repo,
+        authority=AuthorityEnvelope(require_human_approval=False),
+    )
+    log = executor._run_gate("behavior", (interpreter,), repo, {})
+    assert (log.status, log.returncode) == ("interpreter_rejected", 126)
+
+
+def test_symlinked_gate_interpreter_rejected(repo):
+    interpreter = repo / "python-alias"
+    interpreter.symlink_to(sys.executable)
+    outcome = execute(repo, gates=(("behavior", (str(interpreter),)),))
+    assert outcome.status == "rejected"
+    assert outcome.reason == "unsupported gate interpreter"
+    assert not outcome.gate_logs
 
 
 def test_gate_cannot_change_candidate(repo):

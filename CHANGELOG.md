@@ -2,6 +2,49 @@
 
 ## [Unreleased]
 
+### Fixed (High Priority promotion reconciliation — PR #6006)
+- 2026-12-27: Promoted the reconciled 0D integration head to main-promotion review, preserving monitored failure evidence and verified closeout contracts [direct-execution].
+
+### Fixed (publishing truth and provenance scope — PR #6005)
+- 2026-12-27: Aligned the publishing guide with active token mode, attestation-only OIDC, external Trusted Publisher migration, and same-run bundle limits [direct-execution].
+
+### Fixed (receipt-verified monitoring cycle — PR #6004)
+- 2026-12-27: Normalized artifact-monitor state, wired maintained action validation, and persisted verified healing trends through one fail-closed cycle [direct-execution].
+
+### Fixed (operation-bound authority — PR #6003)
+- 2026-12-27: Required explicit tool allowlists and verified operation-specific session receipts before mutation routes execute [direct-execution].
+
+### Fixed (durable session receipts — PR #6002)
+- 2026-12-27: Added receipt-aware idempotent session-pattern writes, conflict rejection, and legacy SQLite migration across maintained adapters [direct-execution].
+
+### Fixed (verified learning authority — PR #6001)
+- 2026-12-27: Preserved campaign pattern evidence without advancing calibration state until an independently verified outcome is recorded [direct-execution].
+
+### Security (Transformers advisory — PR #6000)
+- 2026-12-27: Updated the exact `uv.lock` resolution from `transformers 5.20.2` to `5.25.0`, removing `GHSA-p9cj-vqc4-6qf6` [direct-execution].
+
+### Security (sqlparse advisory — PR #5999)
+- 2026-12-27: Updated the exact `uv.lock` resolution from `sqlparse 0.6.0` to `0.6.1`, removing `GHSA-xmww-55xg-h3vc` [direct-execution].
+
+### Fixed (monitor action receipt policy — PR #5998)
+- 2026-12-27: Made unavailable monitor state fail closed, required authorized action receipts, and atomically persisted receipt-verified healing trends [direct-execution].
+
+### Added (authenticated post-attempt observer — PR #5997)
+- 2026-12-27: Added a subprocess-bounded authenticated GitHub metadata reader for post-attempt read integration without enabling learning or execution [direct-execution].
+
+### Fixed (thread-safe session patterns — PR #5996)
+- 2026-12-27: Persisted session pattern records atomically in ThreadSafeSessionDB and added full detail-snapshot reads [direct-execution].
+
+### Fixed (maintained campaign writer — PR #5995)
+- 2026-12-27: Routed campaign pattern learning through the locked AgentBrainInterface writer and preserved canonical store schema/extensions [direct-execution].
+
+### Fixed (isolated gate interpreter policy — PR #5994)
+- 2026-12-27: Restricted isolated quality gates to the current Python interpreter and rejected unsupported or symlinked executables before launch [direct-execution].
+
+### Fixed (CLI training config handoff — PR #5993)
+- 2026-12-27: Preserved mapping and attribute access across train/resume config handoff, resolving the bounded Phase 5B CLI failure group [direct-execution].
+- Retained the generated manifest and baseline refresh at `674338b2bb` in the exact PR ancestry.
+
 ### Fixed (main promotion — PR #5992)
 - 2026-12-27: Promoted PR #5991 urgent auto-fix reconciliation from `0D_base_` toward `main` with exact-SHA checks and canonical closeout evidence [direct-execution].
 

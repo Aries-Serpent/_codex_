@@ -26,6 +26,7 @@ from .concurrency import (
     log_error,
     save_metrics,
 )
+from .session_pattern_receipts import ensure_pattern_receipt_schema, insert_session_pattern
 
 logger = logging.getLogger(__name__)
 
@@ -124,12 +125,6 @@ class ThreadSafeSessionDB:
             conn = self._connection_pool.get_connection()
             cursor = conn.cursor()
 
-            # Check if sessions table exists
-            cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='sessions'")
-            if cursor.fetchone():
-                return  # Schema already exists
-
-            # Create schema
             schema_sql = """
             PRAGMA foreign_keys = ON;
             PRAGMA journal_mode = WAL;
@@ -205,6 +200,7 @@ class ThreadSafeSessionDB:
             """  # noqa: E501
 
             conn.executescript(schema_sql)
+            ensure_pattern_receipt_schema(conn)
             conn.commit()
             logger.info(f"Schema initialized for {self.db_path}")
 
@@ -216,29 +212,48 @@ class ThreadSafeSessionDB:
 
     def insert_session(self, session: dict[str, Any]) -> bool:
         """Insert session with write lock and deadlock recovery."""
+        session_id = session.get("session_id")
+        if not isinstance(session_id, str) or not session_id:
+            raise ValueError("session_id must be a non-empty string")
 
         def _insert() -> bool:
             with self._write_operation():
                 with self._get_connection() as conn:
                     cursor = conn.cursor()
-                    cursor.execute(
-                        """
-                        INSERT INTO sessions
-                        (session_id, pr_number, branch, timestamp, git_sha, status, agent_name, duration_minutes)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                        """,  # noqa: E501
-                        (
-                            session.get("session_id"),
-                            session.get("pr_number"),
-                            session.get("branch"),
-                            session.get("timestamp"),
-                            session.get("git_sha"),
-                            session.get("status", "pending"),
-                            session.get("agent_name"),
-                            session.get("duration_minutes"),
-                        ),
-                    )
-                    conn.commit()
+                    try:
+                        cursor.execute(
+                            """
+                            INSERT INTO sessions
+                            (session_id, pr_number, branch, timestamp, git_sha, status, agent_name, duration_minutes)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                            """,  # noqa: E501
+                            (
+                                session.get("session_id"),
+                                session.get("pr_number"),
+                                session.get("branch"),
+                                session.get("timestamp"),
+                                session.get("git_sha"),
+                                session.get("status", "pending"),
+                                session.get("agent_name"),
+                                session.get("duration_minutes"),
+                            ),
+                        )
+                        patterns = session.get("patterns", ())
+                        if not isinstance(patterns, (list, tuple)):
+                            raise TypeError("patterns must be a sequence")
+                        for pattern in patterns:
+                            insert_session_pattern(
+                                cursor,
+                                session_id=session_id,
+                                pattern_id=pattern.get("pattern_id"),
+                                pattern_name=pattern.get("pattern_name"),
+                                success=pattern.get("success", True),
+                                receipt_id=pattern.get("receipt_id"),
+                            )
+                        conn.commit()
+                    except BaseException:
+                        conn.rollback()
+                        raise
             return True
 
         try:
@@ -248,6 +263,89 @@ class ThreadSafeSessionDB:
             logger.error("Failed to insert session: <ERROR_TYPE>")
             log_error(e, "insert_session", self.errors_path)
             return False
+
+    def get_session_with_details(self, session_id: str) -> Optional[dict[str, Any]]:
+        """Get a session and all related records from one read snapshot."""
+
+        def _details() -> Optional[dict[str, Any]]:
+            with self._get_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute("BEGIN")
+                cursor.execute("SELECT * FROM sessions WHERE session_id = ?", (session_id,))
+                row = cursor.fetchone()
+                if row is None:
+                    conn.rollback()
+                    return None
+                session = dict(row)
+                cursor.execute(
+                    "SELECT key, value FROM session_metadata WHERE session_id = ?",
+                    (session_id,),
+                )
+                session["metadata"] = {item["key"]: item["value"] for item in cursor.fetchall()}
+                cursor.execute(
+                    """
+                    SELECT pattern_id, pattern_name, success, receipt_id
+                    FROM session_patterns
+                    WHERE session_id = ?
+                    ORDER BY id
+                    """,
+                    (session_id,),
+                )
+                session["patterns"] = [dict(item) for item in cursor.fetchall()]
+                cursor.execute("SELECT * FROM session_outcomes WHERE session_id = ?", (session_id,))
+                outcome = cursor.fetchone()
+                session["outcomes"] = dict(outcome) if outcome else {}
+                cursor.execute(
+                    """
+                    SELECT event_type, event_details, timestamp
+                    FROM session_events
+                    WHERE session_id = ?
+                    ORDER BY timestamp DESC
+                    """,
+                    (session_id,),
+                )
+                session["events"] = [dict(item) for item in cursor.fetchall()]
+                conn.commit()
+                return session
+
+        try:
+            return DeadlockRecovery.retry_with_backoff(_details, max_retries=3)
+        except (IOError, OSError, ModuleNotFoundError, ImportError) as e:
+            type(e).__name__
+            logger.error(f"Failed to get session details {session_id}: <ERROR_TYPE>")
+            log_error(e, "get_session_with_details", self.errors_path)
+            return None
+
+    def add_pattern_to_session(
+        self,
+        session_id: str,
+        pattern_id: str,
+        pattern_name: str,
+        success: bool = True,
+        receipt_id: str | None = None,
+    ) -> bool:
+        """Add one opaque pattern identity to an existing session."""
+
+        def _insert() -> bool:
+            with self._write_operation():
+                with self._get_connection() as conn:
+                    cursor = conn.cursor()
+                    try:
+                        inserted = insert_session_pattern(
+                            cursor,
+                            session_id=session_id,
+                            pattern_id=pattern_id,
+                            pattern_name=pattern_name,
+                            success=success,
+                            receipt_id=receipt_id,
+                        )
+                        conn.commit()
+                        return inserted
+                    except BaseException:
+                        conn.rollback()
+                        raise
+
+        return DeadlockRecovery.retry_with_backoff(_insert, max_retries=3)
 
     def get_session(self, session_id: str) -> Optional[dict[str, Any]]:
         """Get session by ID (thread-safe read)."""
@@ -411,7 +509,7 @@ class ThreadSafeSessionDB:
             "connection_pool": self._connection_pool.metrics.to_dict(),
             "write_lock": self._metrics.to_dict(),
         }
-        save_metrics(metrics_dict, self.metrics_path)  # type: ignore[arg-type]
+        save_metrics(metrics_dict, self.metrics_path)
 
     def cleanup(self) -> None:
         """Clean up connection pool without relying on __del__."""

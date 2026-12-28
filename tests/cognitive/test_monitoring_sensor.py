@@ -107,19 +107,18 @@ class TestGetSystemHealth:
         h = sensor.get_system_health()
         assert h["status"] == "critical", "Condition must be true"
 
-    def test_empty_workflows_returns_100(self, tmp_path):
-        """No workflows tracked → guard returns 100 (nothing to fail)."""
+    def test_empty_workflows_are_unavailable(self, tmp_path):
+        """A persisted state with no workflows cannot prove healthy observation."""
         sensor = _sensor(tmp_path, _make_state({}))
         h = sensor.get_system_health()
-        assert h["status"] == "healthy", "Condition must be true"
-        assert h["health_score"] == 100, "Condition must be true"
+        assert h["status"] == "unknown", "Condition must be true"
+        assert "health_score" not in h
 
     def test_missing_state_file_is_resilient(self, tmp_path):
         """Non-existent state file → returns gracefully (no exception)."""
         sensor = MonitoringSensor(state_file=tmp_path / "nonexistent.json")
         h = sensor.get_system_health()
-        # Either 'healthy' (empty state) or 'unknown' (error path) — both acceptable
-        assert h["status"] in ("healthy", "unknown")
+        assert h["status"] == "unknown"
 
     def test_metrics_field_present(self, tmp_path):
         """Metrics block from state should be surfaced in result."""
@@ -241,6 +240,47 @@ class TestGetActiveFailures:
         names = [f["workflow"] for f in failures]
         assert "wf_pass" not in names, "Condition must be true"
 
+    @pytest.mark.parametrize(
+        "status",
+        ["failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"],
+    )
+    def test_failure_like_terminal_statuses_are_active(self, tmp_path, status):
+        sensor = _sensor(
+            tmp_path,
+            _make_state(
+                {
+                    "wf_terminal": {
+                        "last_status": status,
+                        "consecutive_failures": 2,
+                        "failure_rate": 0.5,
+                    }
+                }
+            ),
+        )
+
+        failures = sensor.get_active_failures()
+
+        assert [failure["workflow"] for failure in failures] == ["wf_terminal"]
+        assert failures[0]["failure_rate_unit"] == "fraction"
+
+    @pytest.mark.parametrize("status", ["success", "neutral", "skipped"])
+    def test_success_like_terminal_statuses_are_not_active(self, tmp_path, status):
+        sensor = _sensor(
+            tmp_path,
+            _make_state(
+                {
+                    "wf_terminal": {
+                        "last_status": status,
+                        "consecutive_failures": 0,
+                        "failure_rate": 0.0,
+                    }
+                }
+            ),
+        )
+
+        assert sensor.get_active_failures() == []
+        assert sensor.get_system_health()["status"] == "healthy"
+
     def test_empty_state_returns_empty(self, tmp_path):
         sensor = _sensor(tmp_path, {})
         assert sensor.get_active_failures() == [], "sens is not valid"
@@ -281,6 +321,45 @@ class TestCalculateSeverity:
     def test_low_consecutive_high_rate(self, sensor):
         result = sensor._calculate_severity({"consecutive_failures": 0, "failure_rate": 1.0})
         assert abs(result - 0.4) < 1e-9, "Result must not be empty"
+
+    @pytest.mark.parametrize(
+        ("failure_rate", "failure_rate_unit"),
+        [(0.9, "fraction"), (90.0, "percent"), (1.0, "percent")],
+    )
+    def test_monitor_percentage_and_fraction_scales_are_equivalent(
+        self, sensor, failure_rate, failure_rate_unit
+    ):
+        result = sensor._calculate_severity(
+            {
+                "consecutive_failures": 0,
+                "failure_rate": failure_rate,
+                "failure_rate_unit": failure_rate_unit,
+            }
+        )
+        expected = 0.004 if failure_rate == 1.0 else 0.36
+        assert result == pytest.approx(expected)
+
+    def test_monitor_legacy_percentage_is_normalized(self, sensor):
+        result = sensor._calculate_severity({"failure_rate": 90.0})
+        assert result == pytest.approx(0.36)
+
+    def test_explicit_fraction_outside_unit_range_is_rejected(self, sensor):
+        with pytest.raises(ValueError):
+            sensor._calculate_severity(
+                {
+                    "failure_rate": 1.5,
+                    "failure_rate_unit": "fraction",
+                }
+            )
+
+    @pytest.mark.parametrize("failure_rate", [float("nan"), float("inf"), -0.1, 101.0, 10**400])
+    def test_invalid_failure_rate_is_rejected(self, sensor, failure_rate):
+        with pytest.raises(ValueError):
+            sensor._calculate_severity({"consecutive_failures": 1, "failure_rate": failure_rate})
+
+    def test_invalid_failure_rate_unit_is_rejected(self, sensor):
+        with pytest.raises(ValueError):
+            sensor._calculate_severity({"failure_rate": 0.5, "failure_rate_unit": "basis-points"})
 
 
 # ---------------------------------------------------------------------------

@@ -75,12 +75,16 @@ class TestSensorExceptionPaths:
         assert should_act is False, "should_act is not valid"
         assert confidence == 0.0, "confidence is not valid"
 
-    def test_load_state_corrupt_json_returns_empty(self, tmp_path):
+    def test_load_state_corrupt_json_fails_closed(self, tmp_path):
         state_file = tmp_path / "s.json"
         state_file.write_text("NOT JSON")
         sensor = MonitoringSensor(state_file=state_file)
-        result = sensor._load_state()
-        assert result == {}, "Result must not be empty"
+        try:
+            sensor._load_state()
+        except Exception as exc:
+            assert type(exc).__name__ == "MonitoringStateUnavailable"
+        else:
+            raise AssertionError("corrupt monitoring state must fail closed")
 
 
 # ---------------------------------------------------------------------------
@@ -148,33 +152,35 @@ class TestActionProposerExceptionPath:
             raise RuntimeError(self._message)
 
     def test_execute_action_runtime_error_returns_failed(self):
-        proposer = ActionProposer()
+        def failing_runner(action):
+            raise RuntimeError("API failure")
 
-        action = {
-            "action_type": self._ComparisonErrorTrigger("API failure"),
-            "workflow": "wf_test",
-            "confidence": 0.9,
-            "requires_approval": False,
-        }
-
-        result = proposer.execute_action(action, dry_run=False)
-        assert result["status"] == "failed", "Result must not be empty"
-        assert "API failure" in result["error"], "Result must not be empty"
-
-    def test_execute_action_exception_via_bad_type(self):
-        """Trigger exception path inside the live execute branch and assert failed result."""
-        proposer = ActionProposer()
-
+        proposer = ActionProposer(action_runner=failing_runner)
         result = proposer.execute_action(
             {
-                "action_type": self._ComparisonErrorTrigger("isinstance broken"),
+                "action_type": "rerun_workflow",
+                "workflow": "wf_test",
+                "confidence": 0.9,
+                "requires_approval": False,
+            },
+            dry_run=False,
+        )
+        assert result["status"] == "failed", "Result must not be empty"
+        assert result["error_type"] == "RuntimeError"
+
+    def test_execute_action_exception_via_bad_type(self):
+        """A runner result that cannot be converted to a receipt fails closed."""
+        proposer = ActionProposer(action_runner=lambda action: object())
+        result = proposer.execute_action(
+            {
+                "action_type": "rerun_workflow",
                 "workflow": "wf",
                 "confidence": 0.9,
             },
             dry_run=False,
         )
         assert result["status"] == "failed", "Result must not be empty"
-        assert "isinstance broken" in result["error"], "Result must not be empty"
+        assert result["error_type"] == "TypeError"
 
 
 # ---------------------------------------------------------------------------
@@ -310,22 +316,26 @@ class TestActionProposerMain:
 
 
 class TestSelfHealingValidatorGapFill:
-    def test_save_to_history_exception_logged(self, tmp_path):
-        """If file write fails, _save_to_history logs and continues."""
+    def test_save_to_history_exception_fails_closed(self, tmp_path):
         v = SelfHealingValidator(history_file=tmp_path / "h.json")
-        with patch("builtins.open", side_effect=OSError("disk full")):
-            # Should not raise — exception is caught internally
+        with patch("os.replace", side_effect=OSError("disk full")):
             try:
                 v._save_to_history({"action_type": "rerun_workflow", "workflow": "wf"})
-            except OSError:
-                pass  # exception path still exercised
+            except Exception as exc:
+                assert type(exc).__name__ == "HistoryPersistenceError"
+            else:
+                raise AssertionError("history write failure must fail closed")
 
-    def test_load_history_exception_returns_empty(self, tmp_path):
-        """If json.load raises, _load_history returns []."""
+    def test_load_history_exception_fails_closed(self, tmp_path):
         history_file = tmp_path / "h.json"
         history_file.write_text("{invalid}")
         v = SelfHealingValidator(history_file=history_file)
-        assert v._load_history() == [], "Condition must be true"
+        try:
+            v._load_history()
+        except Exception as exc:
+            assert type(exc).__name__ == "HistoryPersistenceError"
+        else:
+            raise AssertionError("corrupt history must fail closed")
 
     def test_main_history_flag(self, tmp_path):
         """main() --history prints last 20 entries as JSON."""
@@ -356,17 +366,32 @@ class TestSelfHealingValidatorGapFill:
         with patch.object(sys, "argv", ["self_healing_validation.py", "--stats"]):
             captured = StringIO()
             with patch("sys.stdout", captured):
-                try:
-                    with patch.object(
-                        _shv_mod.SelfHealingValidator,
-                        "__init__",
-                        lambda self, **kw: setattr(self, "history_file", history_file) or None,
-                    ):
-                        _shv_mod.main()
-                except (SystemExit, AttributeError, ZeroDivisionError):
-                    # Coverage test: tolerate exit/attribute/math edge cases while exercising stats path.
-                    pass
-            assert True, "True is not valid"
+                with patch.object(
+                    _shv_mod.SelfHealingValidator,
+                    "__init__",
+                    lambda self, **kw: setattr(self, "history_file", history_file) or None,
+                ):
+                    _shv_mod.main()
+            assert "50.0%" in captured.getvalue()
+
+    def test_main_stats_flag_with_empty_history(self, tmp_path):
+        history_file = tmp_path / "hist.json"
+        history_file.write_text("[]")
+
+        with patch.object(sys, "argv", ["self_healing_validation.py", "--stats"]):
+            captured = StringIO()
+            with patch("sys.stdout", captured):
+                with patch.object(
+                    _shv_mod.SelfHealingValidator,
+                    "__init__",
+                    lambda self, **kw: setattr(self, "history_file", history_file) or None,
+                ):
+                    _shv_mod.main()
+
+        output = captured.getvalue()
+        assert "Total Validations: 0" in output
+        assert "Successful: 0 (0.0%)" in output
+        assert "Failed: 0 (0.0%)" in output
 
     def test_main_no_flags(self, tmp_path):
         """main() default path prints 'ready' message."""

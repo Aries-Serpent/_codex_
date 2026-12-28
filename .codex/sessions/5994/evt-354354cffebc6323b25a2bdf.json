@@ -1,0 +1,22 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "unknown",
+  "branch": "0D_base_",
+  "event_id": "evt-354354cffebc6323b25a2bdf",
+  "head_sha": "9fab9b6f137386f07d5a232129ce97956c6e5f11",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_changelog": false
+  },
+  "outcome": "completed",
+  "pr_number": 5994,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "",
+  "summary": "Changelog closeout evidence for PR #5994 at SHA 9fab9b6f137386f07d5a232129ce97956c6e5f11.",
+  "timestamp": "2026-12-27T07:16:26Z",
+  "validation": {
+    "compatibility_view": true,
+    "req5": true
+  }
+}

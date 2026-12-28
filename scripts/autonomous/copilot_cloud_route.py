@@ -97,7 +97,9 @@ def gh_agent_env() -> dict[str, str]:
     return environment
 
 
-def mutation_authority_error(*, pr_number: int | None = None) -> str | None:
+def mutation_authority_error(
+    *, pr_number: int | None = None, operation: str | None = None
+) -> str | None:
     if os.environ.get("SESSION_AUTHORITY_ACKNOWLEDGED", "").strip().lower() != "true":
         return "session_authority_acknowledgment_required"
 
@@ -152,6 +154,32 @@ def mutation_authority_error(*, pr_number: int | None = None) -> str | None:
         return "session_authority_head_mismatch"
     if pr_number is not None and pr_number != session_context.get("active_pr_number"):
         return "session_authority_pr_mismatch"
+    if operation is not None:
+        operation_plan = authority.get("operation_plan")
+        receipt = operation_plan.get(operation) if isinstance(operation_plan, dict) else None
+        if not isinstance(receipt, dict) or receipt.get("state") != "verified":
+            return "session_authority_operation_not_authorized"
+
+        resolver_operation = {
+            "workflow.dispatch": "workflow_dispatch",
+            "pull_request.comment": "pr_comment",
+            "pull_request.create": "pull_request_write",
+            "pull_request.merge": "pull_request_write",
+            "branch.push": "pull_request_write",
+            "admin_write": "admin_write",
+        }.get(operation)
+        if resolver_operation is not None:
+            try:
+                resolution = resolve_credential(
+                    resolver_operation,
+                    repository=REPOSITORY,
+                )
+            except Exception:
+                return "session_authority_live_credential_unavailable"
+            if getattr(resolution, "authenticated", False) is not True or getattr(
+                resolution, "repository", REPOSITORY
+            ) not in (None, REPOSITORY):
+                return "session_authority_live_credential_unavailable"
     return None
 
 
@@ -298,7 +326,7 @@ def dispatch_session_chain(args: argparse.Namespace) -> dict[str, Any]:
         ]
         return report
 
-    authority_error = mutation_authority_error()
+    authority_error = mutation_authority_error(operation="workflow.dispatch")
     if authority_error:
         return {"ok": False, "route": "session_chain", "error": authority_error}
 
@@ -365,7 +393,7 @@ def post_copilot_comment(args: argparse.Namespace) -> dict[str, Any]:
     policy_error = launch_policy_error()
     if policy_error:
         return {"ok": False, "route": "pr_copilot_comment", "error": policy_error}
-    authority_error = mutation_authority_error(pr_number=args.pr)
+    authority_error = mutation_authority_error(pr_number=args.pr, operation="pull_request.comment")
     if authority_error:
         return {"ok": False, "route": "pr_copilot_comment", "error": authority_error}
 
@@ -563,7 +591,10 @@ def gh_agent_task(args: argparse.Namespace) -> dict[str, Any]:
             }
     elif kill_switch_engaged():
         return {"ok": False, "route": "gh_agent_task", "error": "agent_kill_switch_engaged"}
-    authority_error = mutation_authority_error()
+    if args.action == "create":
+        authority_error = mutation_authority_error(operation="pull_request.create")
+    else:
+        authority_error = mutation_authority_error()
     if authority_error:
         return {"ok": False, "route": "gh_agent_task", "error": authority_error}
     timeout = 30.0

@@ -445,6 +445,10 @@ def build_authority_manifest(
                     "unverified",
                     required_permission="contents:write",
                 ),
+                "admin_write": CapabilityObservation(
+                    "unverified",
+                    required_permission="administration:write",
+                ),
                 "workflow.dispatch": CapabilityObservation(
                     "unverified",
                     required_permission="actions:write",

@@ -49,6 +49,16 @@ def _make_failure(
     }
 
 
+def _successful_runner(action: dict) -> dict:
+    return {
+        "authorized": True,
+        "receipt_id": "receipt-001",
+        "action_type": action["action_type"],
+        "workflow": action["workflow"],
+        "status": "success",
+    }
+
+
 def _make_action(
     action_type: str = "rerun_workflow",
     workflow: str = "wf_test",
@@ -213,7 +223,7 @@ class TestExecuteAction:
         assert result["status"] == "simulated", "Result must not be empty"
 
     def test_live_rerun_workflow_executed(self):
-        proposer = ActionProposer()
+        proposer = ActionProposer(action_runner=_successful_runner)
         result = proposer.execute_action(
             _make_action(action_type="rerun_workflow", confidence=0.9), dry_run=False
         )
@@ -221,7 +231,7 @@ class TestExecuteAction:
         assert result["action_type"] == "rerun_workflow", "Result must not be empty"
 
     def test_live_analyze_logs_executed(self):
-        proposer = ActionProposer()
+        proposer = ActionProposer(action_runner=_successful_runner)
         result = proposer.execute_action(
             _make_action(action_type="analyze_logs", confidence=0.9), dry_run=False
         )
@@ -229,12 +239,24 @@ class TestExecuteAction:
         assert result["action_type"] == "analyze_logs", "Result must not be empty"
 
     def test_live_generic_action_executed(self):
-        """Unknown action_type still returns executed (fallback path)."""
-        proposer = ActionProposer()
+        """An authorized receipt, not the action name, proves execution."""
+        proposer = ActionProposer(action_runner=_successful_runner)
         result = proposer.execute_action(
             _make_action(action_type="monitor", confidence=0.9), dry_run=False
         )
         assert result["status"] == "executed", "Result must not be empty"
+
+    def test_live_action_without_transport_is_unavailable(self):
+        proposer = ActionProposer()
+        result = proposer.execute_action(_make_action(confidence=0.9), dry_run=False)
+        assert result["status"] == "unavailable"
+        assert "receipt" not in result
+
+    def test_live_action_with_invalid_receipt_fails(self):
+        proposer = ActionProposer(action_runner=lambda action: {"status": "success"})
+        result = proposer.execute_action(_make_action(confidence=0.9), dry_run=False)
+        assert result["status"] == "failed"
+        assert "verified receipt" in result["reason"]
 
     def test_simulated_result_contains_workflow(self):
         proposer = ActionProposer()

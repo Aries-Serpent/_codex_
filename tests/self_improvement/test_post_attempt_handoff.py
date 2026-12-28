@@ -13,6 +13,7 @@ from aries_serpent_core.cognitive.brain_interface import AgentBrainInterface
 from codex.cognitive_brain import post_attempt_handoff as handoff
 from codex.cognitive_brain.evidence_store import EvidenceStore
 from codex.cognitive_brain.pattern_calibration import event_partition
+from scripts.ci._token_resolver import CredentialResolution
 
 NOW = datetime(2026, 11, 2, 1, tzinfo=timezone.utc)
 REPO = "example/repository"
@@ -314,6 +315,43 @@ def test_default_and_live_callable_are_explicitly_unavailable(tmp_path: Path) ->
     assert result["observation"]["evidence_origin"] == "live"
     assert result["observation"]["origin_authenticated"] is False
     assert result["observation"]["availability"] == "unavailable"
+
+
+def test_authenticated_live_reader_enables_only_read_integration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixture = reader()
+    live = handoff.AuthenticatedMetadataReader(
+        repo=REPO,
+        credential=CredentialResolution(
+            token="fixture-token",
+            source="CODEX_MASTER_KEY",
+            operation="read",
+            scopes=("repo",),
+            authenticated=True,
+            repository=REPO,
+        ),
+    )
+
+    def read(path: str) -> tuple[int, Any]:
+        return fixture(path)
+
+    monkeypatch.setattr(
+        handoff.AuthenticatedMetadataReader, "__call__", lambda self, path: read(path)
+    )
+    result = handoff.compose_post_attempt_handoff(
+        persisted(tmp_path / "evidence.jsonl"),
+        event_id="event",
+        observation_context={**context(), "evidence_origin": "live"},
+        reader=live,
+        now=NOW,
+    )
+    assert result["observation"]["availability"] == "measured"
+    assert result["observation"]["origin_authenticated"] is True
+    assert result["observation"]["fresh_live_evidence"] is True
+    assert result["integration_authorized"] is True
+    assert result["learning_eligible"] is False
+    assert result["causal_evidence"] is False
 
 
 @pytest.mark.parametrize("origin", ["recorded", "synthetic"])

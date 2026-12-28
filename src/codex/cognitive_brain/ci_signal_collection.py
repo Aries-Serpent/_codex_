@@ -25,8 +25,10 @@ from codex.cognitive_brain.improvement_pipeline import (
 
 ReadJSON = Callable[[str], tuple[int, Any]]
 _PATH = re.compile(
-    r"/repos/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+/actions/runs/[1-9][0-9]*"
-    r"(?:/attempts/[1-9][0-9]*/jobs\?per_page=100&page=[1-5])?"
+    r"/repos/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+/(?:"
+    r"pulls/[1-9][0-9]*|"
+    r"actions/runs/[1-9][0-9]*(?:/attempts/[1-9][0-9]*/jobs\?per_page=100&page=[1-5])?"
+    r")"
 )
 
 
@@ -68,6 +70,146 @@ def _read_public_metadata(path: str, output: str) -> None:
         write(0)
 
 
+def _read_authenticated_metadata(path: str, token: str, output: str) -> None:
+    """Read fixed-origin authenticated metadata without exposing credentials."""
+
+    def write(status: int, body: bytes = b"") -> None:
+        Path(output).write_bytes(str(status).encode("ascii") + b"\n" + body)
+
+    try:
+        import requests
+
+        with requests.Session() as session:
+            session.trust_env = False
+            with session.get(
+                "https://api.github.com" + path,
+                headers={
+                    "Accept": "application/vnd.github+json",
+                    "Authorization": f"Bearer {token}",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                    "User-Agent": "codex-evidence-collector",
+                },
+                timeout=(10, 10),
+                allow_redirects=False,
+                stream=True,
+            ) as response:
+                if response.status_code != 200:
+                    write(response.status_code)
+                    return
+                chunks = []
+                size = 0
+                for chunk in response.iter_content(chunk_size=65536):
+                    size += len(chunk)
+                    if size > 1048576:
+                        write(0)
+                        return
+                    chunks.append(chunk)
+                write(200, b"".join(chunks))
+    except Exception:
+        write(0)
+
+
+def _bounded_metadata_read(path: str, output: str, worker: Any, timeout: float) -> tuple[int, Any]:
+    deadline = time.monotonic() + timeout
+    context = multiprocessing.get_context("spawn")
+    with tempfile.TemporaryDirectory(prefix="codex-ci-metadata-") as directory:
+        response_path = Path(directory) / output
+        process = context.Process(
+            target=worker[0], args=(*worker[1:], str(response_path)), daemon=True
+        )
+        try:
+            process.start()
+            process.join(timeout=max(0, deadline - time.monotonic()))
+            if process.is_alive():
+                raise TimeoutError("GitHub metadata read exceeded deadline")
+            with response_path.open("rb") as handle:
+                response = handle.read(1048587)
+            if len(response) > 1048586:
+                raise ValueError("GitHub metadata response exceeds size limit")
+            status_bytes, body = response.split(b"\n", 1)
+            status = int(status_bytes)
+            if status == 0:
+                raise ValueError("GitHub metadata read failed or exceeded response limit")
+            return status, json.loads(body) if status == 200 else None
+        finally:
+            if process.pid is not None:
+                if process.is_alive():
+                    process.terminate()
+                process.join(timeout=1)
+                if process.is_alive():
+                    process.kill()
+                    process.join(timeout=1)
+                process.close()
+
+
+class AuthenticatedMetadataReader:
+    """Fixed-origin, bounded GitHub reader for verified operation-scoped credentials."""
+
+    evidence_origin = "live"
+
+    def __init__(
+        self,
+        *,
+        repo: str,
+        credential: object,
+        timeout: float = 20,
+    ) -> None:
+        try:
+            from scripts.ci._token_resolver import CredentialResolution
+        except ImportError as exc:
+            raise ValueError("trusted credential resolver unavailable") from exc
+
+        if not isinstance(repo, str):
+            raise ValueError("invalid authenticated reader context")
+        if not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+", repo):
+            raise ValueError("invalid authenticated reader context")
+        if repo.split("/")[1] in (".", ".."):
+            raise ValueError("invalid authenticated reader context")
+        if not isinstance(credential, CredentialResolution):
+            raise ValueError("authenticated reader requires a resolved credential")
+        if (
+            credential.authenticated is not True
+            or credential.repository not in (None, repo)
+            or "repo" not in credential.scopes
+            or not isinstance(credential.token, str)
+            or not credential.token
+            or "\n" in credential.token
+            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", credential.source)
+            or not 0 < timeout <= 20
+        ):
+            raise ValueError("invalid authenticated reader context")
+
+        self._repo = repo
+        self._token = credential.token
+        self._timeout = timeout
+        self.source_id = f"github:{credential.source}"
+        self.origin_authenticated = True
+        self._deadline = time.monotonic() + 60
+        self._reads = 0
+
+    @property
+    def repo(self) -> str:
+        return self._repo
+
+    def __call__(self, path: str) -> tuple[int, Any]:
+        if not isinstance(path, str) or not _PATH.fullmatch(path):
+            raise ValueError("only bounded GitHub metadata paths are permitted")
+        if not path.startswith(f"/repos/{self._repo}/"):
+            raise ValueError("authenticated reader repository mismatch")
+        self._reads += 1
+        if self._reads > 9 or time.monotonic() >= self._deadline:
+            raise ValueError("authenticated reader budget exhausted")
+        timeout = min(self._timeout, self._deadline - time.monotonic())
+        if timeout <= 0:
+            raise TimeoutError("GitHub metadata read exceeded deadline")
+        return _bounded_metadata_read(
+            path,
+            "authenticated-response",
+            (_read_authenticated_metadata, path, self._token),
+            timeout,
+        )
+
+
 def public_actions_reader(path: str, *, timeout: float = 20) -> tuple[int, Any]:
     """Read fixed-origin metadata with no redirects, auth, proxies or retries.
 
@@ -78,37 +220,12 @@ def public_actions_reader(path: str, *, timeout: float = 20) -> tuple[int, Any]:
         raise ValueError("only bounded GitHub Actions metadata paths are permitted")
     if not 0 < timeout <= 20:
         raise ValueError("reader timeout must be positive and at most twenty seconds")
-    deadline = time.monotonic() + timeout
-    context = multiprocessing.get_context("spawn")
-    with tempfile.TemporaryDirectory(prefix="codex-ci-metadata-") as directory:
-        output = Path(directory) / "response"
-        worker = context.Process(
-            target=_read_public_metadata, args=(path, str(output)), daemon=True
-        )
-        try:
-            worker.start()
-            worker.join(timeout=max(0, deadline - time.monotonic()))
-            if worker.is_alive():
-                raise TimeoutError("GitHub metadata read exceeded deadline")
-            # Read only after worker exit; no blocking IPC can escape supervision.
-            with output.open("rb") as handle:
-                response = handle.read(1048587)
-            if len(response) > 1048586:
-                raise ValueError("GitHub metadata response exceeds size limit")
-            status_bytes, body = response.split(b"\n", 1)
-            status = int(status_bytes)
-            if status == 0:
-                raise ValueError("GitHub metadata read failed or exceeded response limit")
-            return status, json.loads(body) if status == 200 else None
-        finally:
-            if worker.pid is not None:
-                if worker.is_alive():
-                    worker.terminate()
-                worker.join(timeout=1)
-                if worker.is_alive():
-                    worker.kill()
-                    worker.join(timeout=1)
-                worker.close()
+    return _bounded_metadata_read(
+        path,
+        "response",
+        (_read_public_metadata, path),
+        timeout,
+    )
 
 
 def _timestamp(value: Any) -> datetime:

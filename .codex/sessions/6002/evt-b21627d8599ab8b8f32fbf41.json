@@ -1,0 +1,22 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "unknown",
+  "branch": "0D_base_",
+  "event_id": "evt-b21627d8599ab8b8f32fbf41",
+  "head_sha": "377910c33b1b0358aa3c93335e4d5977b3fb967f",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_changelog": false
+  },
+  "outcome": "completed",
+  "pr_number": 6002,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "",
+  "summary": "Changelog closeout evidence for PR #6002 at SHA 377910c33b1b0358aa3c93335e4d5977b3fb967f.",
+  "timestamp": "2026-12-27T11:29:37Z",
+  "validation": {
+    "compatibility_view": true,
+    "req5": true
+  }
+}
