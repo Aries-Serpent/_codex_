@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import hashlib
 import json
 import os
 import socket
@@ -39,6 +40,28 @@ class TokenBudget:
         if actual != object_self.total:
             raise ValueError(
                 f"{object_self.name} budget mismatch: slots={actual}, total={object_self.total}"
+            )
+
+    def slot(self, name: str) -> BudgetSlot:
+        for slot in self.slots:
+            if slot.name == name:
+                return slot
+        raise KeyError(f"unknown budget slot: {name}")
+
+    def validate_usage(self, *, prompt_tokens: int, response_tokens: int) -> None:
+        if prompt_tokens < 0 or response_tokens < 0:
+            raise ValueError("prompt and response token usage must be non-negative")
+        response_limit = self.slot("response").tokens
+        reserve = self.slot("reserve").tokens
+        if response_tokens > response_limit:
+            raise ValueError(
+                f"{self.name} response budget exceeds "
+                f"{response_limit} tokens"
+            )
+        if prompt_tokens + response_tokens + reserve > self.total:
+            raise ValueError(
+                f"{self.name} prompt/response usage exceeds "
+                f"{self.total - reserve} available tokens"
             )
 
 
@@ -101,6 +124,8 @@ class GenerationRequest:
     temperature: float = 0.0
     model: str | None = None
     metadata: Mapping[str, Any] | None = None
+    budget_name: str = "16k"
+    slot_usage: Mapping[str, int] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,7 +210,7 @@ class CodespaceGenerationProvider(GenerationProvider):
         if self.mock is not None:
             return self.mock.complete(request)
         if not self.endpoint:
-            return MockGenerationProvider().complete(request)
+            raise RuntimeError("Codespace LLM endpoint is not configured")
         payload = {
             "model": request.model or self.model,
             "messages": [
@@ -256,12 +281,30 @@ class LlamaCppGenerationProvider(GenerationProvider):
         model: str = "14b-q4_k_m",
         timeout_seconds: int = 120,
         unix_socket: str | None = None,
+        model_path: str | Path | None = None,
+        model_sha256: str | None = None,
     ) -> None:
         self.endpoint = endpoint
         self.model = model
         self.timeout_seconds = timeout_seconds
         self.unix_socket = unix_socket
+        self.model_path = Path(model_path).expanduser().resolve() if model_path else None
+        self.model_sha256 = model_sha256.lower() if model_sha256 else None
         self._validate_endpoint()
+
+    def _verify_model_pin(self) -> None:
+        if self.model_path is None or self.model_sha256 is None:
+            raise RuntimeError("offline llama.cpp model pin is not configured")
+        if self.model_path.is_symlink():
+            raise RuntimeError("offline llama.cpp model path must not be a symlink")
+        if not self.model_path.is_file():
+            raise RuntimeError("offline llama.cpp pinned GGUF is missing")
+        digest = hashlib.sha256()
+        with self.model_path.open("rb") as handle:
+            for block in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(block)
+        if digest.hexdigest().lower() != self.model_sha256:
+            raise RuntimeError("offline llama.cpp pinned GGUF SHA256 mismatch")
 
     def _validate_endpoint(self) -> None:
         if self.unix_socket:
@@ -323,6 +366,10 @@ class LlamaCppGenerationProvider(GenerationProvider):
         return data
 
     def health_check(self) -> bool:
+        try:
+            self._verify_model_pin()
+        except RuntimeError:
+            return False
         if self.unix_socket:
             return Path(self.unix_socket).is_socket()
         try:
@@ -334,6 +381,9 @@ class LlamaCppGenerationProvider(GenerationProvider):
             return False
 
     def complete(self, request: GenerationRequest) -> GenerationResponse:
+        self._verify_model_pin()
+        if self.unix_socket and not Path(self.unix_socket).is_socket():
+            raise RuntimeError("offline llama.cpp Unix socket is unavailable")
         payload = {
             "model": request.model or self.model,
             "messages": [
@@ -380,12 +430,14 @@ class ProfileProvider:
         repo_root: str | Path = ".",
         mock: bool = False,
         context: str = "16k",
+        control_plane: Any | None = None,
     ) -> None:
         if profile not in {"codespace", "offline-workstation"}:
             raise ValueError("profile must be codespace or offline-workstation")
         self.profile = profile
         self.repo_root = Path(repo_root).resolve()
         self.context = context
+        self.control_plane = control_plane
         self.provider = self._resolve(mock=mock)
 
     def _load_config(self) -> dict[str, Any]:
@@ -416,17 +468,66 @@ class ProfileProvider:
             )
 
         offline = config.get("profiles", {}).get("offline-workstation", {})
-        model = offline.get("model_filename") or offline.get("model", {}).get("filename") or "14b-q4_k_m"
+        model_config = offline.get("model", {}) if isinstance(offline, dict) else {}
+        model = (
+            offline.get("model_filename")
+            or model_config.get("filename")
+            or "14b-q4_k_m"
+        )
         endpoint = offline.get("llm_endpoint") or "http://127.0.0.1:8080/v1"
         unix_socket = offline.get("unix_socket")
+        model_sha256 = str(model_config.get("sha256", "") or "").lower()
+        local_path_value = str(model_config.get("local_path", "") or "").strip()
+        model_path = None
+        if local_path_value:
+            candidate = Path(local_path_value).expanduser()
+            model_path = candidate if candidate.is_absolute() else (self.repo_root / candidate).resolve()
         return LlamaCppGenerationProvider(
             endpoint=endpoint,
             model=model,
             unix_socket=unix_socket,
+            model_path=model_path,
+            model_sha256=model_sha256 or None,
         )
 
     def complete(self, request: GenerationRequest) -> GenerationResponse:
-        return self.provider.complete(request)
+        budget = TOKEN_BUDGETS.get(request.budget_name or self.context)
+        if budget is not None:
+            prompt_tokens = max(1, (
+                len(request.prompt or "")
+                + len(request.system_prompt or "")
+            ) // 4)
+            budget.validate_usage(
+                prompt_tokens=prompt_tokens,
+                response_tokens=request.max_tokens,
+            )
+            if request.slot_usage:
+                known = {slot.name for slot in budget.slots}
+                if set(request.slot_usage) - known:
+                    raise ValueError("generation request contains unknown token-budget slots")
+                for name, used in request.slot_usage.items():
+                    if used < 0 or used > budget.slot(name).tokens:
+                        raise ValueError(
+                            f"{budget.name} slot '{name}' exceeds its "
+                            f"{budget.slot(name).tokens}-token ceiling"
+                        )
+                if sum(request.slot_usage.values()) > budget.total:
+                    raise ValueError(f"{budget.name} slot usage exceeds {budget.total} tokens")
+        if self.control_plane is not None:
+            circuit = self.control_plane.model_circuit
+            if circuit.state == "open":
+                raise RuntimeError("model circuit is open")
+            if circuit.state == "half_open" and not circuit.can_call():
+                raise RuntimeError("model circuit half-open probe is unavailable")
+        try:
+            response = self.provider.complete(request)
+        except Exception as exc:
+            if self.control_plane is not None:
+                self.control_plane.record_tool_failure(kind="model", reason=str(exc))
+            raise
+        if self.control_plane is not None:
+            self.control_plane.record_model_success()
+        return response
 
     def health_check(self) -> bool:
         return self.provider.health_check()

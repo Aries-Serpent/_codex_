@@ -121,3 +121,36 @@ def test_requested_base_mismatch_is_refused(tmp_path) -> None:
     manager = WorktreeManager(repo)
     with pytest.raises(GovernanceDenied, match="differs"):
         manager.prepare("mismatch-task", base_sha=base)
+
+
+def test_concurrent_active_commit_is_not_reset_by_rollback(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    base = _init_repo(repo)
+    plane = GovernanceControlPlane(repo)
+    manager = WorktreeManager(repo, control_plane=plane)
+    patch_engine = DeterministicPatchEngine(plane)
+
+    worktree, _branch, recorded_base = manager.prepare(
+        "concurrent-task",
+        base_sha=base,
+    )
+    old = (worktree / "sample.txt").read_text(encoding="utf-8")
+    patch = patch_engine.create_file_patch("sample.txt", old, "worktree-change\n")
+    patch_engine.apply_candidate_diff(worktree, patch.diff_text)
+    commit_sha = manager.commit_worktree(worktree, "concurrent-task")
+
+    (repo / "concurrent.txt").write_text("concurrent\n", encoding="utf-8")
+    assert _git(repo, "add", "concurrent.txt").returncode == 0
+    assert _git(repo, "commit", "-m", "concurrent").returncode == 0
+    concurrent_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
+
+    result = manager.integrate(
+        "concurrent-task",
+        worktree,
+        commit_sha,
+        recorded_base,
+        smoke_check=lambda: True,
+    )
+    assert result["status"] == "rollback_completed"
+    assert _git(repo, "rev-parse", "HEAD").stdout.strip() == concurrent_sha
+    assert not worktree.exists()

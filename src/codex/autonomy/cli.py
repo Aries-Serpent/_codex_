@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 import uuid
@@ -55,7 +56,7 @@ def init_command(argv: Sequence[str]) -> int:
     created_config = not config_path.exists()
     if created_config:
         config_path.write_text(
-            """profile = \"codespace\"\n\n"""
+            f"""profile = "{args.profile}"\n\n"""
             "[governance]\n"
             "safe_mode = \"fail_closed\"\n"
             "max_patch_attempts = 3\n"
@@ -88,6 +89,12 @@ def init_command(argv: Sequence[str]) -> int:
             "measured_gpu_layers = 0\n"
             "measured_cpu_offload = 0\n"
             "kv_cache_fit = false\n\n"
+            "measured_peak_vram_source = \"\"\n"
+            "measured_peak_vram_at = \"\"\n"
+            "measured_gpu_source = \"\"\n"
+            "measured_gpu_at = \"\"\n"
+            "kv_cache_fit_source = \"\"\n"
+            "kv_cache_fit_at = \"\"\n\n"
             "[profiles.offline-workstation.model]\n"
             "repository = \"\"\n"
             "filename = \"\"\n"
@@ -95,6 +102,19 @@ def init_command(argv: Sequence[str]) -> int:
             "local_path = \"\"\n",
             encoding="utf-8",
         )
+    else:
+        current = config_path.read_text(encoding="utf-8")
+        if re.search(r"^profile\s*=", current, flags=re.MULTILINE):
+            current = re.sub(
+                r'^profile\s*=.*$',
+                f'profile = "{args.profile}"',
+                current,
+                count=1,
+                flags=re.MULTILINE,
+            )
+        else:
+            current = f'profile = "{args.profile}"\n\n' + current
+        config_path.write_text(current, encoding="utf-8")
     db = UnifiedStateDB(root)
     db.reindex()
     db.close()
@@ -158,6 +178,18 @@ def verify_command(argv: Sequence[str]) -> int:
     args = parser.parse_args(argv)
 
     root = _repo_root()
+    if args.profile == "offline-workstation":
+        readiness = doctor_strict_offline(root)
+        if not readiness.passed:
+            payload = readiness.as_dict()
+            if args.json:
+                _json_print(payload)
+            else:
+                print(
+                    "offline-workstation readiness failed: strict doctor exit 40",
+                    file=sys.stderr,
+                )
+            return READINESS_FAILED
     task_id = args.task_id or _task_id("verify")
     try:
         with GateRunner(
@@ -217,6 +249,18 @@ def heal_command(argv: Sequence[str]) -> int:
     args = parser.parse_args(argv)
 
     root = _repo_root()
+    if args.profile == "offline-workstation":
+        readiness = doctor_strict_offline(root)
+        if not readiness.passed:
+            payload = readiness.as_dict()
+            if args.json:
+                _json_print(payload)
+            else:
+                print(
+                    "offline-workstation readiness failed: strict doctor exit 40",
+                    file=sys.stderr,
+                )
+            return READINESS_FAILED
     task_id = args.task_id or _task_id("heal")
     control_plane = GovernanceControlPlane(
         root,
@@ -273,7 +317,7 @@ def heal_command(argv: Sequence[str]) -> int:
             task_id=task_id,
             base_sha=base_sha,
             head_sha=commit_sha or "HEAD",
-            worktree=worktree if args.integrate and commit_sha else None,
+            worktree=worktree,
             commit_sha=commit_sha if args.integrate else None,
             control_plane=control_plane,
         ) as runner:
@@ -327,6 +371,18 @@ def daemon_command(argv: Sequence[str]) -> int:
 
     def one_cycle() -> int:
         root = _repo_root()
+        if args.profile == "offline-workstation":
+            readiness = doctor_strict_offline(root)
+            if not readiness.passed:
+                payload = readiness.as_dict()
+                if args.json:
+                    _json_print(payload)
+                else:
+                    print(
+                        "offline-workstation readiness failed: strict doctor exit 40",
+                        file=sys.stderr,
+                    )
+                return READINESS_FAILED
         task_id = _task_id("daemon")
         try:
             with GateRunner(root, profile=args.profile, task_id=task_id) as runner:
@@ -385,7 +441,10 @@ def codex_main(argv: Sequence[str] | None = None) -> int:
         from codex_ml.cli.main import cli
 
         return cli(arguments)
-    except (ImportError, AttributeError, SystemExit) as exc:
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else GATE_FAILED
+        return code if code is not None else SUCCESS
+    except (ImportError, AttributeError) as exc:
         print(f"legacy codex CLI unavailable: {type(exc).__name__}", file=sys.stderr)
         return GATE_FAILED
 
@@ -399,7 +458,10 @@ def chronicle_main(argv: Sequence[str] | None = None) -> int:
 
         cli()
         return SUCCESS
-    except (ImportError, AttributeError, SystemExit) as exc:
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else GATE_FAILED
+        return code if code is not None else SUCCESS
+    except (ImportError, AttributeError) as exc:
         print(f"chronicle CLI unavailable: {type(exc).__name__}", file=sys.stderr)
         return GATE_FAILED
 

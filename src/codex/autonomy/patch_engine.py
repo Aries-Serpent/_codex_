@@ -33,7 +33,7 @@ class DeterministicPatchEngine:
         worktree_root = Path(worktree).resolve()
         attempt = self.control_plane.record_patch_attempt(diff_text)
         for relative in attempt.changed_files:
-            self.control_plane.validate_mutation(relative, worktree=worktree_root)
+            self.control_plane.assert_mutation_allowed(relative, worktree=worktree_root)
 
         check_command = self.control_plane.validate_subprocess(
             ("git", "-C", str(worktree_root), "apply", "--check", "-")

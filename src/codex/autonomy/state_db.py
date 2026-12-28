@@ -6,7 +6,7 @@ import ast
 import hashlib
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
@@ -238,17 +238,50 @@ class UnifiedStateDB:
     def reindex(self, base: str | None = None, head: str | None = None) -> dict[str, int]:
         changed = self.changed_paths(base=base, head=head)
         if not base and not head:
-            changed = [
-                str(path.relative_to(self.repo_root)).replace("\\", "/")
-                for path in self.repo_root.rglob("*")
-                if path.is_file()
-            ]
+            allowed_paths: set[str] = set()
+            removed = 0
+            for path in self.repo_root.rglob("*"):
+                if not path.is_file() and not path.is_symlink():
+                    continue
+                relative = str(path.relative_to(self.repo_root)).replace("\\", "/")
+                if path.is_symlink():
+                    removed += self._remove_file(relative)
+                    continue
+                try:
+                    resolved = path.resolve(strict=True)
+                except OSError:
+                    removed += self._remove_file(relative)
+                    continue
+                if not resolved.is_relative_to(self.repo_root):
+                    removed += self._remove_file(relative)
+                    continue
+                if self._should_index(relative):
+                    allowed_paths.add(relative)
+            stale_rows = self.connection.execute(
+                "SELECT path FROM files"
+            ).fetchall()
+            for row in stale_rows:
+                relative = str(row["path"])
+                if relative not in allowed_paths:
+                    removed += self._remove_file(relative)
+            changed = sorted(allowed_paths)
         candidate_paths = [path for path in changed if self._should_index(path)]
         indexed = 0
-        removed = 0
+        removed = removed if not base and not head else 0
         for relative in candidate_paths:
             absolute = self.repo_root / relative
+            if absolute.is_symlink():
+                removed += self._remove_file(relative)
+                continue
             if not absolute.is_file():
+                removed += self._remove_file(relative)
+                continue
+            try:
+                resolved = absolute.resolve(strict=True)
+            except OSError:
+                removed += self._remove_file(relative)
+                continue
+            if not resolved.is_relative_to(self.repo_root):
                 removed += self._remove_file(relative)
                 continue
             try:
@@ -473,6 +506,102 @@ class UnifiedStateDB:
         )
         self.connection.commit()
 
+    def acquire_task(
+        self,
+        task_id: str,
+        *,
+        lease_owner: str,
+        lease_seconds: int = 300,
+        base_sha: str | None = None,
+    ) -> bool:
+        """Acquire or renew a durable task lease for exactly one worker."""
+
+        if not lease_owner or lease_seconds < 1:
+            raise ValueError("lease owner and positive lease duration are required")
+        now = datetime.now(timezone.utc)
+        now_text = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+        lease_until = (now + timedelta(seconds=lease_seconds)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        self.connection.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.connection.execute(
+                "SELECT lease_owner, lease_until FROM tasks WHERE id = ?",
+                (task_id,),
+            ).fetchone()
+            if row is None:
+                self.connection.execute(
+                    """
+                    INSERT INTO tasks(
+                        id,state,lease_owner,lease_until,base_sha,retries,counters_json,updated_at
+                    ) VALUES (?, 'running', ?, ?, ?, 0, '{}', ?)
+                    """,
+                    (task_id, lease_owner, lease_until, base_sha, now_text),
+                )
+            else:
+                current_owner = row["lease_owner"]
+                current_until = row["lease_until"]
+                if current_owner not in (None, "", lease_owner):
+                    try:
+                        expires = datetime.strptime(
+                            current_until or "",
+                            "%Y-%m-%dT%H:%M:%SZ",
+                        ).replace(tzinfo=timezone.utc)
+                    except (TypeError, ValueError):
+                        self.connection.rollback()
+                        return False
+                    if expires > now:
+                        self.connection.rollback()
+                        return False
+                self.connection.execute(
+                    """
+                    UPDATE tasks
+                    SET state='running',
+                        lease_owner=?,
+                        lease_until=?,
+                        base_sha=COALESCE(?, base_sha),
+                        updated_at=?
+                    WHERE id=?
+                    """,
+                    (lease_owner, lease_until, base_sha, now_text, task_id),
+                )
+            self.connection.commit()
+            return True
+        except Exception:
+            self.connection.rollback()
+            raise
+
+    def release_task(
+        self,
+        task_id: str,
+        *,
+        lease_owner: str,
+        state: str = "released",
+    ) -> bool:
+        """Release a lease only if the caller still owns it."""
+
+        row = self.connection.execute(
+            "SELECT lease_owner FROM tasks WHERE id = ?",
+            (task_id,),
+        ).fetchone()
+        if row is None or row["lease_owner"] != lease_owner:
+            return False
+        self.connection.execute(
+            """
+            UPDATE tasks
+            SET state=?, lease_owner=NULL, lease_until=NULL, updated_at=?
+            WHERE id=? AND lease_owner=?
+            """,
+            (
+                state,
+                datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                task_id,
+                lease_owner,
+            ),
+        )
+        self.connection.commit()
+        return True
+
     def record_run(
         self,
         *,
@@ -606,8 +735,8 @@ class UnifiedStateDB:
     ) -> dict[str, object]:
         """Return at most 6,000 estimated tokens of ranked repository context."""
 
-        if max_tokens != 6000:
-            raise ValueError("bounded retrieval must remain at 6,000 tokens")
+        if max_tokens < 1 or max_tokens > 6000:
+            raise ValueError("bounded retrieval must be between 1 and 6,000 tokens")
         char_budget = max_tokens * 4
         included: dict[str, list[object]] = {
             "symbols": [],

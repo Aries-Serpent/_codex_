@@ -26,13 +26,16 @@ def test_governance_blocks_governance_git_and_secret_mutations(tmp_path) -> None
 
 def test_patch_attempt_limit_is_three(tmp_path) -> None:
     plane = GovernanceControlPlane(tmp_path)
-    diff = "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n"
+    diffs = [
+        f"--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+value-{index}\n"
+        for index in range(4)
+    ]
 
-    plane.record_patch_attempt(diff)
-    plane.record_patch_attempt(diff)
-    plane.record_patch_attempt(diff)
-    with pytest.raises(GovernanceDenied):
+    for diff in diffs[:3]:
         plane.record_patch_attempt(diff)
+    plane.record_patch_attempt(diffs[0])
+    with pytest.raises(GovernanceDenied):
+        plane.record_patch_attempt(diffs[3])
 
 
 def test_change_caps_and_diff_hash(tmp_path) -> None:
@@ -112,3 +115,32 @@ def test_oscillation_guard_triggers_on_second_exact_pair(tmp_path) -> None:
     plane = GovernanceControlPlane(tmp_path)
     assert not plane.record_oscillation("TypeError: bad", "a" * 64)
     assert plane.record_oscillation("TypeError: bad", "a" * 64)
+
+
+def test_bash_allowlist_rejects_shell_invocation(tmp_path) -> None:
+    plane = GovernanceControlPlane(tmp_path)
+    with pytest.raises(GovernanceDenied):
+        plane.validate_subprocess(("bash", "-c", "echo touch"))
+    with pytest.raises(GovernanceDenied):
+        plane.validate_subprocess(("/tmp/git", "status"))
+
+
+def test_duplicate_patch_hash_is_not_counted_twice(tmp_path) -> None:
+    plane = GovernanceControlPlane(tmp_path)
+    diff = "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n"
+    plane.record_patch_attempt(diff)
+    plane.record_patch_attempt(diff)
+    assert plane.patch_attempts == 1
+
+
+def test_explicit_safe_mode_disable_is_fail_closed(tmp_path) -> None:
+    codex_dir = tmp_path / ".codex"
+    codex_dir.mkdir()
+    (codex_dir / "config.toml").write_text(
+        "[governance]\nsafe_mode = \"false\"\n",
+        encoding="utf-8",
+    )
+    plane = GovernanceControlPlane(tmp_path)
+    assert plane.safe_mode is False
+    with pytest.raises(GovernanceDenied, match="SAFE_MODE"):
+        plane.assert_task_within_bounds()

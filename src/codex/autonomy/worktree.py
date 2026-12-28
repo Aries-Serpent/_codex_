@@ -156,14 +156,41 @@ class WorktreeManager:
     def cleanup_worktree(self, worktree: str | Path) -> None:
         worktree = Path(worktree)
         if worktree.exists():
-            for name in ("__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", "target"):
+            for name in (
+                "__pycache__",
+                ".pytest_cache",
+                ".ruff_cache",
+                ".mypy_cache",
+                ".venv*",
+                "node_modules",
+                "target",
+                "dist",
+                "build",
+                ".cache",
+                "runs",
+                "artifacts",
+                "mlruns",
+                "wandb",
+            ):
                 for path in worktree.rglob(name):
                     if path.is_dir():
                         shutil.rmtree(path, ignore_errors=True)
                     elif path.is_file():
                         path.unlink(missing_ok=True)
-            self._run(("git", "worktree", "remove", "--force", str(worktree)))
-        self._run(("git", "worktree", "prune"))
+            clean_code, clean_output = self._run(
+                ("git", "-C", str(worktree), "clean", "-ffdX"),
+                cwd=worktree,
+            )
+            if clean_code != 0:
+                raise GovernanceDenied(f"could not reclaim worktree caches: {clean_output}")
+            remove_code, remove_output = self._run(
+                ("git", "worktree", "remove", "--force", str(worktree))
+            )
+            if remove_code != 0:
+                raise GovernanceDenied(f"could not remove worktree: {remove_output}")
+        prune_code, prune_output = self._run(("git", "worktree", "prune"))
+        if prune_code != 0:
+            raise GovernanceDenied(f"could not prune worktrees: {prune_output}")
 
     def preserve_failure_artifact(self, task_id: str, payload: dict[str, object]) -> Path:
         artifact_dir = self.repo_root / ".codex" / "reports" / "autonomy"
@@ -188,24 +215,46 @@ class WorktreeManager:
         base_sha: str,
         *,
         reason: str,
+        known_heads: tuple[str, ...] = (),
     ) -> Path:
         merge_head = self.repo_root / ".git" / "MERGE_HEAD"
         if merge_head.is_file():
             merge_abort_code, merge_abort_output = self._run(("git", "merge", "--abort"))
             del merge_abort_code, merge_abort_output
-        reset_code, reset_output = self._run(("git", "reset", "--hard", base_sha))
-        if reset_code != 0:
-            raise GovernanceDenied(f"atomic rollback failed: {reset_output}")
-        self.cleanup_worktree(worktree)
-        self._run(("git", "worktree", "prune"))
-        return self.preserve_failure_artifact(
+        active_sha = self.head_sha()
+        allowed_heads = set(known_heads)
+        allowed_heads.add(base_sha)
+        rollback_performed = active_sha in allowed_heads
+        cleanup_error = ""
+        if rollback_performed:
+            reset_code, reset_output = self._run(("git", "reset", "--hard", base_sha))
+            if reset_code != 0:
+                cleanup_error = f"atomic rollback failed: {reset_output}"
+            else:
+                clean_code, clean_output = self._run(("git", "clean", "-ffd"))
+                if clean_code != 0:
+                    cleanup_error = f"atomic rollback cleanup failed: {clean_output}"
+        else:
+            cleanup_error = ""
+        try:
+            self.cleanup_worktree(worktree)
+        except GovernanceDenied as exc:
+            cleanup_error = f"{cleanup_error}; worktree cleanup failed: {exc}".strip("; ")
+        artifact = self.preserve_failure_artifact(
             task_id,
             {
                 "status": "rollback_completed",
                 "base_sha": base_sha,
+                "active_sha": active_sha,
+                "rollback_performed": rollback_performed,
+                "concurrent_head_preserved": not rollback_performed,
                 "reason": reason,
+                "cleanup_error": cleanup_error or None,
             },
         )
+        if cleanup_error:
+            raise GovernanceDenied(cleanup_error)
+        return artifact
 
     def integrate(
         self,
@@ -229,6 +278,7 @@ class WorktreeManager:
                         worktree,
                         base_sha,
                         reason="active HEAD changed before G5 integration",
+                        known_heads=(base_sha, commit_sha),
                     )
                 ),
             }
@@ -239,6 +289,7 @@ class WorktreeManager:
                 worktree,
                 base_sha,
                 reason=f"G5 fast-forward conflict: {output}",
+                known_heads=(base_sha, commit_sha),
             )
             return {"status": "rollback_completed", "artifact": str(artifact)}
 
@@ -256,6 +307,7 @@ class WorktreeManager:
                     worktree,
                     base_sha,
                     reason=f"post-integration smoke check failed: {smoke_error}",
+                    known_heads=(base_sha, commit_sha),
                 )
                 return {"status": "rollback_completed", "artifact": str(artifact)}
 

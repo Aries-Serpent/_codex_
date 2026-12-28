@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Protocol
@@ -72,7 +73,9 @@ class LiveHardwareProbe:
                 measured_peak = float(profile.get("measured_peak_vram_gb", 0.0) or 0.0)
             except (TypeError, ValueError):
                 measured_peak = 0.0
-            if measured_peak > 0:
+            measured_peak_source = str(profile.get("measured_peak_vram_source", "") or "")
+            measured_peak_at = str(profile.get("measured_peak_vram_at", "") or "")
+            if measured_peak > 0 and measured_peak_source.startswith("live:") and measured_peak_at:
                 peak_vram = measured_peak
             try:
                 gpu_layers = int(profile.get("measured_gpu_layers"))
@@ -82,8 +85,15 @@ class LiveHardwareProbe:
                 cpu_offload = int(profile.get("measured_cpu_offload"))
             except (TypeError, ValueError):
                 cpu_offload = None
+            measured_gpu_source = str(profile.get("measured_gpu_source", "") or "")
+            measured_gpu_at = str(profile.get("measured_gpu_at", "") or "")
+            if not (measured_gpu_source.startswith("live:") and measured_gpu_at):
+                gpu_layers = None
+                cpu_offload = None
             kv_value = profile.get("kv_cache_fit")
-            if isinstance(kv_value, bool):
+            kv_source = str(profile.get("kv_cache_fit_source", "") or "")
+            kv_at = str(profile.get("kv_cache_fit_at", "") or "")
+            if isinstance(kv_value, bool) and kv_source.startswith("live:") and kv_at:
                 kv_fit = kv_value
 
         disk = shutil.disk_usage(self.repo_root)
@@ -369,8 +379,19 @@ def doctor_strict_offline(
     filename = str(model.get("filename", "") or "").strip()
     sha256 = str(model.get("sha256", "") or "").strip().lower()
     local_path_value = str(model.get("local_path", "") or "").strip()
-    local_path = (root / local_path_value).resolve() if local_path_value else None
-    pin_ok = bool(repository and filename and len(sha256) == 64 and local_path and local_path.is_file())
+    if local_path_value:
+        local_candidate = Path(local_path_value).expanduser()
+        local_path = local_candidate if local_candidate.is_absolute() else (root / local_candidate).resolve()
+    else:
+        local_path = None
+    pin_ok = bool(
+        repository
+        and filename
+        and len(sha256) == 64
+        and local_path
+        and local_path.is_file()
+        and not local_path.is_symlink()
+    )
     pin_detail = "pinned model repository, filename, SHA256 and local GGUF are present"
     if not pin_ok:
         missing = []
@@ -464,9 +485,21 @@ def doctor_strict_offline(
 
     unix_socket = str(profile.get("unix_socket", "") or "").strip()
     endpoint = str(profile.get("llm_endpoint", "") or "").strip()
-    endpoint_ok = bool(unix_socket and Path(unix_socket).is_absolute()) or (
-        endpoint.startswith(("http://127.0.0.1", "http://localhost", "http://[::1]", "https://127.0.0.1"))
-    )
+    unix_socket_ok = bool(unix_socket) and Path(unix_socket).expanduser().is_absolute() and Path(unix_socket).expanduser().is_socket()
+    endpoint_ok = False
+    if endpoint:
+        try:
+            parsed = urllib.parse.urlparse(endpoint)
+            endpoint_host = (parsed.hostname or "").strip("[]").lower()
+            endpoint_ok = (
+                parsed.scheme in {"http", "https"}
+                and endpoint_host in {"127.0.0.1", "localhost", "::1"}
+                and parsed.username is None
+                and parsed.password is None
+            )
+        except ValueError:
+            endpoint_ok = False
+    endpoint_ok = unix_socket_ok or endpoint_ok
     checks.append(
         CheckResult(
             "loopback_inference_endpoint",
@@ -499,10 +532,12 @@ def doctor_strict_offline(
         )
     )
 
-    local_commands = all(
-        shutil.which(name) is not None
-        for name in ("python", "git", "pytest")
-    ) and (root / "scripts" / "ci" / "test_impact.py").is_file()
+    local_commands = (
+        shutil.which("python") is not None
+        and shutil.which("git") is not None
+        and importlib.util.find_spec("pytest") is not None
+        and (root / "scripts" / "ci" / "test_impact.py").is_file()
+    )
     checks.append(
         CheckResult(
             "local_verification_commands",

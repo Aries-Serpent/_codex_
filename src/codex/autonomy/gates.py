@@ -6,8 +6,10 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
+import sqlite3
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -81,6 +83,8 @@ class GateRunner:
         )
         self.db = UnifiedStateDB(self.repo_root, db_path)
         self.results: list[GateResult] = []
+        self.changed_files_error: str | None = None
+        self.changed_line_count = 0
         self.changed_files = self._changed_files()
 
     def close(self) -> None:
@@ -111,9 +115,29 @@ class GateRunner:
         return env
 
     def _changed_files(self) -> tuple[str, ...]:
-        command = ("git", "diff", "--name-only", "HEAD")
         if self.base_sha:
+            for revision in (self.base_sha, self.head_sha):
+                try:
+                    revision_argv = self.control_plane.validate_subprocess(
+                        ("git", "rev-parse", "--verify", f"{revision}^{{commit}}")
+                    )
+                    resolved = subprocess.run(
+                        revision_argv,
+                        cwd=self.repo_root,
+                        capture_output=True,
+                        text=True,
+                        timeout=60,
+                        check=False,
+                    )
+                except (GovernanceDenied, subprocess.TimeoutExpired) as exc:
+                    self.changed_files_error = f"invalid base/head revision: {revision}: {exc}"
+                    return ()
+                if resolved.returncode != 0:
+                    self.changed_files_error = f"invalid base/head revision: {revision}"
+                    return ()
             command = ("git", "diff", "--name-only", self.base_sha, self.head_sha)
+        else:
+            command = ("git", "diff", "--name-only", "HEAD")
         try:
             argv = self.control_plane.validate_subprocess(command)
             result = subprocess.run(
@@ -124,9 +148,11 @@ class GateRunner:
                 timeout=60,
                 check=False,
             )
-        except (GovernanceDenied, subprocess.TimeoutExpired):
+        except (GovernanceDenied, subprocess.TimeoutExpired) as exc:
+            self.changed_files_error = f"could not enumerate changed files: {exc}"
             return ()
         if result.returncode != 0:
+            self.changed_files_error = "git diff could not enumerate changed files"
             return ()
         staged = subprocess.run(
             ("git", "diff", "--cached", "--name-only", "HEAD"),
@@ -147,6 +173,72 @@ class GateRunner:
                 for line in staged.stdout.splitlines()
                 if line.strip()
             )
+        untracked = subprocess.run(
+            ("git", "ls-files", "--others", "--exclude-standard"),
+            cwd=self.worktree or self.repo_root,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        untracked_values: set[str] = set()
+        if untracked.returncode == 0:
+            untracked_values = {
+                line.strip().replace("\\", "/")
+                for line in untracked.stdout.splitlines()
+                if line.strip()
+            }
+            values.update(untracked_values)
+
+        numstat_command = (
+            ("git", "diff", "--numstat", self.base_sha, self.head_sha)
+            if self.base_sha
+            else ("git", "diff", "--numstat", "HEAD")
+        )
+        numstat = subprocess.run(
+            numstat_command,
+            cwd=self.worktree or self.repo_root,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        changed_line_count = 0
+        if numstat.returncode == 0:
+            for line in numstat.stdout.splitlines():
+                fields = line.split("\t", 2)
+                if len(fields) >= 2:
+                    for value in fields[:2]:
+                        if value.isdigit():
+                            changed_line_count += int(value)
+        if not self.base_sha:
+            staged_numstat = subprocess.run(
+                ("git", "diff", "--cached", "--numstat", "HEAD"),
+                cwd=self.worktree or self.repo_root,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+            if staged_numstat.returncode == 0:
+                for line in staged_numstat.stdout.splitlines():
+                    fields = line.split("\t", 2)
+                    if len(fields) >= 2:
+                        for value in fields[:2]:
+                            if value.isdigit():
+                                changed_line_count += int(value)
+        root = self.worktree or self.repo_root
+        for relative in values:
+            path = root / relative
+            if relative in untracked_values:
+                if path.is_file() and not path.is_symlink():
+                    try:
+                        changed_line_count += len(
+                            path.read_text(encoding="utf-8", errors="replace").splitlines()
+                        )
+                    except OSError:
+                        pass
+        self.changed_line_count = changed_line_count
         return tuple(sorted(values))
 
     def _run_command(
@@ -239,15 +331,23 @@ class GateRunner:
         started_at: str,
     ) -> GateResult:
         finished_at = _utcnow()
-        evidence_path = self._write_evidence(
-            gate,
-            passed,
-            exit_code,
-            output,
-            detail,
-            started_at,
-            finished_at,
-        )
+        evidence_error: str | None = None
+        try:
+            evidence_path = self._write_evidence(
+                gate,
+                passed,
+                exit_code,
+                output,
+                detail,
+                started_at,
+                finished_at,
+            )
+        except (OSError, sqlite3.Error) as exc:
+            evidence_path = None
+            evidence_error = f"gate evidence persistence failed: {type(exc).__name__}"
+            passed = False
+            exit_code = 31
+            detail = f"{detail}; {evidence_error}"
         output_hash = hashlib.sha256(output.encode("utf-8")).hexdigest()
         result = GateResult(
             gate=gate,
@@ -261,24 +361,54 @@ class GateRunner:
             detail=detail,
         )
         self.results.append(result)
-        self.db.record_run(
-            run_id=f"{self.task_id}:{gate}",
-            task_id=self.task_id,
-            gate=gate,
-            passed=passed,
-            exit_code=exit_code,
-            evidence_path=str(evidence_path),
-            changed_files=self.changed_files,
-            hashes={"output_sha256": output_hash},
-            started_at=started_at,
-            finished_at=finished_at,
-        )
+        try:
+            self.db.record_run(
+                run_id=f"{self.task_id}:{gate}",
+                task_id=self.task_id,
+                gate=gate,
+                passed=passed,
+                exit_code=exit_code,
+                evidence_path=str(evidence_path) if evidence_path is not None else None,
+                changed_files=self.changed_files,
+                hashes={"output_sha256": output_hash},
+                started_at=started_at,
+                finished_at=finished_at,
+            )
+        except sqlite3.Error as exc:
+            evidence_error = f"gate SQLite evidence failed: {type(exc).__name__}"
+            passed = False
+            exit_code = 31
+            detail = f"{detail}; {evidence_error}"
+            result = GateResult(
+                gate=result.gate,
+                passed=False,
+                exit_code=31,
+                evidence_path=result.evidence_path,
+                changed_files=result.changed_files,
+                output_hash=result.output_hash,
+                started_at=result.started_at,
+                finished_at=result.finished_at,
+                detail=detail,
+            )
+            self.results[-1] = result
         return result
 
     def g0_policy(self) -> GateResult:
         started = _utcnow()
         try:
             self.control_plane.assert_task_within_bounds()
+            if self.changed_files_error:
+                raise GovernanceDenied(self.changed_files_error)
+            if len(self.changed_files) > self.control_plane.limits.max_changed_files:
+                raise GovernanceDenied(
+                    f"changed-file limit exceeded: {len(self.changed_files)} "
+                    f"> {self.control_plane.limits.max_changed_files}"
+                )
+            if self.changed_line_count > self.control_plane.limits.max_changed_lines:
+                raise GovernanceDenied(
+                    f"changed-line limit exceeded: {self.changed_line_count} "
+                    f"> {self.control_plane.limits.max_changed_lines}"
+                )
             if self.changed_files:
                 self.control_plane.validate_diff(
                     "".join(
@@ -441,6 +571,19 @@ class GateRunner:
         started = _utcnow()
         findings: list[str] = []
         forbidden = (".git/", "governance/", ".env", ".pem", ".key", "credentials")
+        secret_patterns = (
+            re.compile(r"AKIA[0-9A-Z]{16,}"),
+            re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{20,}\b"),
+            re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"),
+            re.compile(
+                r"BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY"  # pragma: allowlist secret
+            ),
+            re.compile(
+                r"(?:password|secret|token|api[_-]?key|private[_-]?key)"
+                r"\s*[=:]\s*['\"][^'\"]{8,}['\"]",
+                re.IGNORECASE,
+            ),
+        )
         for path in self.changed_files:
             normalized = path.lower().replace("\\", "/")
             if any(token in normalized for token in forbidden):
@@ -451,21 +594,44 @@ class GateRunner:
                     text = absolute.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     continue
-                for marker in (
-                    "BEGIN PRIVATE KEY",  # pragma: allowlist secret -- detector marker
-                    "AKIA",
-                    "GITHUB_TOKEN=",
-                    "GH_TOKEN=",
-                ):
-                    if marker in text:
-                        findings.append(f"secret marker in {path}: {marker}")
+                for pattern in secret_patterns:
+                    if pattern.search(text):
+                        findings.append(
+                            f"secret pattern in {path}: {pattern.pattern[:80]}"
+                        )
+                        break
+                lockfile_name = absolute.name.lower()
+                if lockfile_name in {
+                    "package-lock.json",
+                    "npm-shrinkwrap.json",
+                    "pipfile.lock",
+                }:
+                    try:
+                        json.loads(text)
+                    except json.JSONDecodeError as exc:
+                        findings.append(f"invalid JSON lockfile {path}: {exc}")
+                elif lockfile_name in {
+                    "uv.lock",
+                    "poetry.lock",
+                    "cargo.lock",
+                }:
+                    try:
+                        import tomllib
+
+                        tomllib.loads(text)
+                    except tomllib.TOMLDecodeError as exc:
+                        findings.append(f"invalid TOML lockfile {path}: {exc}")
         output = "\n".join(findings) if findings else "G4 secrets/lockfile/prohibited-file scan passed"
         return self._record_gate(
             "G4",
             not findings,
             10 if findings else 0,
             output,
-            "secrets, lockfile and prohibited-file checks",
+            (
+                output
+                if findings
+                else "secrets, lockfile and prohibited-file checks"
+            ),
             started,
         )
 
@@ -475,11 +641,12 @@ class GateRunner:
         smoke_check: Callable[[], bool] | None = None,
     ) -> GateResult:
         started = _utcnow()
+        smoke_root = self.worktree or self.repo_root
         smoke = smoke_check or (
             lambda: self._run_command(
                 "G5",
                 ("python", "-m", "compileall", "-q", "src"),
-                cwd=self.repo_root,
+                cwd=smoke_root,
             )[0]
             == 0
         )
@@ -504,6 +671,21 @@ class GateRunner:
                 0 if passed else 30,
                 output,
                 "G5 local fast-forward merge and post-integration smoke",
+                started,
+            )
+
+        if self.worktree is not None:
+            smoke_passed = smoke()
+            if not smoke_passed:
+                output = "G5 candidate worktree smoke check failed"
+                return self._record_gate("G5", False, 30, output, output, started)
+            output = "G5 candidate worktree smoke check passed"
+            return self._record_gate(
+                "G5",
+                True,
+                0,
+                output,
+                "G5 candidate worktree smoke gate",
                 started,
             )
 

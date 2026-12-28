@@ -82,3 +82,32 @@ def test_unified_schema_reindex_and_bounded_retrieval(tmp_path) -> None:
     assert retrieval["estimated_tokens"] <= 6000
     assert len(retrieval["episodic_matches"]) <= 3
     db.close()
+
+
+def test_full_reindex_prunes_deleted_files_and_supports_leases(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    _git(repo, "config", "user.email", "tests@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    (repo / "delete.py").write_text("def delete():\n    return True\n", encoding="utf-8")
+    _git(repo, "add", "delete.py")
+    _git(repo, "commit", "-m", "initial")
+
+    db = UnifiedStateDB(repo, tmp_path / "leases.sqlite")
+    db.reindex()
+    assert db.connection.execute(
+        "SELECT 1 FROM files WHERE path='delete.py'"
+    ).fetchone()
+
+    (repo / "delete.py").unlink()
+    db.reindex()
+    assert db.connection.execute(
+        "SELECT 1 FROM files WHERE path='delete.py'"
+    ).fetchone() is None
+
+    assert db.acquire_task("task-lease", lease_owner="worker-a", lease_seconds=300)
+    assert not db.acquire_task("task-lease", lease_owner="worker-b", lease_seconds=300)
+    assert db.release_task("task-lease", lease_owner="worker-a")
+    assert db.acquire_task("task-lease", lease_owner="worker-b", lease_seconds=300)
+    db.close()

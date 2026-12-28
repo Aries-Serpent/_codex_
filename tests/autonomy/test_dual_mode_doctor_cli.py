@@ -120,6 +120,7 @@ def test_strict_offline_live_cli_is_fail_closed(tmp_path, monkeypatch) -> None:
 
 def test_init_command_creates_unified_database(tmp_path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
-    assert init_command(["--profile", "codespace", "--json"]) == 0
-    assert (tmp_path / ".codex" / "config.toml").is_file()
+    assert init_command(["--profile", "offline-workstation", "--json"]) == 0
+    config_text = (tmp_path / ".codex" / "config.toml").read_text(encoding="utf-8")
+    assert 'profile = "offline-workstation"' in config_text
     assert (tmp_path / ".codex" / "codex.sqlite").is_file()

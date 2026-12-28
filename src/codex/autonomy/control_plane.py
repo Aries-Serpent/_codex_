@@ -136,7 +136,12 @@ class GovernanceControlPlane:
     ) -> None:
         self.repo_root = Path(repo_root).resolve()
         self.profile = profile
-        effective_limits = limits or TaskLimits()
+        self._governance_config_valid = True
+        effective_limits = (
+            limits
+            if limits is not None
+            else self._load_governance_limits(TaskLimits())
+        )
         self.limits = effective_limits
         self.task_id = task_id
         self.started_monotonic = clock() if clock is not None else time.monotonic()
@@ -147,6 +152,7 @@ class GovernanceControlPlane:
         self.consecutive_no_improvement = 0
         self.last_cycle: CycleOutcome | None = None
         self.oscillation_counts: dict[tuple[str, str], int] = {}
+        self._seen_patch_hashes: set[str] = set()
         self.model_circuit = CircuitBreaker(
             "model",
             effective_limits.model_failure_threshold,
@@ -159,6 +165,47 @@ class GovernanceControlPlane:
         )
         self.safe_mode = self._load_safe_mode()
 
+    def _load_governance_limits(self, defaults: TaskLimits) -> TaskLimits:
+        """Load only bounded, fail-closed governance values from local TOML."""
+
+        config_path = self.repo_root / ".codex" / "config.toml"
+        if not config_path.is_file():
+            return defaults
+        try:
+            with config_path.open("rb") as handle:
+                data = tomllib.load(handle)
+        except (OSError, tomllib.TOMLDecodeError):
+            self._governance_config_valid = False
+            return defaults
+        governance = data.get("governance")
+        if not isinstance(governance, dict):
+            return defaults
+
+        def bounded_int(name: str, default: int, maximum: int) -> int:
+            value = governance.get(name)
+            if value is None:
+                return default
+            if isinstance(value, bool) or not isinstance(value, int):
+                self._governance_config_valid = False
+                return default
+            if value < 1 or value > maximum:
+                self._governance_config_valid = False
+                return default
+            return value
+
+        return TaskLimits(
+            max_patch_attempts=bounded_int("max_patch_attempts", defaults.max_patch_attempts, 3),
+            max_healing_passes=bounded_int("max_healing_passes", defaults.max_healing_passes, 2),
+            max_tool_failures=bounded_int("max_tool_failures", defaults.max_tool_failures, 5),
+            max_wall_seconds=bounded_int("max_wall_seconds", defaults.max_wall_seconds, 20 * 60),
+            max_changed_lines=bounded_int("max_changed_lines", defaults.max_changed_lines, 1_000),
+            max_changed_files=bounded_int("max_changed_files", defaults.max_changed_files, 20),
+            model_failure_threshold=3,
+            model_recovery_seconds=10 * 60,
+            executor_failure_threshold=5,
+            executor_recovery_seconds=5 * 60,
+        )
+
     def _load_safe_mode(self) -> bool:
         config_path = self.repo_root / ".codex" / "config.toml"
         if config_path.is_file():
@@ -167,9 +214,12 @@ class GovernanceControlPlane:
                     data = tomllib.load(handle)
                 governance = data.get("governance", {})
                 if isinstance(governance, dict) and "safe_mode" in governance:
-                    return str(governance["safe_mode"]).lower() in {"true", "fail_closed", "strict"}
+                    safe_mode = str(governance["safe_mode"]).lower()
+                    if safe_mode not in {"true", "fail_closed", "strict"}:
+                        return False
+                    return self._governance_config_valid
             except (OSError, tomllib.TOMLDecodeError):
-                return True
+                return False
 
         legacy = self.repo_root / ".codex" / "autonomous_agent.yaml"
         if legacy.is_file():
@@ -181,18 +231,23 @@ class GovernanceControlPlane:
                     re.IGNORECASE,
                 )
                 if match:
-                    # The legacy flag has not been sufficient without an executable
-                    # chokepoint.  Presence of the flag is never an allow-by-itself.
-                    return match.group(1).lower() != "false"
+                    # Legacy flags are never an allow-by-itself.  SAFE_MODE remains
+                    # fail-closed unless a valid canonical TOML governance block
+                    # explicitly names it.
+                    return False
             except OSError:
-                return True
-        return True
+                return False
+        return not config_path.is_file()
 
     def wall_time_exceeded(self) -> bool:
         elapsed = self._clock() - self.started_monotonic
         return elapsed >= self.limits.max_wall_seconds
 
     def assert_task_within_bounds(self) -> None:
+        if not self.safe_mode:
+            raise GovernanceDenied("SAFE_MODE fail-closed control plane is not active")
+        if not self._governance_config_valid:
+            raise GovernanceDenied("governance configuration is invalid")
         if self.wall_time_exceeded():
             raise GovernanceDenied("task wall-time limit of 20 minutes exceeded")
         if self.patch_attempts > self.limits.max_patch_attempts:
@@ -203,22 +258,38 @@ class GovernanceControlPlane:
             raise GovernanceDenied("maximum tool-failure count exceeded")
         if self.consecutive_no_improvement >= 2:
             raise GovernanceDenied("two consecutive cycles without improvement")
-        if not self.executor_circuit.can_call():
+        if self.executor_circuit.state == "open":
             raise GovernanceDenied(f"executor circuit '{self.executor_circuit.name}' is open")
+        if self.profile == "offline-workstation" and self.model_circuit.state == "open":
+            raise GovernanceDenied(f"model circuit '{self.model_circuit.name}' is open")
 
     def validate_mutation(self, path: str | Path, *, worktree: str | Path | None = None) -> str:
         raw = str(path).replace("\\", "/")
         candidate = Path(raw)
-        if not candidate.is_absolute():
-            candidate = (Path(worktree) if worktree is not None else self.repo_root) / candidate
-        candidate = candidate.resolve()
-
+        if worktree is not None:
+            worktree_root = Path(worktree).resolve()
+            if not candidate.is_absolute():
+                lexical = (worktree_root / candidate)
+            else:
+                lexical = candidate
+        else:
+            lexical = candidate if candidate.is_absolute() else (self.repo_root / candidate)
+        lexical = lexical.absolute()
+        for parent in (lexical, *lexical.parents):
+            if parent == Path(parent.anchor):
+                break
+            if parent.is_symlink():
+                raise GovernanceDenied("symlink mutations are prohibited")
+        candidate = lexical.resolve(strict=False)
         if worktree is not None:
             worktree_root = Path(worktree).resolve()
             if candidate != worktree_root and worktree_root not in candidate.parents:
                 raise GovernanceDenied("autonomous mutation outside the task worktree")
-
-        relative = candidate.relative_to(self.repo_root).as_posix() if candidate.is_relative_to(self.repo_root) else candidate.as_posix()
+            relative = candidate.relative_to(worktree_root).as_posix()
+        else:
+            if candidate != self.repo_root and self.repo_root not in candidate.parents:
+                raise GovernanceDenied("autonomous mutation outside the repository")
+            relative = candidate.relative_to(self.repo_root).as_posix()
         parts = {part.lower() for part in relative.lower().split("/") if part}
         if ".git" in parts or any(part in _FORBIDDEN_COMPONENTS for part in parts):
             raise GovernanceDenied("hard-blocked governance or Git path")
@@ -240,7 +311,10 @@ class GovernanceControlPlane:
         if "\n" in joined or "\r" in joined or _SHELL_META_RE.search(joined):
             raise GovernanceDenied("shell metacharacters and network commands are prohibited")
 
-        executable = Path(argv[0]).name.lower()
+        executable_path = Path(argv[0])
+        if executable_path.parent != Path("."):
+            raise GovernanceDenied("subprocess executable must be resolved by PATH")
+        executable = executable_path.name.lower()
         allowed = {
             "git",
             "python",
@@ -269,16 +343,18 @@ class GovernanceControlPlane:
                 "commit",
                 "merge",
                 "reset",
+                "clean",
                 "log",
                 "show",
                 "ls-files",
             }:
                 raise GovernanceDenied(f"git subcommand not allowlisted: {git_subcommand}")
         if executable == "bash":
-            if len(argv) < 2 or not any(
-                script in argv for script in ("scripts/codex_local_gates.sh", "scripts/ci/")
-            ):
-                raise GovernanceDenied("bash scripts are not allowlisted")
+            if len(argv) != 2:
+                raise GovernanceDenied("bash arguments are not allowlisted")
+            script = argv[1].replace("\\", "/")
+            if script != "scripts/codex_local_gates.sh" and not script.startswith("scripts/ci/"):
+                raise GovernanceDenied("bash script is not allowlisted")
         if not self.executor_circuit.can_call():
             raise GovernanceDenied("executor circuit is open")
         return argv
@@ -289,8 +365,12 @@ class GovernanceControlPlane:
         if not diff_text or not diff_text.strip():
             raise GovernanceDenied("empty candidate diff")
         changed_files: list[str] = []
-        for match in re.finditer(r"^\+\+\+\s+b/(.+)$", diff_text, re.MULTILINE):
-            relative = match.group(1).strip()
+        for match in re.finditer(
+            r"^(?:---\s+a/(.+)|\+\+\+\s+b/(.+))$",
+            diff_text,
+            re.MULTILINE,
+        ):
+            relative = (match.group(1) or match.group(2) or "").strip()
             if relative and relative != "/dev/null":
                 changed_files.append(relative)
         if not changed_files:
@@ -317,6 +397,10 @@ class GovernanceControlPlane:
 
     def record_patch_attempt(self, diff_text: str) -> PatchAttempt:
         attempt = self.validate_diff(diff_text)
+        self.assert_task_within_bounds()
+        if attempt.diff_hash in self._seen_patch_hashes:
+            return attempt
+        self._seen_patch_hashes.add(attempt.diff_hash)
         self.patch_attempts += 1
         if self.patch_attempts > self.limits.max_patch_attempts:
             raise GovernanceDenied("maximum patch-attempt count of 3 exceeded")
@@ -372,8 +456,6 @@ class GovernanceControlPlane:
 
     def assert_mutation_allowed(self, path: str | Path, worktree: str | Path) -> None:
         self.assert_task_within_bounds()
-        if not self.model_circuit.can_call() and self.profile == "offline-workstation":
-            raise GovernanceDenied("model circuit is open")
         self.validate_mutation(path, worktree=worktree)
 
     def summarize(self) -> dict[str, object]:

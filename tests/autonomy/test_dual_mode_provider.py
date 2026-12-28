@@ -40,4 +40,29 @@ def test_mock_and_profile_provider_are_deterministic(tmp_path) -> None:
 
     profile = ProfileProvider(profile="codespace", repo_root=tmp_path, mock=True)
     assert profile.health_check()
-    assert profile.complete(GenerationRequest(prompt="hello")).provider == "mock"
+    assert profile.complete(
+        GenerationRequest(prompt="hello", max_tokens=3000)
+    ).provider == "mock"
+
+
+def test_codespace_provider_requires_configured_endpoint(tmp_path, monkeypatch) -> None:
+    from codex.autonomy.provider import CodespaceGenerationProvider
+
+    monkeypatch.delenv("CODEX_CLOUD_LLM_ENDPOINT", raising=False)
+    monkeypatch.delenv("COPILOT_CLOUD_LLM_ENDPOINT", raising=False)
+    provider = CodespaceGenerationProvider(endpoint=None)
+    assert not provider.health_check()
+    with pytest.raises(RuntimeError, match="endpoint"):
+        provider.complete(GenerationRequest(prompt="hello", max_tokens=3000))
+
+
+def test_offline_profile_rejects_missing_model_pin(tmp_path) -> None:
+    profile = ProfileProvider(
+        profile="offline-workstation",
+        repo_root=tmp_path,
+        mock=False,
+    )
+    with pytest.raises(RuntimeError, match="model pin"):
+        profile.complete(
+            GenerationRequest(prompt="hello", max_tokens=3000)
+        )

@@ -38,6 +38,12 @@ measured_peak_vram_gb = 0.0
 measured_gpu_layers = 0
 measured_cpu_offload = 0
 kv_cache_fit = false
+measured_peak_vram_source = ""
+measured_peak_vram_at = ""
+measured_gpu_source = ""
+measured_gpu_at = ""
+kv_cache_fit_source = ""
+kv_cache_fit_at = ""
 
 [profiles.offline-workstation.model]
 # Honesty-preserving placeholders: strict-offline intentionally remains exit 40
