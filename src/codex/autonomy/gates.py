@@ -108,8 +108,8 @@ class GateRunner:
     def __exit__(self, *_: object) -> None:
         self.close()
 
-    def _offline_env(self) -> dict[str, str]:
-        env = scrub_subprocess_environment()
+    def _offline_env(self, import_root: Path | None = None) -> dict[str, str]:
+        env = scrub_subprocess_environment(import_root=import_root)
         if self.profile == "offline-workstation":
             env.update(
                 {
@@ -354,8 +354,11 @@ class GateRunner:
         timeout: int = 300,
     ) -> tuple[int, str]:
         try:
-            argv = self.control_plane.validate_subprocess(tuple(command))
             run_cwd = Path(cwd or self.repo_root).resolve()
+            argv = self.control_plane.validate_subprocess(
+                tuple(command),
+                import_root=run_cwd,
+            )
             if run_cwd != self.repo_root:
                 run_cwd = self.control_plane.validate_managed_worktree(run_cwd)
             self.control_plane.authorize_executor_call()
@@ -369,7 +372,7 @@ class GateRunner:
                 text=True,
                 timeout=timeout,
                 check=False,
-                env=self._offline_env(),
+                env=self._offline_env(import_root=run_cwd),
             )
             output = (result.stdout or "") + (result.stderr or "")
             if result.returncode != 0:

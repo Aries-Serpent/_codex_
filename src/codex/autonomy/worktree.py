@@ -70,7 +70,11 @@ class WorktreeManager:
                     for_cleanup=True,
                 )
                 command = (*command[:4], str(validated_target))
-        argv = self.control_plane.validate_subprocess(command, for_cleanup=for_cleanup)
+        argv = self.control_plane.validate_subprocess(
+            command,
+            for_cleanup=for_cleanup,
+            import_root=cwd or self.repo_root,
+        )
         if not for_cleanup:
             self.control_plane.authorize_executor_call()
         if expected_ref is not None:
@@ -139,7 +143,7 @@ class WorktreeManager:
                 text=True,
                 timeout=timeout,
                 check=False,
-                env=scrub_subprocess_environment(),
+                env=scrub_subprocess_environment(import_root=execution_cwd),
             )
         except subprocess.TimeoutExpired as exc:
             if not for_cleanup:

@@ -304,6 +304,22 @@ def test_python_module_execution_cannot_be_shadowed_by_worktree(tmp_path) -> Non
     assert result.returncode == 0
     assert not marker.exists()
     assert "pytest" in result.stdout.lower()
+    assert command[1] == "-P"
+
+
+def test_python_module_import_path_is_bound_to_worktree(tmp_path) -> None:
+    worktree = tmp_path / ".codex" / "worktrees" / "gate-task"
+    (worktree / "src").mkdir(parents=True)
+    plane = GovernanceControlPlane(tmp_path)
+
+    command = plane.validate_subprocess(
+        ("python", "-m", "pytest", "-q"),
+        import_root=worktree,
+    )
+    environment = scrub_subprocess_environment(import_root=worktree)
+
+    assert command[1] == "-P"
+    assert environment["PYTHONPATH"] == str(worktree / "src")
 
 
 def test_bash_environment_cannot_inject_startup_script(tmp_path, monkeypatch) -> None:

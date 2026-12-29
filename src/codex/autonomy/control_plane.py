@@ -175,6 +175,8 @@ def normalized_absolute_path(value: str | Path, *, base: Path | None = None) -> 
 
 def scrub_subprocess_environment(
     environ: Mapping[str, str] | None = None,
+    *,
+    import_root: str | Path | None = None,
 ) -> dict[str, str]:
     """Return a child environment without hosted or cloud credentials."""
 
@@ -234,6 +236,10 @@ def scrub_subprocess_environment(
     environment["GIT_PAGER"] = "cat"
     environment["GIT_TERMINAL_PROMPT"] = "0"
     environment["PATH"] = _TRUSTED_SYSTEM_PATH
+    if import_root is not None:
+        root = Path(import_root).resolve(strict=False)
+        source_root = root / "src"
+        environment["PYTHONPATH"] = str(source_root if source_root.is_dir() else root)
     return environment
 
 
@@ -543,6 +549,7 @@ class GovernanceControlPlane:
         command: Sequence[str],
         *,
         for_cleanup: bool = False,
+        import_root: str | Path | None = None,
     ) -> tuple[str, ...]:
         """Allow only non-shell repository and verification commands."""
 
@@ -571,10 +578,13 @@ class GovernanceControlPlane:
             raise GovernanceDenied(f"subprocess executable not allowlisted: {executable}")
         if executable in {"python", "python3", "pytest", "ruff", "pre-commit", "nox"}:
             if executable in {"python", "python3"}:
-                argv = (sys.executable, "-I", *argv[1:])
+                if len(argv) >= 3 and argv[1] == "-m":
+                    argv = (sys.executable, "-P", *argv[1:])
+                else:
+                    argv = (sys.executable, "-I", *argv[1:])
             else:
                 module_name = "pre_commit" if executable == "pre-commit" else executable
-                argv = (sys.executable, "-I", "-m", module_name, *argv[1:])
+                argv = (sys.executable, "-P", "-m", module_name, *argv[1:])
         else:
             trusted = shutil.which(executable, path=_TRUSTED_SYSTEM_PATH)
             if trusted is None:

@@ -59,7 +59,7 @@ def run_cmd(
     try:
         policy_root = Path(cwd).resolve() if cwd is not None else REPO_ROOT
         policy = control_plane or GovernanceControlPlane(policy_root)
-        command = policy.validate_subprocess(tuple(cmd))
+        command = policy.validate_subprocess(tuple(cmd), import_root=policy_root)
         policy.authorize_executor_call()
         result = subprocess.run(
             command,
@@ -68,7 +68,7 @@ def run_cmd(
             cwd=cwd or REPO_ROOT,
             timeout=300,
             check=False,
-            env=scrub_subprocess_environment(),
+            env=scrub_subprocess_environment(import_root=policy_root),
         )
         output = (result.stdout or "") + (result.stderr or "")
         if result.returncode == 0:
