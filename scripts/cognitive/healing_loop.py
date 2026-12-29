@@ -356,7 +356,7 @@ def run_healing_loop(
     results["converged"] = final["status"] == "healthy"
 
     if worktree is not None and manager is not None:
-        if integrate and recorded_base is not None:
+        if integrate and results["converged"] and recorded_base is not None:
             if generated_commit_sha is not None:
                 try:
                     integration = manager.integrate(
@@ -425,6 +425,11 @@ def run_healing_loop(
                 else:
                     manager.cleanup_worktree(worktree)
         else:
+            if integrate:
+                results["integration"] = {
+                    "status": "not_integrated",
+                    "reason": "healing did not converge",
+                }
             manager.cleanup_worktree(worktree)
 
     failed = [check for check in results["checks"] if check["status"] == "fail"]

@@ -239,6 +239,38 @@ def test_profile_rejects_malformed_profile_table_fail_closed(tmp_path) -> None:
         profile.complete(GenerationRequest(prompt="hello", max_tokens=100))
 
 
+def test_profile_rejects_symlinked_config_component(tmp_path) -> None:
+    codex_dir = tmp_path / ".codex"
+    codex_dir.mkdir()
+    outside = tmp_path / "outside.toml"
+    outside.write_text('[profiles.codespace]\nllm_endpoint = "https://example.invalid/v1"\n')
+    (codex_dir / "config.toml").symlink_to(outside)
+
+    with pytest.raises(RuntimeError, match="symlink"):
+        ProfileProvider(profile="codespace", repo_root=tmp_path, mock=False)
+
+
+def test_profile_rejects_symlinked_codex_directory(tmp_path) -> None:
+    outside = tmp_path / "outside-codex"
+    outside.mkdir()
+    (outside / "config.toml").write_text(
+        '[profiles.codespace]\nllm_endpoint = "https://example.invalid/v1"\n'
+    )
+    (tmp_path / ".codex").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(RuntimeError, match="symlink"):
+        ProfileProvider(profile="codespace", repo_root=tmp_path, mock=False)
+
+
+def test_profile_rejects_malformed_toml_config(tmp_path) -> None:
+    codex_dir = tmp_path / ".codex"
+    codex_dir.mkdir()
+    (codex_dir / "config.toml").write_text("[profiles.codespace\n", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="malformed TOML"):
+        ProfileProvider(profile="codespace", repo_root=tmp_path, mock=False)
+
+
 def test_offline_provider_does_not_follow_loopback_redirect(tmp_path) -> None:
     model = tmp_path / "model.gguf"
     model.write_bytes(b"mock model")

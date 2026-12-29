@@ -67,6 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
+          import math
           import os
           import re
           from pathlib import Path
@@ -78,7 +79,19 @@ jobs:
               raise SystemExit(2)
 
           score = float(match.group(1))
-          threshold = float(os.environ["MUTATION_THRESHOLD"])
+          threshold_text = os.environ["MUTATION_THRESHOLD"].strip()
+          try:
+              threshold = float(threshold_text)
+          except ValueError:
+              print("MUTATION_THRESHOLD must be a finite number from 0 to 100")
+              raise SystemExit(2)
+          if not math.isfinite(threshold) or not 0.0 <= threshold <= 100.0:
+              print("MUTATION_THRESHOLD must be a finite number from 0 to 100")
+              raise SystemExit(2)
+          if not math.isfinite(score) or not 0.0 <= score <= 100.0:
+              print("Mutation score must be a finite percentage from 0 to 100")
+              raise SystemExit(2)
+
           print(f"Mutation score: {score:.2f}%")
           print(f"Required threshold: {threshold:.2f}%")
           if score < threshold:

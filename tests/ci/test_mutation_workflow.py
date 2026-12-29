@@ -39,6 +39,8 @@ def test_mutation_workflow_enforces_threshold_and_artifact() -> None:
 
     assert "MUTATION_THRESHOLD" in text
     assert "Mutation score" in text
+    assert "math.isfinite(threshold)" in text
+    assert "0.0 <= threshold <= 100.0" in text
     assert "mutation-report-${{ github.run_id }}" in text
     artifact = next(step for step in job["steps"] if step.get("name") == "Upload mutation report")
     assert artifact["with"]["retention-days"] == 90

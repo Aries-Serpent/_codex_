@@ -298,15 +298,73 @@ class WorktreeManager:
             for_cleanup=for_cleanup,
         )
 
+    def _status_mutation_paths(self, worktree: Path) -> tuple[str, ...]:
+        code, output = self._run(
+            (
+                "git",
+                "-C",
+                str(worktree),
+                "status",
+                "--porcelain=v1",
+                "-z",
+                "--untracked-files=all",
+            ),
+            cwd=worktree,
+        )
+        if code != 0:
+            raise GovernanceDenied(f"could not enumerate worktree mutations: {output}")
+
+        paths: list[str] = []
+        fields = output.split("\0")
+        index = 0
+        while index < len(fields):
+            entry = fields[index]
+            index += 1
+            if not entry:
+                continue
+            status = entry[:2]
+            if len(entry) >= 4:
+                path = entry[3:]
+                if path:
+                    paths.append(path)
+            if "R" in status or "C" in status:
+                if index < len(fields) and fields[index]:
+                    old_path = fields[index]
+                    index += 1
+                    paths.append(old_path)
+        return tuple(sorted(set(paths)))
+
+    def _validate_worktree_mutations(self, worktree: Path) -> None:
+        for relative in self._status_mutation_paths(worktree):
+            self.control_plane.assert_mutation_allowed(relative, worktree=worktree)
+
     def commit_worktree(self, worktree: str | Path, task_id: str) -> str:
         worktree = self._assert_managed_worktree(worktree)
         self._assert_safe_checkout_drivers(worktree)
+        self._validate_worktree_mutations(worktree)
         code, output = self._run(
             ("git", "-C", str(worktree), "add", "-A"),
             cwd=worktree,
         )
         if code != 0:
             raise GovernanceDenied(f"could not stage worktree result: {output}")
+        code, output = self._run(
+            (
+                "git",
+                "-C",
+                str(worktree),
+                "diff",
+                "--cached",
+                "--name-only",
+                "-z",
+                "--diff-filter=ACDMRTUXB",
+            ),
+            cwd=worktree,
+        )
+        if code != 0:
+            raise GovernanceDenied(f"could not enumerate staged worktree result: {output}")
+        for relative in sorted({path for path in output.split("\0") if path}):
+            self.control_plane.assert_mutation_allowed(relative, worktree=worktree)
         code, output = self._run(
             ("git", "-C", str(worktree), "diff", "--cached", "--quiet"),
             cwd=worktree,

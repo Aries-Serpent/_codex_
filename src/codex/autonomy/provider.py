@@ -528,14 +528,28 @@ class ProfileProvider:
         self.provider = self._resolve(mock=mock)
 
     def _load_config(self) -> dict[str, Any]:
-        path = self.repo_root / ".codex" / "config.toml"
-        if not path.is_file() or tomllib is None:
+        codex_dir = self.repo_root / ".codex"
+        path = codex_dir / "config.toml"
+        for component in (codex_dir, path):
+            if component.is_symlink():
+                raise RuntimeError("symlinked .codex/config.toml components are prohibited")
+        if not codex_dir.exists():
             return {}
+        if not codex_dir.is_dir():
+            raise RuntimeError("invalid .codex/config.toml: .codex is not a directory")
+        if not path.exists():
+            return {}
+        if not path.is_file():
+            raise RuntimeError("invalid .codex/config.toml: config path is not a regular file")
+        if tomllib is None:
+            raise RuntimeError("invalid .codex/config.toml: TOML support is unavailable")
         try:
             with path.open("rb") as handle:
                 return tomllib.load(handle)
-        except (OSError, tomllib.TOMLDecodeError):
-            return {}
+        except tomllib.TOMLDecodeError as exc:
+            raise RuntimeError("invalid .codex/config.toml: malformed TOML") from exc
+        except OSError as exc:
+            raise RuntimeError("could not read .codex/config.toml") from exc
 
     def _resolve(self, *, mock: bool) -> GenerationProvider:
         config = self._load_config()

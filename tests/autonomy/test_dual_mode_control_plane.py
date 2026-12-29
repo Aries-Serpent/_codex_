@@ -46,6 +46,16 @@ def test_change_caps_and_diff_hash(tmp_path) -> None:
     with pytest.raises(GovernanceDenied):
         plane.record_patch_attempt(diff)
 
+    header_like_lines = "\n".join(f"+++ line-{index}" for index in range(1001))
+    header_like_diff = (
+        "diff --git a/huge.txt b/huge.txt\n"
+        "--- a/huge.txt\n"
+        "+++ b/huge.txt\n"
+        "@@ -0,0 +1,1001 @@\n" + header_like_lines
+    )
+    with pytest.raises(GovernanceDenied, match="1,000-changed-line"):
+        plane.validate_diff(header_like_diff)
+
     files = "\n".join(f"+++ b/file-{index}.txt" for index in range(21))
     with pytest.raises(GovernanceDenied):
         plane.validate_diff(files)
@@ -490,6 +500,97 @@ def test_healing_loop_generates_and_integrates_provider_diff(tmp_path, monkeypat
     assert observed["integrate"]["expected_ref"] == "refs/heads/main"
     assert result["integration"]["status"] == "integrated"
     assert created and not created[0].exists()
+
+
+def test_healing_loop_does_not_integrate_failed_diagnostics(tmp_path, monkeypatch) -> None:
+    from scripts.cognitive import healing_loop
+
+    worktree = tmp_path / ".codex" / "worktrees" / "failed-heal"
+    observed: dict[str, object] = {}
+
+    class FakeProvider:
+        def __init__(self, *_args, **_kwargs) -> None:
+            pass
+
+        def health_check(self) -> bool:
+            return True
+
+        def complete(self, request):
+            del request
+            return type(
+                "Response",
+                (),
+                {
+                    "content": (
+                        "diff --git a/sample.txt b/sample.txt\n"
+                        "--- a/sample.txt\n"
+                        "+++ b/sample.txt\n"
+                        "@@ -1 +1 @@\n"
+                        "-one\n"
+                        "+two\n"
+                    )
+                },
+            )()
+
+    class FakePatchEngine:
+        def __init__(self, *_args, **_kwargs) -> None:
+            pass
+
+        def apply_candidate_diff(self, candidate_worktree: Path, diff_text: str) -> None:
+            del diff_text
+            (candidate_worktree / "sample.txt").write_text("two\n", encoding="utf-8")
+
+    class FakeManager:
+        def __init__(self, *_args, **_kwargs) -> None:
+            pass
+
+        def prepare(self, *_args, **_kwargs):
+            worktree.mkdir(parents=True)
+            return worktree, "main", "a" * 40
+
+        def commit_worktree(self, *_args, **_kwargs) -> str:
+            observed["commit"] = True
+            return "b" * 40
+
+        def integrate(self, *_args, **_kwargs):
+            observed["integrate"] = True
+            return {"status": "integrated"}
+
+        def cleanup_worktree(self, candidate_worktree: Path) -> None:
+            observed["cleanup"] = True
+            if candidate_worktree.exists():
+                shutil.rmtree(candidate_worktree)
+
+    monkeypatch.setattr(healing_loop, "ProfileProvider", FakeProvider)
+    monkeypatch.setattr(healing_loop, "DeterministicPatchEngine", FakePatchEngine)
+    monkeypatch.setattr(healing_loop, "WorktreeManager", FakeManager)
+    monkeypatch.setattr(
+        healing_loop,
+        "_run_single_iteration",
+        lambda **_kwargs: {
+            "status": "needs_attention",
+            "checks": [{"status": "fail", "check": "lint"}],
+            "failed_count": 1,
+        },
+    )
+
+    result = healing_loop.run_healing_loop(
+        dry_run=False,
+        repo_root=tmp_path,
+        generate_diff=True,
+        mock=True,
+        integrate=True,
+        task_id="failed-provider-heal",
+    )
+
+    assert result["converged"] is False
+    assert result["integration"] == {
+        "status": "not_integrated",
+        "reason": "healing did not converge",
+    }
+    assert "integrate" not in observed
+    assert observed["cleanup"] is True
+    assert not worktree.exists()
 
 
 def test_active_healing_cleans_worktree_after_iteration_error(tmp_path, monkeypatch) -> None:

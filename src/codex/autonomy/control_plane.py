@@ -700,10 +700,17 @@ class GovernanceControlPlane:
             raise GovernanceDenied("candidate diff exceeds the 20-file limit")
 
         changed_lines = 0
+        in_hunk = False
         for line in diff_text.splitlines():
-            if line.startswith(("+++ ", "--- ")):
-                continue
-            if line.startswith("+") or line.startswith("-"):
+            if line.startswith("diff --git "):
+                in_hunk = False
+            elif line.startswith("@@"):
+                in_hunk = True
+            elif in_hunk and line.startswith("+") and not line.startswith("+++ "):
+                changed_lines += 1
+            elif in_hunk and line.startswith("-") and not line.startswith("--- "):
+                changed_lines += 1
+            elif in_hunk and line.startswith(("+++ ", "--- ")):
                 changed_lines += 1
         if changed_lines > self.limits.max_changed_lines:
             raise GovernanceDenied("candidate diff exceeds the 1,000-changed-line limit")

@@ -697,6 +697,34 @@ def test_candidate_patch_cannot_create_symlink(tmp_path) -> None:
     manager.cleanup_worktree(worktree)
 
 
+def test_commit_rejects_direct_secret_worktree_mutation(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    base = _init_repo(repo)
+    manager = WorktreeManager(repo)
+    worktree, _branch, _recorded_base = manager.prepare("secret-task", base_sha=base)
+    (worktree / ".env").write_text("TOKEN=fixture\n", encoding="utf-8")
+
+    with pytest.raises(GovernanceDenied, match="secret"):
+        manager.commit_worktree(worktree, "secret-task")
+
+    manager.cleanup_worktree(worktree)
+
+
+def test_commit_rejects_direct_symlink_worktree_mutation(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    base = _init_repo(repo)
+    manager = WorktreeManager(repo)
+    worktree, _branch, _recorded_base = manager.prepare("symlink-task", base_sha=base)
+    outside = tmp_path / "outside.txt"
+    outside.write_text("fixture\n", encoding="utf-8")
+    (worktree / "outside-link").symlink_to(outside)
+
+    with pytest.raises(GovernanceDenied, match="symlink"):
+        manager.commit_worktree(worktree, "symlink-task")
+
+    manager.cleanup_worktree(worktree)
+
+
 def test_failure_artifact_rejects_symlinked_reports_directory(tmp_path) -> None:
     repo = tmp_path / "repo"
     _init_repo(repo)
