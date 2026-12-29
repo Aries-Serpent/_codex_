@@ -469,6 +469,9 @@ def test_healing_loop_generates_and_integrates_provider_diff(tmp_path, monkeypat
                 "base_sha": base_sha,
                 "expected_ref": kwargs.get("expected_ref"),
             }
+            smoke_check = kwargs.get("smoke_check")
+            if callable(smoke_check):
+                observed["smoke"] = smoke_check()
             shutil.rmtree(worktree)
             return {"status": "integrated"}
 
@@ -479,6 +482,13 @@ def test_healing_loop_generates_and_integrates_provider_diff(tmp_path, monkeypat
     monkeypatch.setattr(healing_loop, "ProfileProvider", FakeProvider)
     monkeypatch.setattr(healing_loop, "DeterministicPatchEngine", FakePatchEngine)
     monkeypatch.setattr(healing_loop, "WorktreeManager", FakeManager)
+
+    def observe_run_cmd(command, **kwargs):
+        observed["smoke_command"] = command
+        observed["smoke_cwd"] = kwargs.get("cwd")
+        return 0, ""
+
+    monkeypatch.setattr(healing_loop, "run_cmd", observe_run_cmd)
     monkeypatch.setattr(
         healing_loop,
         "_run_single_iteration",
@@ -498,6 +508,8 @@ def test_healing_loop_generates_and_integrates_provider_diff(tmp_path, monkeypat
     assert observed["commit"] is True
     assert observed["integrate"]["commit_sha"] == "b" * 40
     assert observed["integrate"]["expected_ref"] == "refs/heads/main"
+    assert observed["smoke"] is True
+    assert observed["smoke_cwd"] == created[0]
     assert result["integration"]["status"] == "integrated"
     assert created and not created[0].exists()
 

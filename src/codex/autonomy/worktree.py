@@ -71,6 +71,8 @@ class WorktreeManager:
                 )
                 command = (*command[:4], str(validated_target))
         argv = self.control_plane.validate_subprocess(command, for_cleanup=for_cleanup)
+        if not for_cleanup:
+            self.control_plane.authorize_executor_call()
         if expected_ref is not None:
             expected_ref = validate_git_revision(expected_ref)
             if not expected_ref.startswith("refs/heads/"):
@@ -92,7 +94,11 @@ class WorktreeManager:
                 )
                 raise GovernanceDenied("rollback branch precheck timed out") from exc
             if ref_result.returncode != 0 or ref_result.stdout.rstrip("\r\n") != expected_ref:
+                self.control_plane.record_tool_failure(
+                    kind="executor", reason="active branch precheck mismatch"
+                )
                 raise GovernanceDenied("active branch changed before rollback")
+            self.control_plane.record_executor_success()
         if expected_head is not None:
             if command[:2] not in {
                 ("git", "read-tree"),
@@ -118,13 +124,12 @@ class WorktreeManager:
                 )
                 raise GovernanceDenied("rollback HEAD precheck timed out") from exc
             if head_result.returncode != 0 or head_result.stdout.rstrip("\r\n") != expected_head:
-                if head_result.returncode != 0:
-                    self.control_plane.record_tool_failure(
-                        kind="executor", reason=head_result.stderr
-                    )
+                self.control_plane.record_tool_failure(
+                    kind="executor",
+                    reason=head_result.stderr or "active HEAD precheck mismatch",
+                )
                 raise GovernanceDenied("active HEAD changed before rollback reset")
-        if not for_cleanup:
-            self.control_plane.authorize_executor_call()
+            self.control_plane.record_executor_success()
         execution_cwd = self.repo_root if for_cleanup else (cwd or self.repo_root)
         try:
             result = subprocess.run(
@@ -584,6 +589,28 @@ class WorktreeManager:
                         except GovernanceDenied as exc:
                             rollback_performed = False
                             cleanup_error = f"atomic rollback ref guard refused: {exc}"
+                            try:
+                                restore_code, restore_output = self._run(
+                                    (
+                                        "git",
+                                        "read-tree",
+                                        "-m",
+                                        "-u",
+                                        base_sha,
+                                        active_sha,
+                                    )
+                                )
+                            except GovernanceDenied as restore_exc:
+                                cleanup_error = (
+                                    f"{cleanup_error}; active checkout recovery refused: "
+                                    f"{restore_exc}"
+                                )
+                            else:
+                                if restore_code != 0:
+                                    cleanup_error = (
+                                        f"{cleanup_error}; active checkout recovery failed: "
+                                        f"{restore_output}"
+                                    )
                             post_ref_code, post_ref_output = self._run(
                                 ("git", "symbolic-ref", "-q", "HEAD")
                             )
@@ -610,6 +637,21 @@ class WorktreeManager:
                             if ref_code != 0:
                                 rollback_performed = False
                                 cleanup_error = f"atomic rollback ref guard failed: {ref_output}"
+                                restore_code, restore_output = self._run(
+                                    (
+                                        "git",
+                                        "read-tree",
+                                        "-m",
+                                        "-u",
+                                        base_sha,
+                                        active_sha,
+                                    )
+                                )
+                                if restore_code != 0:
+                                    cleanup_error = (
+                                        f"{cleanup_error}; active checkout recovery failed: "
+                                        f"{restore_output}"
+                                    )
                             else:
                                 ref_moved = True
                                 post_ref_code, post_ref_output = self._run(

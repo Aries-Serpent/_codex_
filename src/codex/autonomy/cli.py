@@ -421,6 +421,7 @@ def heal_command(argv: Sequence[str]) -> int:
             worktree=worktree,
             commit_sha=commit_sha if args.integrate else None,
             control_plane=control_plane,
+            worktree_manager=manager,
             expected_ref=f"refs/heads/{prepared_branch}",
         ) as runner:
             results = runner.run()

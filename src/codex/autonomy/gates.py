@@ -74,6 +74,7 @@ class GateRunner:
         commit_sha: str | None = None,
         db_path: str | Path | None = None,
         control_plane: GovernanceControlPlane | None = None,
+        worktree_manager: "WorktreeManager | None" = None,
         expected_ref: str | None = None,
     ) -> None:
         self.repo_root = Path(repo_root).resolve()
@@ -88,6 +89,7 @@ class GateRunner:
             profile=profile,
             task_id=self.task_id,
         )
+        self.worktree_manager = worktree_manager
         self.worktree = (
             self.control_plane.validate_managed_worktree(worktree) if worktree is not None else None
         )
@@ -764,10 +766,10 @@ class GateRunner:
             if self.base_sha is None:
                 output = "G5 integration commit requires an exact base revision"
                 return self._record_gate("G5", False, 30, output, output, started)
-            manager = WorktreeManager(
-                self.repo_root,
-                control_plane=self.control_plane,
-            )
+            if self.worktree_manager is None:
+                output = "G5 integration requires the prepared worktree manager binding"
+                return self._record_gate("G5", False, 30, output, output, started)
+            manager = self.worktree_manager
             integration = manager.integrate(
                 self.task_id,
                 self.worktree,

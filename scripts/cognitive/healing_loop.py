@@ -366,7 +366,7 @@ def run_healing_loop(
                         recorded_base,
                         smoke_check=lambda: run_cmd(
                             ["python", "-m", "compileall", "-q", "src"],
-                            cwd=repo_root,
+                            cwd=worktree,
                             control_plane=control_plane,
                         )[0]
                         == 0,
@@ -404,7 +404,7 @@ def run_healing_loop(
                                 recorded_base,
                                 smoke_check=lambda: run_cmd(
                                     ["python", "-m", "compileall", "-q", "src"],
-                                    cwd=repo_root,
+                                    cwd=worktree,
                                     control_plane=control_plane,
                                 )[0]
                                 == 0,

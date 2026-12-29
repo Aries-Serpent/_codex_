@@ -188,6 +188,58 @@ def test_gate_binds_reviewed_head_to_worktree_integration_commit(tmp_path) -> No
     manager.cleanup_worktree(worktree)
 
 
+def test_gate_g5_uses_original_prepared_worktree_manager(tmp_path, monkeypatch) -> None:
+    import codex.autonomy.gates as gates_module
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    _git(repo, "config", "user.email", "tests@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    (repo / ".gitignore").write_text(".codex/\n", encoding="utf-8")
+    (repo / "sample.txt").write_text("one\n", encoding="utf-8")
+    _git(repo, "add", ".gitignore", "sample.txt")
+    _git(repo, "commit", "-m", "initial")
+    base = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    manager = WorktreeManager(repo)
+    worktree, branch, _recorded_base = manager.prepare("prepared-binding", base_sha=base)
+    (worktree / "sample.txt").write_text("two\n", encoding="utf-8")
+    commit_sha = manager.commit_worktree(worktree, "prepared-binding")
+
+    def reject_fresh_manager(*_args, **_kwargs):
+        raise AssertionError("GateRunner must use the prepared worktree manager")
+
+    monkeypatch.setattr(gates_module, "WorktreeManager", reject_fresh_manager)
+
+    with GateRunner(
+        repo,
+        task_id="missing-manager-binding",
+        base_sha=base,
+        head_sha=commit_sha,
+        worktree=worktree,
+        commit_sha=commit_sha,
+        expected_ref=f"refs/heads/{branch}",
+    ) as missing_manager:
+        missing_result = missing_manager.g5_integration(smoke_check=lambda: True)
+
+    assert not missing_result.passed
+
+    with GateRunner(
+        repo,
+        task_id="prepared-binding",
+        base_sha=base,
+        head_sha=commit_sha,
+        worktree=worktree,
+        commit_sha=commit_sha,
+        worktree_manager=manager,
+        expected_ref=f"refs/heads/{branch}",
+    ) as runner:
+        result = runner.g5_integration(smoke_check=lambda: True)
+
+    assert result.passed
+    assert _git(repo, "rev-parse", "HEAD").stdout.strip() == commit_sha
+
+
 def test_gate_zero_counts_staged_lines_when_base_is_supplied(tmp_path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()

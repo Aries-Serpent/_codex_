@@ -814,6 +814,70 @@ def test_cleanup_bypass_rejects_non_cleanup_git_commands(tmp_path) -> None:
     assert _git(repo, "rev-parse", "HEAD").stdout.strip() == base
 
 
+def test_precheck_does_not_bypass_open_executor_circuit(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    base = _init_repo(repo)
+    plane = GovernanceControlPlane(repo)
+    manager = WorktreeManager(repo, control_plane=plane)
+    worktree, branch, _recorded_base = manager.prepare("precheck-circuit", base_sha=base)
+    for _ in range(plane.executor_circuit.failure_threshold):
+        plane.executor_circuit.record_failure()
+
+    def forbidden_subprocess(*_args, **_kwargs):
+        raise AssertionError("Git precheck subprocess bypassed the executor circuit")
+
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr("codex.autonomy.worktree.subprocess.run", forbidden_subprocess)
+    try:
+        with pytest.raises(GovernanceDenied, match="open"):
+            manager._run(
+                ("git", "symbolic-ref", "-q", "HEAD"),
+                cwd=repo,
+                expected_ref=f"refs/heads/{branch}",
+            )
+    finally:
+        monkeypatch.undo()
+        manager.cleanup_worktree(worktree)
+
+
+def test_rollback_update_ref_failure_restores_active_checkout(tmp_path, monkeypatch) -> None:
+    repo = tmp_path / "repo"
+    base = _init_repo(repo)
+    manager = WorktreeManager(repo)
+    worktree, _branch, recorded_base = manager.prepare("update-ref-failure", base_sha=base)
+    (worktree / "sample.txt").write_text("two\n", encoding="utf-8")
+    commit_sha = manager.commit_worktree(worktree, "update-ref-failure")
+    original_run = manager._run
+    injected = False
+
+    def fail_rollback_update_ref(command, *args, **kwargs):
+        nonlocal injected
+        if (
+            not injected
+            and command[:2] == ("git", "update-ref")
+            and "codex autonomy rollback" in command
+        ):
+            injected = True
+            return 1, "forced update-ref failure"
+        return original_run(command, *args, **kwargs)
+
+    monkeypatch.setattr(manager, "_run", fail_rollback_update_ref)
+
+    with pytest.raises(GovernanceDenied, match="forced update-ref failure"):
+        manager.integrate(
+            "update-ref-failure",
+            worktree,
+            commit_sha,
+            recorded_base,
+            smoke_check=lambda: False,
+        )
+
+    assert injected
+    assert _git(repo, "rev-parse", "HEAD").stdout.strip() == commit_sha
+    assert (repo / "sample.txt").read_text(encoding="utf-8") == "two\n"
+    assert not worktree.exists()
+
+
 def test_cleanup_removes_managed_worktree_after_circuit_opens(tmp_path) -> None:
     repo = tmp_path / "repo"
     base = _init_repo(repo)
