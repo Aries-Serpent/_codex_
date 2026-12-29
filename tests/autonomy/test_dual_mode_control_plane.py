@@ -322,6 +322,33 @@ def test_python_module_import_path_is_bound_to_worktree(tmp_path) -> None:
     assert environment["PYTHONPATH"] == str(worktree / "src")
 
 
+def test_python_module_arguments_cannot_escape_worktree(tmp_path) -> None:
+    worktree = tmp_path / ".codex" / "worktrees" / "gate-task"
+    worktree.mkdir(parents=True)
+    plane = GovernanceControlPlane(tmp_path)
+
+    with pytest.raises(GovernanceDenied, match="escapes"):
+        plane.validate_subprocess(
+            ("python", "-m", "pytest", "-q", "/tmp/outside.py"),
+            import_root=worktree,
+        )
+
+
+def test_python_direct_script_resolves_inside_worktree(tmp_path) -> None:
+    worktree = tmp_path / ".codex" / "worktrees" / "gate-task"
+    script = worktree / "scripts" / "ci" / "bounded.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("print('ok')\n", encoding="utf-8")
+    plane = GovernanceControlPlane(tmp_path)
+
+    command = plane.validate_subprocess(
+        ("python", "scripts/ci/bounded.py", "--fixture"),
+        import_root=worktree,
+    )
+
+    assert command[2] == str(script)
+
+
 def test_bash_environment_cannot_inject_startup_script(tmp_path, monkeypatch) -> None:
     scripts = tmp_path / "scripts"
     scripts.mkdir()
@@ -403,10 +430,9 @@ def test_active_healing_uses_main_repo_script_for_managed_worktree(tmp_path, mon
 
     main_repo = tmp_path / "main"
     worktree = tmp_path / "worktree"
-    script = main_repo / "scripts" / "ci" / "auto_fix_common_issues.py"
+    script = worktree / "scripts" / "ci" / "auto_fix_common_issues.py"
     script.parent.mkdir(parents=True)
     script.write_text("print('ok')\n", encoding="utf-8")
-    worktree.mkdir()
     plane = GovernanceControlPlane(main_repo)
     observed: dict[str, object] = {}
 

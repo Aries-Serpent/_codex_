@@ -234,9 +234,17 @@ def test_profile_rejects_malformed_profile_table_fail_closed(tmp_path) -> None:
     codex_dir.mkdir()
     (codex_dir / "config.toml").write_text("profiles = []\n", encoding="utf-8")
 
-    profile = ProfileProvider(profile="codespace", repo_root=tmp_path, mock=False)
-    with pytest.raises(RuntimeError, match="endpoint"):
-        profile.complete(GenerationRequest(prompt="hello", max_tokens=100))
+    with pytest.raises(RuntimeError, match="profiles"):
+        ProfileProvider(profile="codespace", repo_root=tmp_path, mock=False)
+
+
+def test_profile_rejects_non_table_named_profile(tmp_path) -> None:
+    codex_dir = tmp_path / ".codex"
+    codex_dir.mkdir()
+    (codex_dir / "config.toml").write_text("[profiles]\ncodespace = []\n", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="profiles.codespace"):
+        ProfileProvider(profile="codespace", repo_root=tmp_path, mock=False)
 
 
 def test_profile_rejects_symlinked_config_component(tmp_path) -> None:
@@ -269,6 +277,26 @@ def test_profile_rejects_malformed_toml_config(tmp_path) -> None:
 
     with pytest.raises(RuntimeError, match="malformed TOML"):
         ProfileProvider(profile="codespace", repo_root=tmp_path, mock=False)
+
+
+def test_offline_provider_rejects_resolved_external_localhost(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        "codex.autonomy.provider.socket.getaddrinfo",
+        lambda *_args, **_kwargs: [(2, 1, 6, "", ("93.184.216.34", 80))],
+    )
+
+    with pytest.raises(RuntimeError, match="loopback"):
+        LlamaCppGenerationProvider("http://localhost:8080/v1")
+
+
+def test_loopback_endpoint_helper_rejects_external_resolution(monkeypatch) -> None:
+    from codex.autonomy.provider import _is_loopback_http_endpoint
+
+    monkeypatch.setattr(
+        "codex.autonomy.provider.socket.getaddrinfo",
+        lambda *_args, **_kwargs: [(2, 1, 6, "", ("93.184.216.34", 80))],
+    )
+    assert not _is_loopback_http_endpoint("http://localhost:8080/v1")
 
 
 def test_offline_provider_does_not_follow_loopback_redirect(tmp_path) -> None:

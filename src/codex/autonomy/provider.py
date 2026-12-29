@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import http.client
+import ipaddress
 import json
 import os
 import socket
@@ -21,6 +22,34 @@ except ModuleNotFoundError:  # pragma: no cover - Python 3.12 is required
 
 
 MAX_MODEL_RESPONSE_BYTES = 4 * 1024 * 1024
+
+
+def _is_loopback_http_endpoint(endpoint: str) -> bool:
+    try:
+        parsed = urllib.parse.urlparse(endpoint)
+        if parsed.scheme not in {"http", "https"}:
+            return False
+        host = (parsed.hostname or "").lower().strip("[]")
+        if not host or parsed.username or parsed.password:
+            return False
+        try:
+            literal = ipaddress.ip_address(host)
+        except ValueError:
+            literal = None
+        if literal is not None:
+            return literal.is_loopback
+        port = parsed.port if parsed.port is not None else (443 if parsed.scheme == "https" else 80)
+        addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        resolved: set[str] = set()
+        for entry in addresses:
+            address = entry[4][0]
+            if isinstance(address, str):
+                resolved.add(address.split("%", 1)[0])
+        if not resolved:
+            return False
+        return all(ipaddress.ip_address(address).is_loopback for address in resolved)
+    except (OSError, socket.gaierror, ValueError):
+        return False
 
 
 def _read_bounded_response(response: Any, *, limit: int = MAX_MODEL_RESPONSE_BYTES) -> bytes:
@@ -387,11 +416,8 @@ class LlamaCppGenerationProvider(GenerationProvider):
         parsed = urllib.parse.urlparse(self.endpoint)
         if parsed.scheme not in {"http", "https"}:
             raise RuntimeError("offline llama.cpp endpoint must use HTTP(S)")
-        host = (parsed.hostname or "").lower().strip("[]")
-        if host not in {"127.0.0.1", "localhost", "::1"}:
+        if not _is_loopback_http_endpoint(self.endpoint):
             raise RuntimeError("offline llama.cpp endpoint must be loopback-only")
-        if parsed.username or parsed.password:
-            raise RuntimeError("offline llama.cpp endpoint must not contain credentials")
 
     @property
     def provider_name(self) -> str:
@@ -500,10 +526,14 @@ class LlamaCppGenerationProvider(GenerationProvider):
 
 
 def _profile_config(config: Mapping[str, Any], name: str) -> dict[str, Any]:
+    if "profiles" not in config:
+        return {}
     profiles = config.get("profiles")
     if not isinstance(profiles, dict):
-        return {}
+        raise RuntimeError("invalid .codex/config.toml: profiles must be a table")
     profile = profiles.get(name)
+    if profile is not None and not isinstance(profile, dict):
+        raise RuntimeError(f"invalid .codex/config.toml: profiles.{name} must be a table")
     return profile if isinstance(profile, dict) else {}
 
 

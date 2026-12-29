@@ -188,6 +188,7 @@ def test_init_rejects_symlinked_runtime_directory(tmp_path, monkeypatch) -> None
 
 
 def test_init_command_creates_unified_database(tmp_path, monkeypatch) -> None:
+    subprocess.run(["git", "init", "-b", "main"], cwd=tmp_path, check=False)
     monkeypatch.chdir(tmp_path)
     assert init_command(["--profile", "offline-workstation", "--json"]) == 0
     config_text = (tmp_path / ".codex" / "config.toml").read_text(encoding="utf-8")

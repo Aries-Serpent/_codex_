@@ -22,7 +22,7 @@ from .control_plane import (
     GovernanceDenied,
     scrub_subprocess_environment,
 )
-from .provider import TOKEN_BUDGETS
+from .provider import TOKEN_BUDGETS, _is_loopback_http_endpoint
 
 
 @dataclass(frozen=True, slots=True)
@@ -627,19 +627,7 @@ def doctor_strict_offline(
         and Path(unix_socket).expanduser().is_absolute()
         and Path(unix_socket).expanduser().is_socket()
     )
-    endpoint_ok = False
-    if endpoint:
-        try:
-            parsed = urllib.parse.urlparse(endpoint)
-            endpoint_host = (parsed.hostname or "").strip("[]").lower()
-            endpoint_ok = (
-                parsed.scheme in {"http", "https"}
-                and endpoint_host in {"127.0.0.1", "localhost", "::1"}
-                and parsed.username is None
-                and parsed.password is None
-            )
-        except ValueError:
-            endpoint_ok = False
+    endpoint_ok = _is_loopback_http_endpoint(endpoint) if endpoint else False
     endpoint_ok = unix_socket_ok or endpoint_ok
     checks.append(
         CheckResult(

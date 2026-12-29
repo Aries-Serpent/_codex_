@@ -426,7 +426,7 @@ def tests_offline(session: nox.Session) -> None:
     extra_args = list(session.posargs)
     has_cov_target = any(arg == "--cov" or arg.startswith("--cov=") for arg in extra_args)
     if has_cov_target and not any(arg.startswith("--cov-fail-under") for arg in extra_args):
-        extra_args.append("--cov-fail-under=0")
+        extra_args.append("--cov-fail-under=34")
     targets = OFFLINE_TEST_TARGETS
     cmd = [
         "pytest",

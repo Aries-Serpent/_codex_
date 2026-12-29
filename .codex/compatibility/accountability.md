@@ -371,3 +371,23 @@ Generated from `.codex/sessions/` immutable events.
 - Timestamp: `2026-12-29T11:44:19Z`
 - Outcome: `completed`
 - Summary: Accountability closeout evidence for PR #6007 at SHA 7eeaede54a91bfced3a7db8d2676713044983620. Run: N/A.
+
+## closeout — evt-4307c1740730b8efca0b270a
+- Repository: `Aries-Serpent/_codex_`
+- PR: #6007
+- Branch: `0D_base_`
+- Base SHA: `unknown`
+- Head SHA: `c74a9931c86fd6c5441db1d0503b2ef579f0d4dc`
+- Timestamp: `2026-12-29T12:03:17Z`
+- Outcome: `completed`
+- Summary: Accountability closeout evidence for PR #6007 at SHA c74a9931c86fd6c5441db1d0503b2ef579f0d4dc. Run: N/A.
+
+## closeout — evt-680a39c2316c1a04ab088679
+- Repository: `Aries-Serpent/_codex_`
+- PR: #6007
+- Branch: `0D_base_`
+- Base SHA: `unknown`
+- Head SHA: `c74a9931c86fd6c5441db1d0503b2ef579f0d4dc`
+- Timestamp: `2026-12-29T12:03:17Z`
+- Outcome: `autonomous`
+- Summary: PDA closeout evidence for 2026-12-29, PR #6007, SHA c74a9931c86fd6c5441db1d0503b2ef579f0d4dc. Run: N/A.

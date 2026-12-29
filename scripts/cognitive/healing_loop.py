@@ -145,8 +145,7 @@ def check_auto_fix(
 ) -> dict:
     """Run the common-issues check in check-only mode."""
 
-    script_root = control_plane.repo_root if control_plane is not None else repo_root
-    script = script_root / "scripts" / "ci" / "auto_fix_common_issues.py"
+    script = repo_root / "scripts" / "ci" / "auto_fix_common_issues.py"
     if not script.exists():
         return {
             "check": "auto_fix",

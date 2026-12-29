@@ -48,6 +48,28 @@ RED = "\033[91m"
 YELLOW = "\033[93m"
 RESET = "\033[0m"
 
+_EXPLICIT_COV_FAIL_UNDER = re.compile(
+    r"--cov-fail-under\s*=\s*[\"']?([0-9]+(?:\.[0-9]+)?)[\"']?",
+)
+_EXPLICIT_FAIL_UNDER = re.compile(
+    r"\bfail_under\s*=\s*[\"']?([0-9]+(?:\.[0-9]+)?)[\"']?",
+)
+_EXPLICIT_NAMED_FLOOR = re.compile(
+    r"\b(?:DEFAULT_COVERAGE_FLOOR|DEFAULT_FAIL_UNDER)\s*=[^\n]*?[\"']([0-9]+(?:\.[0-9]+)?)[\"']",
+)
+
+
+def _explicit_coverage_values(content: str) -> list[float]:
+    content = "\n".join(line.split("#", 1)[0] for line in content.splitlines())
+    values: list[float] = []
+    for pattern in (
+        _EXPLICIT_COV_FAIL_UNDER,
+        _EXPLICIT_FAIL_UNDER,
+        _EXPLICIT_NAMED_FLOOR,
+    ):
+        values.extend(float(match) for match in pattern.findall(content))
+    return values
+
 
 def _colour(message: str, colour: str) -> str:
     """Wrap ``message`` in ANSI colour codes when stdout is a TTY."""
@@ -106,15 +128,15 @@ def check_governed_file(filepath: Path) -> tuple[bool, str]:
         return False, content
     if re.search(STALE_COVERAGE_PATTERN, content):
         return False, "stale 3.5 coverage override"
-    if filepath == Path("configs/development/noxfile.py"):
-        if re.search(r'DEFAULT_COVERAGE_FLOOR\s*=.*["\']3\.5["\']', content):
-            return False, "noxfile default remains 3.5"
-        if re.search(r'DEFAULT_COVERAGE_FLOOR\s*=.*["\']34["\']', content):
-            return True, "noxfile default=34"
+    explicit_values = _explicit_coverage_values(content)
+    if any(value != 34.0 for value in explicit_values):
+        return False, "coverage override is not the canonical 34% floor"
     if filepath == Path("pyproject.toml"):
-        match = re.search(CANONICAL_COVERAGE_PATTERN, content)
-        return bool(match), "canonical fail_under=34" if match else "<missing canonical floor>"
-    if "--cov-fail-under=34" in content or "fail_under = 34" in content:
+        return (
+            bool(re.search(CANONICAL_COVERAGE_PATTERN, content)),
+            "canonical fail_under=34" if explicit_values else "<missing canonical floor>",
+        )
+    if explicit_values:
         return True, "explicit canonical coverage floor"
     return True, "no explicit override; canonical pyproject floor applies"
 

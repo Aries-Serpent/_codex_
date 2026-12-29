@@ -51,6 +51,32 @@ def test_coverage_gate_validator_uses_canonical_floor(capsys) -> None:
     assert "Failed: 0" in capsys.readouterr().out
 
 
+def test_explicit_coverage_override_must_be_canonical(tmp_path) -> None:
+    from scripts.validate_coverage_gates import check_governed_file
+
+    lowered = tmp_path / "workflow.yml"
+    lowered.write_text("--cov-fail-under=20\n", encoding="utf-8")
+    found, detail = check_governed_file(lowered)
+    assert not found
+    assert "canonical 34%" in detail
+
+    disabled = tmp_path / "pytest.ini"
+    disabled.write_text("fail_under = 0\n", encoding="utf-8")
+    found, detail = check_governed_file(disabled)
+    assert not found
+    assert "canonical 34%" in detail
+
+
+def test_nox_explicit_default_must_be_canonical(tmp_path) -> None:
+    from scripts.validate_coverage_gates import check_governed_file
+
+    noxfile = tmp_path / "noxfile.py"
+    noxfile.write_text('DEFAULT_COVERAGE_FLOOR = float(os.getenv("CODEX_COV_FLOOR", "20"))\n')
+    found, detail = check_governed_file(noxfile)
+    assert not found
+    assert "canonical 34%" in detail
+
+
 def test_monitor_runtime_directory_is_gitignored() -> None:
     gitignore = Path(".gitignore").read_text(encoding="utf-8")
     assert ".codex/monitor/" in gitignore

@@ -611,18 +611,44 @@ class GovernanceControlPlane:
                     "ruff",
                 }:
                     raise GovernanceDenied("Python module is not allowlisted")
+                module_root = (
+                    normalized_absolute_path(import_root, base=self.repo_root)
+                    if import_root is not None
+                    else self.repo_root
+                )
+                for argument in argv[4:]:
+                    if argument.startswith("-"):
+                        continue
+                    if argv[3] == "ruff" and argument in {"check", "format"}:
+                        continue
+                    candidate_text = argument.split("::", 1)[0]
+                    candidate = normalized_absolute_path(candidate_text, base=module_root)
+                    if candidate != module_root and module_root not in candidate.parents:
+                        raise GovernanceDenied(
+                            "Python module argument escapes the repository worktree"
+                        )
+                    for path in (candidate, *candidate.parents):
+                        if path == module_root:
+                            break
+                        if path.is_symlink():
+                            raise GovernanceDenied("Python module argument contains a symlink")
             else:
                 script = Path(argv[2])
-                resolved = normalized_absolute_path(script, base=self.repo_root)
+                script_root = (
+                    normalized_absolute_path(import_root, base=self.repo_root)
+                    if import_root is not None
+                    else self.repo_root
+                )
+                resolved = normalized_absolute_path(script, base=script_root)
                 for path in (resolved, *resolved.parents):
-                    if path == self.repo_root:
+                    if path == script_root:
                         break
                     if path.is_symlink():
                         raise GovernanceDenied("Python script must not contain symlinks")
                 allowed_scripts = (
-                    self.repo_root / "scripts" / "archive",
-                    self.repo_root / "scripts" / "ci",
-                    self.repo_root / "scripts" / "cognitive",
+                    script_root / "scripts" / "archive",
+                    script_root / "scripts" / "ci",
+                    script_root / "scripts" / "cognitive",
                 )
                 if (
                     not any(

@@ -212,6 +212,22 @@ def test_changed_paths_preserve_embedded_newlines(tmp_path) -> None:
         db.close()
 
 
+def test_reindex_git_failure_fails_closed(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    _git(repo, "config", "user.email", "tests@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    (repo / "sample.py").write_text("def sample():\n    return True\n", encoding="utf-8")
+    _git(repo, "add", "sample.py")
+    _git(repo, "commit", "-m", "initial")
+
+    db = UnifiedStateDB(repo, repo / ".codex" / "failure.sqlite")
+    with pytest.raises(RuntimeError, match="state Git enumeration failed"):
+        db.reindex(base="HEAD", head="missing-revision")
+    db.close()
+
+
 def test_full_reindex_prunes_deleted_files_and_supports_leases(tmp_path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()

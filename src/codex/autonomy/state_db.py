@@ -262,7 +262,9 @@ class UnifiedStateDB:
             raise RuntimeError("state Git enumeration timed out") from exc
         if result.returncode != 0:
             self.control_plane.record_tool_failure(kind="executor", reason=result.stderr)
-            return []
+            raise RuntimeError(
+                f"state Git enumeration failed: {result.stderr.strip() or 'git command failed'}"
+            )
         self.control_plane.record_executor_success()
         return sorted(
             {
