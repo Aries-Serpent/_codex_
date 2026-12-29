@@ -101,9 +101,12 @@ def test_unix_loopback_connection_closes_on_oversized_response(tmp_path, monkeyp
         "codex.autonomy.provider.UnixSocketHTTPConnection",
         lambda _socket: FakeUnixConnection(),
     )
+    runtime_dir = tmp_path / ".codex" / "runtime"
+    runtime_dir.mkdir(parents=True)
     provider = LlamaCppGenerationProvider(
         "http://127.0.0.1:8080/v1",
-        unix_socket=str(tmp_path / "llama.sock"),
+        unix_socket=str(runtime_dir / "llama.sock"),
+        socket_root=tmp_path,
         model_path=model,
         model_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
     )
@@ -287,6 +290,37 @@ def test_offline_provider_rejects_resolved_external_localhost(tmp_path, monkeypa
 
     with pytest.raises(RuntimeError, match="loopback"):
         LlamaCppGenerationProvider("http://localhost:8080/v1")
+
+
+def test_loopback_resolution_change_is_rejected(monkeypatch) -> None:
+    loopback = [(2, 1, 6, "", ("127.0.0.1", 8080))]
+    monkeypatch.setattr(
+        "codex.autonomy.provider.socket.getaddrinfo", lambda *_args, **_kwargs: loopback
+    )
+    provider = LlamaCppGenerationProvider("http://localhost:8080/v1")
+
+    external = [(2, 1, 6, "", ("93.184.216.34", 8080))]
+    monkeypatch.setattr(
+        "codex.autonomy.provider.socket.getaddrinfo", lambda *_args, **_kwargs: external
+    )
+    with pytest.raises(RuntimeError, match="resolution changed"):
+        provider._ensure_loopback_resolution()
+
+
+def test_unix_socket_outside_runtime_is_rejected(tmp_path) -> None:
+    from codex.autonomy.provider import _validate_unix_socket_path
+
+    outside = tmp_path / "docker.sock"
+    with pytest.raises(RuntimeError, match="approved runtime directory"):
+        _validate_unix_socket_path(outside, tmp_path)
+
+
+def test_unix_socket_inside_runtime_is_allowed(tmp_path) -> None:
+    from codex.autonomy.provider import _validate_unix_socket_path
+
+    runtime = tmp_path / ".codex" / "runtime" / "llama.sock"
+    runtime.parent.mkdir(parents=True)
+    assert _validate_unix_socket_path(runtime, tmp_path) == runtime
 
 
 def test_loopback_endpoint_helper_rejects_external_resolution(monkeypatch) -> None:

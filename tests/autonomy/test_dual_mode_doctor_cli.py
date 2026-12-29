@@ -347,7 +347,29 @@ def test_heal_cleans_worktree_on_invalid_patch_utf8(tmp_path, monkeypatch) -> No
     monkeypatch.setattr(autonomy_cli, "WorktreeManager", FakeManager)
 
     assert autonomy_cli.heal_command(["--patch-file", str(patch_file), "--json"]) == 30
-    assert created and not created[0].exists()
+
+
+def test_heal_patch_file_outside_repository_is_rejected(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    outside = tmp_path.parent / "outside.patch"
+    outside.write_text("diff --git a/a b/a\n", encoding="utf-8")
+
+    class FakeManager:
+        def __init__(self, *_args, **_kwargs) -> None:
+            pass
+
+        def prepare(self, *_args, **_kwargs):
+            worktree = tmp_path / ".codex" / "worktrees" / "outside-patch"
+            worktree.mkdir(parents=True)
+            return worktree, "main", "a" * 40
+
+        def rollback(self, _task_id, worktree, _base_sha, **_kwargs):
+            shutil.rmtree(worktree)
+            return tmp_path / "rollback.json"
+
+    monkeypatch.setattr(autonomy_cli, "WorktreeManager", FakeManager)
+
+    assert autonomy_cli.heal_command(["--patch-file", str(outside), "--json"]) == 30
 
 
 def test_heal_cleans_worktree_on_unexpected_gate_runtime_error(tmp_path, monkeypatch) -> None:

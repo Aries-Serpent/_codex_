@@ -22,7 +22,7 @@ from .control_plane import (
     GovernanceDenied,
     scrub_subprocess_environment,
 )
-from .provider import TOKEN_BUDGETS, _is_loopback_http_endpoint
+from .provider import TOKEN_BUDGETS, _is_loopback_http_endpoint, _validate_unix_socket_path
 
 
 @dataclass(frozen=True, slots=True)
@@ -622,11 +622,13 @@ def doctor_strict_offline(
 
     unix_socket = str(profile.get("unix_socket", "") or "").strip()
     endpoint = str(profile.get("llm_endpoint", "") or "").strip()
-    unix_socket_ok = (
-        bool(unix_socket)
-        and Path(unix_socket).expanduser().is_absolute()
-        and Path(unix_socket).expanduser().is_socket()
-    )
+    unix_socket_ok = False
+    if unix_socket:
+        try:
+            validated_socket = _validate_unix_socket_path(unix_socket, repo_root)
+            unix_socket_ok = validated_socket.is_socket()
+        except RuntimeError:
+            unix_socket_ok = False
     endpoint_ok = _is_loopback_http_endpoint(endpoint) if endpoint else False
     endpoint_ok = unix_socket_ok or endpoint_ok
     checks.append(

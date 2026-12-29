@@ -24,20 +24,20 @@ except ModuleNotFoundError:  # pragma: no cover - Python 3.12 is required
 MAX_MODEL_RESPONSE_BYTES = 4 * 1024 * 1024
 
 
-def _is_loopback_http_endpoint(endpoint: str) -> bool:
+def _resolve_loopback_http_addresses(endpoint: str) -> frozenset[str] | None:
     try:
         parsed = urllib.parse.urlparse(endpoint)
         if parsed.scheme not in {"http", "https"}:
-            return False
+            return None
         host = (parsed.hostname or "").lower().strip("[]")
         if not host or parsed.username or parsed.password:
-            return False
+            return None
         try:
             literal = ipaddress.ip_address(host)
         except ValueError:
             literal = None
         if literal is not None:
-            return literal.is_loopback
+            return frozenset({host}) if literal.is_loopback else None
         port = parsed.port if parsed.port is not None else (443 if parsed.scheme == "https" else 80)
         addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         resolved: set[str] = set()
@@ -46,10 +46,41 @@ def _is_loopback_http_endpoint(endpoint: str) -> bool:
             if isinstance(address, str):
                 resolved.add(address.split("%", 1)[0])
         if not resolved:
-            return False
-        return all(ipaddress.ip_address(address).is_loopback for address in resolved)
+            return None
+        loopback = {address for address in resolved if ipaddress.ip_address(address).is_loopback}
+        return frozenset(loopback) if loopback and len(loopback) == len(resolved) else None
     except (OSError, socket.gaierror, ValueError):
-        return False
+        return None
+
+
+def _is_loopback_http_endpoint(endpoint: str) -> bool:
+    return _resolve_loopback_http_addresses(endpoint) is not None
+
+
+def _validate_unix_socket_path(
+    unix_socket: str | Path, runtime_root: str | Path | None = None
+) -> Path:
+    candidate = Path(unix_socket).expanduser()
+    if not candidate.is_absolute():
+        raise RuntimeError("offline llama.cpp Unix socket must be absolute")
+    candidate = candidate.resolve(strict=False)
+    for path in (candidate, *candidate.parents):
+        if path == Path(path.anchor):
+            break
+        if path.is_symlink():
+            raise RuntimeError("offline llama.cpp Unix socket path must not contain symlinks")
+    roots: list[Path] = []
+    if runtime_root is not None:
+        root = Path(runtime_root).resolve(strict=False)
+        roots.extend((root / ".codex" / "runtime", root / ".codex" / "sockets"))
+    roots.extend((Path("/run/codex"),))
+    if hasattr(os, "getuid"):
+        roots.append(Path("/run/user") / str(os.getuid()) / "codex")
+    if not any(candidate == root or root in candidate.parents for root in roots):
+        raise RuntimeError(
+            "offline llama.cpp Unix socket is outside the approved runtime directory"
+        )
+    return candidate
 
 
 def _read_bounded_response(response: Any, *, limit: int = MAX_MODEL_RESPONSE_BYTES) -> bytes:
@@ -376,6 +407,7 @@ class LlamaCppGenerationProvider(GenerationProvider):
         unix_socket: str | None = None,
         model_path: str | Path | None = None,
         model_sha256: str | None = None,
+        socket_root: str | Path | None = None,
     ) -> None:
         self.endpoint = endpoint
         self.model = model
@@ -388,6 +420,10 @@ class LlamaCppGenerationProvider(GenerationProvider):
         else:
             self.model_path = None
         self.model_sha256 = model_sha256.lower() if model_sha256 else None
+        self.socket_root = (
+            Path(socket_root).resolve(strict=False) if socket_root is not None else None
+        )
+        self._validated_loopback_addresses: frozenset[str] | None = None
         self._validate_endpoint()
 
     def _verify_model_pin(self) -> None:
@@ -409,15 +445,20 @@ class LlamaCppGenerationProvider(GenerationProvider):
 
     def _validate_endpoint(self) -> None:
         if self.unix_socket:
-            path = Path(self.unix_socket)
-            if not path.is_absolute():
-                raise RuntimeError("offline llama.cpp Unix socket must be absolute")
+            self.unix_socket = str(_validate_unix_socket_path(self.unix_socket, self.socket_root))
             return
         parsed = urllib.parse.urlparse(self.endpoint)
         if parsed.scheme not in {"http", "https"}:
             raise RuntimeError("offline llama.cpp endpoint must use HTTP(S)")
-        if not _is_loopback_http_endpoint(self.endpoint):
+        addresses = _resolve_loopback_http_addresses(self.endpoint)
+        if addresses is None:
             raise RuntimeError("offline llama.cpp endpoint must be loopback-only")
+        self._validated_loopback_addresses = addresses
+
+    def _ensure_loopback_resolution(self) -> None:
+        addresses = _resolve_loopback_http_addresses(self.endpoint)
+        if addresses is None or addresses != self._validated_loopback_addresses:
+            raise RuntimeError("offline llama.cpp loopback resolution changed")
 
     @property
     def provider_name(self) -> str:
@@ -450,6 +491,7 @@ class LlamaCppGenerationProvider(GenerationProvider):
             url = self.endpoint.rstrip("/") + "/chat/completions"
         else:
             url = self.endpoint.rstrip("/") + "/v1/chat/completions"
+        self._ensure_loopback_resolution()
         req = urllib.request.Request(
             url,
             data=body,
@@ -477,6 +519,7 @@ class LlamaCppGenerationProvider(GenerationProvider):
         if self.unix_socket:
             return Path(self.unix_socket).is_socket()
         try:
+            self._ensure_loopback_resolution()
             parsed = urllib.parse.urlparse(self.endpoint)
             url = parsed._replace(path="/health").geturl()
             request = urllib.request.Request(url, method="GET")
@@ -612,6 +655,7 @@ class ProfileProvider:
             endpoint=endpoint,
             model=model,
             unix_socket=unix_socket,
+            socket_root=self.repo_root,
             model_path=model_path,
             model_sha256=model_sha256 or None,
         )

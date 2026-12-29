@@ -67,6 +67,16 @@ def test_explicit_coverage_override_must_be_canonical(tmp_path) -> None:
     assert "canonical 34%" in detail
 
 
+def test_coverage_markdown_without_canonical_floor_is_rejected(tmp_path) -> None:
+    from scripts.validate_coverage_gates import check_governed_file
+
+    stale = tmp_path / "coverage.md"
+    stale.write_text("Minimum coverage gate: 3.5%\n", encoding="utf-8")
+    found, detail = check_governed_file(stale)
+    assert not found
+    assert "3.5" in detail
+
+
 def test_nox_explicit_default_must_be_canonical(tmp_path) -> None:
     from scripts.validate_coverage_gates import check_governed_file
 

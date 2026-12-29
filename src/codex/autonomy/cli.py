@@ -343,8 +343,10 @@ def heal_command(argv: Sequence[str]) -> int:
     if args.patch_file:
         patch_path = Path(args.patch_file)
         if not patch_path.is_absolute():
-            patch_path = (root / patch_path).resolve()
+            patch_path = root / patch_path
         try:
+            patch_path = patch_path.resolve(strict=True)
+            control_plane.validate_mutation(patch_path)
             diff_text = patch_path.read_text(encoding="utf-8")
             patch_engine.apply_candidate_diff(worktree, diff_text)
             commit_sha = manager.commit_worktree(worktree, task_id)
