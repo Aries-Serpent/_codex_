@@ -79,6 +79,47 @@ def test_gate_zero_rejects_invalid_revision_and_untracked_over_caps(tmp_path) ->
     assert "changed-line limit exceeded" in g0.detail
 
 
+def test_gate_zero_does_not_double_count_staged_lines_without_base(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    _git(repo, "config", "user.email", "tests@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    (repo / ".gitignore").write_text(".codex/\n", encoding="utf-8")
+    (repo / "sample.txt").write_text("base\n", encoding="utf-8")
+    _git(repo, "add", ".gitignore", "sample.txt")
+    _git(repo, "commit", "-m", "initial")
+    (repo / "staged.txt").write_text(
+        "".join(f"line-{index}\n" for index in range(600)), encoding="utf-8"
+    )
+    _git(repo, "add", "staged.txt")
+
+    with GateRunner(repo, task_id="no-base-staged") as runner:
+        g0 = runner.g0_policy()
+
+    assert g0.passed
+
+
+def test_gate_four_marker_outside_fixture_is_scanned(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    _git(repo, "config", "user.email", "tests@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    (repo / ".gitignore").write_text(".codex/\n", encoding="utf-8")
+    (repo / "config.py").write_text(
+        'token="real-credential"  # pragma: allowlist secret\n', encoding="utf-8"
+    )
+    _git(repo, "add", ".gitignore", "config.py")
+    _git(repo, "commit", "-m", "credential fixture")
+
+    with GateRunner(repo, task_id="outside-fixture-marker") as runner:
+        runner.changed_files = ("config.py",)
+        g4 = runner.g4_security()
+
+    assert not g4.passed
+
+
 def test_gate_preserves_git_filenames_with_edge_whitespace(tmp_path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -309,17 +350,21 @@ def test_gate_four_uses_exact_path_components_and_allowlist(tmp_path) -> None:
         'example = "not-a-real-secret"\n',
         encoding="utf-8",
     )
-    (repo / "credentials-legacy.txt").write_text(
+    fixture_dir = repo / "tests" / "fixtures"
+    fixture_dir.mkdir(parents=True)
+    (fixture_dir / "credentials-legacy.txt").write_text(
         'password = "fixture-only-value"  # pragma: allowlist secret\n',
         encoding="utf-8",
     )
-    _git(repo, "add", ".gitignore", "credentials-guide.txt", "credentials-legacy.txt")
+    _git(
+        repo, "add", ".gitignore", "credentials-guide.txt", "tests/fixtures/credentials-legacy.txt"
+    )
     _git(repo, "commit", "-m", "g4 fixture")
 
     with GateRunner(repo, task_id="g4-paths") as runner:
         runner.changed_files = (
             "credentials-guide.txt",
-            "credentials-legacy.txt",
+            "tests/fixtures/credentials-legacy.txt",
         )
         g4 = runner.g4_security()
 

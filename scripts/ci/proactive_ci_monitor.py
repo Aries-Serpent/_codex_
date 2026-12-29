@@ -36,6 +36,7 @@ PROACTIVE_MAX_AGE_H Max age in hours of failed runs to consider (default 24).
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import logging
 import os
@@ -51,9 +52,11 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from scripts.ci._token_resolver import resolve_credential
+    token_resolver = importlib.import_module("scripts.ci._token_resolver")
 except ImportError:
-    from _token_resolver import resolve_credential
+    token_resolver = importlib.import_module("_token_resolver")
+
+resolve_credential = token_resolver.resolve_credential
 
 logger = logging.getLogger("proactive_ci_monitor")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -877,8 +880,10 @@ def monitor_until_converged(
         except ValueError as exc:
             report["errors"].append(str(exc))
             return report
-    for iteration in range(1, max_iterations + 1):
-        report["iterations"] = iteration
+    iteration_offset = len(trend_history["snapshots"])
+    for local_iteration in range(1, max_iterations + 1):
+        iteration = iteration_offset + local_iteration
+        report["iterations"] = local_iteration
         try:
             snapshot = reader()
             if not isinstance(snapshot, dict):

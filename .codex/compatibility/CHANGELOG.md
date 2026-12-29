@@ -45,3 +45,5 @@
 - PR #6007 — `f59dd59d34036f312e9368c9ee52bebe2cf928c3` — Accountability closeout evidence for PR #6007 at SHA f59dd59d34036f312e9368c9ee52bebe2cf928c3. Run: N/A. (evt-687782209ccc75460d04ffb1)
 - PR #6007 — `17b5f291ed0048f75835fb541ca0794545613a2f` — Accountability closeout evidence for PR #6007 at SHA 17b5f291ed0048f75835fb541ca0794545613a2f. Run: N/A. (evt-11fb07706c5a7932f674dfd9)
 - PR #6007 — `17b5f291ed0048f75835fb541ca0794545613a2f` — PDA closeout evidence for 2026-12-29, PR #6007, SHA 17b5f291ed0048f75835fb541ca0794545613a2f. Run: N/A. (evt-3acf4fae761c9ae9ebf648c7)
+- PR #6007 — `edebcf77efa1581f8cc945231ff963b07c0e7129` — Accountability closeout evidence for PR #6007 at SHA edebcf77efa1581f8cc945231ff963b07c0e7129. Run: N/A. (evt-a0d43054514072602d6374ba)
+- PR #6007 — `edebcf77efa1581f8cc945231ff963b07c0e7129` — PDA closeout evidence for 2026-12-29, PR #6007, SHA edebcf77efa1581f8cc945231ff963b07c0e7129. Run: N/A. (evt-b1870fb95526360916cace54)

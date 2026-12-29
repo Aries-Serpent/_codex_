@@ -307,6 +307,19 @@ def test_loopback_resolution_change_is_rejected(monkeypatch) -> None:
         provider._ensure_loopback_resolution()
 
 
+def test_loopback_http_url_is_pinned_to_numeric_address(monkeypatch) -> None:
+    loopback = [(2, 1, 6, "", ("127.0.0.1", 8080))]
+    monkeypatch.setattr(
+        "codex.autonomy.provider.socket.getaddrinfo", lambda *_args, **_kwargs: loopback
+    )
+    provider = LlamaCppGenerationProvider("http://localhost:8080/v1")
+
+    pinned, host_header = provider._pinned_http_url("http://localhost:8080/v1/chat/completions")
+
+    assert pinned == "http://127.0.0.1:8080/v1/chat/completions"
+    assert host_header == "localhost:8080"
+
+
 def test_unix_socket_outside_runtime_is_rejected(tmp_path) -> None:
     from codex.autonomy.provider import _validate_unix_socket_path
 

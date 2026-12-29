@@ -306,16 +306,14 @@ class GateRunner:
         values.update(untracked_values)
 
         numstat_options = ("--no-ext-diff", "--no-textconv", "--numstat")
-        numstat_commands = [
-            (
-                ("git", "diff", *numstat_options, self.base_sha, self.head_sha)
-                if self.base_sha
-                else ("git", "diff", *numstat_options, self.head_sha)
-            ),
-            ("git", "diff", *numstat_options, "--cached", "HEAD"),
-        ]
         if self.base_sha:
-            numstat_commands.append(("git", "diff", *numstat_options, "HEAD"))
+            numstat_commands = [
+                ("git", "diff", *numstat_options, self.base_sha, self.head_sha),
+                ("git", "diff", *numstat_options, "--cached", "HEAD"),
+                ("git", "diff", *numstat_options, "HEAD"),
+            ]
+        else:
+            numstat_commands = [("git", "diff", *numstat_options, self.head_sha)]
         changed_line_count = 0
         for numstat_command in numstat_commands:
             numstat = self._run_git_enumeration(
@@ -707,11 +705,21 @@ class GateRunner:
                 except OSError:
                     findings.append(f"unreadable changed file: {path}")
                     continue
-                scanned_lines = [
-                    line
-                    for line in text.splitlines()
-                    if "pragma: allowlist secret" not in line.lower()
-                ]
+                scanned_lines = []
+                normalized_path = path.lower()
+                fixture_allowlist = normalized_path.startswith(
+                    (
+                        "tests/fixtures/",
+                        "tests/data/",
+                        "tests/testdata/",
+                        "fixtures/",
+                        ".codex/baselines/",
+                    )
+                )
+                for line in text.splitlines():
+                    if "pragma: allowlist secret" in line.lower() and fixture_allowlist:
+                        continue
+                    scanned_lines.append(line)
                 scanned_text = "\n".join(scanned_lines)
                 for pattern in secret_patterns:
                     if pattern.search(scanned_text):

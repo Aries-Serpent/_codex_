@@ -96,6 +96,28 @@ def test_monitor_until_converged_persists_bounded_trend_history(tmp_path):
     assert history["snapshots"][1]["iteration"] == 2
 
 
+def test_monitor_persists_chronological_iteration_offset(tmp_path):
+    history_path = tmp_path / "monitor-trend-history.json"
+    states = iter([snapshot("passed")])
+
+    monitor.monitor_until_converged(
+        lambda: next(states),
+        max_iterations=1,
+        required_checks=["lint"],
+        history_path=history_path,
+    )
+    states = iter([snapshot("passed")])
+    monitor.monitor_until_converged(
+        lambda: next(states),
+        max_iterations=1,
+        required_checks=["lint"],
+        history_path=history_path,
+    )
+
+    history = json.loads(history_path.read_text(encoding="utf-8"))
+    assert [item["iteration"] for item in history["snapshots"]] == [1, 2]
+
+
 def test_reader_denial_is_explicit_nonzero():
     def reader():
         raise urllib.error.HTTPError("fixture", 403, "Forbidden", {}, None)

@@ -461,6 +461,18 @@ class LlamaCppGenerationProvider(GenerationProvider):
         if addresses is None or addresses != self._validated_loopback_addresses:
             raise RuntimeError("offline llama.cpp loopback resolution changed")
 
+    def _pinned_http_url(self, url: str) -> tuple[str, str]:
+        if not self._validated_loopback_addresses:
+            raise RuntimeError("offline llama.cpp loopback address is not pinned")
+        parsed = urllib.parse.urlparse(url)
+        address = sorted(self._validated_loopback_addresses)[0]
+        host_header = parsed.netloc
+        numeric_host = f"[{address}]" if ":" in address else address
+        netloc = numeric_host
+        if parsed.port is not None:
+            netloc = f"{numeric_host}:{parsed.port}"
+        return parsed._replace(netloc=netloc).geturl(), host_header
+
     @property
     def provider_name(self) -> str:
         return "llama-cpp-loopback"
@@ -493,10 +505,11 @@ class LlamaCppGenerationProvider(GenerationProvider):
         else:
             url = self.endpoint.rstrip("/") + "/v1/chat/completions"
         self._ensure_loopback_resolution()
+        pinned_url, host_header = self._pinned_http_url(url)
         req = urllib.request.Request(
-            url,
+            pinned_url,
             data=body,
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "Host": host_header},
             method="POST",
         )
         try:
@@ -523,7 +536,10 @@ class LlamaCppGenerationProvider(GenerationProvider):
             self._ensure_loopback_resolution()
             parsed = urllib.parse.urlparse(self.endpoint)
             url = parsed._replace(path="/health").geturl()
-            request = urllib.request.Request(url, method="GET")
+            pinned_url, host_header = self._pinned_http_url(url)
+            request = urllib.request.Request(
+                pinned_url, headers={"Host": host_header}, method="GET"
+            )
             with _open_no_redirect(request, timeout=min(5, self.timeout_seconds)) as response:
                 return response.status == 200
         except (OSError, ValueError):
