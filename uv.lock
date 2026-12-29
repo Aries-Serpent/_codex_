@@ -543,6 +543,18 @@ brain-api = [
     { name = "python-multipart" },
     { name = "uvicorn", extra = ["standard"] },
 ]
+ci-mirror = [
+    { name = "pygithub" },
+    { name = "requests" },
+]
+codespace = [
+    { name = "black" },
+    { name = "isort" },
+    { name = "mypy" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+]
 core = [
     { name = "click" },
     { name = "codex-contracts" },
@@ -607,6 +619,11 @@ dev = [
     { name = "tree-sitter-yaml" },
     { name = "typer" },
     { name = "yamllint" },
+]
+embedding = [
+    { name = "faiss-cpu" },
+    { name = "numpy" },
+    { name = "sentence-transformers" },
 ]
 eval = [
     { name = "datasets" },
@@ -694,6 +711,18 @@ full = [
     { name = "xxhash" },
     { name = "yamllint" },
 ]
+index-all = [
+    { name = "libcst" },
+    { name = "parso" },
+    { name = "radon" },
+    { name = "tree-sitter" },
+    { name = "tree-sitter-python" },
+    { name = "tree-sitter-yaml" },
+]
+llm = [
+    { name = "httpx" },
+    { name = "openai" },
+]
 maintainer = [
     { name = "jsonschema" },
     { name = "pygithub" },
@@ -721,6 +750,10 @@ ml = [
     { name = "starlette" },
     { name = "torch" },
     { name = "transformers" },
+]
+native-indexer = [
+    { name = "maturin" },
+    { name = "pybind11" },
 ]
 quality = [
     { name = "black" },
@@ -902,6 +935,19 @@ train = [
     { name = "xxhash" },
     { name = "yamllint" },
 ]
+training = [
+    { name = "accelerate" },
+    { name = "datasets" },
+    { name = "peft" },
+    { name = "ray", extra = ["serve"] },
+    { name = "torch" },
+    { name = "transformers" },
+]
+ui = [
+    { name = "fastapi" },
+    { name = "playwright" },
+    { name = "uvicorn", extra = ["standard"] },
+]
 
 [package.metadata]
 requires-dist = [
@@ -911,9 +957,11 @@ requires-dist = [
     { name = "accelerate", marker = "extra == 'rag'", specifier = ">=1.15.0,<2" },
     { name = "accelerate", marker = "extra == 'runtime'", specifier = ">=1.15.0,<2" },
     { name = "accelerate", marker = "extra == 'train'", specifier = ">=1.15.0,<2" },
+    { name = "accelerate", marker = "extra == 'training'", specifier = ">=1.15.0,<2" },
     { name = "bandit", marker = "extra == 'dev'", specifier = ">=1.9.4" },
     { name = "bcrypt", specifier = ">=5.0.0,<6.0.0" },
     { name = "black", marker = "extra == 'all'", specifier = ">=24.0.0,<27.0.0" },
+    { name = "black", marker = "extra == 'codespace'", specifier = ">=24.0.0,<27.0.0" },
     { name = "black", marker = "extra == 'dev'", specifier = ">=24.0.0,<27.0.0" },
     { name = "black", marker = "extra == 'full'", specifier = ">=24.0.0,<27.0.0" },
     { name = "black", marker = "extra == 'quality'", specifier = ">=24.0.0,<27.0.0" },
@@ -943,6 +991,7 @@ requires-dist = [
     { name = "datasets", marker = "extra == 'rag'", specifier = ">=5.1.0,<6" },
     { name = "datasets", marker = "extra == 'runtime'", specifier = ">=5.1.0,<6" },
     { name = "datasets", marker = "extra == 'train'", specifier = ">=5.1.0,<6" },
+    { name = "datasets", marker = "extra == 'training'", specifier = ">=5.1.0,<6" },
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "detect-secrets", marker = "extra == 'all'", specifier = ">=1.5.0" },
     { name = "detect-secrets", marker = "extra == 'dev'", specifier = ">=1.5.0" },
@@ -963,6 +1012,7 @@ requires-dist = [
     { name = "evidently", marker = "extra == 'runtime'", specifier = ">=0.7.21,<1" },
     { name = "evidently", marker = "extra == 'train'", specifier = ">=0.7.21,<1" },
     { name = "faiss-cpu", marker = "extra == 'all'", specifier = ">=1.15.0,<2.0.0" },
+    { name = "faiss-cpu", marker = "extra == 'embedding'", specifier = ">=1.15.0,<2.0.0" },
     { name = "faiss-cpu", marker = "extra == 'full'", specifier = ">=1.15.0,<2.0.0" },
     { name = "faiss-cpu", marker = "extra == 'ml'", specifier = ">=1.15.0,<2.0.0" },
     { name = "faiss-cpu", marker = "extra == 'rag'", specifier = ">=1.15.0,<2.0.0" },
@@ -975,6 +1025,7 @@ requires-dist = [
     { name = "fastapi", marker = "extra == 'rag'", specifier = ">=0.141.1,<1" },
     { name = "fastapi", marker = "extra == 'runtime'", specifier = ">=0.141.1,<1" },
     { name = "fastapi", marker = "extra == 'train'", specifier = ">=0.141.1,<1" },
+    { name = "fastapi", marker = "extra == 'ui'", specifier = ">=0.141.1,<1" },
     { name = "filelock", specifier = ">=4.3.0" },
     { name = "freezegun", marker = "extra == 'all'", specifier = ">=1.5.1" },
     { name = "freezegun", marker = "extra == 'dev'", specifier = ">=1.5.1" },
@@ -988,6 +1039,7 @@ requires-dist = [
     { name = "httpx", marker = "extra == 'all'", specifier = ">=0.26,<1" },
     { name = "httpx", marker = "extra == 'brain-api'", specifier = ">=0.26,<1" },
     { name = "httpx", marker = "extra == 'full'", specifier = ">=0.26,<1" },
+    { name = "httpx", marker = "extra == 'llm'", specifier = ">=0.26,<1" },
     { name = "httpx", marker = "extra == 'ml'", specifier = ">=0.26,<1" },
     { name = "httpx", marker = "extra == 'rag'", specifier = ">=0.26,<1" },
     { name = "httpx", marker = "extra == 'runtime'", specifier = ">=0.26,<1" },
@@ -1010,6 +1062,7 @@ requires-dist = [
     { name = "importlib-metadata", marker = "python_full_version < '3.10' and extra == 'full'" },
     { name = "importlib-metadata", marker = "python_full_version < '3.10' and extra == 'train'" },
     { name = "isort", marker = "extra == 'all'", specifier = ">=9.0.1" },
+    { name = "isort", marker = "extra == 'codespace'", specifier = ">=9.0.1" },
     { name = "isort", marker = "extra == 'dev'", specifier = ">=9.0.1" },
     { name = "isort", marker = "extra == 'full'", specifier = ">=9.0.1" },
     { name = "isort", marker = "extra == 'quality'", specifier = ">=9.0.1" },
@@ -1029,6 +1082,7 @@ requires-dist = [
     { name = "libcst", marker = "extra == 'core'", specifier = ">=1.9.0" },
     { name = "libcst", marker = "extra == 'dev'", specifier = ">=1.9.0" },
     { name = "libcst", marker = "extra == 'full'", specifier = ">=1.9.0" },
+    { name = "libcst", marker = "extra == 'index-all'", specifier = ">=1.9.0" },
     { name = "libcst", marker = "extra == 'test-core'", specifier = ">=1.9.0" },
     { name = "libcst", marker = "extra == 'train'", specifier = ">=1.9.0" },
     { name = "litestar", marker = "extra == 'all'", specifier = ">=2.24.0,<3" },
@@ -1044,7 +1098,9 @@ requires-dist = [
     { name = "marshmallow", marker = "extra == 'full'", specifier = ">=4.3.1,<5" },
     { name = "marshmallow", marker = "extra == 'test-core'", specifier = ">=4.3.1,<5" },
     { name = "marshmallow", marker = "extra == 'train'", specifier = ">=4.3.1,<5" },
+    { name = "maturin", marker = "extra == 'native-indexer'", specifier = ">=1.10.2" },
     { name = "mypy", marker = "extra == 'all'", specifier = ">=2.3.1,<3.0.0" },
+    { name = "mypy", marker = "extra == 'codespace'", specifier = ">=2.3.1,<3.0.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=2.3.1,<3.0.0" },
     { name = "mypy", marker = "extra == 'full'", specifier = ">=2.3.1,<3.0.0" },
     { name = "mypy", marker = "extra == 'quality'", specifier = ">=2.3.1,<3.0.0" },
@@ -1065,6 +1121,7 @@ requires-dist = [
     { name = "nox", marker = "extra == 'train'", specifier = ">=2026.8.17" },
     { name = "numpy", marker = "extra == 'all'", specifier = ">=2.5.2,<3" },
     { name = "numpy", marker = "extra == 'dataops'", specifier = ">=2.5.2,<3" },
+    { name = "numpy", marker = "extra == 'embedding'", specifier = ">=2.5.2,<3" },
     { name = "numpy", marker = "extra == 'eval'", specifier = ">=2.5.2,<3" },
     { name = "numpy", marker = "extra == 'full'", specifier = ">=2.5.2,<3" },
     { name = "numpy", marker = "extra == 'ml'", specifier = ">=2.5.2,<3" },
@@ -1083,6 +1140,7 @@ requires-dist = [
     { name = "omegaconf", marker = "extra == 'train'", specifier = ">=2.3.1" },
     { name = "openai", marker = "python_full_version >= '3.8' and extra == 'all'", specifier = ">=3.5.0" },
     { name = "openai", marker = "python_full_version >= '3.8' and extra == 'full'", specifier = ">=3.5.0" },
+    { name = "openai", marker = "python_full_version >= '3.8' and extra == 'llm'", specifier = ">=3.5.0" },
     { name = "openai", marker = "python_full_version >= '3.8' and extra == 'train'", specifier = ">=3.5.0" },
     { name = "opencv-python-headless", marker = "extra == 'test-ml-integrations'", specifier = ">=4.12.0.88,<5" },
     { name = "packaging", marker = "extra == 'all'", specifier = ">=26.3,<27.0" },
@@ -1101,6 +1159,7 @@ requires-dist = [
     { name = "parso", marker = "extra == 'core'", specifier = ">=0.8.7" },
     { name = "parso", marker = "extra == 'dev'", specifier = ">=0.8.7" },
     { name = "parso", marker = "extra == 'full'", specifier = ">=0.8.7" },
+    { name = "parso", marker = "extra == 'index-all'", specifier = ">=0.8.7" },
     { name = "parso", marker = "extra == 'test-core'", specifier = ">=0.8.7" },
     { name = "parso", marker = "extra == 'train'", specifier = ">=0.8.7" },
     { name = "peft", marker = "extra == 'all'", specifier = ">=0.20.0,<1" },
@@ -1109,10 +1168,12 @@ requires-dist = [
     { name = "peft", marker = "extra == 'rag'", specifier = ">=0.20.0,<1" },
     { name = "peft", marker = "extra == 'runtime'", specifier = ">=0.20.0,<1" },
     { name = "peft", marker = "extra == 'train'", specifier = ">=0.20.0,<1" },
+    { name = "peft", marker = "extra == 'training'", specifier = ">=0.20.0,<1" },
     { name = "pip-audit", marker = "extra == 'dev'", specifier = ">=2.10.1" },
     { name = "playwright", marker = "extra == 'all'", specifier = ">=1.62.0" },
     { name = "playwright", marker = "extra == 'full'", specifier = ">=1.62.0" },
     { name = "playwright", marker = "extra == 'train'", specifier = ">=1.62.0" },
+    { name = "playwright", marker = "extra == 'ui'", specifier = ">=1.62.0" },
     { name = "pre-commit", marker = "extra == 'all'", specifier = ">=4.6.2,<5.0.0" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.6.2,<5.0.0" },
     { name = "pre-commit", marker = "extra == 'full'", specifier = ">=4.6.2,<5.0.0" },
@@ -1132,6 +1193,7 @@ requires-dist = [
     { name = "psutil", marker = "extra == 'runtime'", specifier = ">=7.2.2" },
     { name = "psutil", marker = "extra == 'train'", specifier = ">=7.2.2" },
     { name = "pyasn1", specifier = ">=0.6.5" },
+    { name = "pybind11", marker = "extra == 'native-indexer'", specifier = ">=3.0.1" },
     { name = "pydantic", specifier = ">=2.13.4" },
     { name = "pydantic", marker = "extra == 'all'", specifier = ">=2.13.4" },
     { name = "pydantic", marker = "extra == 'core'", specifier = ">=2.13.4" },
@@ -1147,6 +1209,7 @@ requires-dist = [
     { name = "pydantic-settings", marker = "extra == 'test-core'", specifier = ">=2.15.0" },
     { name = "pydantic-settings", marker = "extra == 'train'", specifier = ">=2.15.0" },
     { name = "pygithub", marker = "extra == 'all'", specifier = ">=2.10.0,<3.0.0" },
+    { name = "pygithub", marker = "extra == 'ci-mirror'", specifier = ">=2.10.0,<3.0.0" },
     { name = "pygithub", marker = "extra == 'full'", specifier = ">=2.10.0,<3.0.0" },
     { name = "pygithub", marker = "extra == 'maintainer'", specifier = ">=2.10.0,<3.0.0" },
     { name = "pygithub", marker = "extra == 'train'", specifier = ">=2.10.0,<3.0.0" },
@@ -1167,6 +1230,7 @@ requires-dist = [
     { name = "pyotp", marker = "extra == 'full'", specifier = ">=2.10.0" },
     { name = "pyotp", marker = "extra == 'train'", specifier = ">=2.10.0" },
     { name = "pytest", marker = "extra == 'all'", specifier = ">=8.4.2,<10.0.0" },
+    { name = "pytest", marker = "extra == 'codespace'", specifier = ">=8.4.2,<10.0.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.4.2,<10.0.0" },
     { name = "pytest", marker = "extra == 'full'", specifier = ">=8.4.2,<10.0.0" },
     { name = "pytest", marker = "extra == 'test-core'", specifier = ">=8.4.2,<10.0.0" },
@@ -1177,6 +1241,7 @@ requires-dist = [
     { name = "pytest-asyncio", marker = "extra == 'test-core'", specifier = ">=1.3.0,<2.0.0" },
     { name = "pytest-asyncio", marker = "extra == 'train'", specifier = ">=1.3.0,<2.0.0" },
     { name = "pytest-cov", marker = "extra == 'all'", specifier = ">=5.0.0,<8.0.0" },
+    { name = "pytest-cov", marker = "extra == 'codespace'", specifier = ">=5.0.0,<8.0.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0.0,<8.0.0" },
     { name = "pytest-cov", marker = "extra == 'full'", specifier = ">=5.0.0,<8.0.0" },
     { name = "pytest-cov", marker = "extra == 'test-core'", specifier = ">=5.0.0,<8.0.0" },
@@ -1221,14 +1286,17 @@ requires-dist = [
     { name = "pyyaml", marker = "extra == 'test-core'", specifier = ">=6.0.1" },
     { name = "pyyaml", marker = "extra == 'train'", specifier = ">=6.0.1" },
     { name = "radon", specifier = ">=6.0.1" },
+    { name = "radon", marker = "extra == 'index-all'", specifier = ">=6.0.1" },
     { name = "ray", extras = ["serve"], marker = "extra == 'all'", specifier = ">=2.58.0,<3" },
     { name = "ray", extras = ["serve"], marker = "extra == 'full'", specifier = ">=2.58.0,<3" },
     { name = "ray", extras = ["serve"], marker = "extra == 'ml'", specifier = ">=2.58.0,<3" },
     { name = "ray", extras = ["serve"], marker = "extra == 'rag'", specifier = ">=2.58.0,<3" },
     { name = "ray", extras = ["serve"], marker = "extra == 'runtime'", specifier = ">=2.58.0,<3" },
     { name = "ray", extras = ["serve"], marker = "extra == 'train'", specifier = ">=2.58.0,<3" },
+    { name = "ray", extras = ["serve"], marker = "extra == 'training'", specifier = ">=2.58.0,<3" },
     { name = "requests", specifier = ">=2.33.0" },
     { name = "requests", marker = "extra == 'all'", specifier = ">=2.34.2" },
+    { name = "requests", marker = "extra == 'ci-mirror'", specifier = ">=2.33.0" },
     { name = "requests", marker = "extra == 'full'", specifier = ">=2.34.2" },
     { name = "requests", marker = "extra == 'maintainer'", specifier = ">=2.33.0" },
     { name = "requests", marker = "extra == 'train'", specifier = ">=2.34.2" },
@@ -1240,6 +1308,7 @@ requires-dist = [
     { name = "rouge-score", marker = "extra == 'full'", specifier = ">=0.1.2" },
     { name = "rouge-score", marker = "extra == 'train'", specifier = ">=0.1.2" },
     { name = "ruff", marker = "extra == 'all'", specifier = ">=0.16.5,<1.0.0" },
+    { name = "ruff", marker = "extra == 'codespace'", specifier = ">=0.16.5,<1.0.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.16.5,<1.0.0" },
     { name = "ruff", marker = "extra == 'full'", specifier = ">=0.16.5,<1.0.0" },
     { name = "ruff", marker = "extra == 'quality'", specifier = ">=0.16.5,<1.0.0" },
@@ -1260,6 +1329,7 @@ requires-dist = [
     { name = "scipy", marker = "extra == 'full'", specifier = ">=1.18.1,<2" },
     { name = "scipy", marker = "extra == 'train'", specifier = ">=1.18.1,<2" },
     { name = "sentence-transformers", marker = "extra == 'all'", specifier = ">=6.0.0,<7.0.0" },
+    { name = "sentence-transformers", marker = "extra == 'embedding'", specifier = ">=6.0.0,<7.0.0" },
     { name = "sentence-transformers", marker = "extra == 'full'", specifier = ">=6.0.0,<7.0.0" },
     { name = "sentence-transformers", marker = "extra == 'ml'", specifier = ">=6.0.0,<7.0.0" },
     { name = "sentence-transformers", marker = "extra == 'rag'", specifier = ">=6.0.0,<7.0.0" },
@@ -1311,6 +1381,7 @@ requires-dist = [
     { name = "torch", marker = "sys_platform != 'win32' and extra == 'rag'", specifier = ">=2.6.1,<3.0.0" },
     { name = "torch", marker = "sys_platform != 'win32' and extra == 'runtime'", specifier = ">=2.6.1,<3.0.0" },
     { name = "torch", marker = "sys_platform != 'win32' and extra == 'train'", specifier = ">=2.6.1,<3.0.0" },
+    { name = "torch", marker = "sys_platform != 'win32' and extra == 'training'", specifier = ">=2.6.1,<3.0.0" },
     { name = "transformers", marker = "extra == 'all'", specifier = ">=5.16.1,<6" },
     { name = "transformers", marker = "extra == 'eval'", specifier = ">=5.16.1,<6" },
     { name = "transformers", marker = "extra == 'full'", specifier = ">=5.16.1,<6" },
@@ -1318,22 +1389,26 @@ requires-dist = [
     { name = "transformers", marker = "extra == 'rag'", specifier = ">=5.16.1,<6" },
     { name = "transformers", marker = "extra == 'runtime'", specifier = ">=5.16.1,<6" },
     { name = "transformers", marker = "extra == 'train'", specifier = ">=5.16.1,<6" },
+    { name = "transformers", marker = "extra == 'training'", specifier = ">=5.16.1,<6" },
     { name = "tree-sitter", marker = "extra == 'all'", specifier = ">=0.26.0" },
     { name = "tree-sitter", marker = "extra == 'core'", specifier = ">=0.26.0" },
     { name = "tree-sitter", marker = "extra == 'dev'", specifier = ">=0.26.0" },
     { name = "tree-sitter", marker = "extra == 'full'", specifier = ">=0.26.0" },
+    { name = "tree-sitter", marker = "extra == 'index-all'", specifier = ">=0.26.0" },
     { name = "tree-sitter", marker = "extra == 'test-core'", specifier = ">=0.26.0" },
     { name = "tree-sitter", marker = "extra == 'train'", specifier = ">=0.26.0" },
     { name = "tree-sitter-python", marker = "extra == 'all'", specifier = ">=0.25.0" },
     { name = "tree-sitter-python", marker = "extra == 'core'", specifier = ">=0.25.0" },
     { name = "tree-sitter-python", marker = "extra == 'dev'", specifier = ">=0.25.0" },
     { name = "tree-sitter-python", marker = "extra == 'full'", specifier = ">=0.25.0" },
+    { name = "tree-sitter-python", marker = "extra == 'index-all'", specifier = ">=0.25.0" },
     { name = "tree-sitter-python", marker = "extra == 'test-core'", specifier = ">=0.25.0" },
     { name = "tree-sitter-python", marker = "extra == 'train'", specifier = ">=0.25.0" },
     { name = "tree-sitter-yaml", marker = "extra == 'all'", specifier = ">=0.7.2" },
     { name = "tree-sitter-yaml", marker = "extra == 'core'", specifier = ">=0.7.2" },
     { name = "tree-sitter-yaml", marker = "extra == 'dev'", specifier = ">=0.7.2" },
     { name = "tree-sitter-yaml", marker = "extra == 'full'", specifier = ">=0.7.2" },
+    { name = "tree-sitter-yaml", marker = "extra == 'index-all'", specifier = ">=0.7.2" },
     { name = "tree-sitter-yaml", marker = "extra == 'test-core'", specifier = ">=0.7.2" },
     { name = "tree-sitter-yaml", marker = "extra == 'train'", specifier = ">=0.7.2" },
     { name = "typer", specifier = ">=0.27.1" },
@@ -1345,6 +1420,7 @@ requires-dist = [
     { name = "typer", marker = "extra == 'train'", specifier = ">=0.27.1" },
     { name = "urllib3", specifier = ">=2.8.0" },
     { name = "uvicorn", extras = ["standard"], marker = "extra == 'brain-api'", specifier = ">=0.29.0,<1" },
+    { name = "uvicorn", extras = ["standard"], marker = "extra == 'ui'", specifier = ">=0.29.0,<1" },
     { name = "wandb", marker = "extra == 'all'", specifier = ">=0.29.0" },
     { name = "wandb", marker = "extra == 'full'", specifier = ">=0.29.0" },
     { name = "wandb", marker = "extra == 'train'", specifier = ">=0.29.0" },
@@ -1357,7 +1433,7 @@ requires-dist = [
     { name = "yamllint", marker = "extra == 'test-core'", specifier = ">=1.38.0,<2.0.0" },
     { name = "yamllint", marker = "extra == 'train'", specifier = ">=1.38.0,<2.0.0" },
 ]
-provides-extras = ["core", "runtime", "full", "eval", "dataops", "brain-api", "auth", "quality", "all", "dev", "maintainer", "ml", "train", "test-core", "test-ml-integrations", "rag"]
+provides-extras = ["core", "runtime", "full", "eval", "dataops", "brain-api", "auth", "quality", "all", "dev", "maintainer", "ml", "train", "test-core", "test-ml-integrations", "rag", "llm", "index-all", "embedding", "training", "ui", "native-indexer", "ci-mirror", "codespace"]
 
 [[package]]
 name = "colorama"
@@ -2509,6 +2585,22 @@ wheels = [
 ]
 
 [[package]]
+name = "maturin"
+version = "1.17.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/98/53/4427f05786a3c7bc83b7bad8ee4ddad0895cd10eb048908673b61318cd24/maturin-1.17.3.tar.gz", hash = "sha256:0c3eb43b2bdabbb9b2038730b7c0a6ceb1f476c396a9321aa96efa5e41067669", size = 534576, upload-time = "2026-12-29T00:04:22.084Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/52/90/e1ac15c1f6225ad5704bce0e5b11de197a5c193e7dc1ce4ec8ced60cd3bb/maturin-1.17.3-py3-none-linux_armv6l.whl", hash = "sha256:5da1b02868205c6617058cecd6def62aa78acae85ae36eb60f74f67efe783713", size = 10517897, upload-time = "2026-12-29T00:03:48.514Z" },
+    { url = "https://files.pythonhosted.org/packages/75/8d/57a3f85954fd0fb4fd567961716874a25d0881ddc5eef3390a2a02a1e9c6/maturin-1.17.3-py3-none-manylinux2010_i686.manylinux_2_12_i686.musllinux_1_1_i686.whl", hash = "sha256:95b603954972e299388bd90f0256dd6223e68f26f931cf5649402caab1c13124", size = 10687326, upload-time = "2026-12-29T00:03:57.855Z" },
+    { url = "https://files.pythonhosted.org/packages/dd/7f/108d9e0315119c8fb771d96ed4c883007ef539c26cb8348c8e4771c20ee2/maturin-1.17.3-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.musllinux_1_1_x86_64.whl", hash = "sha256:9b00f3605010486727a61e13927c01ea67f2028a1af50c6f72624c4726a4104f", size = 11220637, upload-time = "2026-12-29T00:04:00.049Z" },
+    { url = "https://files.pythonhosted.org/packages/55/92/a8105f00d37c9074e5b3c3fe436455e00bd6b68be421aa95d16fc8ae8d33/maturin-1.17.3-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.musllinux_1_1_aarch64.whl", hash = "sha256:77abe6afdccaa75f23c47c5927b85ab8fdbf9e29148c22110f56533e4e86e8df", size = 10643888, upload-time = "2026-12-29T00:04:02.523Z" },
+    { url = "https://files.pythonhosted.org/packages/72/da/96bd45fba76bc2be32ee62eb066a045e8da4bfa163fc64cef815f497b020/maturin-1.17.3-py3-none-manylinux2014_armv7l.manylinux_2_17_armv7l.musllinux_1_1_armv7l.whl", hash = "sha256:26251f284aecdc9c5d414c07e3244798d9c8c7122b9c0d5edbeb96d203dc4cf6", size = 10380778, upload-time = "2026-12-29T00:04:04.97Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/eb/7d9c66a602f14b522f9580eca4fd5411da81872283154afe1f728714c78f/maturin-1.17.3-py3-none-manylinux2014_ppc64le.manylinux_2_17_ppc64le.musllinux_1_1_ppc64le.whl", hash = "sha256:5ea73a140145b96527ff5a8dfdb73ce7a063506e38e03f37a3cd86e6fa6c52b9", size = 16767906, upload-time = "2026-12-29T00:04:07.51Z" },
+    { url = "https://files.pythonhosted.org/packages/1b/81/5e3c0b9e54511e978844b0b76cbcd8d276720b8b660b48306ecdf914f1ac/maturin-1.17.3-py3-none-manylinux2014_s390x.manylinux_2_17_s390x.whl", hash = "sha256:e9f32f504060acc3789c4b4b01934b5fe594bf633e72da748bf96ed053416fc7", size = 11707395, upload-time = "2026-12-29T00:04:10.044Z" },
+    { url = "https://files.pythonhosted.org/packages/38/6d/718c38afea7ae120c55df2a23629751f203e632d45c97f079a9d2e7336bf/maturin-1.17.3-py3-none-manylinux_2_31_riscv64.musllinux_1_1_riscv64.whl", hash = "sha256:6e38ba8ca4409f79f3809df46d92a865197318a9fa6d6483ab0bf324f70e8a73", size = 10697583, upload-time = "2026-12-29T00:04:12.355Z" },
+]
+
+[[package]]
 name = "mdurl"
 version = "0.1.2"
 source = { registry = "https://pypi.org/simple" }
@@ -3475,6 +3567,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/e9/e6/78ebbb10a8c8e4b61a59249394a4a594c1a7af95593dc933a349c8d00964/pyasn1_modules-0.4.2.tar.gz", hash = "sha256:677091de870a80aae844b1ca6134f54652fa2c8c5a52aa396440ac3106e941e6", size = 307892, upload-time = "2025-03-28T02:41:22.17Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/47/8d/d529b5d697919ba8c11ad626e835d4039be708a35b0d22de83a269a6682c/pyasn1_modules-0.4.2-py3-none-any.whl", hash = "sha256:29253a9207ce32b64c3ac6600edc75368f98473906e8fd1043bd6b5b1de2c14a", size = 181259, upload-time = "2025-03-28T02:41:19.028Z" },
+]
+
+[[package]]
+name = "pybind11"
+version = "3.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/76/f3/95b0f40b31df41dbfe6bb0857419c9442c15839cbac4796f1c26ae0b6081/pybind11-3.1.0.tar.gz", hash = "sha256:a1cc06b524ab3edca51f8ad3895f9c4fa20b8b19283173dff4ae781449dc9639", size = 603746, upload-time = "2026-08-06T23:33:00.675Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/33/fd/8762f7ee3e4e4be6d1d846cffb4916dd9bb02b2f800d3603718a0efe494c/pybind11-3.1.0-py3-none-any.whl", hash = "sha256:b8488090f8acffbcb6b5d6a85571a6827a0a2981ffb75e5a0b27b87c4a6b7dd0", size = 319402, upload-time = "2026-08-06T23:32:59.047Z" },
 ]
 
 [[package]]

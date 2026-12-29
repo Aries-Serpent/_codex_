@@ -315,6 +315,20 @@ def test_unix_socket_outside_runtime_is_rejected(tmp_path) -> None:
         _validate_unix_socket_path(outside, tmp_path)
 
 
+def test_unix_socket_symlink_component_is_rejected(tmp_path) -> None:
+    from codex.autonomy.provider import _validate_unix_socket_path
+
+    runtime = tmp_path / ".codex" / "runtime"
+    runtime.mkdir(parents=True)
+    outside = tmp_path / "outside.sock"
+    outside.symlink_to(outside)
+    socket = runtime / "llama.sock"
+    socket.symlink_to(outside)
+
+    with pytest.raises(RuntimeError, match="symlinks"):
+        _validate_unix_socket_path(socket, tmp_path)
+
+
 def test_unix_socket_inside_runtime_is_allowed(tmp_path) -> None:
     from codex.autonomy.provider import _validate_unix_socket_path
 

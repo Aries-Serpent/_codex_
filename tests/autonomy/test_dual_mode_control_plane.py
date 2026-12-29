@@ -18,6 +18,19 @@ from codex.autonomy.control_plane import (
 )
 
 
+def test_governance_config_rejects_symlinked_component(tmp_path) -> None:
+    codex_dir = tmp_path / ".codex"
+    codex_dir.mkdir()
+    outside = tmp_path / "outside.toml"
+    outside.write_text("[governance]\nmax_patch_attempts = 1\n", encoding="utf-8")
+    (codex_dir / "config.toml").symlink_to(outside)
+
+    plane = GovernanceControlPlane(tmp_path)
+
+    assert plane._governance_config_valid is False
+    assert plane.safe_mode is False
+
+
 def test_governance_blocks_governance_git_and_secret_mutations(tmp_path) -> None:
     worktree = tmp_path / "worktree"
     worktree.mkdir()

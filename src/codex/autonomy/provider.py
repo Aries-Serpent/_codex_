@@ -63,7 +63,7 @@ def _validate_unix_socket_path(
     candidate = Path(unix_socket).expanduser()
     if not candidate.is_absolute():
         raise RuntimeError("offline llama.cpp Unix socket must be absolute")
-    candidate = candidate.resolve(strict=False)
+    candidate = Path(os.path.abspath(os.fspath(candidate)))
     for path in (candidate, *candidate.parents):
         if path == Path(path.anchor):
             break
@@ -76,11 +76,12 @@ def _validate_unix_socket_path(
     roots.extend((Path("/run/codex"),))
     if hasattr(os, "getuid"):
         roots.append(Path("/run/user") / str(os.getuid()) / "codex")
-    if not any(candidate == root or root in candidate.parents for root in roots):
+    resolved_candidate = candidate.resolve(strict=False)
+    if not any(resolved_candidate == root or root in resolved_candidate.parents for root in roots):
         raise RuntimeError(
             "offline llama.cpp Unix socket is outside the approved runtime directory"
         )
-    return candidate
+    return resolved_candidate
 
 
 def _read_bounded_response(response: Any, *, limit: int = MAX_MODEL_RESPONSE_BYTES) -> bytes:

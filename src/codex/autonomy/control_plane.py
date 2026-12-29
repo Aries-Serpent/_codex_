@@ -292,6 +292,23 @@ def _validate_git_directory(
     return target
 
 
+def _control_config_path(repo_root: Path) -> Path | None:
+    codex_dir = repo_root / ".codex"
+    config_path = codex_dir / "config.toml"
+    for component in (codex_dir, config_path):
+        if component.is_symlink():
+            raise GovernanceDenied("control config path must not contain symlinks")
+    if not codex_dir.exists():
+        return None
+    if not codex_dir.is_dir():
+        raise GovernanceDenied("control config directory is invalid")
+    if not config_path.exists():
+        return None
+    if not config_path.is_file():
+        raise GovernanceDenied("control config path is not a regular file")
+    return config_path
+
+
 class GovernanceControlPlane:
     """Single executable choke point for policy, subprocesses, patches, and mutations."""
 
@@ -336,8 +353,12 @@ class GovernanceControlPlane:
     def _load_governance_limits(self, defaults: TaskLimits) -> TaskLimits:
         """Load only bounded, fail-closed governance values from local TOML."""
 
-        config_path = self.repo_root / ".codex" / "config.toml"
-        if not config_path.is_file():
+        try:
+            config_path = _control_config_path(self.repo_root)
+        except GovernanceDenied:
+            self._governance_config_valid = False
+            return defaults
+        if config_path is None:
             return defaults
         try:
             with config_path.open("rb") as handle:
@@ -391,8 +412,11 @@ class GovernanceControlPlane:
         )
 
     def _load_safe_mode(self) -> bool:
-        config_path = self.repo_root / ".codex" / "config.toml"
-        if config_path.is_file():
+        try:
+            config_path = _control_config_path(self.repo_root)
+        except GovernanceDenied:
+            return False
+        if config_path is not None:
             try:
                 with config_path.open("rb") as handle:
                     data = tomllib.load(handle)
@@ -421,7 +445,7 @@ class GovernanceControlPlane:
                     return False
             except OSError:
                 return False
-        return not config_path.is_file()
+        return config_path is None
 
     def wall_time_exceeded(self) -> bool:
         elapsed = self._clock() - self.started_monotonic
