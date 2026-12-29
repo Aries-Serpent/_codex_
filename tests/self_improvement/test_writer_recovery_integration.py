@@ -84,7 +84,7 @@ def test_participating_writer_inventory_is_bounded_and_honest() -> None:
     assert {row["symbol"] for row in writers} >= {
         "AgentBrainInterface.submit_pattern",
         "AgentBrainInterface.submit_learning",
-        "OutcomeTracker.track",
+        "OutcomeTracker.process_outcome",
     }
 
 

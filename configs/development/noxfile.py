@@ -3,9 +3,10 @@ from __future__ import annotations
 import configparser
 import datetime as dt
 import hashlib
+import importlib
 import os
 import shutil
-import subprocess
+import subprocess  # nosec B404
 import sys
 import uuid
 from collections.abc import Mapping, Sequence
@@ -13,13 +14,14 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
+_tomllib: Any
 try:
-    import tomllib as _tomllib  # py311+
-except Exception:  # pragma: no cover - fallback for py310
+    _tomllib = importlib.import_module("tomllib")
+except ImportError:  # pragma: no cover - fallback for py310
     try:
-        import tomli as _tomllib
-    except Exception:  # pragma: no cover - tomllib/tomli unavailable
-        _tomllib = None  # type: ignore
+        _tomllib = importlib.import_module("tomli")
+    except ImportError:  # pragma: no cover - tomllib/tomli unavailable
+        _tomllib = None
 
 import nox
 from nox.command import CommandFailed
@@ -38,7 +40,7 @@ if DEFAULT_PYTHON not in PY_VERSIONS:
 
 CANONICAL_TEST_SESSION = "coverage"
 UV = os.getenv("UV_BIN", "uv")
-DEFAULT_COVERAGE_FLOOR = float(os.getenv("CODEX_COV_FLOOR", "3.5"))
+DEFAULT_COVERAGE_FLOOR = float(os.getenv("CODEX_COV_FLOOR", "34"))
 
 ARTIFACTS = REPO_ROOT / "artifacts"
 COVERAGE_HTML = ARTIFACTS / "coverage_html"
@@ -80,6 +82,7 @@ def _resolve_repo_script(script: str) -> Path | None:
     if src_candidate.exists():
         return src_candidate
     return None
+
 
 nox.options.reuse_existing_virtualenvs = True
 nox.options.stop_on_first_error = False
@@ -177,7 +180,7 @@ def _log_step_error(
             handle.write("\n".join(block))
     except Exception:
         # The error log is best-effort; failures here must not interrupt workflows.
-        pass
+        pass  # nosec B110
 
 
 @contextmanager
@@ -209,7 +212,7 @@ def _archive_gate_staged_files(repo_root: Path) -> list[str]:
     """Return staged files for the archive gate, ignoring git failures."""
 
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # nosec B603 B607
             ["git", "diff", "--staged", "--name-only"],
             cwd=repo_root,
             capture_output=True,
@@ -369,17 +372,18 @@ def offline_check(session: nox.Session) -> None:
         session.install("-e", str(contracts_dir))
     session.install("-e", ".[full]")
     _export_env(session)
-    cmd = [session.bin_path("python"), "-m", "pytest", "-q", "tests"]
-    result = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        cwd=str(REPO_ROOT),
-        env=session.env,
-    )
-    combined = f"{result.stdout}\n{result.stderr}".lower()
-    if result.returncode != 0:
+    try:
+        combined = session.run(
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests",
+            silent=True,
+        )
+    except CommandFailed:
         session.error("pytest returned a non-zero exit status during offline_check")
+    combined = str(combined).lower()
     for token in ("http://", "https://", "download", "fetch"):
         if token in combined:
             session.error("❌ Offline compliance violated: network calls detected")
@@ -446,7 +450,7 @@ def tests_gpu(session: nox.Session) -> None:
     _install(session, "-e", ".[full]")
 
     try:
-        import torch  # type: ignore
+        import torch
     except ImportError:  # pragma: no cover - defensive guard
         session.log("PyTorch is unavailable after installation; skipping GPU test session.")
         return

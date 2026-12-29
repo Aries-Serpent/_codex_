@@ -593,7 +593,7 @@ def test_rollback_recovers_branch_switch_during_checkout(
 
     monkeypatch.setattr("codex.autonomy.worktree.subprocess.run", switch_during_read_tree)
 
-    with pytest.raises(GovernanceDenied, match="changed during rollback"):
+    with pytest.raises(GovernanceDenied, match="active branch changed|changed during rollback"):
         manager.integrate(
             "checkout-race",
             worktree,

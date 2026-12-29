@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from defusedxml import ElementTree as ET
 
-from scripts.archive import cdx_common, codex_packer, codex_rehydrate
+from scripts.archive import cdx_common, codex_packer, codex_query, codex_rehydrate
 from scripts.archive.cdx_common import compute_merkle_root
 from scripts.archive.codex_query import CodexArchiveQuery
 from scripts.archive.codex_rehydrate import (
@@ -64,6 +64,30 @@ def packed_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, 
     archive = tmp_path / "snapshot.cdx.sqlite"
     codex_packer.pack_archive(source, archive)
     return source, archive, symlink_mtime_supported
+
+
+def test_unified_context_honors_budget_path_symbol_and_format() -> None:
+    result = {
+        "estimated_tokens": 20,
+        "symbols": [
+            {"file_path": "src/x.py", "name": "target", "qualified_name": "pkg.target"},
+            {"file_path": "src/y.py", "name": "other", "qualified_name": "pkg.other"},
+        ],
+        "fts": [],
+    }
+
+    filtered = codex_query._filter_unified_context(
+        result,
+        paths=("src/x.py",),
+        symbols=("target",),
+    )
+    assert len(filtered["symbols"]) == 1
+    assert filtered["symbols"][0]["file_path"] == "src/x.py"
+
+    xml = codex_query._render_unified_context(filtered, "xml")
+    markdown = codex_query._render_unified_context(filtered, "markdown")
+    assert "<codex_context>" in xml
+    assert "# Unified State Context" in markdown
 
 
 def test_pack_indexes_text_ast_and_deduplicates_content(packed_tree):

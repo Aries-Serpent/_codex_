@@ -63,6 +63,7 @@ ehthumbs.db
 Thumbs.db
 
 # Runtime files - Codex session/context files
+.codex/monitor/
 .codex/rag/session_delta.json
 .codex/test-artifacts/offline-*
 .codex/ui_bootstrap_mcp

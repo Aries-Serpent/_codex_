@@ -106,6 +106,11 @@ def check_governed_file(filepath: Path) -> tuple[bool, str]:
         return False, content
     if re.search(STALE_COVERAGE_PATTERN, content):
         return False, "stale 3.5 coverage override"
+    if filepath == Path("configs/development/noxfile.py"):
+        if re.search(r'DEFAULT_COVERAGE_FLOOR\s*=.*["\']3\.5["\']', content):
+            return False, "noxfile default remains 3.5"
+        if re.search(r'DEFAULT_COVERAGE_FLOOR\s*=.*["\']34["\']', content):
+            return True, "noxfile default=34"
     if filepath == Path("pyproject.toml"):
         match = re.search(CANONICAL_COVERAGE_PATTERN, content)
         return bool(match), "canonical fail_under=34" if match else "<missing canonical floor>"

@@ -52,7 +52,7 @@ def maintained_writer_inventory() -> dict[str, object]:
         },
         {
             "path": "src/codex/cognitive_brain/outcome_tracking.py",
-            "symbol": "OutcomeTracker.track",
+            "symbol": "OutcomeTracker.process_outcome",
             "participating": True,
         },
         {

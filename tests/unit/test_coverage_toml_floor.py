@@ -10,6 +10,7 @@ exposed by the wrapper as ``noxfile._dev_noxfile``.
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import ModuleType
 
 
@@ -48,6 +49,16 @@ def test_coverage_gate_validator_uses_canonical_floor(capsys) -> None:
     assert "3.5" not in validate_coverage_gates.COVERAGE_PATTERN
     assert validate_coverage_gates.validate_coverage_gates() == 0
     assert "Failed: 0" in capsys.readouterr().out
+
+
+def test_monitor_runtime_directory_is_gitignored() -> None:
+    gitignore = Path(".gitignore").read_text(encoding="utf-8")
+    assert ".codex/monitor/" in gitignore
+
+
+def test_noxfile_default_is_canonical_floor() -> None:
+    noxfile = _canonical_noxfile()
+    assert float(noxfile.DEFAULT_COVERAGE_FLOOR) == 34.0
 
 
 def test_toml_fail_under_from_str_non_int_returns_none() -> None:

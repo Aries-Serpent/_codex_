@@ -521,6 +521,59 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _filter_unified_context(
+    result: dict[str, object],
+    *,
+    paths: tuple[str, ...],
+    symbols: tuple[str, ...],
+) -> dict[str, object]:
+    filtered: dict[str, object] = dict(result)
+    for category, rows in tuple(result.items()):
+        if not isinstance(rows, list):
+            continue
+        selected: list[object] = []
+        for row in rows:
+            if not isinstance(row, dict):
+                selected.append(row)
+                continue
+            searchable = " ".join(
+                str(row.get(key, ""))
+                for key in (
+                    "file_path",
+                    "path",
+                    "qualified_name",
+                    "name",
+                    "callee_name",
+                    "content",
+                )
+            ).lower()
+            if paths and not any(path.lower() in searchable for path in paths):
+                continue
+            if symbols and not any(symbol.lower() in searchable for symbol in symbols):
+                continue
+            selected.append(row)
+        filtered[category] = selected
+    return filtered
+
+
+def _render_unified_context(result: dict[str, object], output_format: str) -> str:
+    if output_format == "markdown":
+        sections = ["# Unified State Context"]
+        for category, rows in result.items():
+            if isinstance(rows, list):
+                sections.append(
+                    f"## {category}\n```json\n"
+                    + json.dumps(rows, ensure_ascii=False, sort_keys=True)
+                    + "\n```"
+                )
+        return "\n\n".join(sections) + "\n"
+    return (
+        "<codex_context>\n"
+        + json.dumps(result, ensure_ascii=False, sort_keys=True)
+        + "\n</codex_context>\n"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     result: Any
@@ -566,9 +619,25 @@ def main(argv: list[str] | None = None) -> int:
                         state_db.reindex()
                         result = state_db.bounded_retrieval(
                             args.query or "",
-                            max_tokens=6000,
+                            max_tokens=args.budget_tokens,
                         )
-                    print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+                    result = _filter_unified_context(
+                        result,
+                        paths=tuple(args.path),
+                        symbols=tuple(args.symbol),
+                    )
+                    content = _render_unified_context(result, args.format)
+                    print(content, end="")
+                    print(
+                        json.dumps(
+                            {
+                                "estimated_tokens": result.get("estimated_tokens", 0),
+                                "budget_tokens": args.budget_tokens,
+                            },
+                            sort_keys=True,
+                        ),
+                        file=sys.stderr,
+                    )
                     return 0
                 result = archive.build_llm_context(
                     query=args.query,

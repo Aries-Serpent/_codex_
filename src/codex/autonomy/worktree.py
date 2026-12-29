@@ -94,7 +94,11 @@ class WorktreeManager:
             if ref_result.returncode != 0 or ref_result.stdout.rstrip("\r\n") != expected_ref:
                 raise GovernanceDenied("active branch changed before rollback")
         if expected_head is not None:
-            if command[:2] not in {("git", "read-tree"), ("git", "merge")}:
+            if command[:2] not in {
+                ("git", "read-tree"),
+                ("git", "merge"),
+                ("git", "update-ref"),
+            }:
                 raise GovernanceDenied("expected HEAD is only valid for guarded checkout or merge")
             expected_head = validate_git_revision(expected_head)
             head_argv = self.control_plane.validate_subprocess(("git", "rev-parse", "HEAD"))
@@ -434,7 +438,10 @@ class WorktreeManager:
                     if not git_dir.is_absolute():
                         git_dir = git_marker.parent / git_dir
                     merge_in_progress = (git_dir / "MERGE_HEAD").is_file()
-        active_sha = self.head_sha()
+        code, active_output = self._run(("git", "rev-parse", "HEAD"))
+        if code != 0:
+            raise GovernanceDenied("could not resolve active HEAD before rollback")
+        active_sha = active_output.rstrip("\r\n")
         try:
             self._assert_safe_checkout_drivers()
         except GovernanceDenied as exc:
@@ -482,33 +489,16 @@ class WorktreeManager:
             and not merge_in_progress
         )
         cleanup_error = ""
+        ref_moved = False
         if rollback_performed:
-            if expected_ref is not None:
-                try:
-                    ref_code, ref_output = self._run(
-                        (
-                            "git",
-                            "update-ref",
-                            "-m",
-                            "codex autonomy rollback",
-                            expected_ref,
-                            base_sha,
-                            active_sha,
-                        ),
-                        expected_ref=expected_ref,
-                    )
-                except GovernanceDenied as exc:
-                    ref_code, ref_output = 1, str(exc)
-            else:
-                ref_code, ref_output = 1, cleanup_error
-            if ref_code != 0:
+            if expected_ref is None:
                 rollback_performed = False
-                cleanup_error = f"atomic rollback ref guard failed: {ref_output}"
+                cleanup_error = "original branch ref unavailable"
             else:
                 try:
                     reset_code, reset_output = self._run(
                         ("git", "read-tree", "-m", "-u", active_sha, base_sha),
-                        expected_head=base_sha,
+                        expected_head=active_sha,
                         expected_ref=expected_ref,
                     )
                 except GovernanceDenied as exc:
@@ -519,55 +509,87 @@ class WorktreeManager:
                         rollback_performed = False
                         cleanup_error = f"atomic rollback failed: {reset_output}"
                     else:
-                        post_ref_code, post_ref_output = self._run(
-                            ("git", "symbolic-ref", "-q", "HEAD")
-                        )
-                        post_head_code, post_head_output = self._run(("git", "rev-parse", "HEAD"))
-                        post_ref = post_ref_output.rstrip("\r\n")
-                        post_head = post_head_output.rstrip("\r\n")
-                        if (
-                            post_ref_code != 0
-                            or post_ref != expected_ref
-                            or post_head_code != 0
-                            or post_head != base_sha
-                        ):
+                        try:
+                            ref_code, ref_output = self._run(
+                                (
+                                    "git",
+                                    "update-ref",
+                                    "-m",
+                                    "codex autonomy rollback",
+                                    expected_ref,
+                                    base_sha,
+                                    active_sha,
+                                ),
+                                expected_head=active_sha,
+                                expected_ref=expected_ref,
+                            )
+                        except GovernanceDenied as exc:
                             rollback_performed = False
-                            cleanup_error = "active branch or HEAD changed during rollback checkout"
-                            if post_head_code == 0 and re.fullmatch(
-                                r"(?:[0-9a-f]{40}|[0-9a-f]{64})", post_head
+                            cleanup_error = f"atomic rollback ref guard refused: {exc}"
+                            post_ref_code, post_ref_output = self._run(
+                                ("git", "symbolic-ref", "-q", "HEAD")
+                            )
+                            post_head_code, post_head_output = self._run(
+                                ("git", "rev-parse", "HEAD")
+                            )
+                            post_ref = post_ref_output.rstrip("\r\n")
+                            post_head = post_head_output.rstrip("\r\n")
+                            if (
+                                post_ref_code == 0
+                                and post_head_code == 0
+                                and post_ref != expected_ref
+                                and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", post_head)
                             ):
                                 recovery_code, recovery_output = self._run(
-                                    (
-                                        "git",
-                                        "read-tree",
-                                        "-m",
-                                        "-u",
-                                        base_sha,
-                                        post_head,
-                                    )
+                                    ("git", "read-tree", "-m", "-u", base_sha, post_head)
                                 )
                                 if recovery_code != 0:
                                     cleanup_error = (
                                         f"{cleanup_error}; active checkout recovery failed: "
                                         f"{recovery_output}"
                                     )
-                if not rollback_performed:
-                    if expected_ref is None:
-                        cleanup_error = f"{cleanup_error}; original branch ref unavailable"
-                    else:
-                        restore_code, restore_output = self._run(
-                            (
-                                "git",
-                                "update-ref",
-                                "-m",
-                                "codex autonomy rollback restore",
-                                expected_ref,
-                                active_sha,
-                                base_sha,
-                            )
+                        else:
+                            if ref_code != 0:
+                                rollback_performed = False
+                                cleanup_error = f"atomic rollback ref guard failed: {ref_output}"
+                            else:
+                                ref_moved = True
+                                post_ref_code, post_ref_output = self._run(
+                                    ("git", "symbolic-ref", "-q", "HEAD")
+                                )
+                                post_head_code, post_head_output = self._run(
+                                    ("git", "rev-parse", "HEAD")
+                                )
+                                post_ref = post_ref_output.rstrip("\r\n")
+                                post_head = post_head_output.rstrip("\r\n")
+                                if (
+                                    post_ref_code != 0
+                                    or post_ref != expected_ref
+                                    or post_head_code != 0
+                                    or post_head != base_sha
+                                ):
+                                    rollback_performed = False
+                                    cleanup_error = (
+                                        "active branch or HEAD changed during rollback checkout"
+                                    )
+                if not rollback_performed and ref_moved:
+                    restore_code, restore_output = self._run(
+                        (
+                            "git",
+                            "update-ref",
+                            "-m",
+                            "codex autonomy rollback restore",
+                            expected_ref,
+                            active_sha,
+                            base_sha,
+                        ),
+                        expected_head=base_sha,
+                        expected_ref=expected_ref,
+                    )
+                    if restore_code != 0:
+                        cleanup_error = (
+                            f"{cleanup_error}; original HEAD restoration failed: {restore_output}"
                         )
-                        if restore_code != 0:
-                            cleanup_error = f"{cleanup_error}; original HEAD restoration failed: {restore_output}"
         elif merge_in_progress:
             cleanup_error = "concurrent merge state prevented rollback"
         elif status_error or has_tracked_changes:

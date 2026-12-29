@@ -210,6 +210,13 @@ def test_codespace_config_cannot_enable_implicit_mock(tmp_path) -> None:
         profile.complete(GenerationRequest(prompt="hello", max_tokens=100))
 
 
+def test_generation_request_default_response_budget_is_supported() -> None:
+    request = GenerationRequest(prompt="hello")
+    assert request.max_tokens == 3000
+    budget = TOKEN_BUDGETS[request.budget_name]
+    assert request.max_tokens <= budget.slot("response").tokens
+
+
 def test_profile_rejects_unknown_budget(tmp_path) -> None:
     profile = ProfileProvider(profile="codespace", repo_root=tmp_path, mock=True)
     with pytest.raises(ValueError, match="unknown token budget"):

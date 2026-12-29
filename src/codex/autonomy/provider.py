@@ -128,7 +128,7 @@ TOKEN_BUDGETS: dict[str, TokenBudget] = {
 class GenerationRequest:
     prompt: str
     system_prompt: str | None = None
-    max_tokens: int = 4096
+    max_tokens: int = 3000
     temperature: float = 0.0
     model: str | None = None
     metadata: Mapping[str, Any] | None = None
