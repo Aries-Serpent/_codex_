@@ -743,6 +743,7 @@ def test_manifest_sync_reports_missing_scanner_without_scanning(
     module.AGENT_CONTEXT_PATH.parent.mkdir()
     module.AGENT_CONTEXT_PATH.write_text("{}", encoding="utf-8")
     module.AGENT_AUTH_SESSION_PATH.write_text("{}", encoding="utf-8")
+    module.STARTUP_PACKET_PATH.write_text("{}", encoding="utf-8")
     monkeypatch.setattr(module, "_detect_secrets_available", lambda: False)
 
     def unexpected_scan(_path: Path) -> None:
@@ -751,15 +752,72 @@ def test_manifest_sync_reports_missing_scanner_without_scanning(
     monkeypatch.setattr(module, "_scan_baseline_file", unexpected_scan)
     result = module.SyncResult()
     module.check_secrets_baseline(result, fix=True)
+    module.check_startup_packet_baseline(result, fix=True)
     module.check_agent_context_baseline(result, fix=True)
     module.check_agent_auth_session_baseline(result, fix=True)
-    assert len(result.checks) == 3
+    assert len(result.checks) == 4
     assert all(
         check["message"] == "detect-secrets unavailable in this env; baseline comparison skipped"
         and not check["fixed"]
         for check in result.checks
     )
     assert json.loads(module.SECRETS_BASELINE.read_text()) == {"results": {}}
+
+
+def test_manifest_sync_refreshes_startup_packet_baseline(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "manifest_sync_startup", REPO_ROOT / "scripts/ci/sync_tracked_files.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module._set_repo_root(tmp_path)
+    module.MANIFEST_PATH.write_text("{}", encoding="utf-8")
+    module.STARTUP_PACKET_PATH.parent.mkdir()
+    module.STARTUP_PACKET_PATH.write_text(
+        '{"run_secret_scanner": "alias"}',  # pragma: allowlist secret
+        encoding="utf-8",
+    )
+    module.SECRETS_BASELINE.write_text(
+        json.dumps(
+            {
+                "generated_at": "2020-01-01T00:00:00Z",
+                "results": {
+                    ".codex/session_startup_packet.json": [
+                        {"line_number": 1, "hashed_secret": "stale"}  # pragma: allowlist secret
+                    ]
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(module, "_detect_secrets_available", lambda: True)
+    monkeypatch.setattr(
+        module,
+        "_scan_baseline_file",
+        lambda _path: [
+            {
+                "type": "Secret Keyword",
+                "filename": ".codex/session_startup_packet.json",
+                "hashed_secret": "fresh",  # pragma: allowlist secret
+                "line_number": 2013,
+                "is_verified": False,
+            }
+        ],
+    )
+    result = module.SyncResult()
+
+    module.check_startup_packet_baseline(result, fix=True)
+
+    baseline = json.loads(module.SECRETS_BASELINE.read_text(encoding="utf-8"))
+    entry = baseline["results"][".codex/session_startup_packet.json"][0]
+    assert entry["line_number"] == 2013
+    assert entry["hashed_secret"] == "fresh"  # pragma: allowlist secret
+    assert entry["is_secret"] is False
+    assert baseline["generated_at"] != "2020-01-01T00:00:00Z"
+    assert result.checks[-1]["fixed"] is True
 
 
 def test_manifest_trusted_tools_process_poisoned_target_as_data_only(tmp_path: Path) -> None:
