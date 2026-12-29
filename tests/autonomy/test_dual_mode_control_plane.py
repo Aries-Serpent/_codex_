@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 import time
 from pathlib import Path
 
@@ -12,6 +14,7 @@ from codex.autonomy.control_plane import (
     CycleOutcome,
     GovernanceControlPlane,
     GovernanceDenied,
+    scrub_subprocess_environment,
 )
 
 
@@ -46,6 +49,58 @@ def test_change_caps_and_diff_hash(tmp_path) -> None:
     files = "\n".join(f"+++ b/file-{index}.txt" for index in range(21))
     with pytest.raises(GovernanceDenied):
         plane.validate_diff(files)
+
+
+def test_executor_half_open_probe_closes_before_next_command(tmp_path) -> None:
+    now = [100.0]
+    plane = GovernanceControlPlane(tmp_path)
+    plane.executor_circuit._clock = lambda: now[0]
+    for _ in range(plane.executor_circuit.failure_threshold):
+        plane.executor_circuit.record_failure()
+    now[0] += plane.executor_circuit.recovery_seconds + 1
+
+    plane.validate_subprocess(("git", "status"))
+    plane.authorize_executor_call()
+    plane.record_executor_success()
+    plane.validate_subprocess(("git", "diff", "--name-only"))
+    plane.authorize_executor_call()
+
+    assert plane.executor_circuit.state == "closed"
+
+
+def test_task_bounds_allows_elapsed_circuit_without_consuming_probe(tmp_path) -> None:
+    now = [100.0]
+    plane = GovernanceControlPlane(tmp_path)
+    plane.executor_circuit._clock = lambda: now[0]
+    for _ in range(plane.executor_circuit.failure_threshold):
+        plane.executor_circuit.record_failure()
+    now[0] += plane.executor_circuit.recovery_seconds + 1
+
+    plane.assert_task_within_bounds()
+
+    assert plane.executor_circuit.state == "half_open"
+    assert plane.executor_circuit.half_open_probe_used is False
+
+
+def test_governance_config_controls_circuit_limits(tmp_path) -> None:
+    codex_dir = tmp_path / ".codex"
+    codex_dir.mkdir()
+    (codex_dir / "config.toml").write_text(
+        "[governance]\n"
+        'safe_mode = "fail_closed"\n'
+        "model_circuit_failures = 1\n"
+        "model_circuit_recovery_seconds = 17\n"
+        "executor_circuit_failures = 2\n"
+        "executor_circuit_recovery_seconds = 19\n",
+        encoding="utf-8",
+    )
+
+    plane = GovernanceControlPlane(tmp_path)
+
+    assert plane.model_circuit.failure_threshold == 1
+    assert plane.model_circuit.recovery_seconds == 17
+    assert plane.executor_circuit.failure_threshold == 2
+    assert plane.executor_circuit.recovery_seconds == 19
 
 
 def test_model_and_executor_circuits_open_at_exact_thresholds() -> None:
@@ -118,7 +173,185 @@ def test_bash_allowlist_rejects_shell_invocation(tmp_path) -> None:
     with pytest.raises(GovernanceDenied):
         plane.validate_subprocess(("bash", "-c", "echo touch"))
     with pytest.raises(GovernanceDenied):
+        plane.validate_subprocess(("bash", "scripts/ci/arbitrary.sh"))
+    with pytest.raises(GovernanceDenied):
         plane.validate_subprocess(("/tmp/git", "status"))
+
+
+def test_managed_worktree_rejects_dot_dot_traversal(tmp_path) -> None:
+    plane = GovernanceControlPlane(tmp_path)
+    traversal = tmp_path / ".codex" / "worktrees" / "task" / ".." / ".." / ".." / "src"
+
+    with pytest.raises(GovernanceDenied, match="managed task root"):
+        plane.validate_managed_worktree(traversal)
+    with pytest.raises(GovernanceDenied, match="git -C"):
+        plane.validate_subprocess(("git", "-C", str(traversal), "status"))
+
+
+def test_worktree_registration_timeout_reopens_circuit(tmp_path, monkeypatch) -> None:
+    now = [100.0]
+    plane = GovernanceControlPlane(tmp_path)
+    plane.executor_circuit._clock = lambda: now[0]
+    for _ in range(plane.executor_circuit.failure_threshold):
+        plane.executor_circuit.record_failure()
+    now[0] += plane.executor_circuit.recovery_seconds + 1
+    worktree = tmp_path / ".codex" / "worktrees" / "timed-out"
+    worktree.mkdir(parents=True)
+    monkeypatch.setattr(
+        "codex.autonomy.control_plane.subprocess.run",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            subprocess.TimeoutExpired(cmd=args[0] if args else "git", timeout=30)
+        ),
+    )
+
+    with pytest.raises(GovernanceDenied, match="timed out"):
+        plane.validate_managed_worktree(worktree)
+    assert plane.executor_circuit.state == "open"
+    assert plane.executor_circuit.opened_at == now[0]
+
+
+def test_git_directory_is_constrained_to_repo_or_task_worktree(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(("git", "init", "-b", "main"), cwd=repo, check=True)
+    subprocess.run(("git", "config", "user.email", "tests@example.invalid"), cwd=repo, check=True)
+    subprocess.run(("git", "config", "user.name", "Test"), cwd=repo, check=True)
+    (repo / "sample.txt").write_text("fixture\n", encoding="utf-8")
+    subprocess.run(("git", "add", "sample.txt"), cwd=repo, check=True)
+    subprocess.run(("git", "commit", "-m", "initial"), cwd=repo, check=True)
+    managed = repo / ".codex" / "worktrees" / "task"
+    managed.parent.mkdir(parents=True)
+    subprocess.run(
+        ("git", "worktree", "add", "--detach", str(managed), "HEAD"),
+        cwd=repo,
+        check=True,
+    )
+    plane = GovernanceControlPlane(repo)
+
+    assert plane.validate_subprocess(("git", "-C", str(managed), "status"))
+    with pytest.raises(GovernanceDenied, match="git -C"):
+        plane.validate_subprocess(("git", "-C", "/tmp/other-repo", "status"))
+
+
+def test_subprocess_environment_scrubs_git_redirection_and_injection(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    for name in (
+        "GIT_DIR",
+        "GIT_CONFIG_KEY_9",
+        "GIT_CONFIG_VALUE_9",
+        "AWS_SECRET_ACCESS_KEY",
+        "PYTHONPATH",
+        "LD_PRELOAD",
+    ):
+        monkeypatch.setenv(name, "untrusted")
+    spoof_directory = tmp_path / "spoof-bin"
+    spoof_directory.mkdir()
+    spoof_git = spoof_directory / "git"
+    spoof_git.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    spoof_git.chmod(0o755)
+    monkeypatch.setenv("PATH", str(spoof_directory))
+
+    environment = scrub_subprocess_environment()
+    git_command = GovernanceControlPlane(tmp_path).validate_subprocess(("git", "status"))
+
+    for name in (
+        "GIT_DIR",
+        "GIT_CONFIG_KEY_9",
+        "GIT_CONFIG_VALUE_9",
+        "AWS_SECRET_ACCESS_KEY",
+        "PYTHONPATH",
+        "LD_PRELOAD",
+    ):
+        assert name not in environment
+    assert environment["GIT_CONFIG_KEY_0"] == "core.hooksPath"
+    assert environment["GIT_CONFIG_KEY_1"] == "core.fsmonitor"
+    assert environment["PATH"] == "/usr/local/bin:/usr/bin:/bin"
+    assert git_command[0] != str(spoof_git)
+    assert Path(git_command[0]).is_absolute()
+
+
+def test_python_module_execution_cannot_be_shadowed_by_worktree(tmp_path) -> None:
+    marker = tmp_path / "pytest-spoof-ran"
+    (tmp_path / "pytest.py").write_text(
+        f"from pathlib import Path\nPath({str(marker)!r}).write_text('yes')\n",
+        encoding="utf-8",
+    )
+    plane = GovernanceControlPlane(tmp_path)
+    command = plane.validate_subprocess(("pytest", "--version"))
+    environment = scrub_subprocess_environment()
+
+    result = subprocess.run(
+        command,
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=environment,
+    )
+
+    assert result.returncode == 0
+    assert not marker.exists()
+    assert "pytest" in result.stdout.lower()
+
+
+def test_bash_environment_cannot_inject_startup_script(tmp_path, monkeypatch) -> None:
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    gate_script = scripts / "codex_local_gates.sh"
+    gate_script.write_text("#!/usr/bin/env bash\ntrue\n", encoding="utf-8")
+    marker = tmp_path / "bash-env-ran"
+    startup = tmp_path / "startup.sh"
+    startup.write_text(f"touch {marker}\n", encoding="utf-8")
+    monkeypatch.setenv("BASH_ENV", str(startup))
+    command = GovernanceControlPlane(tmp_path).validate_subprocess(
+        ("bash", "scripts/codex_local_gates.sh")
+    )
+
+    result = subprocess.run(
+        command,
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=scrub_subprocess_environment(),
+    )
+
+    assert result.returncode == 0
+    assert not marker.exists()
+
+
+def test_allowlisted_scripts_bind_to_active_repo(tmp_path) -> None:
+    scripts = tmp_path / "scripts"
+    (scripts / "ci").mkdir(parents=True)
+    python_script = scripts / "ci" / "bounded.py"
+    python_script.write_text("print('ok')\n", encoding="utf-8")
+    bash_script = scripts / "codex_local_gates.sh"
+    bash_script.write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+    plane = GovernanceControlPlane(tmp_path)
+
+    python_command = plane.validate_subprocess(("python", "scripts/ci/bounded.py", "--fixture"))
+    bash_command = plane.validate_subprocess(("bash", "scripts/codex_local_gates.sh"))
+
+    assert python_command[1] == "-I"
+    assert python_command[2] == str(python_script)
+    assert bash_command[1] == str(bash_script)
+
+
+def test_timestamped_diff_header_preserves_secret_path_policy(tmp_path) -> None:
+    plane = GovernanceControlPlane(tmp_path)
+    attempt = plane.validate_diff(
+        "diff --git a/.env.local b/.env.local\n"
+        "--- /dev/null\n"
+        "+++ b/.env.local\t2026-01-01 00:00:00 +0000\n"
+        "@@ -0,0 +1 @@\n"
+        "+fixture=value\n"
+    )
+
+    assert attempt.changed_files == (".env.local",)
+    with pytest.raises(GovernanceDenied, match="secret"):
+        plane.validate_mutation(attempt.changed_files[0])
 
 
 def test_python_allowlist_rejects_inline_and_external_code(tmp_path) -> None:
@@ -139,17 +372,191 @@ def test_duplicate_patch_hash_is_not_counted_twice(tmp_path) -> None:
     assert plane.patch_attempts == 1
 
 
-def test_healing_command_validates_against_supplied_worktree(tmp_path) -> None:
+def test_active_healing_uses_main_repo_script_for_managed_worktree(tmp_path, monkeypatch) -> None:
+    from scripts.cognitive import healing_loop
+
+    main_repo = tmp_path / "main"
+    worktree = tmp_path / "worktree"
+    script = main_repo / "scripts" / "ci" / "auto_fix_common_issues.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("print('ok')\n", encoding="utf-8")
+    worktree.mkdir()
+    plane = GovernanceControlPlane(main_repo)
+    observed: dict[str, object] = {}
+
+    def observe(command, **kwargs):
+        observed["command"] = command
+        observed.update(kwargs)
+        return 0, ""
+
+    monkeypatch.setattr(healing_loop, "run_cmd", observe)
+
+    result = healing_loop.check_auto_fix(repo_root=worktree, control_plane=plane)
+
+    assert result["status"] == "pass"
+    assert observed["command"] == ["python", str(script), "--check-only"]
+    assert observed["cwd"] == worktree
+    assert observed["control_plane"] is plane
+
+
+def test_healing_loop_generates_and_integrates_provider_diff(tmp_path, monkeypatch) -> None:
+    from scripts.cognitive import healing_loop
+
+    created: list[Path] = []
+    observed: dict[str, object] = {}
+
+    class FakeProvider:
+        def __init__(self, *_args, **_kwargs) -> None:
+            pass
+
+        def health_check(self) -> bool:
+            return True
+
+        def complete(self, request):
+            observed["provider_prompt"] = request.prompt
+            return type(
+                "Response",
+                (),
+                {
+                    "content": (
+                        "diff --git a/sample.txt b/sample.txt\n"
+                        "--- a/sample.txt\n"
+                        "+++ b/sample.txt\n"
+                        "@@ -1 +1 @@\n"
+                        "-one\n"
+                        "+two\n"
+                    )
+                },
+            )()
+
+    class FakePatchEngine:
+        def __init__(self, *_args, **_kwargs) -> None:
+            pass
+
+        def apply_candidate_diff(self, worktree: Path, diff_text: str) -> None:
+            observed["worktree"] = worktree
+            observed["diff"] = diff_text
+
+    class FakeManager:
+        def __init__(self, *_args, **_kwargs) -> None:
+            self.worktree = tmp_path / ".codex" / "worktrees" / "generated"
+
+        def prepare(self, *_args, **_kwargs):
+            self.worktree.mkdir(parents=True)
+            created.append(self.worktree)
+            return self.worktree, "main", "a" * 40
+
+        def commit_worktree(self, worktree: Path, task_id: str) -> str:
+            del worktree, task_id
+            observed["commit"] = True
+            return "b" * 40
+
+        def integrate(self, task_id, worktree, commit_sha, base_sha, **kwargs):
+            observed["integrate"] = {
+                "task_id": task_id,
+                "worktree": str(worktree),
+                "commit_sha": commit_sha,
+                "base_sha": base_sha,
+                "expected_ref": kwargs.get("expected_ref"),
+            }
+            shutil.rmtree(worktree)
+            return {"status": "integrated"}
+
+        def cleanup_worktree(self, worktree: Path) -> None:
+            if worktree.exists():
+                shutil.rmtree(worktree)
+
+    monkeypatch.setattr(healing_loop, "ProfileProvider", FakeProvider)
+    monkeypatch.setattr(healing_loop, "DeterministicPatchEngine", FakePatchEngine)
+    monkeypatch.setattr(healing_loop, "WorktreeManager", FakeManager)
+    monkeypatch.setattr(
+        healing_loop,
+        "_run_single_iteration",
+        lambda **_kwargs: {"status": "healthy", "checks": [], "failed_count": 0},
+    )
+
+    result = healing_loop.run_healing_loop(
+        dry_run=False,
+        repo_root=tmp_path,
+        generate_diff=True,
+        mock=True,
+        integrate=True,
+        task_id="provider-heal",
+    )
+
+    assert observed["diff"].startswith("diff --git")
+    assert observed["commit"] is True
+    assert observed["integrate"]["commit_sha"] == "b" * 40
+    assert observed["integrate"]["expected_ref"] == "refs/heads/main"
+    assert result["integration"]["status"] == "integrated"
+    assert created and not created[0].exists()
+
+
+def test_active_healing_cleans_worktree_after_iteration_error(tmp_path, monkeypatch) -> None:
+    from scripts.cognitive import healing_loop
+
+    monkeypatch.chdir(tmp_path)
+    created: list[Path] = []
+
+    class FakeManager:
+        def __init__(self, *_args, **_kwargs) -> None:
+            self.worktree = tmp_path / ".codex" / "worktrees" / "healing-error"
+
+        def prepare(self, *_args, **_kwargs):
+            self.worktree.mkdir(parents=True)
+            created.append(self.worktree)
+            return self.worktree, "main", "a" * 40
+
+        def cleanup_worktree(self, worktree: Path) -> None:
+            shutil.rmtree(worktree)
+
+    monkeypatch.setattr(healing_loop, "WorktreeManager", FakeManager)
+    monkeypatch.setattr(
+        healing_loop,
+        "_run_single_iteration",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(GovernanceDenied("circuit open")),
+    )
+
+    with pytest.raises(GovernanceDenied, match="circuit open"):
+        healing_loop.run_healing_loop(dry_run=False, repo_root=tmp_path)
+    assert created and not created[0].exists()
+
+
+def test_healing_commands_share_executor_circuit(tmp_path, monkeypatch) -> None:
+    from scripts.cognitive.healing_loop import run_cmd
+
+    executed: list[str] = []
+    plane = GovernanceControlPlane(tmp_path)
+
+    def fail_run(command, **_kwargs):
+        executed.append(" ".join(command))
+        return subprocess.CompletedProcess(command, 1, stdout="", stderr="forced")
+
+    monkeypatch.setattr("scripts.cognitive.healing_loop.subprocess.run", fail_run)
+    for _ in range(plane.executor_circuit.failure_threshold):
+        assert run_cmd(["git", "status"], cwd=tmp_path, control_plane=plane)[0] == 1
+
+    with pytest.raises(GovernanceDenied, match="executor circuit"):
+        run_cmd(["git", "status"], cwd=tmp_path, control_plane=plane)
+    assert len(executed) == plane.executor_circuit.failure_threshold
+    assert plane.executor_circuit.state == "open"
+
+
+def test_healing_command_validates_against_supplied_worktree(tmp_path, monkeypatch) -> None:
     from scripts.cognitive.healing_loop import run_cmd
 
     script = tmp_path / "scripts" / "ci" / "probe.py"
     script.parent.mkdir(parents=True)
-    script.write_text("print('ok')\n", encoding="utf-8")
+    script.write_text(
+        "import os\nprint(os.getenv('GIT_EXTERNAL_DIFF', 'scrubbed'))\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("GIT_EXTERNAL_DIFF", "/tmp/untrusted-diff")
 
     code, output = run_cmd(["python", str(script)], cwd=tmp_path)
 
     assert code == 0
-    assert "ok" in output.splitlines()
+    assert "scrubbed" in output.splitlines()
 
 
 def test_task_id_cannot_escape_runtime_directories(tmp_path) -> None:

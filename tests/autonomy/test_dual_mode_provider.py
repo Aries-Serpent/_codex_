@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from codex.autonomy.control_plane import GovernanceControlPlane
 from codex.autonomy.provider import (
     TOKEN_BUDGETS,
     GenerationRequest,
@@ -26,6 +27,91 @@ def test_exact_token_budget_totals(name: str, total: int) -> None:
     budget = TOKEN_BUDGETS[name]
     assert budget.total == total
     assert sum(slot.tokens for slot in budget.slots) == total
+
+
+def test_offline_loopback_response_is_bounded() -> None:
+    class OversizedResponse:
+        def read(self, size: int) -> bytes:
+            assert size == 4 * 1024 * 1024 + 1
+            return b"x" * (4 * 1024 * 1024 + 1)
+
+    from codex.autonomy.provider import _read_bounded_response
+
+    with pytest.raises(RuntimeError, match="exceeded 4 MiB"):
+        _read_bounded_response(OversizedResponse())
+
+
+def test_loopback_http_error_with_structured_choices_is_rejected(tmp_path) -> None:
+    model = tmp_path / "model.gguf"
+    model.write_bytes(b"mock model")
+
+    class ErrorHandler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802
+            body = json.dumps({"choices": [{"message": {"content": "fake success"}}]}).encode()
+            self.send_response(500)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_: object) -> None:
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ErrorHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        provider = LlamaCppGenerationProvider(
+            f"http://127.0.0.1:{server.server_port}/v1",
+            model_path=model,
+            model_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+        )
+        with pytest.raises(RuntimeError, match="HTTP 500"):
+            provider.complete(GenerationRequest(prompt="hello", max_tokens=100))
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
+        server.server_close()
+
+
+def test_unix_loopback_connection_closes_on_oversized_response(tmp_path, monkeypatch) -> None:
+    model = tmp_path / "model.gguf"
+    model.write_bytes(b"mock model")
+    connection_closed: dict[str, bool] = {"closed": False}
+
+    class OversizedResponse:
+        status = 200
+
+        def read(self, size: int) -> bytes:
+            assert size == 4 * 1024 * 1024 + 1
+            return b"x" * (4 * 1024 * 1024 + 1)
+
+    class FakeUnixConnection:
+        timeout = 120
+
+        def request(self, *_args, **_kwargs) -> None:
+            return None
+
+        def getresponse(self) -> OversizedResponse:
+            return OversizedResponse()
+
+        def close(self) -> None:
+            connection_closed["closed"] = True
+
+    monkeypatch.setattr(
+        "codex.autonomy.provider.UnixSocketHTTPConnection",
+        lambda _socket: FakeUnixConnection(),
+    )
+    provider = LlamaCppGenerationProvider(
+        "http://127.0.0.1:8080/v1",
+        unix_socket=str(tmp_path / "llama.sock"),
+        model_path=model,
+        model_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+    )
+
+    with pytest.raises(RuntimeError, match="exceeded 4 MiB"):
+        provider._post({"prompt": "fixture"})
+
+    assert connection_closed["closed"] is True
 
 
 def test_external_llama_endpoint_is_blocked() -> None:
@@ -88,6 +174,26 @@ def test_offline_model_pin_rejects_symlink(tmp_path) -> None:
     )
     with pytest.raises(RuntimeError, match="symlink"):
         provider._verify_model_pin()
+
+
+def test_model_circuit_recovers_after_cooldown(tmp_path) -> None:
+    now = [100.0]
+    plane = GovernanceControlPlane(tmp_path)
+    plane.model_circuit._clock = lambda: now[0]
+    for _ in range(plane.model_circuit.failure_threshold):
+        plane.model_circuit.record_failure()
+    provider = ProfileProvider(
+        profile="codespace",
+        repo_root=tmp_path,
+        mock=True,
+        control_plane=plane,
+    )
+
+    with pytest.raises(RuntimeError, match="open"):
+        provider.complete(GenerationRequest(prompt="hello", max_tokens=100))
+    now[0] += plane.model_circuit.recovery_seconds + 1
+    response = provider.complete(GenerationRequest(prompt="hello", max_tokens=100))
+    assert response.provider == "mock"
 
 
 def test_codespace_config_cannot_enable_implicit_mock(tmp_path) -> None:
@@ -164,7 +270,7 @@ def test_offline_provider_does_not_follow_loopback_redirect(tmp_path) -> None:
             model_path=model,
             model_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
         )
-        with pytest.raises(RuntimeError, match="loopback call failed"):
+        with pytest.raises(RuntimeError, match="HTTP 302"):
             provider.complete(GenerationRequest(prompt="hello", max_tokens=100))
     finally:
         source.shutdown()

@@ -364,7 +364,9 @@ def _render_root_changelog_compatibility(
         if isinstance(event.get("validation"), dict)
         and event.get("validation", {}).get("req5") is True
     ]
-    event = changelog_events[-1] if changelog_events else events[-1]
+    if not changelog_events:
+        return
+    event = changelog_events[-1]
     heading = f"### Fixed (canonical session evidence — PR #{pr})"
     entry = (
         f"{heading}\n"

@@ -34,7 +34,7 @@ def test_unified_schema_reindex_and_bounded_retrieval(tmp_path) -> None:
     _git(repo, "add", "sample.py")
     _git(repo, "commit", "-m", "initial")
 
-    db_path = tmp_path / "brain.sqlite"
+    db_path = repo / ".codex" / "brain.sqlite"
     db = UnifiedStateDB(repo, db_path)
     result = db.reindex()
     assert result["indexed"] >= 1
@@ -85,6 +85,25 @@ def test_unified_schema_reindex_and_bounded_retrieval(tmp_path) -> None:
     db.close()
 
 
+def test_database_path_rejects_external_and_symlinked_locations(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    with pytest.raises(RuntimeError, match="inside .codex"):
+        UnifiedStateDB(repo, tmp_path / "outside.sqlite")
+    with pytest.raises(RuntimeError, match="inside .codex"):
+        UnifiedStateDB(repo, repo / ".." / "outside.sqlite")
+    with pytest.raises(RuntimeError, match="inside .codex"):
+        UnifiedStateDB(repo, repo / ".git" / "probe.sqlite")
+    with pytest.raises(RuntimeError, match="inside .codex"):
+        UnifiedStateDB(repo, repo / "runtime.sqlite")
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (repo / ".codex").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(RuntimeError, match="symlink"):
+        UnifiedStateDB(repo, repo / ".codex" / "explicit.sqlite")
+
+
 def test_default_database_rejects_symlinked_runtime_directory(tmp_path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -97,6 +116,102 @@ def test_default_database_rejects_symlinked_runtime_directory(tmp_path) -> None:
     assert not (outside / "codex.sqlite").exists()
 
 
+def test_changed_paths_preserve_git_filename_whitespace(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    filename = " leading and trailing.txt "
+    (repo / filename).write_text("fixture\n", encoding="utf-8")
+
+    db = UnifiedStateDB(repo)
+    try:
+        assert filename in db.changed_paths()
+    finally:
+        db.close()
+
+
+def test_reindex_prunes_existing_row_when_file_becomes_oversized(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    target = repo / "oversized.py"
+    target.write_text(
+        "def unique_marker():\n    return 'indexed-before-growth'\n", encoding="utf-8"
+    )
+
+    db = UnifiedStateDB(repo)
+    try:
+        first = db.reindex()
+        assert first["indexed"] >= 1
+        assert db.connection.execute("SELECT 1 FROM files WHERE path='oversized.py'").fetchone()
+
+        target.write_text("x" * (1024 * 1024 + 1), encoding="utf-8")
+        second = db.reindex()
+        assert second["removed"] >= 1
+        assert (
+            db.connection.execute("SELECT 1 FROM files WHERE path='oversized.py'").fetchone()
+            is None
+        )
+        assert (
+            db.connection.execute("SELECT 1 FROM chunks WHERE file_path='oversized.py'").fetchone()
+            is None
+        )
+        assert (
+            db.connection.execute(
+                "SELECT 1 FROM fts_chunks WHERE fts_chunks MATCH '\"indexed-before-growth\"'"
+            ).fetchone()
+            is None
+        )
+    finally:
+        db.close()
+
+
+def test_changed_paths_records_git_timeout_in_circuit(tmp_path, monkeypatch) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    db = UnifiedStateDB(repo)
+
+    monkeypatch.setattr(
+        "codex.autonomy.state_db.subprocess.run",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            subprocess.TimeoutExpired(cmd=args[0] if args else "git", timeout=60)
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="timed out"):
+        db.changed_paths()
+    assert db.control_plane.tool_failures == 1
+    db.close()
+
+
+def test_changed_paths_preserve_literal_backslash(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    filename = r"payload\safe.txt"
+    (repo / filename).write_text("fixture\n", encoding="utf-8")
+
+    db = UnifiedStateDB(repo)
+    try:
+        assert filename in db.changed_paths()
+    finally:
+        db.close()
+
+
+def test_changed_paths_preserve_embedded_newlines(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    filename = "line\nbreak.txt"
+    (repo / filename).write_text("fixture\n", encoding="utf-8")
+
+    db = UnifiedStateDB(repo)
+    try:
+        assert filename in db.changed_paths()
+    finally:
+        db.close()
+
+
 def test_full_reindex_prunes_deleted_files_and_supports_leases(tmp_path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -107,7 +222,7 @@ def test_full_reindex_prunes_deleted_files_and_supports_leases(tmp_path) -> None
     _git(repo, "add", "delete.py")
     _git(repo, "commit", "-m", "initial")
 
-    db = UnifiedStateDB(repo, tmp_path / "leases.sqlite")
+    db = UnifiedStateDB(repo, repo / ".codex" / "leases.sqlite")
     db.reindex()
     assert db.connection.execute("SELECT 1 FROM files WHERE path='delete.py'").fetchone()
 

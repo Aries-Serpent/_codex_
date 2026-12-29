@@ -9,6 +9,7 @@ import pytest
 
 from codex.autonomy.control_plane import GovernanceDenied
 from codex.autonomy.gates import GateRunner
+from codex.autonomy.worktree import WorktreeManager
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -62,6 +63,11 @@ def test_gate_zero_rejects_invalid_revision_and_untracked_over_caps(tmp_path) ->
     assert not g0.passed
     assert "invalid base/head revision" in g0.detail
 
+    with GateRunner(repo, task_id="invalid-head", head_sha="not-a-commit") as runner:
+        g0 = runner.g0_policy()
+    assert not g0.passed
+    assert "invalid base/head revision" in g0.detail
+
     (repo / "huge.txt").write_text(
         "".join(f"line-{index}\n" for index in range(1001)),
         encoding="utf-8",
@@ -71,6 +77,115 @@ def test_gate_zero_rejects_invalid_revision_and_untracked_over_caps(tmp_path) ->
         assert "huge.txt" in g0.changed_files
     assert not g0.passed
     assert "changed-line limit exceeded" in g0.detail
+
+
+def test_gate_preserves_git_filenames_with_edge_whitespace(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    _git(repo, "config", "user.email", "tests@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    (repo / "initial.txt").write_text("initial\n", encoding="utf-8")
+    _git(repo, "add", "initial.txt")
+    _git(repo, "commit", "-m", "initial")
+    filename = " leading and trailing.txt "
+    (repo / filename).write_text("fixture\n", encoding="utf-8")
+
+    with GateRunner(repo, task_id="nul-path") as runner:
+        assert filename in runner.changed_files
+
+
+def test_gate_preserves_literal_backslash_and_counts_lines(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    _git(repo, "config", "user.email", "tests@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    (repo / "initial.txt").write_text("initial\n", encoding="utf-8")
+    _git(repo, "add", "initial.txt")
+    _git(repo, "commit", "-m", "initial")
+    filename = r"payload\safe.txt"
+    (repo / filename).write_text(
+        "".join(f"line-{index}\n" for index in range(1001)), encoding="utf-8"
+    )
+
+    with GateRunner(repo, task_id="backslash-path") as runner:
+        assert filename in runner.changed_files
+        assert runner.changed_line_count >= 1001
+        assert not runner.g0_policy().passed
+
+
+def test_gate_rejects_control_characters_without_losing_filename(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    _git(repo, "config", "user.email", "tests@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    (repo / ".gitignore").write_text(".codex/\n", encoding="utf-8")
+    (repo / "initial.txt").write_text("initial\n", encoding="utf-8")
+    _git(repo, "add", ".gitignore", "initial.txt")
+    _git(repo, "commit", "-m", "initial")
+    filename = "line\nbreak.txt"
+    (repo / filename).write_text("fixture\n", encoding="utf-8")
+
+    with GateRunner(repo, task_id="control-path") as runner:
+        assert filename in runner.changed_files
+        result = runner.g0_policy()
+        assert not result.passed
+        assert "control characters" in result.detail
+
+
+def test_gate_rejects_unmanaged_worktree_cwd(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+
+    with pytest.raises(GovernanceDenied, match="managed task root"):
+        GateRunner(repo, task_id="outside-worktree", worktree=outside)
+
+
+def test_gate_rejects_option_like_revisions(tmp_path) -> None:
+    with pytest.raises(GovernanceDenied, match="safe repository reference"):
+        GateRunner(tmp_path, task_id="option-revision", base_sha="--output=/tmp/escape")
+
+
+def test_gate_binds_reviewed_head_to_worktree_integration_commit(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    _git(repo, "config", "user.email", "tests@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    (repo / "sample.txt").write_text("one\n", encoding="utf-8")
+    _git(repo, "add", "sample.txt")
+    _git(repo, "commit", "-m", "initial")
+    base = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    manager = WorktreeManager(repo)
+    worktree, _branch, _recorded_base = manager.prepare("head-bind", base_sha=base)
+    (worktree / "sample.txt").write_text("two\n", encoding="utf-8")
+    commit_sha = manager.commit_worktree(worktree, "head-bind")
+
+    with GateRunner(
+        repo,
+        task_id="head-bind",
+        base_sha=base,
+        head_sha=base,
+        worktree=worktree,
+        commit_sha=commit_sha,
+    ) as runner:
+        assert runner.changed_files_error and "differ" in runner.changed_files_error
+
+    with GateRunner(
+        repo,
+        task_id="missing-base",
+        head_sha=commit_sha,
+        worktree=worktree,
+        commit_sha=commit_sha,
+    ) as runner:
+        assert not runner.g0_policy().passed
+        assert not runner.g5_integration(smoke_check=lambda: True).passed
+
+    manager.cleanup_worktree(worktree)
 
 
 def test_gate_zero_counts_staged_lines_when_base_is_supplied(tmp_path) -> None:
@@ -129,6 +244,56 @@ def test_gate_evidence_rejects_symlinked_runtime_directory(tmp_path) -> None:
             runner.g0_policy()
 
     assert not (outside / "evidence-symlink" / "G0.json").exists()
+
+
+def test_gate_four_uses_exact_path_components_and_allowlist(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    _git(repo, "config", "user.email", "tests@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    (repo / ".gitignore").write_text(".codex/\n", encoding="utf-8")
+    (repo / "credentials-guide.txt").write_text(
+        'example = "not-a-real-secret"\n',
+        encoding="utf-8",
+    )
+    (repo / "credentials-legacy.txt").write_text(
+        'password = "fixture-only-value"  # pragma: allowlist secret\n',
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".gitignore", "credentials-guide.txt", "credentials-legacy.txt")
+    _git(repo, "commit", "-m", "g4 fixture")
+
+    with GateRunner(repo, task_id="g4-paths") as runner:
+        runner.changed_files = (
+            "credentials-guide.txt",
+            "credentials-legacy.txt",
+        )
+        g4 = runner.g4_security()
+
+    assert g4.passed
+
+
+def test_gate_four_fails_closed_for_unreadable_changed_file(tmp_path, monkeypatch) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    target = repo / "fixture.txt"
+    target.write_text("fixture\n", encoding="utf-8")
+    original_read_text = Path.read_text
+
+    def denied_read_text(path: Path, *args, **kwargs):
+        if path == target:
+            raise OSError("forced unreadable")
+        return original_read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", denied_read_text)
+
+    with GateRunner(repo, task_id="g4-unreadable") as runner:
+        runner.changed_files = ("fixture.txt",)
+        g4 = runner.g4_security()
+
+    assert not g4.passed
+    assert "unreadable changed file" in g4.detail
 
 
 def test_gate_four_rejects_invalid_lockfile(tmp_path) -> None:

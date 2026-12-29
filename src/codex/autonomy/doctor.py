@@ -16,6 +16,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Protocol
 
+from .control_plane import (
+    CREDENTIAL_ENV_NAMES,
+    GovernanceControlPlane,
+    GovernanceDenied,
+    scrub_subprocess_environment,
+)
 from .provider import TOKEN_BUDGETS
 
 
@@ -41,6 +47,7 @@ class HardwareProbeResult:
     kv_cache_fit: bool | None = None
     nvme_free_gb: float | None = None
     ram_free_gb: float | None = None
+    network_isolated: bool | None = None
 
 
 class HardwareProbe(Protocol):
@@ -65,8 +72,13 @@ class LiveHardwareProbe:
         config = _load_config(self.repo_root)
         profile = _profile_config(config, "offline-workstation")
         if profile:
+            peak_value = profile.get("measured_peak_vram_gb", 0.0)
             try:
-                measured_peak = float(profile.get("measured_peak_vram_gb", 0.0) or 0.0)
+                measured_peak = (
+                    float(peak_value)
+                    if isinstance(peak_value, (int, float)) and not isinstance(peak_value, bool)
+                    else 0.0
+                )
             except (TypeError, ValueError):
                 measured_peak = 0.0
             measured_peak_source = str(profile.get("measured_peak_vram_source", "") or "")
@@ -74,19 +86,11 @@ class LiveHardwareProbe:
             if measured_peak > 0 and measured_peak_source.startswith("live:") and measured_peak_at:
                 peak_vram = measured_peak
             measured_gpu_layers = profile.get("measured_gpu_layers")
-            gpu_layers = (
-                int(measured_gpu_layers)
-                if isinstance(measured_gpu_layers, (str, int))
-                and not isinstance(measured_gpu_layers, bool)
-                else None
-            )
+            if isinstance(measured_gpu_layers, int) and not isinstance(measured_gpu_layers, bool):
+                gpu_layers = measured_gpu_layers
             measured_cpu_offload = profile.get("measured_cpu_offload")
-            cpu_offload = (
-                int(measured_cpu_offload)
-                if isinstance(measured_cpu_offload, (str, int))
-                and not isinstance(measured_cpu_offload, bool)
-                else None
-            )
+            if isinstance(measured_cpu_offload, int) and not isinstance(measured_cpu_offload, bool):
+                cpu_offload = measured_cpu_offload
             measured_gpu_source = str(profile.get("measured_gpu_source", "") or "")
             measured_gpu_at = str(profile.get("measured_gpu_at", "") or "")
             if not (measured_gpu_source.startswith("live:") and measured_gpu_at):
@@ -98,6 +102,14 @@ class LiveHardwareProbe:
             if isinstance(kv_value, bool) and kv_source.startswith("live:") and kv_at:
                 kv_fit = kv_value
 
+        network_isolated: bool | None = None
+        network_source = str(profile.get("network_isolation_source", "") or "")
+        network_at = str(profile.get("network_isolation_at", "") or "")
+        network_claimed = profile.get("network_isolation_verified") is True
+        route_isolated = _live_network_route_isolated()
+        if network_claimed and network_source.startswith("live:") and network_at:
+            network_isolated = route_isolated
+
         disk = shutil.disk_usage(self.repo_root)
         nvme_free_gb = disk.free / (1024**3)
         ram_free_gb = _available_memory_gb()
@@ -108,6 +120,7 @@ class LiveHardwareProbe:
             kv_cache_fit=kv_fit,
             nvme_free_gb=nvme_free_gb,
             ram_free_gb=ram_free_gb,
+            network_isolated=network_isolated,
         )
 
 
@@ -142,15 +155,62 @@ def _available_memory_gb() -> float:
     return 0.0
 
 
+_CONFIG_ERROR_KEY = "__codex_config_error__"
+
+
 def _load_config(repo_root: Path) -> dict[str, Any]:
     path = repo_root / ".codex" / "config.toml"
+    for component in (path, path.parent):
+        if component.is_symlink():
+            return {_CONFIG_ERROR_KEY: "config.toml must not contain symlinked components"}
     if not path.is_file():
         return {}
     try:
         with path.open("rb") as handle:
-            return tomllib.load(handle)
-    except (OSError, tomllib.TOMLDecodeError):
-        return {}
+            config = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        return {_CONFIG_ERROR_KEY: f"config.toml could not be parsed: {type(exc).__name__}"}
+    return config if isinstance(config, dict) else {_CONFIG_ERROR_KEY: "config root is invalid"}
+
+
+def _config_readiness(config: Mapping[str, Any], profile_name: str) -> tuple[bool, str]:
+    error = str(config.get(_CONFIG_ERROR_KEY, "") or "").strip()
+    if error:
+        return False, error
+    profiles = config.get("profiles")
+    if profiles is None:
+        return True, "config is absent or valid; profile defaults apply"
+    if not isinstance(profiles, dict):
+        return False, "profiles must be a TOML table"
+    profile = profiles.get(profile_name)
+    if profile is not None and not isinstance(profile, dict):
+        return False, f"profiles.{profile_name} must be a TOML table"
+    return True, "config syntax and profile shape are valid"
+
+
+def _live_network_route_isolated() -> bool | None:
+    """Return True only when the kernel exposes no non-loopback active route."""
+
+    observed = False
+    try:
+        for line in Path("/proc/net/route").read_text(encoding="utf-8").splitlines()[1:]:
+            fields = line.split()
+            if len(fields) >= 4:
+                observed = True
+                interface = fields[0]
+                flags = int(fields[3], 16)
+                if interface != "lo" and flags & 0x1:
+                    return False
+        for line in Path("/proc/net/ipv6_route").read_text(encoding="utf-8").splitlines():
+            fields = line.split()
+            if fields:
+                observed = True
+                interface = fields[-1]
+                if interface != "lo":
+                    return False
+    except (OSError, ValueError):
+        return None
+    return True if observed else None
 
 
 def _profile_config(config: Mapping[str, Any], name: str) -> dict[str, Any]:
@@ -195,6 +255,7 @@ def _fts5_available() -> bool:
 
 
 def _worktree_smoke(repo_hint: Path) -> tuple[bool, str]:
+    child_environment = scrub_subprocess_environment()
     try:
         with tempfile.TemporaryDirectory(prefix="codex-doctor-") as temporary:
             repo = Path(temporary) / "repo"
@@ -211,6 +272,7 @@ def _worktree_smoke(repo_hint: Path) -> tuple[bool, str]:
                     text=True,
                     timeout=30,
                     check=False,
+                    env=child_environment,
                 )
                 if result.returncode != 0:
                     return False, f"worktree smoke setup failed: {result.stderr.strip()}"
@@ -226,6 +288,7 @@ def _worktree_smoke(repo_hint: Path) -> tuple[bool, str]:
                 text=True,
                 timeout=30,
                 check=False,
+                env=child_environment,
             )
             commit = subprocess.run(
                 ("git", "commit", "-m", "doctor-smoke"),
@@ -234,6 +297,7 @@ def _worktree_smoke(repo_hint: Path) -> tuple[bool, str]:
                 text=True,
                 timeout=30,
                 check=False,
+                env=child_environment,
             )
             if commit.returncode != 0:
                 return False, f"worktree smoke commit failed: {commit.stderr.strip()}"
@@ -244,6 +308,7 @@ def _worktree_smoke(repo_hint: Path) -> tuple[bool, str]:
                 text=True,
                 timeout=30,
                 check=False,
+                env=child_environment,
             ).stdout.strip()
             worktree = repo / ".codex" / "worktrees" / "doctor"
             worktree.parent.mkdir(parents=True, exist_ok=True)
@@ -254,6 +319,7 @@ def _worktree_smoke(repo_hint: Path) -> tuple[bool, str]:
                 text=True,
                 timeout=30,
                 check=False,
+                env=child_environment,
             )
             if added.returncode != 0:
                 return False, f"worktree smoke add failed: {added.stderr.strip()}"
@@ -264,6 +330,7 @@ def _worktree_smoke(repo_hint: Path) -> tuple[bool, str]:
                 text=True,
                 timeout=30,
                 check=False,
+                env=child_environment,
             )
             if removed.returncode != 0:
                 return False, f"worktree smoke rollback cleanup failed: {removed.stderr.strip()}"
@@ -278,6 +345,16 @@ def doctor_codespace(repo_root: str | Path) -> DoctorReport:
     root = Path(repo_root).resolve()
     config = _load_config(root)
     checks: list[CheckResult] = []
+    config_ok, config_detail = _config_readiness(config, "codespace")
+    checks.append(CheckResult("config_syntax_and_profile", config_ok, config_detail))
+    try:
+        GovernanceControlPlane(root, profile="codespace").assert_task_within_bounds()
+    except GovernanceDenied as exc:
+        checks.append(CheckResult("governance_fail_closed", False, str(exc)))
+    else:
+        checks.append(
+            CheckResult("governance_fail_closed", True, "fail-closed governance is active")
+        )
 
     py_ok = sys.version_info >= (3, 12) and sys.version_info < (3, 13)
     checks.append(
@@ -304,6 +381,7 @@ def doctor_codespace(repo_root: str | Path) -> DoctorReport:
             text=True,
             timeout=30,
             check=False,
+            env=scrub_subprocess_environment(),
         )
         worktrees_ok = worktree_status.returncode == 0
     checks.append(
@@ -372,10 +450,9 @@ def doctor_codespace(repo_root: str | Path) -> DoctorReport:
 
     codespace = _profile_config(config, "codespace")
     worker_value = codespace.get("workers", 4)
-    try:
-        workers = int(worker_value) if not isinstance(worker_value, bool) else 0
-    except (TypeError, ValueError):
-        workers = 0
+    workers = (
+        worker_value if isinstance(worker_value, int) and not isinstance(worker_value, bool) else 0
+    )
     worker_ok = 1 <= workers <= 4
     checks.append(
         CheckResult(
@@ -406,6 +483,19 @@ def doctor_strict_offline(
     probe = hardware_probe or LiveHardwareProbe(root)
     hardware = probe.probe()
     checks: list[CheckResult] = []
+    config_ok, config_detail = _config_readiness(config, "offline-workstation")
+    checks.append(CheckResult("config_syntax_and_profile", config_ok, config_detail))
+    try:
+        GovernanceControlPlane(
+            root,
+            profile="offline-workstation",
+        ).assert_task_within_bounds()
+    except GovernanceDenied as exc:
+        checks.append(CheckResult("governance_fail_closed", False, str(exc)))
+    else:
+        checks.append(
+            CheckResult("governance_fail_closed", True, "fail-closed governance is active")
+        )
     profile = _profile_config(config, "offline-workstation")
     model_value = profile.get("model", {})
     model = model_value if isinstance(model_value, dict) else {}
@@ -475,7 +565,11 @@ def doctor_strict_offline(
     offload_ok = (
         gpu_layers == -1
         and cpu_offload == 0
+        and isinstance(config_gpu_layers, int)
+        and not isinstance(config_gpu_layers, bool)
         and config_gpu_layers == -1
+        and isinstance(config_cpu_offload, int)
+        and not isinstance(config_cpu_offload, bool)
         and config_cpu_offload == 0
     )
     checks.append(
@@ -574,17 +668,19 @@ def doctor_strict_offline(
     )
     no_proxy_star = os.getenv("NO_PROXY") == "*" or os.getenv("no_proxy") == "*"
     offline_flags = os.getenv("HF_HUB_OFFLINE") == "1" and os.getenv("TRANSFORMERS_OFFLINE") == "1"
-    network_ok = not external_proxy or no_proxy_star
-    network_ok = network_ok and offline_flags
+    route_measured = hardware.network_isolated is True
+    route_environment_ok = (not external_proxy or no_proxy_star) and offline_flags
+    network_ok = route_measured and route_environment_ok
+    network_detail = "live route probe confirms isolation and offline flags are set"
+    if not route_measured:
+        network_detail = "live network-isolation measurement unavailable or external route detected"
+    elif not route_environment_ok:
+        network_detail = "external proxy route or missing offline verification flags"
     checks.append(
         CheckResult(
             "verification_network_isolation",
             network_ok,
-            (
-                "external route disabled and offline verification flags set"
-                if network_ok
-                else "external proxy route or missing offline flags"
-            ),
+            network_detail,
         )
     )
 
@@ -629,25 +725,7 @@ def doctor_strict_offline(
         )
     )
 
-    credential_names = (
-        "GITHUB_TOKEN",
-        "GH_TOKEN",
-        "GH_ENTERPRISE_TOKEN",
-        "GITHUB_ENTERPRISE_TOKEN",
-        "CODEX_MASTER_KEY",
-        "CODEX_BACKUP_KEY",
-        "COPILOT_GITHUB_TOKEN",
-        "COPILOT_AGENT_TOKEN",
-        "GITHUB_APP_TOKEN",
-        "GITHUB_APP_PRIVATE_KEY",
-        "GITHUB_APP_ID",
-        "ACTIONS_ID_TOKEN_REQUEST_URL",
-        "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
-        "OPENAI_API_KEY",
-        "SPARK_API_KEY",
-        "ANTHROPIC_API_KEY",
-    )
-    present = [name for name in credential_names if os.getenv(name)]
+    present = [name for name in CREDENTIAL_ENV_NAMES if os.getenv(name)]
     credentials_ok = not present
     checks.append(
         CheckResult(

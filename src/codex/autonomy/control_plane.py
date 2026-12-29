@@ -5,6 +5,9 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
+import subprocess
+import sys
 import threading
 import time
 import tomllib
@@ -54,6 +57,11 @@ class CircuitBreaker:
                 self.state = "half_open"
                 self.half_open_probe_used = False
         return self.state
+
+    def available(self) -> bool:
+        with self._lock:
+            state = self._get_state_locked()
+            return state == "closed" or (state == "half_open" and not self.half_open_probe_used)
 
     def can_call(self) -> bool:
         with self._lock:
@@ -121,6 +129,121 @@ _SECRET_FILENAME_RE = re.compile(
 _SECRET_EXTENSION_RE = re.compile(r"\.(?:pem|key|p12|pfx|jks|kdbx)$", re.IGNORECASE)
 _SHELL_META_RE = re.compile(r"[;&|`<>]|\$\(|\b(?:rm|sudo|curl|wget|ssh|scp)\b")
 _TASK_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+_GIT_REVISION_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/@{}^~:+-]{0,159}")
+_TRUSTED_SYSTEM_PATH = "/usr/local/bin:/usr/bin:/bin"
+CREDENTIAL_ENV_NAMES = (
+    "GITHUB_TOKEN",
+    "GH_TOKEN",
+    "GH_ENTERPRISE_TOKEN",
+    "GITHUB_ENTERPRISE_TOKEN",
+    "CODEX_MASTER_KEY",
+    "CODEX_BACKUP_KEY",
+    "CODEX_SCOPED_PAT",
+    "COPILOT_GITHUB_TOKEN",
+    "COPILOT_AGENT_TOKEN",
+    "GITHUB_APP_TOKEN",
+    "GITHUB_APP_PRIVATE_KEY",
+    "GITHUB_APP_ID",
+    "ACTIONS_ID_TOKEN_REQUEST_URL",
+    "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+    "OPENAI_API_KEY",
+    "AZURE_OPENAI_API_KEY",
+    "SPARK_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "HF_TOKEN",
+    "HUGGING_FACE_HUB_TOKEN",
+    "PYPI_API_TOKEN",
+    "NPM_TOKEN",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "AWS_PROFILE",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "AZURE_CLIENT_SECRET",
+    "AZURE_CLIENT_ID",
+    "AZURE_TENANT_ID",
+    "SSH_AUTH_SOCK",
+)
+
+
+def normalized_absolute_path(value: str | Path, *, base: Path | None = None) -> Path:
+    path = Path(value)
+    if not path.is_absolute() and base is not None:
+        path = base / path
+    return Path(os.path.abspath(os.fspath(path)))
+
+
+def scrub_subprocess_environment(
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Return a child environment without hosted or cloud credentials."""
+
+    environment = dict(os.environ if environ is None else environ)
+    for name in CREDENTIAL_ENV_NAMES:
+        environment.pop(name, None)
+    for name in (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_INDEX_FILE",
+        "GIT_CEILING_DIRECTORIES",
+        "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_EXTERNAL_DIFF",
+        "GIT_SSH",
+        "GIT_SSH_COMMAND",
+        "GIT_ASKPASS",
+        "SSH_ASKPASS",
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "LD_PRELOAD",
+        "LD_AUDIT",
+        "LD_LIBRARY_PATH",
+        "LD_PROFILE",
+        "LD_PROFILE_OUTPUT",
+        "DYLD_INSERT_LIBRARIES",
+        "DYLD_LIBRARY_PATH",
+        "DYLD_FRAMEWORK_PATH",
+        "BASH_ENV",
+        "ENV",
+        "SHELLOPTS",
+        "BASHOPTS",
+        "PROMPT_COMMAND",
+        "CDPATH",
+        "GIT_EXEC_PATH",
+        "PYTHONSTARTUP",
+        "PYTHONINSPECT",
+        "PYTHONBREAKPOINT",
+        "NODE_OPTIONS",
+        "RUBYOPT",
+        "PERL5OPT",
+    ):
+        environment.pop(name, None)
+    for name in tuple(environment):
+        if name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_", "BASH_FUNC_")):
+            environment.pop(name, None)
+    environment["GIT_CONFIG_GLOBAL"] = os.devnull
+    environment["GIT_CONFIG_NOSYSTEM"] = "1"
+    environment["GIT_CONFIG_COUNT"] = "2"
+    environment["GIT_CONFIG_KEY_0"] = "core.hooksPath"
+    environment["GIT_CONFIG_VALUE_0"] = os.devnull
+    environment["GIT_CONFIG_KEY_1"] = "core.fsmonitor"
+    environment["GIT_CONFIG_VALUE_1"] = "false"
+    environment["GIT_PAGER"] = "cat"
+    environment["GIT_TERMINAL_PROMPT"] = "0"
+    environment["PATH"] = _TRUSTED_SYSTEM_PATH
+    return environment
+
+
+def validate_git_revision(value: str) -> str:
+    """Reject option-like or malformed Git revision input."""
+
+    revision = str(value).strip()
+    if not revision or _GIT_REVISION_RE.fullmatch(revision) is None:
+        raise GovernanceDenied("Git revision is not a safe repository reference")
+    return revision
 
 
 def validate_task_id(task_id: str) -> str:
@@ -129,6 +252,38 @@ def validate_task_id(task_id: str) -> str:
     if not isinstance(task_id, str) or _TASK_ID_RE.fullmatch(task_id) is None:
         raise GovernanceDenied("task ID must be 1-128 path-safe ASCII characters")
     return task_id
+
+
+def _validate_git_directory(
+    control_plane: "GovernanceControlPlane",
+    value: str,
+    *,
+    for_cleanup: bool = False,
+) -> Path:
+    target = Path(value)
+    if not target.is_absolute():
+        raise GovernanceDenied("git -C target must be absolute")
+    if ".." in target.parts:
+        raise GovernanceDenied("git -C target must not contain traversal components")
+    current = Path(target.anchor)
+    for part in target.parts[1:]:
+        current /= part
+        if current.is_symlink():
+            raise GovernanceDenied("git -C target must not contain symlinks")
+    target = normalized_absolute_path(target)
+    managed_root = normalized_absolute_path(control_plane.repo_root / ".codex" / "worktrees")
+    if target != control_plane.repo_root and (
+        target == managed_root or managed_root not in target.parents
+    ):
+        raise GovernanceDenied("git -C target is outside the repository worktree roots")
+    for path in (target, *target.parents):
+        if path == control_plane.repo_root.parent:
+            break
+        if path.is_symlink():
+            raise GovernanceDenied("git -C target must not contain symlinks")
+    if target != control_plane.repo_root:
+        control_plane.validate_managed_worktree(target, for_cleanup=for_cleanup)
+    return target
 
 
 class GovernanceControlPlane:
@@ -207,10 +362,26 @@ class GovernanceControlPlane:
             max_wall_seconds=bounded_int("max_wall_seconds", defaults.max_wall_seconds, 20 * 60),
             max_changed_lines=bounded_int("max_changed_lines", defaults.max_changed_lines, 1_000),
             max_changed_files=bounded_int("max_changed_files", defaults.max_changed_files, 20),
-            model_failure_threshold=3,
-            model_recovery_seconds=10 * 60,
-            executor_failure_threshold=5,
-            executor_recovery_seconds=5 * 60,
+            model_failure_threshold=bounded_int(
+                "model_circuit_failures",
+                defaults.model_failure_threshold,
+                100,
+            ),
+            model_recovery_seconds=bounded_int(
+                "model_circuit_recovery_seconds",
+                defaults.model_recovery_seconds,
+                24 * 60 * 60,
+            ),
+            executor_failure_threshold=bounded_int(
+                "executor_circuit_failures",
+                defaults.executor_failure_threshold,
+                100,
+            ),
+            executor_recovery_seconds=bounded_int(
+                "executor_circuit_recovery_seconds",
+                defaults.executor_recovery_seconds,
+                24 * 60 * 60,
+            ),
         )
 
     def _load_safe_mode(self) -> bool:
@@ -265,13 +436,17 @@ class GovernanceControlPlane:
             raise GovernanceDenied("maximum tool-failure count exceeded")
         if self.consecutive_no_improvement >= 2:
             raise GovernanceDenied("two consecutive cycles without improvement")
-        if self.executor_circuit.state == "open":
+        if not self.executor_circuit.available():
             raise GovernanceDenied(f"executor circuit '{self.executor_circuit.name}' is open")
-        if self.profile == "offline-workstation" and self.model_circuit.state == "open":
+        if self.profile == "offline-workstation" and not self.model_circuit.available():
             raise GovernanceDenied(f"model circuit '{self.model_circuit.name}' is open")
 
     def validate_mutation(self, path: str | Path, *, worktree: str | Path | None = None) -> str:
-        raw = str(path).replace("\\", "/")
+        raw = str(path)
+        if any(ord(character) < 32 for character in raw):
+            raise GovernanceDenied("control characters are prohibited in repository paths")
+        if os.sep != "/":
+            raw = raw.replace("\\", "/")
         candidate = Path(raw)
         if worktree is not None:
             worktree_root = Path(worktree).resolve()
@@ -281,7 +456,7 @@ class GovernanceControlPlane:
                 lexical = candidate
         else:
             lexical = candidate if candidate.is_absolute() else (self.repo_root / candidate)
-        lexical = lexical.absolute()
+        lexical = normalized_absolute_path(lexical)
         for parent in (lexical, *lexical.parents):
             if parent == Path(parent.anchor):
                 break
@@ -308,7 +483,67 @@ class GovernanceControlPlane:
             raise GovernanceDenied("symlink mutations are prohibited")
         return relative
 
-    def validate_subprocess(self, command: Sequence[str]) -> tuple[str, ...]:
+    def validate_managed_worktree_root(self) -> Path:
+        root = normalized_absolute_path(self.repo_root / ".codex" / "worktrees")
+        for path in (root, root.parent):
+            if path.is_symlink():
+                raise GovernanceDenied("managed worktree root must not contain symlinks")
+        return root
+
+    def validate_managed_worktree(
+        self,
+        value: str | Path,
+        *,
+        for_cleanup: bool = False,
+    ) -> Path:
+        root = self.validate_managed_worktree_root()
+        target = normalized_absolute_path(value, base=self.repo_root)
+        if target == root or root not in target.parents:
+            raise GovernanceDenied("worktree is outside the managed task root")
+        for path in (target, *target.parents):
+            if path == root:
+                break
+            if path.is_symlink():
+                raise GovernanceDenied("managed worktree must not contain symlinks")
+        if not target.is_dir():
+            raise GovernanceDenied("managed worktree does not exist")
+        if not for_cleanup:
+            self.authorize_executor_call()
+        try:
+            result = subprocess.run(
+                ("git", "worktree", "list", "--porcelain", "-z"),
+                cwd=self.repo_root,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+                env=scrub_subprocess_environment(),
+            )
+        except subprocess.TimeoutExpired as exc:
+            if not for_cleanup:
+                self.record_tool_failure(kind="executor", reason="worktree registration timeout")
+            raise GovernanceDenied("Git worktree registration check timed out") from exc
+        if result.returncode != 0:
+            if not for_cleanup:
+                self.record_tool_failure(kind="executor", reason=result.stderr)
+            raise GovernanceDenied("cannot enumerate registered Git worktrees")
+        if not for_cleanup:
+            self.record_executor_success()
+        registered = {
+            normalized_absolute_path(record.removeprefix("worktree "))
+            for record in result.stdout.split("\0")
+            if record.startswith("worktree ")
+        }
+        if target not in registered:
+            raise GovernanceDenied("worktree is not registered with the active repository")
+        return target
+
+    def validate_subprocess(
+        self,
+        command: Sequence[str],
+        *,
+        for_cleanup: bool = False,
+    ) -> tuple[str, ...]:
         """Allow only non-shell repository and verification commands."""
 
         if not command:
@@ -334,13 +569,31 @@ class GovernanceControlPlane:
         }
         if executable not in allowed:
             raise GovernanceDenied(f"subprocess executable not allowlisted: {executable}")
+        if executable in {"python", "python3", "pytest", "ruff", "pre-commit", "nox"}:
+            if executable in {"python", "python3"}:
+                argv = (sys.executable, "-I", *argv[1:])
+            else:
+                module_name = "pre_commit" if executable == "pre-commit" else executable
+                argv = (sys.executable, "-I", "-m", module_name, *argv[1:])
+        else:
+            trusted = shutil.which(executable, path=_TRUSTED_SYSTEM_PATH)
+            if trusted is None:
+                raise GovernanceDenied(f"trusted system executable is unavailable: {executable}")
+            resolved_trusted = Path(trusted).resolve()
+            trusted_roots = tuple(Path(root).resolve() for root in _TRUSTED_SYSTEM_PATH.split(":"))
+            if not any(
+                resolved_trusted == root or root in resolved_trusted.parents
+                for root in trusted_roots
+            ):
+                raise GovernanceDenied(f"trusted system executable escaped its root: {executable}")
+            argv = (str(resolved_trusted), *argv[1:])
         if executable in {"python", "python3"}:
-            if len(argv) < 2:
+            if len(argv) < 3:
                 raise GovernanceDenied("Python requires an explicit module or repository script")
-            if argv[1] in {"-c", "-"}:
+            if argv[2] in {"-c", "-"}:
                 raise GovernanceDenied("Python inline code is not allowlisted")
-            if argv[1] == "-m":
-                if len(argv) < 3 or argv[2] not in {
+            if argv[2] == "-m":
+                if len(argv) < 4 or argv[3] not in {
                     "codex.autonomy.cli",
                     "compileall",
                     "py_compile",
@@ -349,12 +602,13 @@ class GovernanceControlPlane:
                 }:
                     raise GovernanceDenied("Python module is not allowlisted")
             else:
-                script = Path(argv[1])
-                resolved = (
-                    script.resolve()
-                    if script.is_absolute()
-                    else (self.repo_root / script).resolve()
-                )
+                script = Path(argv[2])
+                resolved = normalized_absolute_path(script, base=self.repo_root)
+                for path in (resolved, *resolved.parents):
+                    if path == self.repo_root:
+                        break
+                    if path.is_symlink():
+                        raise GovernanceDenied("Python script must not contain symlinks")
                 allowed_scripts = (
                     self.repo_root / "scripts" / "archive",
                     self.repo_root / "scripts" / "ci",
@@ -365,12 +619,20 @@ class GovernanceControlPlane:
                         resolved == root or root in resolved.parents for root in allowed_scripts
                     )
                     or resolved.suffix != ".py"
+                    or not resolved.is_file()
                 ):
                     raise GovernanceDenied(
                         "Python script is outside the allowlisted repository roots"
                     )
+                argv = (argv[0], argv[1], str(resolved), *argv[3:])
         if executable == "git":
             if len(argv) >= 3 and argv[1] == "-C":
+                git_directory = _validate_git_directory(
+                    self,
+                    argv[2],
+                    for_cleanup=for_cleanup,
+                )
+                argv = (argv[0], argv[1], str(git_directory), *argv[3:])
                 git_subcommand = argv[3] if len(argv) >= 4 else None
             else:
                 git_subcommand = argv[1] if len(argv) >= 2 else None
@@ -389,19 +651,27 @@ class GovernanceControlPlane:
                 "log",
                 "show",
                 "ls-files",
+                "ls-tree",
+                "config",
+                "update-ref",
+                "read-tree",
+                "symbolic-ref",
             }:
                 raise GovernanceDenied(f"git subcommand not allowlisted: {git_subcommand}")
         if executable == "bash":
-            if len(argv) != 2:
-                raise GovernanceDenied("bash arguments are not allowlisted")
-            bash_script = argv[1].replace("\\", "/")
-            if bash_script != "scripts/codex_local_gates.sh" and not bash_script.startswith(
-                "scripts/ci/"
-            ):
+            script = normalized_absolute_path(self.repo_root / "scripts" / "codex_local_gates.sh")
+            if len(argv) != 2 or argv[1] != "scripts/codex_local_gates.sh":
                 raise GovernanceDenied("bash script is not allowlisted")
+            if any(path.is_symlink() for path in (script, script.parent, script.parent.parent)):
+                raise GovernanceDenied("bash script must not contain symlinks")
+            if not script.is_file():
+                raise GovernanceDenied("bash script is not present")
+            argv = (argv[0], str(script))
+        return argv
+
+    def authorize_executor_call(self) -> None:
         if not self.executor_circuit.can_call():
             raise GovernanceDenied("executor circuit is open")
-        return argv
 
     def validate_diff(self, diff_text: str) -> PatchAttempt:
         """Parse, hash, and hard-bound a candidate unified diff."""
@@ -417,6 +687,10 @@ class GovernanceControlPlane:
             re.MULTILINE,
         ):
             relative = (match.group(1) or match.group(2) or "").strip()
+            if "\t" in relative:
+                relative = relative.split("\t", 1)[0]
+            if relative.startswith('"') or "\\" in relative:
+                raise GovernanceDenied("quoted or escaped diff paths are not supported")
             if relative and relative != "/dev/null":
                 changed_files.append(relative)
         if not changed_files:

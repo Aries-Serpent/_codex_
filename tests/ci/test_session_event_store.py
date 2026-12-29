@@ -129,6 +129,26 @@ def test_changelog_renderer_updates_root_unreleased_once(tmp_path, monkeypatch):
     assert "Rendered dual-mode closeout evidence" in rendered
 
 
+def test_changelog_renderer_does_not_fallback_without_req5_event(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    original = "# Changelog\n\n## [Unreleased]\n\n## [1.0.0]\n- Initial release\n"
+    ses.ROOT_CHANGELOG.write_text(original, encoding="utf-8")
+    ses.seal_event(
+        repository="Aries-Serpent/_codex_",
+        pr_number="6007",
+        branch="copilot/dual-mode",
+        base_sha="unknown",
+        head_sha="b" * 40,
+        kind="validate",
+        outcome="pass",
+        summary="must not render without req5",
+    )
+
+    ses.render_changelog_compatibility("6007")
+
+    assert ses.ROOT_CHANGELOG.read_text(encoding="utf-8") == original
+
+
 def test_parallel_pr_events_do_not_leak_into_other_views(tmp_path, monkeypatch):
     _configure(tmp_path, monkeypatch)
     ses.seal_event(

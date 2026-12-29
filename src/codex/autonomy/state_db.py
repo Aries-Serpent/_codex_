@@ -5,10 +5,19 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import os
 import sqlite3
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
+
+from .control_plane import (
+    GovernanceControlPlane,
+    normalized_absolute_path,
+    scrub_subprocess_environment,
+    validate_git_revision,
+)
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS files (
@@ -142,16 +151,22 @@ class UnifiedStateDB:
 
     def __init__(self, repo_root: str | Path, db_path: str | Path | None = None) -> None:
         self.repo_root = Path(repo_root).resolve()
-        if db_path is None:
-            db_path = self.repo_root / ".codex" / "codex.sqlite"
-            for path in (db_path, *db_path.parents):
-                if path == self.repo_root:
-                    break
-                if path.is_symlink():
-                    raise RuntimeError("unified state path must not contain a symlink")
-        self.db_path = Path(db_path)
-        if not self.db_path.is_absolute():
-            self.db_path = (self.repo_root / self.db_path).resolve()
+        self.control_plane = GovernanceControlPlane(self.repo_root)
+        candidate = (
+            Path(db_path) if db_path is not None else self.repo_root / ".codex" / "codex.sqlite"
+        )
+        if not candidate.is_absolute():
+            candidate = self.repo_root / candidate
+        candidate = normalized_absolute_path(candidate, base=self.repo_root)
+        runtime_root = normalized_absolute_path(self.repo_root / ".codex")
+        if candidate == runtime_root or runtime_root not in candidate.parents:
+            raise RuntimeError("unified state path must remain inside .codex")
+        for path in (candidate, *candidate.parents):
+            if path == self.repo_root:
+                break
+            if path.is_symlink():
+                raise RuntimeError("unified state path must not contain a symlink")
+        self.db_path = candidate
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.connection = sqlite3.connect(str(self.db_path), timeout=30)
         self.connection.row_factory = sqlite3.Row
@@ -182,7 +197,8 @@ class UnifiedStateDB:
         self.connection.commit()
 
     def _should_index(self, relative: str) -> bool:
-        normalized = relative.replace("\\", "/").lower()
+        normalized = relative if os.sep == "/" else relative.replace("\\", "/")
+        normalized = normalized.lower()
         denied_parts = {
             ".git",
             ".venv",
@@ -215,24 +231,45 @@ class UnifiedStateDB:
         return Path(normalized).suffix.lower() in suffixes
 
     def changed_paths(self, base: str | None = None, head: str | None = None) -> list[str]:
-        import subprocess
-
-        if base:
-            command = ["git", "diff", "--name-only", base, head or "HEAD"]
+        if base or head:
+            command = [
+                "git",
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--name-only",
+                "-z",
+                validate_git_revision(base or head or "HEAD"),
+            ]
+            if base:
+                command.append(validate_git_revision(head or "HEAD"))
         else:
-            command = ["git", "ls-files", "-co", "--exclude-standard"]
-        result = subprocess.run(
-            command,
-            cwd=self.repo_root,
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-        )
+            command = ["git", "ls-files", "-z", "-co", "--exclude-standard"]
+        argv = self.control_plane.validate_subprocess(command)
+        self.control_plane.authorize_executor_call()
+        try:
+            result = subprocess.run(
+                argv,
+                cwd=self.repo_root,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+                env=scrub_subprocess_environment(),
+            )
+        except subprocess.TimeoutExpired as exc:
+            self.control_plane.record_tool_failure(kind="executor", reason="state Git timeout")
+            raise RuntimeError("state Git enumeration timed out") from exc
         if result.returncode != 0:
+            self.control_plane.record_tool_failure(kind="executor", reason=result.stderr)
             return []
+        self.control_plane.record_executor_success()
         return sorted(
-            {line.strip().replace("\\", "/") for line in result.stdout.splitlines() if line.strip()}
+            {
+                value if os.sep == "/" else value.replace("\\", "/")
+                for value in result.stdout.split("\0")
+                if value
+            }
         )
 
     def reindex(self, base: str | None = None, head: str | None = None) -> dict[str, int]:
@@ -243,7 +280,9 @@ class UnifiedStateDB:
             for path in self.repo_root.rglob("*"):
                 if not path.is_file() and not path.is_symlink():
                     continue
-                relative = str(path.relative_to(self.repo_root)).replace("\\", "/")
+                relative = str(path.relative_to(self.repo_root))
+                if os.sep != "/":
+                    relative = relative.replace("\\", "/")
                 if path.is_symlink():
                     removed += self._remove_file(relative)
                     continue
@@ -288,6 +327,7 @@ class UnifiedStateDB:
                 removed += self._remove_file(relative)
                 continue
             if len(raw) > 1024 * 1024:
+                removed += self._remove_file(relative)
                 continue
             sha = hashlib.sha256(raw).hexdigest()
             stat = absolute.stat()

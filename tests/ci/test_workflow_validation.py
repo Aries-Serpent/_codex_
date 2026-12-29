@@ -756,11 +756,16 @@ def test_manifest_sync_reports_missing_scanner_without_scanning(
     module.check_agent_context_baseline(result, fix=True)
     module.check_agent_auth_session_baseline(result, fix=True)
     assert len(result.checks) == 4
-    assert all(
-        check["message"] == "detect-secrets unavailable in this env; baseline comparison skipped"
-        and not check["fixed"]
-        for check in result.checks
-    )
+    assert result.checks[1]["name"] == ".secrets.baseline (startup packet)"
+    assert not result.checks[1]["ok"]
+    assert not result.checks[1]["fixed"]
+    assert "cannot be verified" in result.checks[1]["message"]
+    for check in (result.checks[0], *result.checks[2:]):
+        assert (
+            check["message"]
+            == "detect-secrets unavailable in this env; baseline comparison skipped"
+        )
+        assert not check["fixed"]
     assert json.loads(module.SECRETS_BASELINE.read_text()) == {"results": {}}
 
 
@@ -777,7 +782,10 @@ def test_manifest_sync_refreshes_startup_packet_baseline(
     module.MANIFEST_PATH.write_text("{}", encoding="utf-8")
     module.STARTUP_PACKET_PATH.parent.mkdir()
     module.STARTUP_PACKET_PATH.write_text(
-        '{"run_secret_scanner": "alias"}',  # pragma: allowlist secret
+        '{\n  "cdx_common_preflight": {\n'
+        '    "name_clarifications": {\n'
+        '      "run_secret_scanner": "compatibility_alias_of_run_secret_scanners"\n'  # pragma: allowlist secret
+        "    }\n  }\n}\n",
         encoding="utf-8",
     )
     module.SECRETS_BASELINE.write_text(
@@ -802,7 +810,7 @@ def test_manifest_sync_refreshes_startup_packet_baseline(
                 "type": "Secret Keyword",
                 "filename": ".codex/session_startup_packet.json",
                 "hashed_secret": "fresh",  # pragma: allowlist secret
-                "line_number": 2013,
+                "line_number": 4,
                 "is_verified": False,
             }
         ],
@@ -813,11 +821,108 @@ def test_manifest_sync_refreshes_startup_packet_baseline(
 
     baseline = json.loads(module.SECRETS_BASELINE.read_text(encoding="utf-8"))
     entry = baseline["results"][".codex/session_startup_packet.json"][0]
-    assert entry["line_number"] == 2013
+    assert entry["line_number"] == 4
     assert entry["hashed_secret"] == "fresh"  # pragma: allowlist secret
     assert entry["is_secret"] is False
     assert baseline["generated_at"] != "2020-01-01T00:00:00Z"
     assert result.checks[-1]["fixed"] is True
+
+
+def test_manifest_sync_rejects_changed_startup_packet_alias(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "manifest_sync_alias", REPO_ROOT / "scripts/ci/sync_tracked_files.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module._set_repo_root(tmp_path)
+    module.STARTUP_PACKET_PATH.parent.mkdir()
+    module.STARTUP_PACKET_PATH.write_text(
+        '{\n  "cdx_common_preflight": {\n'
+        '    "name_clarifications": {\n'
+        '      "run_secret_scanner": "changed_value"\n'  # pragma: allowlist secret
+        "    }\n  }\n}\n",
+        encoding="utf-8",
+    )
+    module.SECRETS_BASELINE.write_text('{"results": {}}', encoding="utf-8")
+    monkeypatch.setattr(module, "_detect_secrets_available", lambda: True)
+    monkeypatch.setattr(module, "_scan_baseline_file", lambda _path: [])
+    result = module.SyncResult()
+
+    module.check_startup_packet_baseline(result, fix=True)
+
+    assert result.checks[-1]["ok"] is False
+    assert "unexpected value" in result.checks[-1]["message"]
+    assert json.loads(module.SECRETS_BASELINE.read_text()) == {"results": {}}
+
+
+def test_manifest_sync_rejects_missing_startup_packet_alias(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "manifest_sync_missing_alias", REPO_ROOT / "scripts/ci/sync_tracked_files.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module._set_repo_root(tmp_path)
+    module.STARTUP_PACKET_PATH.parent.mkdir()
+    module.STARTUP_PACKET_PATH.write_text(
+        '{"cdx_common_preflight":{"name_clarifications":{}}}\n',
+        encoding="utf-8",
+    )
+    module.SECRETS_BASELINE.write_text('{"results": {}}', encoding="utf-8")
+    monkeypatch.setattr(module, "_detect_secrets_available", lambda: True)
+    monkeypatch.setattr(module, "_scan_baseline_file", lambda _path: [])
+    result = module.SyncResult()
+
+    module.check_startup_packet_baseline(result, fix=True)
+
+    assert result.checks[-1]["ok"] is False
+    assert "missing or has an unexpected value" in result.checks[-1]["message"]
+    assert json.loads(module.SECRETS_BASELINE.read_text()) == {"results": {}}
+
+
+def test_manifest_sync_rejects_unexpected_startup_packet_findings(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "manifest_sync_unexpected", REPO_ROOT / "scripts/ci/sync_tracked_files.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module._set_repo_root(tmp_path)
+    module.STARTUP_PACKET_PATH.parent.mkdir()
+    module.STARTUP_PACKET_PATH.write_text(
+        '{"run_secret_scanner": "compatibility"}\n',  # pragma: allowlist secret
+        encoding="utf-8",
+    )
+    module.SECRETS_BASELINE.write_text('{"results": {}}', encoding="utf-8")
+    before = module.SECRETS_BASELINE.read_text(encoding="utf-8")
+    monkeypatch.setattr(module, "_detect_secrets_available", lambda: True)
+    monkeypatch.setattr(
+        module,
+        "_scan_baseline_file",
+        lambda _path: [
+            {
+                "type": "Hex High Entropy String",
+                "filename": ".codex/session_startup_packet.json",
+                "hashed_secret": "unexpected",  # pragma: allowlist secret
+                "line_number": 1,
+                "is_verified": False,
+            }
+        ],
+    )
+    result = module.SyncResult()
+
+    module.check_startup_packet_baseline(result, fix=True)
+
+    assert module.SECRETS_BASELINE.read_text(encoding="utf-8") == before
+    assert result.checks[-1]["ok"] is False
+    assert result.checks[-1]["fixed"] is False
 
 
 def test_manifest_trusted_tools_process_poisoned_target_as_data_only(tmp_path: Path) -> None:

@@ -16,6 +16,7 @@ from .control_plane import GovernanceControlPlane, GovernanceDenied
 from .doctor import doctor_codespace, doctor_strict_offline
 from .gates import GateRunner
 from .patch_engine import DeterministicPatchEngine
+from .provider import GenerationRequest, GenerationResponse, ProfileProvider
 from .state_db import UnifiedStateDB
 from .worktree import WorktreeManager
 
@@ -36,6 +37,37 @@ def _task_id(prefix: str) -> str:
 
 def _json_print(payload: dict[str, object]) -> None:
     print(json.dumps(payload, indent=2, sort_keys=True))
+
+
+def _extract_candidate_diff(content: str) -> str:
+    text = content.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if lines:
+            lines = lines[1:] if lines[0].lower().startswith("```") else lines
+        if lines and lines[-1].strip().startswith("```"):
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        payload = None
+    if isinstance(payload, dict):
+        candidate = payload.get("diff")
+        if isinstance(candidate, str):
+            text = candidate.strip()
+    if "diff --git " not in text:
+        return ""
+    return text
+
+
+def _generated_healing_prompt(worktree: Path, task_id: str) -> str:
+    return (
+        f"Create a repair unified diff for task {task_id} in worktree {worktree}. "
+        "Return exactly one unified diff only. Use a/ and b/ paths, at most 20 changed "
+        "files, and at most 1000 changed lines. Do not use shell commands, prose, "
+        "credentials, governance paths, .git paths, or secret/credential files."
+    )
 
 
 def init_command(argv: Sequence[str]) -> int:
@@ -95,6 +127,9 @@ def init_command(argv: Sequence[str]) -> int:
             "measured_gpu_layers = 0\n"
             "measured_cpu_offload = 0\n"
             "kv_cache_fit = false\n\n"
+            "network_isolation_verified = false\n"
+            'network_isolation_source = ""\n'
+            'network_isolation_at = ""\n\n'
             'measured_peak_vram_source = ""\n'
             'measured_peak_vram_at = ""\n'
             'measured_gpu_source = ""\n'
@@ -250,6 +285,16 @@ def heal_command(argv: Sequence[str]) -> int:
         help="Unified diff proposed only by a caller; never applied by the LLM",
     )
     parser.add_argument(
+        "--generate-diff",
+        action="store_true",
+        help="Request an explicit provider-generated candidate diff",
+    )
+    parser.add_argument(
+        "--mock",
+        action="store_true",
+        help="Use an explicit mock provider only for development/tests",
+    )
+    parser.add_argument(
         "--integrate",
         action="store_true",
         help="Run G5 fast-forward integration after gates pass",
@@ -279,7 +324,7 @@ def heal_command(argv: Sequence[str]) -> int:
     manager = WorktreeManager(root, control_plane=control_plane)
     worktree = None
     try:
-        worktree, _branch, base_sha = manager.prepare(
+        worktree, prepared_branch, base_sha = manager.prepare(
             task_id,
             base_sha=args.base_sha,
         )
@@ -303,7 +348,50 @@ def heal_command(argv: Sequence[str]) -> int:
             diff_text = patch_path.read_text(encoding="utf-8")
             patch_engine.apply_candidate_diff(worktree, diff_text)
             commit_sha = manager.commit_worktree(worktree, task_id)
-        except (OSError, GovernanceDenied) as exc:
+        except (OSError, UnicodeError, GovernanceDenied) as exc:
+            artifact = manager.rollback(
+                task_id,
+                worktree,
+                base_sha,
+                reason=str(exc),
+            )
+            payload = {
+                "status": "rollback_completed",
+                "detail": str(exc),
+                "artifact": str(artifact),
+            }
+            if args.json:
+                _json_print(payload)
+            else:
+                print(str(exc), file=sys.stderr)
+            if "circuit" in str(exc).lower():
+                return CIRCUIT_OPEN
+            return ROLLBACK_COMPLETED
+
+    if args.generate_diff and not args.patch_file:
+        try:
+            provider = ProfileProvider(
+                profile=args.profile,
+                repo_root=root,
+                mock=args.mock,
+                context="16k",
+                control_plane=control_plane,
+            )
+            if not provider.health_check():
+                raise RuntimeError("generation provider is unavailable")
+            response = provider.complete(
+                GenerationRequest(
+                    prompt=_generated_healing_prompt(worktree, task_id),
+                    max_tokens=3000,
+                    budget_name="16k",
+                )
+            )
+            diff_text = _extract_candidate_diff(response.content)
+            if not diff_text:
+                raise RuntimeError("generation provider returned no unified diff")
+            patch_engine.apply_candidate_diff(worktree, diff_text)
+            commit_sha = manager.commit_worktree(worktree, task_id)
+        except (OSError, UnicodeError, GovernanceDenied, RuntimeError, ValueError) as exc:
             artifact = manager.rollback(
                 task_id,
                 worktree,
@@ -333,6 +421,7 @@ def heal_command(argv: Sequence[str]) -> int:
             worktree=worktree,
             commit_sha=commit_sha if args.integrate else None,
             control_plane=control_plane,
+            expected_ref=f"refs/heads/{prepared_branch}",
         ) as runner:
             results = runner.run()
     except GovernanceDenied as exc:
@@ -343,6 +432,10 @@ def heal_command(argv: Sequence[str]) -> int:
         else:
             print(str(exc), file=sys.stderr)
         return CIRCUIT_OPEN
+    except Exception:
+        if worktree.exists():
+            manager.cleanup_worktree(worktree)
+        raise
 
     passed = all(result.passed for result in results) and len(results) == 6
     payload = {
@@ -357,7 +450,7 @@ def heal_command(argv: Sequence[str]) -> int:
     else:
         for result in results:
             print(f"{result.gate} {'PASS' if result.passed else 'FAIL'}")
-    if worktree.exists() and (not args.integrate or not passed):
+    if worktree.exists() and (not args.integrate or not passed or commit_sha is None):
         manager.cleanup_worktree(worktree)
     if passed:
         return SUCCESS

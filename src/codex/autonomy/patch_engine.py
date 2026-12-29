@@ -6,7 +6,12 @@ import difflib
 import subprocess
 from pathlib import Path
 
-from .control_plane import GovernanceControlPlane, GovernanceDenied, PatchAttempt
+from .control_plane import (
+    GovernanceControlPlane,
+    GovernanceDenied,
+    PatchAttempt,
+    scrub_subprocess_environment,
+)
 
 
 class DeterministicPatchEngine:
@@ -30,7 +35,7 @@ class DeterministicPatchEngine:
         return self.control_plane.record_patch_attempt(diff)
 
     def apply_candidate_diff(self, worktree: str | Path, diff_text: str) -> PatchAttempt:
-        worktree_root = Path(worktree).resolve()
+        worktree_root = self.control_plane.validate_managed_worktree(worktree)
         attempt = self.control_plane.record_patch_attempt(diff_text)
         for relative in attempt.changed_files:
             self.control_plane.assert_mutation_allowed(relative, worktree=worktree_root)
@@ -42,6 +47,7 @@ class DeterministicPatchEngine:
             ("git", "-C", str(worktree_root), "apply", "-")
         )
         try:
+            self.control_plane.authorize_executor_call()
             check = subprocess.run(
                 check_command,
                 input=diff_text,
@@ -50,12 +56,15 @@ class DeterministicPatchEngine:
                 capture_output=True,
                 timeout=30,
                 check=False,
+                env=scrub_subprocess_environment(),
             )
             if check.returncode != 0:
                 self.control_plane.record_tool_failure(kind="executor", reason=check.stderr)
                 raise GovernanceDenied(
                     f"candidate diff failed git apply --check: {check.stderr.strip()}"
                 )
+            self.control_plane.record_executor_success()
+            self.control_plane.authorize_executor_call()
             applied = subprocess.run(
                 apply_command,
                 input=diff_text,
@@ -64,6 +73,7 @@ class DeterministicPatchEngine:
                 capture_output=True,
                 timeout=30,
                 check=False,
+                env=scrub_subprocess_environment(),
             )
             if applied.returncode != 0:
                 self.control_plane.record_tool_failure(kind="executor", reason=applied.stderr)
@@ -80,6 +90,7 @@ class DeterministicPatchEngine:
                 )
                 restore_errors: list[str] = []
                 for restore_command in restore_commands:
+                    self.control_plane.authorize_executor_call()
                     restored = subprocess.run(
                         self.control_plane.validate_subprocess(restore_command),
                         cwd=worktree_root,
@@ -87,9 +98,15 @@ class DeterministicPatchEngine:
                         text=True,
                         timeout=30,
                         check=False,
+                        env=scrub_subprocess_environment(),
                     )
                     if restored.returncode != 0:
+                        self.control_plane.record_tool_failure(
+                            kind="executor", reason=restored.stderr
+                        )
                         restore_errors.append(restored.stderr.strip())
+                    else:
+                        self.control_plane.record_executor_success()
                 if restore_errors:
                     raise GovernanceDenied(
                         "post-apply validation failed and worktree restore failed: "

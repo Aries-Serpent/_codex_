@@ -423,8 +423,8 @@ def check_startup_packet_baseline(result: SyncResult, *, fix: bool) -> None:
     if not _detect_secrets_available():
         result.record(
             ".secrets.baseline (startup packet)",
-            ok=True,
-            message="detect-secrets unavailable in this env; baseline comparison skipped",
+            ok=False,
+            message="detect-secrets unavailable; startup packet baseline cannot be verified",
         )
         return
 
@@ -437,9 +437,79 @@ def check_startup_packet_baseline(result: SyncResult, *, fix: bool) -> None:
             message=f"detect-secrets scan failed: {exc}",
         )
         return
-    for entry in new_entries:
-        if entry.get("type") == "Secret Keyword":
-            entry["is_secret"] = False
+    try:
+        packet = json.loads(STARTUP_PACKET_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=False,
+            message=f"startup packet could not be parsed: {type(exc).__name__}",
+        )
+        return
+    common_preflight = packet.get("cdx_common_preflight")
+    name_clarifications = (
+        common_preflight.get("name_clarifications") if isinstance(common_preflight, dict) else None
+    )
+    alias_value = (
+        name_clarifications.get("run_secret_scanner")
+        if isinstance(name_clarifications, dict)
+        else None
+    )
+    if alias_value != "compatibility_alias_of_run_secret_scanners":
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=False,
+            message="startup packet canonical secret alias is missing or has an unexpected value",
+        )
+        return
+    packet_lines = STARTUP_PACKET_PATH.read_text(encoding="utf-8").splitlines()
+    expected_alias = "compatibility_alias_of_run_secret_scanners"
+    expected_line_numbers = [
+        line_number
+        for line_number, line in enumerate(packet_lines, 1)
+        if re.fullmatch(
+            rf'\s*"run_secret_scanner"\s*:\s*"{re.escape(expected_alias)}"\s*,?\s*',
+            line,
+        )
+    ]
+    if len(expected_line_numbers) > 1:
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=False,
+            message="startup packet contains multiple canonical Secret Keyword aliases",
+        )
+        return
+    expected_line_number = expected_line_numbers[0] if expected_line_numbers else None
+    if (
+        expected_line_number is not None
+        and alias_value != "compatibility_alias_of_run_secret_scanners"
+    ):
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=False,
+            message="startup packet canonical secret alias is missing its exact value",
+        )
+        return
+    expected_entries = [
+        entry
+        for entry in new_entries
+        if entry.get("type") == "Secret Keyword"
+        and entry.get("filename") == str(STARTUP_PACKET_PATH.relative_to(REPO_ROOT))
+        and entry.get("line_number") == expected_line_number
+    ]
+    if (
+        len(new_entries) != len(expected_entries)
+        or (expected_line_number is not None and len(expected_entries) != 1)
+        or (expected_line_number is None and new_entries)
+    ):
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=False,
+            message="startup packet scan produced unexpected secret findings",
+        )
+        return
+    for entry in expected_entries:
+        entry["is_secret"] = False
     try:
         with SECRETS_BASELINE.open(encoding="utf-8") as handle:
             baseline: dict[str, Any] = json.load(handle)

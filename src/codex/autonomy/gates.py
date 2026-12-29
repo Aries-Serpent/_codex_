@@ -16,7 +16,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
-from .control_plane import GovernanceControlPlane, GovernanceDenied, validate_task_id
+from .control_plane import (
+    GovernanceControlPlane,
+    GovernanceDenied,
+    scrub_subprocess_environment,
+    validate_git_revision,
+    validate_task_id,
+)
 from .state_db import UnifiedStateDB
 from .worktree import WorktreeManager
 
@@ -68,18 +74,22 @@ class GateRunner:
         commit_sha: str | None = None,
         db_path: str | Path | None = None,
         control_plane: GovernanceControlPlane | None = None,
+        expected_ref: str | None = None,
     ) -> None:
         self.repo_root = Path(repo_root).resolve()
         self.profile = profile
         self.task_id = validate_task_id(task_id or f"verify-{uuid.uuid4().hex[:12]}")
-        self.base_sha = base_sha
-        self.head_sha = head_sha or "HEAD"
-        self.worktree = Path(worktree).resolve() if worktree is not None else None
-        self.commit_sha = commit_sha
+        self.base_sha = validate_git_revision(base_sha) if base_sha else None
+        self.head_sha = validate_git_revision(head_sha or "HEAD")
+        self.commit_sha = validate_git_revision(commit_sha) if commit_sha else None
+        self.expected_ref = validate_git_revision(expected_ref) if expected_ref else None
         self.control_plane = control_plane or GovernanceControlPlane(
             self.repo_root,
             profile=profile,
             task_id=self.task_id,
+        )
+        self.worktree = (
+            self.control_plane.validate_managed_worktree(worktree) if worktree is not None else None
         )
         self.db = UnifiedStateDB(self.repo_root, db_path)
         self.results: list[GateResult] = []
@@ -97,32 +107,7 @@ class GateRunner:
         self.close()
 
     def _offline_env(self) -> dict[str, str]:
-        env = dict(os.environ)
-        for name in (
-            "GITHUB_TOKEN",
-            "GH_TOKEN",
-            "GH_ENTERPRISE_TOKEN",
-            "GITHUB_ENTERPRISE_TOKEN",
-            "CODEX_MASTER_KEY",
-            "CODEX_BACKUP_KEY",
-            "CODEX_SCOPED_PAT",
-            "COPILOT_GITHUB_TOKEN",
-            "COPILOT_AGENT_TOKEN",
-            "GITHUB_APP_TOKEN",
-            "GITHUB_APP_PRIVATE_KEY",
-            "GITHUB_APP_ID",
-            "ACTIONS_ID_TOKEN_REQUEST_URL",
-            "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
-            "OPENAI_API_KEY",
-            "AZURE_OPENAI_API_KEY",
-            "SPARK_API_KEY",
-            "ANTHROPIC_API_KEY",
-            "HF_TOKEN",
-            "HUGGING_FACE_HUB_TOKEN",
-            "PYPI_API_TOKEN",
-            "NPM_TOKEN",
-        ):
-            env.pop(name, None)
+        env = scrub_subprocess_environment()
         if self.profile == "offline-workstation":
             env.update(
                 {
@@ -139,45 +124,117 @@ class GateRunner:
             )
         return env
 
-    def _changed_files(self) -> tuple[str, ...]:
-        if self.base_sha:
-            for revision in (self.base_sha, self.head_sha):
-                try:
-                    revision_argv = self.control_plane.validate_subprocess(
-                        ("git", "rev-parse", "--verify", f"{revision}^{{commit}}")
-                    )
-                    resolved = subprocess.run(
-                        revision_argv,
-                        cwd=self.repo_root,
-                        capture_output=True,
-                        text=True,
-                        timeout=60,
-                        check=False,
-                    )
-                except (GovernanceDenied, subprocess.TimeoutExpired) as exc:
-                    self.changed_files_error = f"invalid base/head revision: {revision}: {exc}"
-                    return ()
-                if resolved.returncode != 0:
-                    self.changed_files_error = f"invalid base/head revision: {revision}"
-                    return ()
-            command: tuple[str, ...] = (
-                "git",
-                "diff",
-                "--name-only",
-                self.base_sha,
-                self.head_sha,
-            )
-        else:
-            command = ("git", "diff", "--name-only", "HEAD")
+    def _run_git_enumeration(
+        self,
+        command: tuple[str, ...],
+        *,
+        cwd: Path | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        argv = self.control_plane.validate_subprocess(command)
+        run_cwd = Path(cwd or self.repo_root).resolve()
+        if run_cwd != self.repo_root:
+            run_cwd = self.control_plane.validate_managed_worktree(run_cwd)
+        self.control_plane.authorize_executor_call()
         try:
-            argv = self.control_plane.validate_subprocess(command)
             result = subprocess.run(
                 argv,
-                cwd=self.worktree or self.repo_root,
+                cwd=run_cwd,
                 capture_output=True,
                 text=True,
                 timeout=60,
                 check=False,
+                env=self._offline_env(),
+            )
+        except subprocess.TimeoutExpired:
+            self.control_plane.record_tool_failure(kind="executor", reason="git timeout")
+            raise
+        if result.returncode == 0:
+            self.control_plane.record_executor_success()
+        else:
+            self.control_plane.record_tool_failure(kind="executor", reason=result.stderr[:500])
+        return result
+
+    def _changed_files(self) -> tuple[str, ...]:
+        if self.commit_sha is not None and self.base_sha is None:
+            self.changed_files_error = "integration commit requires an exact base revision"
+            return ()
+        revisions = (self.base_sha, self.head_sha) if self.base_sha else (self.head_sha,)
+        resolved_revisions: dict[str, str] = {}
+        for revision in revisions:
+            try:
+                resolved = self._run_git_enumeration(
+                    (
+                        "git",
+                        "rev-parse",
+                        "--verify",
+                        "--end-of-options",
+                        f"{revision}^{{commit}}",
+                    )
+                )
+            except (GovernanceDenied, subprocess.TimeoutExpired) as exc:
+                self.changed_files_error = f"invalid base/head revision: {revision}: {exc}"
+                return ()
+            if resolved.returncode != 0:
+                self.changed_files_error = f"invalid base/head revision: {revision}"
+                return ()
+            resolved_revisions[revision] = resolved.stdout.strip()
+        if self.commit_sha is not None:
+            if self.worktree is None:
+                self.changed_files_error = "integration commit requires a managed worktree"
+                return ()
+            try:
+                commit_result = self._run_git_enumeration(
+                    (
+                        "git",
+                        "rev-parse",
+                        "--verify",
+                        "--end-of-options",
+                        f"{self.commit_sha}^{{commit}}",
+                    )
+                )
+                worktree_result = self._run_git_enumeration(
+                    ("git", "-C", str(self.worktree), "rev-parse", "HEAD"),
+                    cwd=self.worktree,
+                )
+            except (GovernanceDenied, subprocess.TimeoutExpired) as exc:
+                self.changed_files_error = f"could not bind integration head: {exc}"
+                return ()
+            reviewed_head = resolved_revisions.get(self.head_sha)
+            if (
+                commit_result.returncode != 0
+                or worktree_result.returncode != 0
+                or reviewed_head != commit_result.stdout.strip()
+                or reviewed_head != worktree_result.stdout.strip()
+            ):
+                self.changed_files_error = (
+                    "reviewed head, managed worktree HEAD, and integration commit differ"
+                )
+                return ()
+        if self.base_sha:
+            command: tuple[str, ...] = (
+                "git",
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--name-only",
+                "-z",
+                self.base_sha,
+                self.head_sha,
+            )
+        else:
+            command = (
+                "git",
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--name-only",
+                "-z",
+                self.head_sha,
+            )
+        try:
+            result = self._run_git_enumeration(
+                command,
+                cwd=self.worktree or self.repo_root,
             )
         except (GovernanceDenied, subprocess.TimeoutExpired) as exc:
             self.changed_files_error = f"could not enumerate changed files: {exc}"
@@ -185,77 +242,83 @@ class GateRunner:
         if result.returncode != 0:
             self.changed_files_error = "git diff could not enumerate changed files"
             return ()
-        staged = subprocess.run(
-            ("git", "diff", "--cached", "--name-only", "HEAD"),
+        staged = self._run_git_enumeration(
+            (
+                "git",
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--cached",
+                "--name-only",
+                "-z",
+                "HEAD",
+            ),
             cwd=self.worktree or self.repo_root,
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
         )
         values = {
-            line.strip().replace("\\", "/") for line in result.stdout.splitlines() if line.strip()
+            value if os.sep == "/" else value.replace("\\", "/")
+            for value in result.stdout.split("\0")
+            if value
         }
         if self.base_sha:
-            unstaged = subprocess.run(
-                ("git", "diff", "--name-only", "HEAD"),
+            unstaged = self._run_git_enumeration(
+                (
+                    "git",
+                    "diff",
+                    "--no-ext-diff",
+                    "--no-textconv",
+                    "--name-only",
+                    "-z",
+                    "HEAD",
+                ),
                 cwd=self.worktree or self.repo_root,
-                capture_output=True,
-                text=True,
-                timeout=60,
-                check=False,
             )
             if unstaged.returncode != 0:
                 self.changed_files_error = "git diff could not enumerate unstaged files"
                 return ()
             values.update(
-                line.strip().replace("\\", "/")
-                for line in unstaged.stdout.splitlines()
-                if line.strip()
+                value if os.sep == "/" else value.replace("\\", "/")
+                for value in unstaged.stdout.split("\0")
+                if value
             )
         if staged.returncode != 0:
             self.changed_files_error = "git diff could not enumerate staged files"
             return ()
         values.update(
-            line.strip().replace("\\", "/") for line in staged.stdout.splitlines() if line.strip()
+            value if os.sep == "/" else value.replace("\\", "/")
+            for value in staged.stdout.split("\0")
+            if value
         )
-        untracked = subprocess.run(
-            ("git", "ls-files", "--others", "--exclude-standard"),
+        untracked = self._run_git_enumeration(
+            ("git", "ls-files", "-z", "--others", "--exclude-standard"),
             cwd=self.worktree or self.repo_root,
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
         )
         if untracked.returncode != 0:
             self.changed_files_error = "git ls-files could not enumerate untracked files"
             return ()
         untracked_values = {
-            line.strip().replace("\\", "/")
-            for line in untracked.stdout.splitlines()
-            if line.strip()
+            value if os.sep == "/" else value.replace("\\", "/")
+            for value in untracked.stdout.split("\0")
+            if value
         }
         values.update(untracked_values)
 
+        numstat_options = ("--no-ext-diff", "--no-textconv", "--numstat")
         numstat_commands = [
             (
-                ("git", "diff", "--numstat", self.base_sha, self.head_sha)
+                ("git", "diff", *numstat_options, self.base_sha, self.head_sha)
                 if self.base_sha
-                else ("git", "diff", "--numstat", "HEAD")
+                else ("git", "diff", *numstat_options, self.head_sha)
             ),
-            ("git", "diff", "--cached", "--numstat", "HEAD"),
+            ("git", "diff", *numstat_options, "--cached", "HEAD"),
         ]
         if self.base_sha:
-            numstat_commands.append(("git", "diff", "--numstat", "HEAD"))
+            numstat_commands.append(("git", "diff", *numstat_options, "HEAD"))
         changed_line_count = 0
         for numstat_command in numstat_commands:
-            numstat = subprocess.run(
+            numstat = self._run_git_enumeration(
                 numstat_command,
                 cwd=self.worktree or self.repo_root,
-                capture_output=True,
-                text=True,
-                timeout=60,
-                check=False,
             )
             if numstat.returncode != 0:
                 self.changed_files_error = "git diff could not enumerate changed lines"
@@ -290,16 +353,16 @@ class GateRunner:
     ) -> tuple[int, str]:
         try:
             argv = self.control_plane.validate_subprocess(tuple(command))
+            run_cwd = Path(cwd or self.repo_root).resolve()
+            if run_cwd != self.repo_root:
+                run_cwd = self.control_plane.validate_managed_worktree(run_cwd)
+            self.control_plane.authorize_executor_call()
         except GovernanceDenied as exc:
-            self.control_plane.record_tool_failure(
-                kind="executor",
-                reason=str(exc),
-            )
             return 10, str(exc)
         try:
             result = subprocess.run(
                 argv,
-                cwd=cwd or self.repo_root,
+                cwd=run_cwd,
                 capture_output=True,
                 text=True,
                 timeout=timeout,
@@ -605,7 +668,6 @@ class GateRunner:
     def g4_security(self) -> GateResult:
         started = _utcnow()
         findings: list[str] = []
-        forbidden = (".git/", "governance/", ".env", ".pem", ".key", "credentials")
         secret_patterns = (
             re.compile(r"AKIA[0-9A-Z]{16,}"),
             re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{20,}\b"),
@@ -618,17 +680,36 @@ class GateRunner:
             ),
         )
         for path in self.changed_files:
-            normalized = path.lower().replace("\\", "/")
-            if any(token in normalized for token in forbidden):
+            normalized = path if os.sep == "/" else path.replace("\\", "/")
+            normalized = normalized.lower()
+            parts = [part for part in normalized.split("/") if part]
+            filename = parts[-1] if parts else ""
+            prohibited_path = (
+                ".git" in parts
+                or "governance" in parts
+                or "credentials" in parts
+                or filename == ".env"
+                or filename.startswith(".env.")
+                or filename.endswith(".pem")
+                or filename.endswith(".key")
+            )
+            if prohibited_path:
                 findings.append(f"prohibited path: {path}")
             absolute = (self.worktree or self.repo_root) / path
             if absolute.is_file():
                 try:
                     text = absolute.read_text(encoding="utf-8", errors="replace")
                 except OSError:
+                    findings.append(f"unreadable changed file: {path}")
                     continue
+                scanned_lines = [
+                    line
+                    for line in text.splitlines()
+                    if "pragma: allowlist secret" not in line.lower()
+                ]
+                scanned_text = "\n".join(scanned_lines)
                 for pattern in secret_patterns:
-                    if pattern.search(text):
+                    if pattern.search(scanned_text):
                         findings.append(f"secret pattern in {path}: {pattern.pattern[:80]}")
                         break
                 lockfile_name = absolute.name.lower()
@@ -680,17 +761,20 @@ class GateRunner:
             == 0
         )
         if self.worktree is not None and self.commit_sha is not None:
+            if self.base_sha is None:
+                output = "G5 integration commit requires an exact base revision"
+                return self._record_gate("G5", False, 30, output, output, started)
             manager = WorktreeManager(
                 self.repo_root,
                 control_plane=self.control_plane,
             )
-            assert self.base_sha is not None
             integration = manager.integrate(
                 self.task_id,
                 self.worktree,
                 self.commit_sha,
                 self.base_sha,
                 smoke_check=smoke,
+                expected_ref=self.expected_ref,
             )
             passed = integration["status"] == "integrated"
             output = json.dumps(integration, sort_keys=True)

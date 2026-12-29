@@ -7,6 +7,7 @@ import http.client
 import json
 import os
 import socket
+import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
@@ -17,6 +18,16 @@ try:
     import tomllib
 except ModuleNotFoundError:  # pragma: no cover - Python 3.12 is required
     tomllib = None  # type: ignore[assignment]
+
+
+MAX_MODEL_RESPONSE_BYTES = 4 * 1024 * 1024
+
+
+def _read_bounded_response(response: Any, *, limit: int = MAX_MODEL_RESPONSE_BYTES) -> bytes:
+    raw = response.read(limit + 1)
+    if len(raw) > limit:
+        raise RuntimeError("llama.cpp loopback response exceeded 4 MiB")
+    return raw
 
 
 @dataclass(frozen=True, slots=True)
@@ -391,18 +402,20 @@ class LlamaCppGenerationProvider(GenerationProvider):
         if self.unix_socket:
             connection = UnixSocketHTTPConnection(self.unix_socket)
             connection.timeout = self.timeout_seconds
-            connection.request(
-                "POST",
-                "/v1/chat/completions",
-                body=body,
-                headers={"Content-Type": "application/json"},
-            )
-            response = connection.getresponse()
-            data = json.loads(response.read().decode("utf-8"))
-            connection.close()
-            if response.status != 200:
-                raise RuntimeError(f"llama.cpp loopback returned HTTP {response.status}")
-            return data
+            try:
+                connection.request(
+                    "POST",
+                    "/v1/chat/completions",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                response = connection.getresponse()
+                if response.status != 200:
+                    raise RuntimeError(f"llama.cpp loopback returned HTTP {response.status}")
+                raw = _read_bounded_response(response)
+                return json.loads(raw.decode("utf-8"))
+            finally:
+                connection.close()
 
         path = urllib.parse.urlparse(self.endpoint).path.rstrip("/")
         if path.endswith("/chat/completions"):
@@ -419,7 +432,13 @@ class LlamaCppGenerationProvider(GenerationProvider):
         )
         try:
             with _open_no_redirect(req, timeout=self.timeout_seconds) as response:
-                data = json.loads(response.read().decode("utf-8"))
+                status = getattr(response, "status", None)
+                if status is not None and status != 200:
+                    raise RuntimeError(f"llama.cpp loopback returned HTTP {status}")
+                raw = _read_bounded_response(response)
+                data = json.loads(raw.decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raise RuntimeError(f"llama.cpp loopback returned HTTP {exc.code}") from exc
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             raise RuntimeError(f"llama.cpp loopback call failed: {type(exc).__name__}") from exc
         return data
@@ -580,9 +599,9 @@ class ProfileProvider:
                     raise ValueError(f"{budget.name} slot usage exceeds {budget.total} tokens")
         if self.control_plane is not None:
             circuit = self.control_plane.model_circuit
-            if circuit.state == "open":
-                raise RuntimeError("model circuit is open")
-            if circuit.state == "half_open" and not circuit.can_call():
+            if not circuit.can_call():
+                if circuit.state == "open":
+                    raise RuntimeError("model circuit is open")
                 raise RuntimeError("model circuit half-open probe is unavailable")
         try:
             response = self.provider.complete(request)
