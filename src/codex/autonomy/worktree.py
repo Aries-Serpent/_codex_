@@ -114,8 +114,15 @@ class WorktreeManager:
         self.control_plane.record_executor_success()
         return worktree, branch, base
 
+    def _assert_managed_worktree(self, worktree: str | Path) -> Path:
+        resolved = Path(worktree).resolve()
+        managed_root = self.worktree_root.resolve()
+        if resolved == managed_root or managed_root not in resolved.parents:
+            raise GovernanceDenied("worktree is outside the managed task root")
+        return resolved
+
     def commit_worktree(self, worktree: str | Path, task_id: str) -> str:
-        worktree = Path(worktree).resolve()
+        worktree = self._assert_managed_worktree(worktree)
         code, output = self._run(
             ("git", "-C", str(worktree), "add", "-A"),
             cwd=worktree,
@@ -149,7 +156,7 @@ class WorktreeManager:
         return output.strip()
 
     def cleanup_worktree(self, worktree: str | Path) -> None:
-        worktree = Path(worktree)
+        worktree = self._assert_managed_worktree(worktree)
         if worktree.exists():
             for name in (
                 "__pycache__",
@@ -219,20 +226,29 @@ class WorktreeManager:
             merge_abort_code, merge_abort_output = self._run(("git", "merge", "--abort"))
             del merge_abort_code, merge_abort_output
         active_sha = self.head_sha()
+        tracked_status_code, tracked_status = self._run(
+            ("git", "status", "--porcelain", "--untracked-files=no")
+        )
+        full_status_code, full_status = self._run(("git", "status", "--porcelain"))
+        status_error = tracked_status_code != 0 or full_status_code != 0
+        has_tracked_changes = bool(tracked_status.strip())
+        has_untracked_changes = bool(full_status.strip()) and not has_tracked_changes
         allowed_heads = set(known_heads)
         allowed_heads.add(base_sha)
-        rollback_performed = active_sha in allowed_heads
+        rollback_performed = (
+            active_sha in allowed_heads and not status_error and not has_tracked_changes
+        )
         cleanup_error = ""
         if rollback_performed:
             reset_code, reset_output = self._run(("git", "reset", "--hard", base_sha))
             if reset_code != 0:
                 cleanup_error = f"atomic rollback failed: {reset_output}"
-            else:
+            elif not has_untracked_changes:
                 clean_code, clean_output = self._run(("git", "clean", "-ffd"))
                 if clean_code != 0:
                     cleanup_error = f"atomic rollback cleanup failed: {clean_output}"
-        else:
-            cleanup_error = ""
+        elif status_error or has_tracked_changes:
+            cleanup_error = "concurrent tracked worktree changes prevented rollback"
         try:
             self.cleanup_worktree(worktree)
         except GovernanceDenied as exc:

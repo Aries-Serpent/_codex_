@@ -70,8 +70,32 @@ class DeterministicPatchEngine:
                 raise GovernanceDenied(
                     f"candidate diff could not be applied: {applied.stderr.strip()}"
                 )
-            for relative in attempt.changed_files:
-                self.control_plane.assert_mutation_allowed(relative, worktree=worktree_root)
+            try:
+                for relative in attempt.changed_files:
+                    self.control_plane.assert_mutation_allowed(relative, worktree=worktree_root)
+            except GovernanceDenied:
+                restore_commands = (
+                    ("git", "-C", str(worktree_root), "reset", "--hard", "HEAD"),
+                    ("git", "-C", str(worktree_root), "clean", "-ffd"),
+                )
+                restore_errors: list[str] = []
+                for restore_command in restore_commands:
+                    restored = subprocess.run(
+                        self.control_plane.validate_subprocess(restore_command),
+                        cwd=worktree_root,
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                        check=False,
+                    )
+                    if restored.returncode != 0:
+                        restore_errors.append(restored.stderr.strip())
+                if restore_errors:
+                    raise GovernanceDenied(
+                        "post-apply validation failed and worktree restore failed: "
+                        + "; ".join(restore_errors)
+                    )
+                raise
         except subprocess.TimeoutExpired as exc:
             self.control_plane.record_tool_failure(kind="executor", reason="patch timeout")
             raise GovernanceDenied("deterministic patch timeout") from exc

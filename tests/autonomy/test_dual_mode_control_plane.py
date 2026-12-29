@@ -127,6 +127,8 @@ def test_python_allowlist_rejects_inline_and_external_code(tmp_path) -> None:
         plane.validate_subprocess(("python", "-c", "print('unsafe')"))
     with pytest.raises(GovernanceDenied, match="script"):
         plane.validate_subprocess(("python", "/tmp/external.py"))
+    with pytest.raises(GovernanceDenied, match="script"):
+        plane.validate_subprocess(("python", "/tmp/external.txt"))
 
 
 def test_duplicate_patch_hash_is_not_counted_twice(tmp_path) -> None:
@@ -135,6 +137,19 @@ def test_duplicate_patch_hash_is_not_counted_twice(tmp_path) -> None:
     plane.record_patch_attempt(diff)
     plane.record_patch_attempt(diff)
     assert plane.patch_attempts == 1
+
+
+def test_healing_command_validates_against_supplied_worktree(tmp_path) -> None:
+    from scripts.cognitive.healing_loop import run_cmd
+
+    script = tmp_path / "scripts" / "ci" / "probe.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("print('ok')\n", encoding="utf-8")
+
+    code, output = run_cmd(["python", str(script)], cwd=tmp_path)
+
+    assert code == 0
+    assert "ok" in output.splitlines()
 
 
 def test_task_id_cannot_escape_runtime_directories(tmp_path) -> None:

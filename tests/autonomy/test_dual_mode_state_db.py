@@ -117,6 +117,7 @@ def test_full_reindex_prunes_deleted_files_and_supports_leases(tmp_path) -> None
 
     assert db.acquire_task("task-lease", lease_owner="worker-a", lease_seconds=300)
     assert not db.acquire_task("task-lease", lease_owner="worker-b", lease_seconds=300)
+    assert not db.release_task("task-lease", lease_owner="worker-b")
     assert db.release_task("task-lease", lease_owner="worker-a")
     assert db.acquire_task("task-lease", lease_owner="worker-b", lease_seconds=300)
     db.close()

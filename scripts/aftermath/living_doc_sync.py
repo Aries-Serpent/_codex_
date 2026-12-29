@@ -30,11 +30,22 @@ def main() -> int:
     args = parser.parse_args()
     if args.check_freshness_only:
         try:
-            from scripts.ci.startup_health import _living_docs_stale
+            from scripts.ci import startup_health
         except ImportError:
             sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-            from scripts.ci.startup_health import _living_docs_stale
-        stale = _living_docs_stale()
+            from scripts.ci import startup_health
+        repo_root = args.repo_root.resolve()
+        db_path = Path(args.db).expanduser()
+        if not db_path.is_absolute():
+            db_path = (repo_root / db_path).resolve()
+        document_paths = tuple(
+            repo_root / path.relative_to(startup_health.ROOT)
+            for path in startup_health.LIVING_DOC_PATHS
+        )
+        stale = startup_health._living_docs_stale(
+            db_path=db_path,
+            paths=document_paths,
+        )
         print("living-doc-freshness: stale" if stale else "living-doc-freshness: fresh")
         return 1 if stale else 0
     return living_doc_sync(Path(args.db), args.repo_root, args.dry_run)

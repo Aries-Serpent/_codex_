@@ -119,6 +119,16 @@ def test_strict_offline_live_cli_is_fail_closed(tmp_path, monkeypatch) -> None:
     assert exit_code == 40
 
 
+def test_init_rejects_symlinked_runtime_directory(tmp_path, monkeypatch) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (tmp_path / ".codex").symlink_to(outside, target_is_directory=True)
+    monkeypatch.chdir(tmp_path)
+
+    assert init_command(["--profile", "codespace", "--json"]) == 20
+    assert not any(outside.iterdir())
+
+
 def test_init_command_creates_unified_database(tmp_path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
     assert init_command(["--profile", "offline-workstation", "--json"]) == 0
@@ -130,6 +140,20 @@ def test_init_command_creates_unified_database(tmp_path, monkeypatch) -> None:
 def test_unified_help_returns_success(capsys) -> None:
     assert unified_main(["--help"]) == 0
     assert "{init,doctor,verify,heal,daemon}" in capsys.readouterr().out
+
+
+def test_strict_offline_rejects_model_in_symlinked_directory(tmp_path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    model = outside / "model.gguf"
+    model.write_bytes(b"mock model")
+    (tmp_path / "models").symlink_to(outside, target_is_directory=True)
+    linked_model = tmp_path / "models" / "model.gguf"
+    _write_offline_config(tmp_path, linked_model)
+
+    report = doctor_strict_offline(tmp_path, hardware_probe=MockHardwareProbe())
+    model_check = next(check for check in report.checks if check.name == "pinned_model_metadata")
+    assert not model_check.passed
 
 
 def test_strict_offline_rejects_symlinked_model(tmp_path) -> None:

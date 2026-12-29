@@ -32,7 +32,8 @@ def run_cmd(
     """Run a command and return ``(exit_code, output)``."""
 
     try:
-        policy = GovernanceControlPlane(REPO_ROOT)
+        policy_root = Path(cwd).resolve() if cwd is not None else REPO_ROOT
+        policy = GovernanceControlPlane(policy_root)
         command = policy.validate_subprocess(tuple(cmd))
         result = subprocess.run(
             command,

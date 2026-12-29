@@ -337,7 +337,6 @@ def _serialize_packet(packet: dict[str, Any]) -> str:
             serialized = serialized.replace(
                 json.dumps(value),
                 _escaped_json_hash(value),
-                1,
             )
     return serialized + "\n"
 

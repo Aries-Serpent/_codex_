@@ -50,8 +50,15 @@ def init_command(argv: Sequence[str]) -> int:
 
     root = _repo_root()
     codex_dir = root / ".codex"
-    codex_dir.mkdir(parents=True, exist_ok=True)
     config_path = codex_dir / "config.toml"
+    if codex_dir.is_symlink() or config_path.is_symlink():
+        detail = "autonomy init refuses symlinked runtime paths"
+        if args.json:
+            _json_print({"status": "circuit_open", "detail": detail})
+        else:
+            print(detail, file=sys.stderr)
+        return CIRCUIT_OPEN
+    codex_dir.mkdir(parents=True, exist_ok=True)
     created_config = not config_path.exists()
     if created_config:
         config_path.write_text(
@@ -70,7 +77,7 @@ def init_command(argv: Sequence[str]) -> int:
             "executor_circuit_recovery_seconds = 300\n\n"
             "[profiles.codespace]\n"
             'llm_endpoint = ""\n'
-            "mock_by_default = true\n"
+            "mock_by_default = false\n"
             "workers = 4\n"
             "disk_free_min_gb = 4\n"
             "ram_free_min_gb = 3\n"

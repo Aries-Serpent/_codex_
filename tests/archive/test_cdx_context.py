@@ -86,7 +86,7 @@ def test_startup_health_import_modes(tmp_path, package_mode):
 def test_startup_health_serialization_preserves_full_hashes():
     packet = {
         "head_sha": "a" * 40,
-        "session_context": {"head_sha": "b" * 40},
+        "session_context": {"head_sha": "a" * 40},
         "session_context_fingerprint": "c" * 64,
     }
     serialized = startup_health._serialize_packet(packet)
@@ -94,6 +94,39 @@ def test_startup_health_serialization_preserves_full_hashes():
     assert "b" * 40 not in serialized
     assert "c" * 64 not in serialized
     assert json.loads(serialized) == packet
+
+
+def test_living_doc_freshness_uses_selected_repo_paths(tmp_path, monkeypatch):
+    from scripts.aftermath import living_doc_sync
+
+    repo_root = tmp_path / "selected-repo"
+    captured: dict[str, object] = {}
+
+    def fake_stale(*, db_path=None, paths=None):
+        captured["db_path"] = db_path
+        captured["paths"] = paths
+        return False
+
+    monkeypatch.setattr(startup_health, "_living_docs_stale", fake_stale)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "living_doc_sync.py",
+            "--repo-root",
+            str(repo_root),
+            "--db",
+            "state/custom.sqlite",
+            "--check-freshness-only",
+        ],
+    )
+
+    assert living_doc_sync.main() == 0
+    assert captured["db_path"] == repo_root / "state" / "custom.sqlite"
+    assert captured["paths"] == tuple(
+        repo_root / path.relative_to(startup_health.ROOT)
+        for path in startup_health.LIVING_DOC_PATHS
+    )
 
 
 def test_startup_health_refresh_updates_session_fingerprint(tmp_path):

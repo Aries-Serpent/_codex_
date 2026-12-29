@@ -161,6 +161,15 @@ def _profile_config(config: Mapping[str, Any], name: str) -> dict[str, Any]:
     return profile if isinstance(profile, dict) else {}
 
 
+def _has_symlink_component(path: Path) -> bool:
+    current = path.absolute()
+    while current != current.parent:
+        if current.is_symlink():
+            return True
+        current = current.parent
+    return False
+
+
 def _sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -420,7 +429,7 @@ def doctor_strict_offline(
         and len(sha256) == 64
         and local_path
         and local_path.is_file()
-        and not local_path.is_symlink()
+        and not _has_symlink_component(local_path)
     )
     pin_detail = "pinned model repository, filename, SHA256 and local GGUF are present"
     if not pin_ok:

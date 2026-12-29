@@ -408,6 +408,8 @@ class GovernanceControlPlane:
 
         if not diff_text or not diff_text.strip():
             raise GovernanceDenied("empty candidate diff")
+        if re.search(r"^(?:new file mode|old mode|new mode) 120000$", diff_text, re.MULTILINE):
+            raise GovernanceDenied("candidate diff creates a symlink")
         changed_files: list[str] = []
         for match in re.finditer(
             r"^(?:---\s+a/(.+)|\+\+\+\s+b/(.+))$",

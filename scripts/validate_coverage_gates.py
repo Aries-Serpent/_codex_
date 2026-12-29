@@ -40,6 +40,8 @@ import sys
 from pathlib import Path
 
 COVERAGE_PATTERN = r"--cov-fail-under=34"
+CANONICAL_COVERAGE_PATTERN = r"fail_under\s*=\s*34"
+STALE_COVERAGE_PATTERN = r"(?:--cov-fail-under|fail_under\s*=)\s*=?\s*3\.5"
 
 GREEN = "\033[92m"
 RED = "\033[91m"
@@ -94,6 +96,24 @@ def check_file(filepath: Path, pattern: str = COVERAGE_PATTERN) -> tuple[bool, s
     return True, snippet
 
 
+def check_governed_file(filepath: Path) -> tuple[bool, str]:
+    """Validate the canonical floor and reject stale 3.5 overrides."""
+
+    content = _read_text(filepath)
+    if content is None:
+        return False, f"File not found: {filepath.as_posix()}"
+    if content.startswith("<error:"):
+        return False, content
+    if re.search(STALE_COVERAGE_PATTERN, content):
+        return False, "stale 3.5 coverage override"
+    if filepath == Path("pyproject.toml"):
+        match = re.search(CANONICAL_COVERAGE_PATTERN, content)
+        return bool(match), "canonical fail_under=34" if match else "<missing canonical floor>"
+    if "--cov-fail-under=34" in content or "fail_under = 34" in content:
+        return True, "explicit canonical coverage floor"
+    return True, "no explicit override; canonical pyproject floor applies"
+
+
 def _gather_workflow_files(workflow_dir: Path) -> list[Path]:
     if not workflow_dir.exists():
         return []
@@ -111,6 +131,7 @@ def validate_coverage_gates() -> int:
     """
 
     files_to_check: list[Path] = [
+        Path("pyproject.toml"),
         Path("README.md"),
         Path("docs/governance/CONTRIBUTING.md"),
         Path("configs/development/pytest.ini"),
@@ -125,16 +146,7 @@ def validate_coverage_gates() -> int:
     failures: list[Path] = []
 
     for filepath in files_to_check:
-        found, snippet = check_file(filepath)
-        if not found and filepath.suffix in {".yml", ".yaml"}:
-            text = _read_text(filepath)
-            if text is None:
-                snippet = f"File not found: {filepath.as_posix()}"
-            elif text.startswith("<error:"):
-                snippet = text
-            elif "pytest" not in text:
-                found = True
-                snippet = "<not-applicable>"
+        found, snippet = check_governed_file(filepath)
         results.append(
             {
                 "file": filepath.as_posix(),

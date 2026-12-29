@@ -574,15 +574,9 @@ class UnifiedStateDB:
         lease_owner: str,
         state: str = "released",
     ) -> bool:
-        """Release a lease only if the caller still owns it."""
+        """Release a lease atomically only if the caller still owns it."""
 
-        row = self.connection.execute(
-            "SELECT lease_owner FROM tasks WHERE id = ?",
-            (task_id,),
-        ).fetchone()
-        if row is None or row["lease_owner"] != lease_owner:
-            return False
-        self.connection.execute(
+        cursor = self.connection.execute(
             """
             UPDATE tasks
             SET state=?, lease_owner=NULL, lease_until=NULL, updated_at=?
@@ -596,7 +590,7 @@ class UnifiedStateDB:
             ),
         )
         self.connection.commit()
-        return True
+        return cursor.rowcount == 1
 
     def record_run(
         self,

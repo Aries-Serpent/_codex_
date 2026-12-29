@@ -111,6 +111,38 @@ def test_post_integration_smoke_failure_rolls_back(tmp_path) -> None:
     assert artifact.is_file()
 
 
+def test_rollback_preserves_untracked_concurrent_file(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    base = _init_repo(repo)
+    plane = GovernanceControlPlane(repo)
+    manager = WorktreeManager(repo, control_plane=plane)
+    patch_engine = DeterministicPatchEngine(plane)
+    worktree, _branch, recorded_base = manager.prepare("preserve-task", base_sha=base)
+    patch = patch_engine.create_file_patch(
+        "sample.txt",
+        (worktree / "sample.txt").read_text(encoding="utf-8"),
+        "integrated\n",
+    )
+    patch_engine.apply_candidate_diff(worktree, patch.diff_text)
+    commit_sha = manager.commit_worktree(worktree, "preserve-task")
+    concurrent = repo / "concurrent.txt"
+
+    def fail_smoke() -> bool:
+        concurrent.write_text("preserve me\n", encoding="utf-8")
+        return False
+
+    result = manager.integrate(
+        "preserve-task",
+        worktree,
+        commit_sha,
+        recorded_base,
+        smoke_check=fail_smoke,
+    )
+    assert result["status"] == "rollback_completed"
+    assert concurrent.read_text(encoding="utf-8") == "preserve me\n"
+    assert _git(repo, "rev-parse", "HEAD").stdout.strip() == base
+
+
 def test_candidate_patch_cannot_create_symlink(tmp_path) -> None:
     repo = tmp_path / "repo"
     base = _init_repo(repo)
@@ -129,7 +161,7 @@ def test_candidate_patch_cannot_create_symlink(tmp_path) -> None:
 
     with pytest.raises(GovernanceDenied, match="symlink"):
         patch_engine.apply_candidate_diff(worktree, patch)
-    assert (worktree / "link").is_symlink()
+    assert not (worktree / "link").exists()
     manager.cleanup_worktree(worktree)
 
 
@@ -145,6 +177,15 @@ def test_failure_artifact_rejects_symlinked_reports_directory(tmp_path) -> None:
     with pytest.raises(GovernanceDenied, match="symlink"):
         manager.preserve_failure_artifact("artifact-test", {"status": "failed"})
     assert not (outside / "autonomy" / "artifact-test.json").exists()
+
+
+def test_commit_rejects_path_outside_managed_worktree_root(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    manager = WorktreeManager(repo)
+
+    with pytest.raises(GovernanceDenied, match="managed task root"):
+        manager.commit_worktree(repo, "escape-task")
 
 
 def test_requested_base_mismatch_is_refused(tmp_path) -> None:

@@ -90,6 +90,20 @@ def test_offline_model_pin_rejects_symlink(tmp_path) -> None:
         provider._verify_model_pin()
 
 
+def test_codespace_config_cannot_enable_implicit_mock(tmp_path) -> None:
+    codex_dir = tmp_path / ".codex"
+    codex_dir.mkdir()
+    (codex_dir / "config.toml").write_text(
+        '[profiles.codespace]\nllm_endpoint = ""\nmock_by_default = true\n',
+        encoding="utf-8",
+    )
+
+    profile = ProfileProvider(profile="codespace", repo_root=tmp_path, mock=False)
+    assert not profile.health_check()
+    with pytest.raises(RuntimeError, match="endpoint"):
+        profile.complete(GenerationRequest(prompt="hello", max_tokens=100))
+
+
 def test_profile_rejects_unknown_budget(tmp_path) -> None:
     profile = ProfileProvider(profile="codespace", repo_root=tmp_path, mock=True)
     with pytest.raises(ValueError, match="unknown token budget"):

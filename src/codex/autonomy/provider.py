@@ -524,13 +524,9 @@ class ProfileProvider:
             return MockGenerationProvider()
         if self.profile == "codespace":
             profile_config = _profile_config(config, "codespace")
-            mock_provider = (
-                MockGenerationProvider() if profile_config.get("mock_by_default") is True else None
-            )
             return CodespaceGenerationProvider(
                 endpoint=profile_config.get("llm_endpoint"),
                 model=profile_config.get("model", "copilot-cloud"),
-                mock=mock_provider,
             )
 
         offline = _profile_config(config, "offline-workstation")

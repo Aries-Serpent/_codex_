@@ -28,10 +28,10 @@ type:
 	mypy src
 
 test:
-	pytest -q --cov=src/codex_ml --cov-fail-under=3.5
+	pytest -q --cov=src/codex_ml --cov-fail-under=34
 
 cover:
-	pytest -q --cov=src/codex_ml --cov-report=term-missing --cov-fail-under=3.5
+	pytest -q --cov=src/codex_ml --cov-report=term-missing --cov-fail-under=34
 
 sast:
 	bandit -q -r src
