@@ -108,7 +108,7 @@ def test_reader_denial_is_explicit_nonzero():
 
 @pytest.fixture
 def api(monkeypatch):
-    pr = {"number": 7, "head": {"sha": "abcdef1234567890"}}
+    pr = {"number": 7, "head": {"sha": "fixture-sha"}}
     run = {"id": 12, "name": "ModuleNotFoundError", "conclusion": "failure"}
     requests = []
 
@@ -166,7 +166,7 @@ def test_scan_persists_pr_history_across_invocations(api, tmp_path, monkeypatch)
     payload = json.loads(history_path.read_text(encoding="utf-8"))
     assert payload["prs"]["7"]["observations"] == 2
     first = payload["prs"]["7"]["history"][0]
-    assert first["sha"] == "abcdef1234567890"
+    assert first["sha"] == "fixture-sha"
     assert first["run_id"] == 12
     assert first["timestamp"]
 
@@ -213,10 +213,10 @@ def test_comments_second_page_prevents_duplicate(monkeypatch):
         paths.append(path)
         if path.endswith("page=1"):
             return [{"body": "unrelated"} for _ in range(100)]
-        return [{"body": "<!-- proactive-ci-monitor:abcdef123456:12 -->"}]
+        return [{"body": "<!-- proactive-ci-monitor:fixture-sha:12 -->"}]
 
     monkeypatch.setattr(monitor, "_gh", reader)
-    assert monitor._existing_rescue_comment("fixture/repo", 7, "abcdef123456", 12, "fixture")
+    assert monitor._existing_rescue_comment("fixture/repo", 7, "fixture-sha", 12, "fixture")
     assert len(paths) == 2
 
 

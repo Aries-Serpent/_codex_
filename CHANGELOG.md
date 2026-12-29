@@ -4,7 +4,7 @@
 
 
 ### Fixed (canonical session evidence — PR #6007)
-- 2026-12-29: Changelog closeout evidence for PR #6007 at SHA 82c80890f75e861a098fb8b1e24c85705685a4b5. [direct-execution] (evt-bfde895afc3266cd7c6ca193).
+- 2026-12-29: Changelog closeout evidence for PR #6007 at SHA d7a7eadb653540f7636a8c84e807af37bc0831ba. [direct-execution] (evt-a3ae6adcb7c6c68f5c72d83a).
 ### Fixed (High Priority promotion reconciliation — PR #6006)
 - 2026-12-27: Promoted the reconciled 0D integration head to main-promotion review, preserving monitored failure evidence and verified closeout contracts [direct-execution].
 
