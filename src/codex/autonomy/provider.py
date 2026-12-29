@@ -195,6 +195,12 @@ class CodespaceGenerationProvider(GenerationProvider):
         self.model = model or os.getenv("CODEX_CLOUD_MODEL") or "copilot-cloud"
         self.mock = mock
         self.timeout_seconds = timeout_seconds
+        if self.endpoint:
+            parsed = urllib.parse.urlparse(self.endpoint)
+            if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                raise RuntimeError("Codespace LLM endpoint must use HTTP(S)")
+            if parsed.username or parsed.password:
+                raise RuntimeError("Codespace LLM endpoint must not contain credentials")
 
     @property
     def provider_name(self) -> str:
@@ -202,6 +208,44 @@ class CodespaceGenerationProvider(GenerationProvider):
 
     def health_check(self) -> bool:
         return self.mock is not None or bool(self.endpoint)
+
+    def _post(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        if not self.endpoint:
+            raise RuntimeError("Codespace LLM endpoint is not configured")
+        parsed = urllib.parse.urlparse(self.endpoint)
+        hostname = parsed.hostname
+        if not hostname:
+            raise RuntimeError("Codespace LLM endpoint must include a host")
+        connection_type = (
+            http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
+        )
+        connection = connection_type(
+            hostname,
+            parsed.port,
+            timeout=self.timeout_seconds,
+        )
+        request_path = parsed.path or "/"
+        if parsed.query:
+            request_path = f"{request_path}?{parsed.query}"
+        try:
+            connection.request(
+                "POST",
+                request_path,
+                body=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
+            response = connection.getresponse()
+            raw = response.read(4 * 1024 * 1024 + 1)
+            if len(raw) > 4 * 1024 * 1024:
+                raise RuntimeError("Codespace model response exceeded 4 MiB")
+            if response.status != 200:
+                raise RuntimeError(f"Codespace model route returned HTTP {response.status}")
+            decoded = json.loads(raw.decode("utf-8"))
+            if not isinstance(decoded, dict):
+                raise RuntimeError("Codespace model route returned invalid JSON object")
+            return decoded
+        finally:
+            connection.close()
 
     def complete(self, request: GenerationRequest) -> GenerationResponse:
         if self.mock is not None:
@@ -222,15 +266,8 @@ class CodespaceGenerationProvider(GenerationProvider):
             "temperature": request.temperature,
         }
         try:
-            req = urllib.request.Request(
-                self.endpoint,
-                data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as response:
-                decoded = json.loads(response.read().decode("utf-8"))
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            decoded = self._post(payload)
+        except (OSError, ValueError, json.JSONDecodeError, http.client.HTTPException) as exc:
             raise RuntimeError(f"Codespace model route failed: {type(exc).__name__}") from exc
         choices = decoded.get("choices") or []
         if not choices:

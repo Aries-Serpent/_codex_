@@ -48,6 +48,13 @@ def test_mock_and_profile_provider_are_deterministic(tmp_path) -> None:
     assert profile.complete(GenerationRequest(prompt="hello", max_tokens=3000)).provider == "mock"
 
 
+def test_codespace_provider_rejects_file_endpoint() -> None:
+    from codex.autonomy.provider import CodespaceGenerationProvider
+
+    with pytest.raises(RuntimeError, match="HTTP"):
+        CodespaceGenerationProvider(endpoint="file:///etc/passwd")
+
+
 def test_codespace_provider_requires_configured_endpoint(tmp_path, monkeypatch) -> None:
     from codex.autonomy.provider import CodespaceGenerationProvider
 
