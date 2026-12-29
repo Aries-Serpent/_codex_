@@ -21,6 +21,7 @@ def _configure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         ses, "ACCOUNTABILITY_COMPATIBILITY", tmp_path / "compatibility" / "accountability.md"
     )
     monkeypatch.setattr(ses, "CHANGELOG_COMPATIBILITY", tmp_path / "compatibility" / "CHANGELOG.md")
+    monkeypatch.setattr(ses, "ROOT_CHANGELOG", tmp_path / "CHANGELOG.md")
     monkeypatch.setattr(ses, "LEGACY_PDA", tmp_path / "legacy_pda.jsonl")
 
 
@@ -97,6 +98,35 @@ def test_migrate_legacy_pda_is_idempotent_and_pr_scoped(tmp_path, monkeypatch):
     assert second["existing"] == 1
     assert len(ses.load_events("5958")) == 1
     assert not any(str(event.get("pr_number")) == "5957" for event in ses.load_events("5958"))
+
+
+def test_changelog_renderer_updates_root_unreleased_once(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    ses.ROOT_CHANGELOG.write_text(
+        "# Changelog\n\n## [Unreleased]\n\n## [1.0.0]\n- Initial release\n",
+        encoding="utf-8",
+    )
+    ses.seal_event(
+        repository="Aries-Serpent/_codex_",
+        pr_number="6007",
+        branch="copilot/dual-mode",
+        base_sha="unknown",
+        head_sha="a" * 40,
+        kind="closeout",
+        outcome="completed",
+        summary="Rendered dual-mode closeout evidence",
+        validation={"req5": True},
+    )
+
+    ses.render_compatibility_views("6007")
+    ses.render_compatibility_views("6007")
+    rendered = ses.ROOT_CHANGELOG.read_text(encoding="utf-8")
+    accountability = ses.ACCOUNTABILITY_COMPATIBILITY.read_text(encoding="utf-8")
+
+    assert accountability.endswith("\n") and not accountability.endswith("\n\n")
+    assert rendered.count("### Fixed (canonical session evidence — PR #6007)") == 1
+    assert "PR #6007" not in rendered.split("## [1.0.0]", 1)[1]
+    assert "Rendered dual-mode closeout evidence" in rendered
 
 
 def test_parallel_pr_events_do_not_leak_into_other_views(tmp_path, monkeypatch):

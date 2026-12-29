@@ -21,6 +21,7 @@ COMPATIBILITY_DIR = REPO_ROOT / ".codex" / "compatibility"
 PDA_COMPATIBILITY = REPO_ROOT / ".codex" / "compatibility" / "pda_iterations.jsonl"
 ACCOUNTABILITY_COMPATIBILITY = REPO_ROOT / ".codex" / "compatibility" / "accountability.md"
 CHANGELOG_COMPATIBILITY = REPO_ROOT / ".codex" / "compatibility" / "CHANGELOG.md"
+ROOT_CHANGELOG = REPO_ROOT / "CHANGELOG.md"
 LEGACY_PDA = REPO_ROOT / ".codex" / "aftermath" / "pda_iterations.jsonl"
 
 EVENT_SCHEMA_VERSION = "1.0"
@@ -220,9 +221,10 @@ def closeout_status(pr_number: str | int | None = None) -> dict[str, Any]:
     events = load_events(pr_number)
     closeout_events = [event for event in events if event.get("kind") == "closeout"]
     latest = closeout_events[-1] if closeout_events else None
+    normalized_pr = str(pr_number)
     return {
         "ok": bool(closeout_events),
-        "pr_number": int(pr_number) if str(pr_number).isdigit() else None,
+        "pr_number": int(normalized_pr) if normalized_pr.isdigit() else None,
         "event_count": len(closeout_events),
         "latest_event_id": latest.get("event_id") if latest else None,
         "latest_head_sha": latest.get("head_sha") if latest else None,
@@ -342,8 +344,52 @@ def render_accountability_compatibility(pr_number: str | int | None = None) -> P
                 "\n",
             ]
         )
-    ACCOUNTABILITY_COMPATIBILITY.write_text("".join(lines), encoding="utf-8")
+    ACCOUNTABILITY_COMPATIBILITY.write_text(
+        "".join(lines).rstrip() + "\n",
+        encoding="utf-8",
+    )
     return ACCOUNTABILITY_COMPATIBILITY
+
+
+def _render_root_changelog_compatibility(
+    events: list[dict[str, Any]],
+    pr_number: str | int,
+) -> None:
+    if not ROOT_CHANGELOG.is_file() or not events:
+        return
+    pr = _safe_pr(pr_number)
+    changelog_events = [
+        event
+        for event in events
+        if isinstance(event.get("validation"), dict)
+        and event.get("validation", {}).get("req5") is True
+    ]
+    event = changelog_events[-1] if changelog_events else events[-1]
+    heading = f"### Fixed (canonical session evidence — PR #{pr})"
+    entry = (
+        f"{heading}\n"
+        f"- {utc_date()}: {event.get('summary', 'Rendered canonical closeout evidence')} "
+        f"[direct-execution] ({event.get('event_id', '')}).\n"
+    )
+    content = ROOT_CHANGELOG.read_text(encoding="utf-8")
+    unreleased = re.search(r"^## \[Unreleased\]\s*$", content, re.MULTILINE)
+    if unreleased is None:
+        return
+    next_h2 = re.search(r"^## ", content[unreleased.end() :], re.MULTILINE)
+    section_end = unreleased.end() + next_h2.start() if next_h2 is not None else len(content)
+    section = content[unreleased.end() : section_end]
+    existing = re.compile(
+        rf"^{re.escape(heading)}$.*?(?=^### |^## |\Z)",
+        re.MULTILINE | re.DOTALL,
+    )
+    if existing.search(section):
+        section = existing.sub(entry.rstrip() + "\n", section, count=1)
+    else:
+        section = "\n\n" + entry + section.lstrip("\n")
+    ROOT_CHANGELOG.write_text(
+        content[: unreleased.end()] + section + content[section_end:],
+        encoding="utf-8",
+    )
 
 
 def render_changelog_compatibility(pr_number: str | int | None = None) -> Path:
@@ -356,6 +402,8 @@ def render_changelog_compatibility(pr_number: str | int | None = None) -> Path:
             f"{event.get('summary', '')} ({event.get('event_id', '')})\n"
         )
     CHANGELOG_COMPATIBILITY.write_text("".join(lines), encoding="utf-8")
+    if pr_number is not None:
+        _render_root_changelog_compatibility(events, pr_number)
     return CHANGELOG_COMPATIBILITY
 
 
