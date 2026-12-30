@@ -31,6 +31,11 @@ def snapshot(status="passed", *, complete=True, name="lint"):
     return {"complete": complete, "checks": [{"name": name, "status": status}]}
 
 
+def runtime_history_path(monkeypatch, tmp_path, name):
+    monkeypatch.setattr(monitor, "REPO_ROOT", tmp_path.resolve())
+    return tmp_path / ".codex" / "monitor" / name
+
+
 @pytest.mark.parametrize("iterations", [0, -1, True, 1.5, "2"])
 def test_positive_iterations_required(iterations):
     with pytest.raises(ValueError, match="positive integer"):
@@ -76,8 +81,8 @@ def test_reader_only_bounded_convergence(monkeypatch):
     assert result["pending_integrations"] == ["maintained-health", "evolution", "local-fixer"]
 
 
-def test_monitor_until_converged_persists_bounded_trend_history(tmp_path):
-    history_path = tmp_path / "monitor-trend-history.json"
+def test_monitor_until_converged_persists_bounded_trend_history(tmp_path, monkeypatch):
+    history_path = runtime_history_path(monkeypatch, tmp_path, "monitor-trend-history.json")
     states = iter([snapshot("info"), snapshot("passed")])
 
     result = monitor.monitor_until_converged(
@@ -96,8 +101,8 @@ def test_monitor_until_converged_persists_bounded_trend_history(tmp_path):
     assert history["snapshots"][1]["iteration"] == 2
 
 
-def test_monitor_persists_chronological_iteration_offset(tmp_path):
-    history_path = tmp_path / "monitor-trend-history.json"
+def test_monitor_persists_chronological_iteration_offset(tmp_path, monkeypatch):
+    history_path = runtime_history_path(monkeypatch, tmp_path, "monitor-trend-history.json")
     states = iter([snapshot("passed")])
 
     monitor.monitor_until_converged(
@@ -116,6 +121,30 @@ def test_monitor_persists_chronological_iteration_offset(tmp_path):
 
     history = json.loads(history_path.read_text(encoding="utf-8"))
     assert [item["iteration"] for item in history["snapshots"]] == [1, 2]
+
+
+def test_history_path_rejects_outside_runtime(tmp_path, monkeypatch):
+    monkeypatch.setattr(monitor, "REPO_ROOT", tmp_path.resolve())
+
+    with pytest.raises(ValueError, match=".codex/monitor"):
+        monitor._persist_monitor_trend_history(tmp_path / "outside.json", [])
+
+
+def test_history_path_rejects_symlinked_monitor_parent(tmp_path, monkeypatch):
+    monkeypatch.setattr(monitor, "REPO_ROOT", tmp_path.resolve())
+    codex_dir = tmp_path / ".codex"
+    codex_dir.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (codex_dir / "monitor").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(ValueError, match="symlinks"):
+        monitor._persist_proactive_history(
+            codex_dir / "monitor" / "history.json",
+            {"schema_version": 1, "observations": 0, "prs": {}},
+        )
+
+    assert not any(outside.iterdir())
 
 
 def test_reader_denial_is_explicit_nonzero():
@@ -163,7 +192,7 @@ def test_dry_run_counts_plans_not_posts(api):
 
 
 def test_scan_persists_pr_history_across_invocations(api, tmp_path, monkeypatch):
-    history_path = tmp_path / "proactive-ci-history.json"
+    history_path = runtime_history_path(monkeypatch, tmp_path, "proactive-ci-history.json")
     observed_histories = []
 
     def classify(log_text, history=None):

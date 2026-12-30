@@ -358,6 +358,32 @@ def test_azimuthal_gate_blocks_approval_before_publication(monkeypatch: Any) -> 
         asyncio.run(reviewer._post_review(review_context, clean_result()))
 
 
+@pytest.mark.parametrize(
+    ("review_event", "gate", "expected_event"),
+    (("COMMENT", None, "COMMENT"), ("APPROVE", {"passed": True, "blockers": []}, "APPROVE")),
+)
+def test_post_review_uses_explicit_review_event(
+    monkeypatch: Any,
+    review_event: str,
+    gate: dict[str, object] | None,
+    expected_event: str,
+) -> None:
+    reviewer = CodexQuantumReviewer()
+    review_context = context()
+    review_context.review_event = review_event
+    review_context.azimuthal_gate = gate
+    captured: dict[str, object] = {}
+
+    async def post(_repo, _pr, _body, event, _suggestions, _sha):
+        captured["event"] = event
+
+    monkeypatch.setattr(reviewer, "_github_api_post_review", post)
+
+    asyncio.run(reviewer._post_review(review_context, clean_result()))
+
+    assert captured["event"] == expected_event
+
+
 def test_github_blob_at_sha_uses_direct_urlopen(monkeypatch: Any) -> None:
     marker = "## [Unreleased]\nblob fallback live check\n"
     encoded = base64.b64encode(marker.encode("utf-8")).decode("ascii")
@@ -810,6 +836,32 @@ def test_publication_actor_rejects_unexpected_identity(monkeypatch: Any) -> None
 
     with pytest.raises(RuntimeError, match="authenticated actor is someone-else"):
         run_ai_review._verify_publication_actor("Aries-Serpent/_codex_")
+
+
+def test_approve_driver_uses_and_revokes_github_app_token(monkeypatch: Any, capsys: Any) -> None:
+    revoked: list[str] = []
+    observed: dict[str, object] = {}
+    monkeypatch.setattr(run_ai_review, "get_token", lambda **_kwargs: ("read-token", "test"))
+    monkeypatch.setattr(
+        run_ai_review,
+        "load_review_context",
+        lambda *_args, **_kwargs: (pull_request(), ["src/example.py"], "+example"),
+    )
+    monkeypatch.setattr(run_ai_review, "mint_review_token", lambda _repo: ("app-token", 123))
+    monkeypatch.setattr(run_ai_review, "revoke_token", lambda token: revoked.append(token))
+
+    async def execute(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        observed["token"] = args[5]
+        observed["approve"] = kwargs.get("approve")
+        return {"status": "review_complete"}
+
+    monkeypatch.setattr(run_ai_review, "execute_review", execute)
+    monkeypatch.setattr("sys.argv", ["run_ai_review.py", "--pr", "5766", "--sha", SHA, "--approve"])
+
+    assert run_ai_review.main() == 0
+    assert observed == {"token": "app-token", "approve": True}
+    assert revoked == ["app-token"]
+    assert json.loads(capsys.readouterr().out)["review_result"]["status"] == "review_complete"
 
 
 def test_driver_returns_nonzero_for_failed_review_without_app_revoke(

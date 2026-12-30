@@ -122,6 +122,42 @@ def test_external_llama_endpoint_is_blocked() -> None:
         LlamaCppGenerationProvider("http://example.com/v1")
 
 
+def test_unix_provider_rejects_non_mapping_json(tmp_path, monkeypatch) -> None:
+    runtime_dir = tmp_path / ".codex" / "runtime"
+    runtime_dir.mkdir(parents=True)
+
+    class ListResponse:
+        status = 200
+
+        def read(self, _size: int) -> bytes:
+            return b"[]"
+
+    class FakeUnixConnection:
+        timeout = 120
+
+        def request(self, *_args, **_kwargs) -> None:
+            return None
+
+        def getresponse(self) -> ListResponse:
+            return ListResponse()
+
+        def close(self) -> None:
+            return None
+
+    monkeypatch.setattr(
+        "codex.autonomy.provider.UnixSocketHTTPConnection",
+        lambda _socket: FakeUnixConnection(),
+    )
+    provider = LlamaCppGenerationProvider(
+        "http://127.0.0.1:8080/v1",
+        unix_socket=str(runtime_dir / "llama.sock"),
+        socket_root=tmp_path,
+    )
+
+    with pytest.raises(RuntimeError, match="invalid structured response"):
+        provider._post({"prompt": "fixture"})
+
+
 def test_loopback_llama_endpoint_is_accepted() -> None:
     provider = LlamaCppGenerationProvider("http://127.0.0.1:8080/v1")
     assert provider.provider_name == "llama-cpp-loopback"

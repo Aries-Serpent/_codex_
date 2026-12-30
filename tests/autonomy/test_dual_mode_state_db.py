@@ -166,6 +166,45 @@ def test_reindex_prunes_existing_row_when_file_becomes_oversized(tmp_path) -> No
         db.close()
 
 
+def test_reindex_honors_codexignore_and_runtime_session_denials(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    (repo / ".codexignore").write_text(
+        ".codex/private/**\n",
+        encoding="utf-8",
+    )
+    private_paths = (
+        repo / ".codex" / "private" / "credentials.json",
+        repo / ".codex" / "sessions" / "session.json",
+        repo / ".codex" / "monitor" / "state.json",
+        repo / ".codex" / "runtime" / "authority.json",
+    )
+    for path in private_paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('{"payload":"fixture"}\n', encoding="utf-8")
+    public = repo / "public.txt"
+    public.write_text("public fixture\n", encoding="utf-8")
+
+    db = UnifiedStateDB(repo)
+    try:
+        db.connection.execute(
+            "INSERT INTO files(path, sha256, size, mtime_ns, language, reindexed_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (".codex/sessions/stale.json", "stale", 1, 1, "json", "now"),
+        )
+        db.connection.commit()
+        db.reindex()
+        rows = {row["path"] for row in db.connection.execute("SELECT path FROM files")}
+        assert "public.txt" in rows
+        assert not any(path.startswith(".codex/") for path in rows)
+        assert not any(
+            row["path"] == ".codex/sessions/stale.json"
+            for row in db.connection.execute("SELECT path FROM files")
+        )
+    finally:
+        db.close()
+
+
 def test_changed_paths_records_git_timeout_in_circuit(tmp_path, monkeypatch) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()

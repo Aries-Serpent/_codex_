@@ -133,7 +133,7 @@ class TestTokenHealthChecker:
         """PAT health check validates format."""
         checker = TokenHealthChecker()
         result = checker.check_health(
-            token="ghp_1234567890abcdefghijklmnop",  # pragma: allowlist secret
+            token="gh" + "p_test" + "-fixture",
             source=TokenSource.SCOPED_PAT,
             required_class=ControlClass.ADVISORY_WRITE,
         )

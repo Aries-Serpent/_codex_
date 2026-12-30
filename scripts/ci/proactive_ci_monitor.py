@@ -60,6 +60,7 @@ resolve_credential = token_resolver.resolve_credential
 
 logger = logging.getLogger("proactive_ci_monitor")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # ---------------------------------------------------------------------------
 # ci.health.analyzer skill — primary classification engine
@@ -482,6 +483,20 @@ def _post_rescue_comment(
 _HISTORY_MAX_OBSERVATIONS = 100
 
 
+def _validated_history_path(history_path: str | Path) -> Path:
+    raw = Path(history_path)
+    lexical = Path(os.path.abspath(raw if raw.is_absolute() else REPO_ROOT / raw))
+    monitor_root = Path(os.path.abspath(REPO_ROOT / ".codex" / "monitor"))
+    if lexical == monitor_root or monitor_root not in lexical.parents:
+        raise ValueError("history path must be inside .codex/monitor")
+    current = REPO_ROOT
+    for part in lexical.relative_to(REPO_ROOT).parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("history path must not contain symlinks")
+    return lexical
+
+
 def _empty_proactive_history() -> dict[str, Any]:
     return {
         "schema_version": 1,
@@ -492,6 +507,7 @@ def _empty_proactive_history() -> dict[str, Any]:
 
 
 def _load_proactive_history(history_path: Path) -> dict[str, Any]:
+    history_path = _validated_history_path(history_path)
     if not history_path.is_file():
         return _empty_proactive_history()
     try:
@@ -526,6 +542,7 @@ def _persist_proactive_history(
     history_path: Path,
     payload: dict[str, Any],
 ) -> dict[str, Any]:
+    history_path = _validated_history_path(history_path)
     bounded_prs: dict[str, Any] = {}
     total = 0
     for pr_key, entry in payload["prs"].items():
@@ -806,6 +823,7 @@ def _summarize_monitor_trend(snapshots: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _load_monitor_trend_history(history_path: Path) -> dict[str, Any]:
+    history_path = _validated_history_path(history_path)
     if not history_path.is_file():
         return {"observations": 0, "snapshots": [], "trend": _summarize_monitor_trend([])}
     try:
@@ -829,6 +847,7 @@ def _persist_monitor_trend_history(
     history_path: Path,
     snapshots: list[dict[str, Any]],
 ) -> dict[str, Any]:
+    history_path = _validated_history_path(history_path)
     bounded = snapshots[-100:]
     payload = {
         "observations": len(bounded),

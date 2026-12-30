@@ -167,14 +167,20 @@ def mint_review_token(repo: str) -> tuple[str, int]:
         repositories=[name],
         force_refresh=True,
     )
-    if not hasattr(token, "token") or not token.token:
+    if isinstance(token, dict):
+        token_value = token.get("token")
+        token_permissions = token.get("permissions")
+    else:
+        token_value = token.token
+        token_permissions = token.permissions
+    if not token_value:
         raise RuntimeError("GitHub App did not return a repository token")
 
-    review_token = str(token.token)
+    review_token = str(token_value)
     try:
         if (
-            not isinstance(token.permissions, dict)
-            or token.permissions.get("pull_requests") != "write"
+            not isinstance(token_permissions, dict)
+            or token_permissions.get("pull_requests") != "write"
         ):
             raise RuntimeError("GitHub App review token lacks pull_requests=write")
         status, repository = github_request("GET", f"/repos/{repo}", review_token)
@@ -537,6 +543,8 @@ async def execute_review(
     diff: str,
     review_token: str,
     agent_review_routing: dict[str, Any] | None = None,
+    *,
+    approve: bool = False,
 ) -> dict[str, Any]:
     head_sha = str((pull_request.get("head") or {}).get("sha", ""))
 
@@ -620,6 +628,7 @@ async def execute_review(
         "azimuthal_gate_recheck": azimuthal_gate_recheck,
         "agent_review_routing": routing,
         "adversarial_review": adversarial_review,
+        "review_event": "APPROVE" if approve else "COMMENT",
     }
     return await reviewer.handle_event(event)
 
@@ -630,6 +639,11 @@ def main() -> int:
     parser.add_argument("--pr", required=True, type=int)
     parser.add_argument("--sha", help="Require this exact 40-character pull-request head SHA")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--approve",
+        action="store_true",
+        help="Publish an APPROVE review through a gated GitHub App installation token",
+    )
     parser.add_argument(
         "--agent-model",
         choices=("MAI Code 2 Flash",),
@@ -678,28 +692,45 @@ def main() -> int:
         print(json.dumps(summary, sort_keys=True))
         return 0
 
+    review_token: str | None = None
     try:
-        publication_actor = _verify_publication_actor(args.repo)
-        write_credential = resolve_credential(
-            "pull_request_write",
-            repository=args.repo,
-        )
+        if args.approve:
+            review_token, installation_id = mint_review_token(args.repo)
+            publication_actor = {
+                "actor": "github-app-installation",
+                "source": "_GITHUB_APP_*",
+                "installation_id": str(installation_id),
+            }
+        else:
+            publication_actor = _verify_publication_actor(args.repo)
+            review_token = resolve_credential(
+                "pull_request_write",
+                repository=args.repo,
+            ).token
     except (RuntimeError, ValueError) as exc:
         print(json.dumps({"error": str(exc)}, sort_keys=True))
         return 1
     summary["publication_actor"] = publication_actor
 
-    result = asyncio.run(
-        execute_review(
-            args.repo,
-            args.pr,
-            pull_request,
-            file_names,
-            diff,
-            write_credential.token,
-            routing,
+    try:
+        result = asyncio.run(
+            execute_review(
+                args.repo,
+                args.pr,
+                pull_request,
+                file_names,
+                diff,
+                str(review_token),
+                routing,
+                approve=args.approve,
+            )
         )
-    )
+    finally:
+        if args.approve and review_token:
+            try:
+                revoke_token(review_token)
+            except RuntimeError:
+                pass
     print(json.dumps({**summary, "review_result": result}, sort_keys=True))
     if result.get("status") != "review_complete":
         return 1

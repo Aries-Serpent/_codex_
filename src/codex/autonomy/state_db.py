@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import fnmatch
 import hashlib
 import json
 import os
@@ -146,11 +147,40 @@ def _utcnow() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _load_codexignore(repo_root: Path) -> tuple[str, ...]:
+    path = repo_root / ".codexignore"
+    if path.is_symlink() or not path.is_file():
+        return ()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return ()
+    return tuple(
+        line.strip().lstrip("/")
+        for line in lines
+        if line.strip() and not line.lstrip().startswith("#")
+    )
+
+
+def _matches_codexignore(normalized: str, patterns: Sequence[str]) -> bool:
+    for pattern in patterns:
+        if pattern.endswith("/**"):
+            base = pattern[:-3].rstrip("/")
+            if normalized == base or normalized.startswith(f"{base}/"):
+                return True
+        elif normalized == pattern.rstrip("/") or normalized.startswith(f"{pattern.rstrip('/')}/"):
+            return True
+        elif fnmatch.fnmatchcase(normalized, pattern):
+            return True
+    return False
+
+
 class UnifiedStateDB:
     """WAL + FTS5 durable state, run evidence, and repair episode store."""
 
     def __init__(self, repo_root: str | Path, db_path: str | Path | None = None) -> None:
         self.repo_root = Path(repo_root).resolve()
+        self.ignore_patterns = _load_codexignore(self.repo_root)
         self.control_plane = GovernanceControlPlane(self.repo_root)
         candidate = (
             Path(db_path) if db_path is not None else self.repo_root / ".codex" / "codex.sqlite"
@@ -217,7 +247,28 @@ class UnifiedStateDB:
         parts = set(normalized.split("/"))
         if parts & denied_parts:
             return False
-        if normalized.startswith((".codex/archive/", ".codex/evidence/", ".codex/reports/")):
+        if _matches_codexignore(normalized, self.ignore_patterns):
+            return False
+        if normalized.startswith(
+            (
+                ".codex/archive/",
+                ".codex/evidence/",
+                ".codex/reports/",
+                ".codex/runtime/",
+                ".codex/sessions/",
+                ".codex/monitor/",
+                ".codex/logs/",
+                ".codex/auth/",
+                ".codex/compatibility/",
+            )
+        ):
+            return False
+        if normalized in {
+            ".codex/config.toml",
+            ".codex/next_continuation_prompt.md",
+            ".codex/session_handoff.json",
+            ".codex/session_startup_packet.json",
+        } or normalized.startswith((".codex/session_authority", ".codex/agent_auth")):
             return False
         if normalized.startswith("docs/archive/"):
             return False

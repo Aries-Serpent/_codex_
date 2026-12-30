@@ -91,6 +91,16 @@ def _read_bounded_response(response: Any, *, limit: int = MAX_MODEL_RESPONSE_BYT
     return raw
 
 
+def _decode_provider_response(raw: bytes) -> dict[str, Any]:
+    try:
+        decoded = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("llama.cpp returned invalid structured response") from exc
+    if not isinstance(decoded, dict):
+        raise RuntimeError("llama.cpp returned invalid structured response")
+    return decoded
+
+
 @dataclass(frozen=True, slots=True)
 class BudgetSlot:
     """One named, exact token allocation in a context budget."""
@@ -493,7 +503,7 @@ class LlamaCppGenerationProvider(GenerationProvider):
                 if response.status != 200:
                     raise RuntimeError(f"llama.cpp loopback returned HTTP {response.status}")
                 raw = _read_bounded_response(response)
-                return json.loads(raw.decode("utf-8"))
+                return _decode_provider_response(raw)
             finally:
                 connection.close()
 
@@ -518,7 +528,7 @@ class LlamaCppGenerationProvider(GenerationProvider):
                 if status is not None and status != 200:
                     raise RuntimeError(f"llama.cpp loopback returned HTTP {status}")
                 raw = _read_bounded_response(response)
-                data = json.loads(raw.decode("utf-8"))
+                data = _decode_provider_response(raw)
         except urllib.error.HTTPError as exc:
             raise RuntimeError(f"llama.cpp loopback returned HTTP {exc.code}") from exc
         except (OSError, ValueError, json.JSONDecodeError) as exc:
@@ -563,23 +573,31 @@ class LlamaCppGenerationProvider(GenerationProvider):
             "temperature": request.temperature,
         }
         decoded = self._post(payload)
-        choices = decoded.get("choices") or []
-        if not choices:
+        choices = decoded.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
             raise RuntimeError("llama.cpp returned invalid structured response")
         choice = choices[0]
-        message = choice.get("message") or {}
+        message = choice.get("message")
+        if not isinstance(message, dict):
+            raise RuntimeError("llama.cpp returned invalid structured response")
         content = message.get("content")
         if not isinstance(content, str):
             raise RuntimeError("llama.cpp returned invalid structured response")
         usage = decoded.get("usage") or {}
-        return GenerationResponse(
-            content=content,
-            model=decoded.get("model") or request.model or self.model,
-            usage={
+        if not isinstance(usage, dict):
+            raise RuntimeError("llama.cpp returned invalid structured response")
+        try:
+            normalized_usage = {
                 "prompt_tokens": int(usage.get("prompt_tokens", 0)),
                 "completion_tokens": int(usage.get("completion_tokens", 0)),
                 "total_tokens": int(usage.get("total_tokens", 0)),
-            },
+            }
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError("llama.cpp returned invalid structured response") from exc
+        return GenerationResponse(
+            content=content,
+            model=decoded.get("model") or request.model or self.model,
+            usage=normalized_usage,
             finish_reason=choice.get("finish_reason") or "stop",
             provider=self.provider_name,
         )
