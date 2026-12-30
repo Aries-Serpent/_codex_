@@ -776,6 +776,7 @@ class WorktreeManager:
                     expected_ref=expected_ref,
                 )
             except GovernanceDenied:
+                # Rollback is best-effort; preserve the original G5 error.
                 pass
             raise
         if code != 0:
@@ -803,6 +804,7 @@ class WorktreeManager:
                     expected_ref=expected_ref,
                 )
             except GovernanceDenied:
+                # Merge-state rollback is best-effort; preserve the merge error.
                 pass
             raise
         if merged_branch != branch or merged_head != commit_sha:
@@ -816,6 +818,7 @@ class WorktreeManager:
                     expected_ref=expected_ref,
                 )
             except GovernanceDenied:
+                # Branch-state rollback is best-effort; preserve the head mismatch error.
                 pass
             raise GovernanceDenied("G5 merge branch or HEAD changed after preflight")
 

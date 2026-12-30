@@ -150,6 +150,7 @@ def _available_memory_gb() -> float:
         if available is not None:
             return available / (1024**3)
     except (OSError, ValueError):
+        # /proc/meminfo is optional; keep the fallback value on read failures.
         pass
     return 0.0
 

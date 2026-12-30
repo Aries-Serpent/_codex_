@@ -10,11 +10,10 @@ import os
 import random
 
 import codex_ml.utils.determinism as determinism_module
-from codex_ml.utils.determinism import (
-    enable_determinism,
-    set_deterministic,
-    set_global_determinism,
-)
+
+enable_determinism = determinism_module.enable_determinism
+set_deterministic = determinism_module.set_deterministic
+set_global_determinism = determinism_module.set_global_determinism
 from codex_ml.utils.seed import deterministic_shuffle, set_seed
 
 # ---------------------------------------------------------------------------

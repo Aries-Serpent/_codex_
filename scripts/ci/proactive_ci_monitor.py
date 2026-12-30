@@ -612,7 +612,6 @@ def _open_history_parent(history_path: Path, *, create: bool = True) -> int:
             current = child
             child = None
         descriptor = current
-        current = None
         return descriptor
     except BaseException as exc:
         _close_history_descriptors(child, current)
@@ -843,7 +842,6 @@ def _atomic_write_history_dir_fd(
         if not _same_file(parent_opened, parent_path):
             raise RuntimeError("history path parent changed after replace")
         committed = True
-        temporary_name = None
     finally:
         active_error = sys.exc_info()[0] is not None
         cleanup_error: OSError | None = None
@@ -1080,9 +1078,8 @@ def scan(
     }
 
     selected_history_path = Path(history_path) if history_path is not None else None
-    if selected_history_path is None:
-        history_payload = _empty_proactive_history()
-    else:
+    history_payload = _empty_proactive_history()
+    if selected_history_path is not None:
         try:
             history_payload = _load_proactive_history(selected_history_path)
         except (ValueError, RuntimeError) as exc:

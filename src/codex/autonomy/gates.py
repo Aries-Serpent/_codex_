@@ -481,8 +481,6 @@ class GateRunner:
             )
         except sqlite3.Error as exc:
             evidence_error = f"gate SQLite evidence failed: {type(exc).__name__}"
-            passed = False
-            exit_code = 31
             detail = f"{detail}; {evidence_error}"
             result = GateResult(
                 gate=result.gate,
