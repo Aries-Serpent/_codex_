@@ -645,53 +645,69 @@ def _close_history_descriptors(*descriptors: int | None) -> OSError | None:
 
 
 @contextmanager
+def _managed_history_fd(descriptor: int) -> Iterator[int]:
+    try:
+        yield descriptor
+    finally:
+        active_error = sys.exc_info()[0] is not None
+        close_error = _close_history_descriptors(descriptor)
+        if close_error is not None and not active_error:
+            raise close_error
+
+
+@contextmanager
 def _history_lock(history_path: Path) -> Iterator[tuple[int, int, str]]:
     if fcntl is None:
         raise RuntimeError("history locking is unavailable on this platform")
     parent_fd = _open_history_parent(history_path)
-    lock_fd: int | None = None
-    locked = False
-    lock_name = f".{history_path.name}.lock"
-    try:
+    with _managed_history_fd(parent_fd) as managed_parent_fd:
+        lock_fd: int | None = None
+        locked = False
+        lock_name = f".{history_path.name}.lock"
         try:
-            lock_fd = os.open(
-                lock_name,
-                os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
-                0o600,
-                dir_fd=parent_fd,
-            )
-        except FileExistsError:
-            lock_fd = os.open(
-                lock_name,
-                os.O_RDWR | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
-                dir_fd=parent_fd,
-            )
-            opened = os.fstat(lock_fd)
-            if not stat.S_ISREG(opened.st_mode) or opened.st_uid != os.geteuid():
-                raise RuntimeError("history lock is not an owned regular file")
-            if stat.S_IMODE(opened.st_mode) & 0o022:
-                raise RuntimeError("history lock is writable by another user")
-        opened = os.fstat(lock_fd)
-        if stat.S_IMODE(opened.st_mode) != 0o600:
-            os.fchmod(lock_fd, 0o600)
-        try:
-            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise RuntimeError("history lock is busy") from exc
-        locked = True
-        _assert_history_lock(parent_fd, lock_fd, lock_name)
-        yield parent_fd, lock_fd, lock_name
-    finally:
-        active_error = sys.exc_info()[0] is not None
-        close_error: OSError | None = None
-        if locked and lock_fd is not None:
             try:
-                fcntl.flock(lock_fd, fcntl.LOCK_UN)
-            except OSError as exc:
-                close_error = exc
-        close_error = close_error or _close_history_descriptors(lock_fd, parent_fd)
-        if close_error is not None and not active_error:
-            raise close_error
+                lock_fd = os.open(
+                    lock_name,
+                    os.O_RDWR
+                    | os.O_CREAT
+                    | os.O_EXCL
+                    | os.O_NOFOLLOW
+                    | getattr(os, "O_CLOEXEC", 0),
+                    0o600,
+                    dir_fd=managed_parent_fd,
+                )
+            except FileExistsError:
+                lock_fd = os.open(
+                    lock_name,
+                    os.O_RDWR | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                    dir_fd=managed_parent_fd,
+                )
+                opened = os.fstat(lock_fd)
+                if not stat.S_ISREG(opened.st_mode) or opened.st_uid != os.geteuid():
+                    raise RuntimeError("history lock is not an owned regular file")
+                if stat.S_IMODE(opened.st_mode) & 0o022:
+                    raise RuntimeError("history lock is writable by another user")
+            opened = os.fstat(lock_fd)
+            if stat.S_IMODE(opened.st_mode) != 0o600:
+                os.fchmod(lock_fd, 0o600)
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise RuntimeError("history lock is busy") from exc
+            locked = True
+            _assert_history_lock(managed_parent_fd, lock_fd, lock_name)
+            yield managed_parent_fd, lock_fd, lock_name
+        finally:
+            active_error = sys.exc_info()[0] is not None
+            close_error: OSError | None = None
+            if locked and lock_fd is not None:
+                try:
+                    fcntl.flock(lock_fd, fcntl.LOCK_UN)
+                except OSError as exc:
+                    close_error = exc
+            close_error = close_error or _close_history_descriptors(lock_fd)
+            if close_error is not None and not active_error:
+                raise close_error
 
 
 def _assert_history_lock(parent_fd: int, lock_fd: int, lock_name: str) -> None:
@@ -711,22 +727,24 @@ def _history_destination_stat(parent_fd: int, name: str) -> os.stat_result | Non
 
 
 def _read_history_file(history_path: Path, parent_fd: int | None = None) -> str | None:
-    owns_parent = parent_fd is None
-    file_descriptor: int | None = None
-    try:
-        if parent_fd is None:
-            try:
-                parent_fd = _open_history_parent(history_path, create=False)
-            except FileNotFoundError:
-                return None
+    if parent_fd is None:
         try:
-            file_descriptor = os.open(
-                history_path.name,
-                os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0),
-                dir_fd=parent_fd,
-            )
+            owned_parent_fd = _open_history_parent(history_path, create=False)
         except FileNotFoundError:
             return None
+        with _managed_history_fd(owned_parent_fd):
+            return _read_history_file(history_path, owned_parent_fd)
+
+    try:
+        file_descriptor = os.open(
+            history_path.name,
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0),
+            dir_fd=parent_fd,
+        )
+    except FileNotFoundError:
+        return None
+
+    with _managed_history_fd(file_descriptor):
         opened = os.fstat(file_descriptor)
         _validate_history_file(opened)
         chunks: list[bytes] = []
@@ -749,14 +767,6 @@ def _read_history_file(history_path: Path, parent_fd: int | None = None) -> str 
         if not _same_file(parent_opened, parent_path):
             raise RuntimeError("history path parent changed during read")
         return b"".join(chunks).decode("utf-8")
-    finally:
-        active_error = sys.exc_info()[0] is not None
-        close_error = _close_history_descriptors(
-            file_descriptor,
-            parent_fd if owns_parent else None,
-        )
-        if close_error is not None and not active_error:
-            raise close_error
 
 
 def _atomic_write_history_dir_fd(
@@ -767,9 +777,18 @@ def _atomic_write_history_dir_fd(
     expected_destination: os.stat_result | None = None,
     verify_destination: bool = False,
 ) -> None:
-    owns_parent = parent_fd is None
     if parent_fd is None:
-        parent_fd = _open_history_parent(history_path)
+        owned_parent_fd = _open_history_parent(history_path)
+        with _managed_history_fd(owned_parent_fd):
+            _atomic_write_history_dir_fd(
+                history_path,
+                payload,
+                owned_parent_fd,
+                expected_destination=expected_destination,
+                verify_destination=verify_destination,
+            )
+        return
+
     temporary_name: str | None = None
     file_descriptor: int | None = None
     expected: os.stat_result | None = None
@@ -793,42 +812,43 @@ def _atomic_write_history_dir_fd(
         if file_descriptor is None or temporary_name is None:
             raise RuntimeError("could not create an exclusive history temporary file")
 
-        expected = os.fstat(file_descriptor)
-        encoded = (json.dumps(payload, indent=2) + "\n").encode("utf-8")
-        _write_all(file_descriptor, encoded)
-        os.fsync(file_descriptor)
-        current = os.stat(temporary_name, dir_fd=parent_fd, follow_symlinks=False)
-        if not stat.S_ISREG(current.st_mode) or not _same_file(expected, current):
-            raise RuntimeError("history temporary file changed before replace")
+        with _managed_history_fd(file_descriptor):
+            expected = os.fstat(file_descriptor)
+            encoded = (json.dumps(payload, indent=2) + "\n").encode("utf-8")
+            _write_all(file_descriptor, encoded)
+            os.fsync(file_descriptor)
+            current = os.stat(temporary_name, dir_fd=parent_fd, follow_symlinks=False)
+            if not stat.S_ISREG(current.st_mode) or not _same_file(expected, current):
+                raise RuntimeError("history temporary file changed before replace")
 
-        if verify_destination:
-            current_destination = _history_destination_stat(parent_fd, history_path.name)
-            destination_matches = (
-                current_destination is None
-                if expected_destination is None
-                else current_destination is not None
-                and _same_file(expected_destination, current_destination)
+            if verify_destination:
+                current_destination = _history_destination_stat(parent_fd, history_path.name)
+                destination_matches = (
+                    current_destination is None
+                    if expected_destination is None
+                    else current_destination is not None
+                    and _same_file(expected_destination, current_destination)
+                )
+                if not destination_matches:
+                    raise RuntimeError("history destination changed during transaction")
+            os.rename(
+                temporary_name,
+                history_path.name,
+                src_dir_fd=parent_fd,
+                dst_dir_fd=parent_fd,
             )
-            if not destination_matches:
-                raise RuntimeError("history destination changed during transaction")
-        os.rename(
-            temporary_name,
-            history_path.name,
-            src_dir_fd=parent_fd,
-            dst_dir_fd=parent_fd,
-        )
-        destination_written = True
-        os.fsync(parent_fd)
-        installed = os.stat(history_path.name, dir_fd=parent_fd, follow_symlinks=False)
-        if not _same_file(expected, installed):
-            raise RuntimeError("history temporary file changed after replace")
-        _harden_history_directory(parent_fd)
-        parent_opened = os.fstat(parent_fd)
-        parent_path = history_path.parent.lstat()
-        if not _same_file(parent_opened, parent_path):
-            raise RuntimeError("history path parent changed after replace")
-        committed = True
-        temporary_name = None
+            destination_written = True
+            os.fsync(parent_fd)
+            installed = os.stat(history_path.name, dir_fd=parent_fd, follow_symlinks=False)
+            if not _same_file(expected, installed):
+                raise RuntimeError("history temporary file changed after replace")
+            _harden_history_directory(parent_fd)
+            parent_opened = os.fstat(parent_fd)
+            parent_path = history_path.parent.lstat()
+            if not _same_file(parent_opened, parent_path):
+                raise RuntimeError("history path parent changed after replace")
+            committed = True
+            temporary_name = None
     finally:
         active_error = sys.exc_info()[0] is not None
         cleanup_error: OSError | None = None
@@ -846,11 +866,6 @@ def _atomic_write_history_dir_fd(
                 pass
             except OSError as exc:
                 cleanup_error = exc
-        close_error = _close_history_descriptors(
-            file_descriptor,
-            parent_fd if owns_parent else None,
-        )
-        cleanup_error = cleanup_error or close_error
         if cleanup_error is not None and not active_error:
             raise cleanup_error
 
@@ -1060,8 +1075,9 @@ def scan(
     }
 
     selected_history_path = Path(history_path) if history_path is not None else None
-    history_payload = _empty_proactive_history()
-    if selected_history_path is not None:
+    if selected_history_path is None:
+        history_payload = _empty_proactive_history()
+    else:
         try:
             history_payload = _load_proactive_history(selected_history_path)
         except (ValueError, RuntimeError) as exc:

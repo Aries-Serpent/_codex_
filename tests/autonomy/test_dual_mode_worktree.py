@@ -741,7 +741,7 @@ def test_failure_artifact_rejects_symlinked_reports_directory(tmp_path) -> None:
 
 def test_cleanup_preserves_tracked_cache_named_directories(tmp_path, monkeypatch) -> None:
     repo = tmp_path / "repo"
-    base = _init_repo(repo)
+    _init_repo(repo)
     tracked = repo / "build" / "tracked.txt"
     tracked.parent.mkdir()
     tracked.write_text("tracked\n", encoding="utf-8")
