@@ -338,6 +338,7 @@ class GateRunner:
                             path.read_text(encoding="utf-8", errors="replace").splitlines()
                         )
                     except OSError:
+                        # Unreadable untracked files are intentionally ignored in the line estimate.
                         pass
         self.changed_line_count = changed_line_count
         return tuple(sorted(values))
@@ -423,6 +424,7 @@ class GateRunner:
         try:
             evidence_path.chmod(0o444)
         except OSError:
+            # Evidence remains usable when the read-only permission adjustment is unavailable.
             pass
         return evidence_path
 
@@ -606,6 +608,7 @@ class GateRunner:
                             if candidate_path.is_file() or candidate_path.is_dir():
                                 existing.append(candidate)
                 except json.JSONDecodeError:
+                    # Malformed routed output falls back to the existing no-test result.
                     pass
         if not existing:
             output = "G2 targeted test routing found no existing test module"

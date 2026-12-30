@@ -605,6 +605,7 @@ def _open_history_parent(history_path: Path, *, create: bool = True) -> int:
                 try:
                     os.mkdir(component, mode=0o700, dir_fd=current)
                 except FileExistsError:
+                    # Concurrent creator won race; secure reopen and validation follow.
                     pass
                 child = os.open(component, flags, dir_fd=current)
             _harden_history_directory(child)
@@ -856,6 +857,7 @@ def _atomic_write_history_dir_fd(
                     if _same_file(expected, current):
                         os.unlink(temporary_name, dir_fd=parent_fd)
             except FileNotFoundError:
+                # Temp entry may vanish during an expected concurrent cleanup race.
                 pass
             except OSError as exc:
                 cleanup_error = exc
@@ -1078,8 +1080,9 @@ def scan(
     }
 
     selected_history_path = Path(history_path) if history_path is not None else None
-    history_payload = _empty_proactive_history()
-    if selected_history_path is not None:
+    if selected_history_path is None:
+        history_payload = _empty_proactive_history()
+    else:
         try:
             history_payload = _load_proactive_history(selected_history_path)
         except (ValueError, RuntimeError) as exc:
