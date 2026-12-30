@@ -9,12 +9,11 @@ import os
 import re
 import sqlite3
 import subprocess
-import sys
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Mapping, Sequence
+from typing import Callable, Sequence
 
 from .control_plane import (
     GovernanceControlPlane,

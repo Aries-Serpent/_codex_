@@ -4,19 +4,18 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 import time
 import uuid
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Sequence
 
 from .control_plane import GovernanceControlPlane, GovernanceDenied
 from .doctor import doctor_codespace, doctor_strict_offline
 from .gates import GateRunner
 from .patch_engine import DeterministicPatchEngine
-from .provider import GenerationRequest, GenerationResponse, ProfileProvider
+from .provider import GenerationRequest, ProfileProvider
 from .state_db import UnifiedStateDB
 from .worktree import WorktreeManager
 

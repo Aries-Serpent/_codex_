@@ -11,10 +11,9 @@ import subprocess
 import sys
 import tempfile
 import tomllib
-import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Protocol
+from typing import Any, Mapping, Protocol
 
 from .control_plane import (
     CREDENTIAL_ENV_NAMES,
