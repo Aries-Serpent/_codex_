@@ -536,20 +536,22 @@ def _filter_unified_context(
             if not isinstance(row, dict):
                 selected.append(row)
                 continue
-            searchable = " ".join(
+            row_path = str(row.get("file_path") or row.get("path") or "")
+            row_symbol = " ".join(
                 str(row.get(key, ""))
-                for key in (
-                    "file_path",
-                    "path",
-                    "qualified_name",
-                    "name",
-                    "callee_name",
-                    "content",
-                )
+                for key in ("qualified_name", "name", "callee_name", "content")
             ).lower()
-            if paths and not any(path.lower() in searchable for path in paths):
+            if (
+                paths
+                and row_path
+                and not any(fnmatch.fnmatchcase(row_path, pattern) for pattern in paths)
+            ):
                 continue
-            if symbols and not any(symbol.lower() in searchable for symbol in symbols):
+            if (
+                symbols
+                and row_symbol
+                and not any(symbol.lower() in row_symbol for symbol in symbols)
+            ):
                 continue
             selected.append(row)
         filtered[category] = selected
@@ -620,6 +622,8 @@ def main(argv: list[str] | None = None) -> int:
                         result = state_db.bounded_retrieval(
                             args.query or "",
                             max_tokens=args.budget_tokens,
+                            paths=tuple(args.path),
+                            symbols=tuple(args.symbol),
                         )
                     result = _filter_unified_context(
                         result,

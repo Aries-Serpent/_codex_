@@ -11,9 +11,20 @@ def _load_workflow() -> dict:
     return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
 
 
+def _triggers(workflow: dict) -> dict:
+    if "on" in workflow:
+        return workflow["on"]
+    return workflow[True]
+
+
+def test_workflow_loader_accepts_yaml_1_1_on_key() -> None:
+    workflow = yaml.safe_load("on:\n  workflow_dispatch: {}\n")
+    assert _triggers(workflow) == {"workflow_dispatch": {}}
+
+
 def test_mutation_workflow_is_owner_dispatched_only() -> None:
     workflow = _load_workflow()
-    triggers = workflow["on"]
+    triggers = _triggers(workflow)
 
     assert set(triggers) == {"workflow_dispatch"}
     assert "threshold" in triggers["workflow_dispatch"]["inputs"]

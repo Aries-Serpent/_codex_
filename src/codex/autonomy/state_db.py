@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS chunks (
 );
 
 CREATE VIRTUAL TABLE IF NOT EXISTS fts_chunks USING fts5(
-    content,
+    text,
     file_path UNINDEXED,
     start_line UNINDEXED,
     end_line UNINDEXED,
@@ -125,19 +125,19 @@ CREATE INDEX IF NOT EXISTS idx_episodes_verified ON episodes(gate_verified, succ
 CREATE INDEX IF NOT EXISTS idx_patterns_rank ON patterns(rank DESC);
 
 CREATE TRIGGER IF NOT EXISTS chunks_ai AFTER INSERT ON chunks BEGIN
-    INSERT INTO fts_chunks(rowid, content, file_path, start_line, end_line)
+    INSERT INTO fts_chunks(rowid, text, file_path, start_line, end_line)
     VALUES (new.id, new.text, new.file_path, new.start_line, new.end_line);
 END;
 
 CREATE TRIGGER IF NOT EXISTS chunks_ad AFTER DELETE ON chunks BEGIN
-    INSERT INTO fts_chunks(fts_chunks, rowid, content, file_path, start_line, end_line)
+    INSERT INTO fts_chunks(fts_chunks, rowid, text, file_path, start_line, end_line)
     VALUES ('delete', old.id, old.text, old.file_path, old.start_line, old.end_line);
 END;
 
 CREATE TRIGGER IF NOT EXISTS chunks_au AFTER UPDATE ON chunks BEGIN
-    INSERT INTO fts_chunks(fts_chunks, rowid, content, file_path, start_line, end_line)
+    INSERT INTO fts_chunks(fts_chunks, rowid, text, file_path, start_line, end_line)
     VALUES ('delete', old.id, old.text, old.file_path, old.start_line, old.end_line);
-    INSERT INTO fts_chunks(rowid, content, file_path, start_line, end_line)
+    INSERT INTO fts_chunks(rowid, text, file_path, start_line, end_line)
     VALUES (new.id, new.text, new.file_path, new.start_line, new.end_line);
 END;
 """
@@ -175,6 +175,22 @@ def _matches_codexignore(normalized: str, patterns: Sequence[str]) -> bool:
     return False
 
 
+def _migrate_fts_schema(connection: sqlite3.Connection) -> None:
+    columns = {
+        str(row["name"]) for row in connection.execute("PRAGMA table_info(fts_chunks)").fetchall()
+    }
+    if "text" in columns:
+        return
+    connection.executescript("""
+        DROP TRIGGER IF EXISTS chunks_ai;
+        DROP TRIGGER IF EXISTS chunks_ad;
+        DROP TRIGGER IF EXISTS chunks_au;
+        DROP TABLE IF EXISTS fts_chunks;
+        """)
+    connection.executescript(SCHEMA_SQL)
+    connection.execute("INSERT INTO fts_chunks(fts_chunks) VALUES ('rebuild')")
+
+
 class UnifiedStateDB:
     """WAL + FTS5 durable state, run evidence, and repair episode store."""
 
@@ -204,6 +220,7 @@ class UnifiedStateDB:
         self.connection.execute("PRAGMA journal_mode = WAL")
         self.connection.execute("PRAGMA synchronous = NORMAL")
         self.connection.executescript(SCHEMA_SQL)
+        _migrate_fts_schema(self.connection)
         self.connection.commit()
         try:
             self.connection.execute(
@@ -813,6 +830,8 @@ class UnifiedStateDB:
         neighbor_limit: int = 4,
         fts_limit: int = 4,
         episode_limit: int = 3,
+        paths: Sequence[str] = (),
+        symbols: Sequence[str] = (),
     ) -> dict[str, object]:
         """Return at most 6,000 estimated tokens of ranked repository context."""
 
@@ -837,15 +856,27 @@ class UnifiedStateDB:
             chars += estimate
             return True
 
+        symbol_conditions = ["(name LIKE ? OR qualified_name LIKE ?)"]
+        symbol_params: list[object] = [f"%{query}%", f"%{query}%"]
+        if paths:
+            symbol_conditions.append("(" + " OR ".join("file_path GLOB ?" for _ in paths) + ")")
+            symbol_params.extend(paths)
+        if symbols:
+            symbol_conditions.append(
+                "(" + " OR ".join("(name LIKE ? OR qualified_name LIKE ?)" for _ in symbols) + ")"
+            )
+            for symbol in symbols:
+                symbol_params.extend((f"%{symbol}%", f"%{symbol}%"))
+        symbol_params.append(max(0, symbol_limit))
         symbol_rows = self.connection.execute(
-            """
+            f"""
             SELECT id,file_path,name,kind,line_start,line_end,signature,qualified_name
             FROM symbols
-            WHERE name LIKE ? OR qualified_name LIKE ?
+            WHERE {' AND '.join(symbol_conditions)}
             ORDER BY qualified_name
             LIMIT ?
             """,
-            (f"%{query}%", f"%{query}%", max(0, symbol_limit)),
+            symbol_params,
         ).fetchall()
         selected_ids: set[int] = set()
         for row in symbol_rows:
@@ -873,15 +904,24 @@ class UnifiedStateDB:
                     neighbor_count += 1
 
         if query:
+            fts_conditions = ["fts_chunks MATCH ?"]
+            fts_params: list[object] = [query]
+            if paths:
+                fts_conditions.append("(" + " OR ".join("file_path GLOB ?" for _ in paths) + ")")
+                fts_params.extend(paths)
+            if symbols:
+                fts_conditions.append("(" + " OR ".join("text LIKE ?" for _ in symbols) + ")")
+                fts_params.extend(f"%{symbol}%" for symbol in symbols)
+            fts_params.append(max(0, fts_limit))
             try:
                 fts_rows = self.connection.execute(
-                    """
-                    SELECT file_path,start_line,end_line,content
+                    f"""
+                    SELECT file_path,start_line,end_line,text AS content
                     FROM fts_chunks
-                    WHERE fts_chunks MATCH ?
+                    WHERE {' AND '.join(fts_conditions)}
                     LIMIT ?
                     """,
-                    (query, max(0, fts_limit)),
+                    fts_params,
                 ).fetchall()
             except sqlite3.Error:
                 fts_rows = []

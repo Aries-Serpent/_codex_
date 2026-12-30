@@ -85,6 +85,79 @@ def test_unified_schema_reindex_and_bounded_retrieval(tmp_path) -> None:
     db.close()
 
 
+def test_bounded_retrieval_applies_filters_before_limits(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    _git(repo, "config", "user.email", "tests@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    source = repo / "src"
+    source.mkdir()
+    for index in range(8):
+        (source / f"a{index}.py").write_text(
+            f"def shared_item_{index}():\n    return 'shared'\n",
+            encoding="utf-8",
+        )
+    (source / "wanted.py").write_text(
+        "def shared_wanted():\n    return 'shared target'\n",
+        encoding="utf-8",
+    )
+    assert _git(repo, "add", "src").returncode == 0
+    assert _git(repo, "commit", "-m", "filtered context").returncode == 0
+
+    with UnifiedStateDB(repo, repo / ".codex" / "brain.sqlite") as db:
+        db.reindex()
+        retrieval = db.bounded_retrieval(
+            "shared",
+            max_tokens=6000,
+            symbol_limit=1,
+            fts_limit=1,
+            paths=("src/wanted.py",),
+            symbols=("shared_wanted",),
+        )
+
+    assert [row["file_path"] for row in retrieval["symbol_matches"]] == ["src/wanted.py"]
+    assert [row["file_path"] for row in retrieval["fts_matches"]] == ["src/wanted.py"]
+
+
+def test_state_db_migrates_legacy_fts_content_column(tmp_path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    db_path = repo / ".codex" / "brain.sqlite"
+    db_path.parent.mkdir()
+    legacy = sqlite3.connect(db_path)
+    legacy.executescript("""
+        CREATE TABLE chunks (
+            id INTEGER PRIMARY KEY,
+            file_path TEXT NOT NULL,
+            start_line INTEGER NOT NULL,
+            end_line INTEGER NOT NULL,
+            text TEXT NOT NULL,
+            sha256 TEXT NOT NULL
+        );
+        CREATE VIRTUAL TABLE fts_chunks USING fts5(
+            content,
+            file_path UNINDEXED,
+            start_line UNINDEXED,
+            end_line UNINDEXED,
+            content='chunks',
+            content_rowid='id'
+        );
+        INSERT INTO chunks VALUES (1, 'src/legacy.py', 1, 2, 'legacy target', 'sha');
+        INSERT INTO fts_chunks(rowid, content, file_path, start_line, end_line)
+        VALUES (1, 'legacy target', 'src/legacy.py', 1, 2);
+    """)
+    legacy.commit()
+    legacy.close()
+
+    with UnifiedStateDB(repo, db_path) as db:
+        columns = {row["name"] for row in db.connection.execute("PRAGMA table_info(fts_chunks)")}
+        assert "text" in columns
+        retrieval = db.bounded_retrieval("legacy", max_tokens=6000)
+
+    assert [row["file_path"] for row in retrieval["fts_matches"]] == ["src/legacy.py"]
+
+
 def test_database_path_rejects_external_and_symlinked_locations(tmp_path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()

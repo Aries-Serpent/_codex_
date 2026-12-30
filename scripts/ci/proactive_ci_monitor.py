@@ -41,16 +41,23 @@ import json
 import logging
 import os
 import re
+import secrets
+import stat
 import sys
-import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from email.message import Message
 from pathlib import Path
 from typing import Any
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - descriptor locking is required on supported hosts
+    fcntl = None  # type: ignore[assignment]
 
 try:
     token_resolver = importlib.import_module("scripts.ci._token_resolver")
@@ -62,6 +69,16 @@ resolve_credential = token_resolver.resolve_credential
 logger = logging.getLogger("proactive_ci_monitor")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 REPO_ROOT = Path(__file__).resolve().parents[2]
+_HISTORY_DIR_FD_SUPPORTED = (
+    hasattr(os, "O_DIRECTORY")
+    and hasattr(os, "O_NOFOLLOW")
+    and hasattr(os, "geteuid")
+    and hasattr(os, "fchmod")
+    and all(
+        operation in os.supports_dir_fd
+        for operation in (os.open, os.mkdir, os.stat, os.unlink, os.rename)
+    )
+)
 
 # ---------------------------------------------------------------------------
 # ci.health.analyzer skill — primary classification engine
@@ -482,6 +499,7 @@ def _post_rescue_comment(
 # ---------------------------------------------------------------------------
 
 _HISTORY_MAX_OBSERVATIONS = 100
+_HISTORY_MAX_BYTES = 8 * 1024 * 1024
 
 
 def _validated_history_path(history_path: str | Path) -> Path:
@@ -507,12 +525,16 @@ def _empty_proactive_history() -> dict[str, Any]:
     }
 
 
-def _load_proactive_history(history_path: Path) -> dict[str, Any]:
+def _load_proactive_history(
+    history_path: Path,
+    parent_fd: int | None = None,
+) -> dict[str, Any]:
     history_path = _validated_history_path(history_path)
-    if not history_path.is_file():
-        return _empty_proactive_history()
     try:
-        payload = json.loads(history_path.read_text(encoding="utf-8"))
+        content = _read_history_file(history_path, parent_fd)
+        if content is None:
+            return _empty_proactive_history()
+        payload = json.loads(content)
     except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise ValueError(f"invalid proactive history: {type(exc).__name__}") from None
     if not isinstance(payload, dict) or not isinstance(payload.get("prs"), dict):
@@ -539,27 +561,414 @@ def _load_proactive_history(history_path: Path) -> dict[str, Any]:
     return payload
 
 
-def _atomic_write_history(history_path: Path, payload: dict[str, Any]) -> None:
-    history_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary: Path | None = None
+def _same_file(left: os.stat_result, right: os.stat_result) -> bool:
+    return left.st_dev == right.st_dev and left.st_ino == right.st_ino
+
+
+def _write_all(file_descriptor: int, content: bytes) -> None:
+    pending = memoryview(content)
+    while pending:
+        written = os.write(file_descriptor, pending)
+        if written <= 0:
+            raise OSError("atomic history write made no progress")
+        pending = pending[written:]
+
+
+def _harden_history_directory(file_descriptor: int) -> None:
+    opened = os.fstat(file_descriptor)
+    if not stat.S_ISDIR(opened.st_mode) or opened.st_uid != os.geteuid():
+        raise RuntimeError("history directory is not owned by the current process user")
+    mode = stat.S_IMODE(opened.st_mode)
+    trusted_mode = mode & ~0o022
+    if trusted_mode != mode:
+        os.fchmod(file_descriptor, trusted_mode)
+        opened = os.fstat(file_descriptor)
+    if stat.S_IMODE(opened.st_mode) & 0o022:
+        raise RuntimeError("history directory remains writable by another user")
+
+
+def _open_history_parent(history_path: Path, *, create: bool = True) -> int:
+    if not _HISTORY_DIR_FD_SUPPORTED:
+        raise RuntimeError("descriptor-pinned history access is unavailable")
+    current: int | None = None
+    child: int | None = None
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=history_path.parent,
-            prefix=f".{history_path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as stream:
-            temporary = Path(stream.name)
-            json.dump(payload, stream, indent=2)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, history_path)
+        relative_parent = history_path.parent.relative_to(REPO_ROOT)
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        current = os.open(REPO_ROOT, flags)
+        for component in relative_parent.parts:
+            try:
+                child = os.open(component, flags, dir_fd=current)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                try:
+                    os.mkdir(component, mode=0o700, dir_fd=current)
+                except FileExistsError:
+                    pass
+                child = os.open(component, flags, dir_fd=current)
+            _harden_history_directory(child)
+            os.close(current)
+            current = child
+            child = None
+        descriptor = current
+        current = None
+        return descriptor
+    except BaseException as exc:
+        _close_history_descriptors(child, current)
+        if isinstance(exc, FileNotFoundError):
+            raise
+        if isinstance(exc, (OSError, ValueError)):
+            raise RuntimeError("history path parent changed or contains a symlink") from exc
+        raise
+
+
+def _validate_history_file(opened: os.stat_result) -> None:
+    if not stat.S_ISREG(opened.st_mode):
+        raise RuntimeError("history file is not a regular file")
+    if opened.st_uid != os.geteuid():
+        raise RuntimeError("history file is not owned by the current process user")
+    if stat.S_IMODE(opened.st_mode) & 0o022:
+        raise RuntimeError("history file is writable by another user")
+
+
+def _close_history_descriptors(*descriptors: int | None) -> OSError | None:
+    close_error: OSError | None = None
+    for descriptor in descriptors:
+        if descriptor is None:
+            continue
+        try:
+            os.close(descriptor)
+        except OSError as exc:
+            close_error = close_error or exc
+    return close_error
+
+
+@contextmanager
+def _history_lock(history_path: Path) -> Iterator[tuple[int, int, str]]:
+    if fcntl is None:
+        raise RuntimeError("history locking is unavailable on this platform")
+    parent_fd = _open_history_parent(history_path)
+    lock_fd: int | None = None
+    locked = False
+    lock_name = f".{history_path.name}.lock"
+    try:
+        try:
+            lock_fd = os.open(
+                lock_name,
+                os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                0o600,
+                dir_fd=parent_fd,
+            )
+        except FileExistsError:
+            lock_fd = os.open(
+                lock_name,
+                os.O_RDWR | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                dir_fd=parent_fd,
+            )
+            opened = os.fstat(lock_fd)
+            if not stat.S_ISREG(opened.st_mode) or opened.st_uid != os.geteuid():
+                raise RuntimeError("history lock is not an owned regular file")
+            if stat.S_IMODE(opened.st_mode) & 0o022:
+                raise RuntimeError("history lock is writable by another user")
+        opened = os.fstat(lock_fd)
+        if stat.S_IMODE(opened.st_mode) != 0o600:
+            os.fchmod(lock_fd, 0o600)
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("history lock is busy") from exc
+        locked = True
+        _assert_history_lock(parent_fd, lock_fd, lock_name)
+        yield parent_fd, lock_fd, lock_name
     finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+        active_error = sys.exc_info()[0] is not None
+        close_error: OSError | None = None
+        if locked and lock_fd is not None:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            except OSError as exc:
+                close_error = exc
+        close_error = close_error or _close_history_descriptors(lock_fd, parent_fd)
+        if close_error is not None and not active_error:
+            raise close_error
+
+
+def _assert_history_lock(parent_fd: int, lock_fd: int, lock_name: str) -> None:
+    path_stat = os.stat(lock_name, dir_fd=parent_fd, follow_symlinks=False)
+    open_stat = os.fstat(lock_fd)
+    if not _same_file(path_stat, open_stat):
+        raise RuntimeError("history lock changed during transaction")
+
+
+def _history_destination_stat(parent_fd: int, name: str) -> os.stat_result | None:
+    try:
+        status = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    _validate_history_file(status)
+    return status
+
+
+def _read_history_file(history_path: Path, parent_fd: int | None = None) -> str | None:
+    owns_parent = parent_fd is None
+    file_descriptor: int | None = None
+    try:
+        if parent_fd is None:
+            try:
+                parent_fd = _open_history_parent(history_path, create=False)
+            except FileNotFoundError:
+                return None
+        try:
+            file_descriptor = os.open(
+                history_path.name,
+                os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0),
+                dir_fd=parent_fd,
+            )
+        except FileNotFoundError:
+            return None
+        opened = os.fstat(file_descriptor)
+        _validate_history_file(opened)
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            block = os.read(file_descriptor, 64 * 1024)
+            if not block:
+                break
+            total += len(block)
+            if total > _HISTORY_MAX_BYTES:
+                raise ValueError(f"history file exceeds {_HISTORY_MAX_BYTES} bytes")
+            chunks.append(block)
+        current = os.stat(history_path.name, dir_fd=parent_fd, follow_symlinks=False)
+        if not _same_file(opened, current):
+            raise RuntimeError("history file changed during read")
+        _validate_history_file(current)
+        _harden_history_directory(parent_fd)
+        parent_opened = os.fstat(parent_fd)
+        parent_path = history_path.parent.lstat()
+        if not _same_file(parent_opened, parent_path):
+            raise RuntimeError("history path parent changed during read")
+        return b"".join(chunks).decode("utf-8")
+    finally:
+        active_error = sys.exc_info()[0] is not None
+        close_error = _close_history_descriptors(
+            file_descriptor,
+            parent_fd if owns_parent else None,
+        )
+        if close_error is not None and not active_error:
+            raise close_error
+
+
+def _atomic_write_history_dir_fd(
+    history_path: Path,
+    payload: dict[str, Any],
+    parent_fd: int | None = None,
+    *,
+    expected_destination: os.stat_result | None = None,
+    verify_destination: bool = False,
+) -> None:
+    owns_parent = parent_fd is None
+    if parent_fd is None:
+        parent_fd = _open_history_parent(history_path)
+    temporary_name: str | None = None
+    file_descriptor: int | None = None
+    expected: os.stat_result | None = None
+    destination_written = False
+    committed = False
+    try:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        for _ in range(32):
+            candidate = f".{history_path.name}.{secrets.token_hex(12)}.tmp"
+            try:
+                file_descriptor = os.open(
+                    candidate,
+                    flags,
+                    0o600,
+                    dir_fd=parent_fd,
+                )
+            except FileExistsError:
+                continue
+            temporary_name = candidate
+            break
+        if file_descriptor is None or temporary_name is None:
+            raise RuntimeError("could not create an exclusive history temporary file")
+
+        expected = os.fstat(file_descriptor)
+        encoded = (json.dumps(payload, indent=2) + "\n").encode("utf-8")
+        _write_all(file_descriptor, encoded)
+        os.fsync(file_descriptor)
+        current = os.stat(temporary_name, dir_fd=parent_fd, follow_symlinks=False)
+        if not stat.S_ISREG(current.st_mode) or not _same_file(expected, current):
+            raise RuntimeError("history temporary file changed before replace")
+
+        if verify_destination:
+            current_destination = _history_destination_stat(parent_fd, history_path.name)
+            destination_matches = (
+                current_destination is None
+                if expected_destination is None
+                else current_destination is not None
+                and _same_file(expected_destination, current_destination)
+            )
+            if not destination_matches:
+                raise RuntimeError("history destination changed during transaction")
+        os.rename(
+            temporary_name,
+            history_path.name,
+            src_dir_fd=parent_fd,
+            dst_dir_fd=parent_fd,
+        )
+        destination_written = True
+        os.fsync(parent_fd)
+        installed = os.stat(history_path.name, dir_fd=parent_fd, follow_symlinks=False)
+        if not _same_file(expected, installed):
+            raise RuntimeError("history temporary file changed after replace")
+        _harden_history_directory(parent_fd)
+        parent_opened = os.fstat(parent_fd)
+        parent_path = history_path.parent.lstat()
+        if not _same_file(parent_opened, parent_path):
+            raise RuntimeError("history path parent changed after replace")
+        committed = True
+        temporary_name = None
+    finally:
+        active_error = sys.exc_info()[0] is not None
+        cleanup_error: OSError | None = None
+        if not committed and not destination_written and temporary_name is not None:
+            try:
+                if expected is not None:
+                    current = os.stat(
+                        temporary_name,
+                        dir_fd=parent_fd,
+                        follow_symlinks=False,
+                    )
+                    if _same_file(expected, current):
+                        os.unlink(temporary_name, dir_fd=parent_fd)
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                cleanup_error = exc
+        close_error = _close_history_descriptors(
+            file_descriptor,
+            parent_fd if owns_parent else None,
+        )
+        cleanup_error = cleanup_error or close_error
+        if cleanup_error is not None and not active_error:
+            raise cleanup_error
+
+
+def _atomic_write_history(
+    history_path: Path,
+    payload: dict[str, Any],
+    parent_fd: int | None = None,
+    *,
+    expected_destination: os.stat_result | None = None,
+    verify_destination: bool = False,
+) -> None:
+    _atomic_write_history_dir_fd(
+        history_path,
+        payload,
+        parent_fd,
+        expected_destination=expected_destination,
+        verify_destination=verify_destination,
+    )
+
+
+def _history_size(payload: dict[str, Any]) -> int:
+    return len((json.dumps(payload, indent=2) + "\n").encode("utf-8"))
+
+
+def _merge_history_records(
+    current: list[dict[str, Any]],
+    incoming: list[dict[str, Any]],
+    *,
+    ignore_iteration: bool = False,
+) -> list[dict[str, Any]]:
+    records: dict[str, dict[str, Any]] = {}
+    counts: dict[str, int] = {}
+    order: list[str] = []
+    for sequence in (current, incoming):
+        local_counts: dict[str, int] = {}
+        for record in sequence:
+            identity_record = dict(record)
+            if ignore_iteration:
+                identity_record.pop("iteration", None)
+            identity = json.dumps(identity_record, sort_keys=True)
+            local_counts[identity] = local_counts.get(identity, 0) + 1
+            if identity not in records:
+                records[identity] = dict(record)
+                order.append(identity)
+        for identity, count in local_counts.items():
+            counts[identity] = max(counts.get(identity, 0), count)
+    merged = [dict(records[identity]) for identity in order for _ in range(counts[identity])]
+    merged.sort(
+        key=lambda item: (
+            str(item.get("timestamp") or ""),
+            json.dumps(item, sort_keys=True),
+        )
+    )
+    return merged
+
+
+def _merge_proactive_history(
+    current: dict[str, Any],
+    incoming: dict[str, Any],
+) -> dict[str, Any]:
+    merged_prs: dict[str, Any] = {}
+    for source in (current.get("prs", {}), incoming.get("prs", {})):
+        if not isinstance(source, dict):
+            continue
+        for pr_key, entry in source.items():
+            if not isinstance(pr_key, str) or not isinstance(entry, dict):
+                continue
+            merged_entry = merged_prs.setdefault(
+                pr_key,
+                {
+                    "history": [],
+                    "observations": 0,
+                    "last_updated_at": None,
+                },
+            )
+            merged_entry["history"] = _merge_history_records(
+                merged_entry["history"],
+                entry.get("history", []),
+            )[-_HISTORY_MAX_OBSERVATIONS:]
+            merged_entry["observations"] = len(merged_entry["history"])
+            timestamps = (
+                str(merged_entry.get("last_updated_at") or ""),
+                str(entry.get("last_updated_at") or ""),
+            )
+            merged_entry["last_updated_at"] = max(timestamps) or None
+    return {
+        "schema_version": 1,
+        "observations": sum(entry["observations"] for entry in merged_prs.values()),
+        "prs": merged_prs,
+        "last_updated_at": max(
+            (str(entry.get("last_updated_at") or "") for entry in merged_prs.values()),
+            default="",
+        )
+        or None,
+    }
+
+
+def _trim_proactive_history(payload: dict[str, Any]) -> dict[str, Any]:
+    prs = payload["prs"]
+    while _history_size(payload) > _HISTORY_MAX_BYTES and isinstance(prs, dict) and prs:
+        oldest = min(
+            prs,
+            key=lambda key: str(prs[key].get("last_updated_at") or ""),
+        )
+        history = prs[oldest].get("history")
+        if len(prs) == 1 and isinstance(history, list) and history:
+            history.pop(0)
+            if not history:
+                del prs[oldest]
+        else:
+            del prs[oldest]
+    for entry in prs.values():
+        entry["observations"] = len(entry.get("history", []))
+    payload["observations"] = sum(entry["observations"] for entry in prs.values())
+    if _history_size(payload) > _HISTORY_MAX_BYTES:
+        raise ValueError("proactive history cannot fit the global byte budget")
+    return payload
 
 
 def _persist_proactive_history(
@@ -568,24 +977,45 @@ def _persist_proactive_history(
 ) -> dict[str, Any]:
     history_path = _validated_history_path(history_path)
     bounded_prs: dict[str, Any] = {}
-    total = 0
     for pr_key, entry in payload["prs"].items():
         history = entry.get("history", [])[-_HISTORY_MAX_OBSERVATIONS:]
-        observations = len(history)
         bounded_prs[pr_key] = {
-            "observations": observations,
+            "observations": len(history),
             "history": history,
             "last_updated_at": entry.get("last_updated_at"),
         }
-        total += observations
-    payload = {
+    incoming = {
         "schema_version": 1,
-        "observations": total,
+        "observations": sum(entry["observations"] for entry in bounded_prs.values()),
         "prs": bounded_prs,
         "last_updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
-    _atomic_write_history(history_path, payload)
-    return payload
+    last_error: RuntimeError | None = None
+    for _ in range(3):
+        try:
+            with _history_lock(history_path) as (parent_fd, lock_fd, lock_name):
+                expected_destination = _history_destination_stat(parent_fd, history_path.name)
+                current = _load_proactive_history(history_path, parent_fd)
+                merged = _trim_proactive_history(_merge_proactive_history(current, incoming))
+                _assert_history_lock(parent_fd, lock_fd, lock_name)
+                _atomic_write_history(
+                    history_path,
+                    merged,
+                    parent_fd,
+                    expected_destination=expected_destination,
+                    verify_destination=True,
+                )
+                _assert_history_lock(parent_fd, lock_fd, lock_name)
+                return merged
+        except RuntimeError as exc:
+            if str(exc) not in {
+                "history lock changed during transaction",
+                "history destination changed during transaction",
+            }:
+                raise
+            last_error = exc
+    assert last_error is not None
+    raise last_error
 
 
 def scan(
@@ -634,7 +1064,7 @@ def scan(
     if selected_history_path is not None:
         try:
             history_payload = _load_proactive_history(selected_history_path)
-        except ValueError as exc:
+        except (ValueError, RuntimeError) as exc:
             report["complete"] = False
             report["exit_code"] = 1
             report["errors"].append(str(exc))
@@ -755,7 +1185,7 @@ def scan(
                         selected_history_path,
                         history_payload,
                     )
-                except (OSError, TypeError, ValueError) as exc:
+                except (OSError, TypeError, ValueError, RuntimeError) as exc:
                     report["complete"] = False
                     report["exit_code"] = 1
                     report["errors"].append(
@@ -843,12 +1273,16 @@ def _summarize_monitor_trend(snapshots: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def _load_monitor_trend_history(history_path: Path) -> dict[str, Any]:
+def _load_monitor_trend_history(
+    history_path: Path,
+    parent_fd: int | None = None,
+) -> dict[str, Any]:
     history_path = _validated_history_path(history_path)
-    if not history_path.is_file():
-        return {"observations": 0, "snapshots": [], "trend": _summarize_monitor_trend([])}
     try:
-        payload = json.loads(history_path.read_text(encoding="utf-8"))
+        content = _read_history_file(history_path, parent_fd)
+        if content is None:
+            return {"observations": 0, "snapshots": [], "trend": _summarize_monitor_trend([])}
+        payload = json.loads(content)
     except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise ValueError(f"invalid trend history: {type(exc).__name__}") from None
     if not isinstance(payload, dict):
@@ -869,15 +1303,53 @@ def _persist_monitor_trend_history(
     snapshots: list[dict[str, Any]],
 ) -> dict[str, Any]:
     history_path = _validated_history_path(history_path)
-    bounded = snapshots[-100:]
-    payload = {
-        "observations": len(bounded),
-        "last_updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "snapshots": bounded,
-        "trend": _summarize_monitor_trend(bounded),
-    }
-    _atomic_write_history(history_path, payload)
-    return payload
+    last_error: RuntimeError | None = None
+    for _ in range(3):
+        try:
+            with _history_lock(history_path) as (parent_fd, lock_fd, lock_name):
+                expected_destination = _history_destination_stat(parent_fd, history_path.name)
+                current = _load_monitor_trend_history(history_path, parent_fd)["snapshots"]
+                merged = _merge_history_records(
+                    current,
+                    snapshots,
+                    ignore_iteration=True,
+                )
+                bounded = merged[-_HISTORY_MAX_OBSERVATIONS:]
+                for iteration, snapshot in enumerate(bounded, start=1):
+                    snapshot["iteration"] = iteration
+                payload = {
+                    "observations": len(bounded),
+                    "last_updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "snapshots": bounded,
+                    "trend": _summarize_monitor_trend(bounded),
+                }
+                while bounded and _history_size(payload) > _HISTORY_MAX_BYTES:
+                    bounded.pop(0)
+                    for iteration, snapshot in enumerate(bounded, start=1):
+                        snapshot["iteration"] = iteration
+                    payload["observations"] = len(bounded)
+                    payload["trend"] = _summarize_monitor_trend(bounded)
+                if _history_size(payload) > _HISTORY_MAX_BYTES:
+                    raise ValueError("trend history cannot fit the global byte budget")
+                _assert_history_lock(parent_fd, lock_fd, lock_name)
+                _atomic_write_history(
+                    history_path,
+                    payload,
+                    parent_fd,
+                    expected_destination=expected_destination,
+                    verify_destination=True,
+                )
+                _assert_history_lock(parent_fd, lock_fd, lock_name)
+                return payload
+        except RuntimeError as exc:
+            if str(exc) not in {
+                "history lock changed during transaction",
+                "history destination changed during transaction",
+            }:
+                raise
+            last_error = exc
+    assert last_error is not None
+    raise last_error
 
 
 def monitor_until_converged(
@@ -914,7 +1386,7 @@ def monitor_until_converged(
     if selected_history_path is not None:
         try:
             trend_history = _load_monitor_trend_history(selected_history_path)
-        except ValueError as exc:
+        except (ValueError, RuntimeError) as exc:
             report["errors"].append(str(exc))
             return report
     iteration_offset = len(trend_history["snapshots"])
@@ -959,7 +1431,7 @@ def monitor_until_converged(
                     )
                     trend_history = persisted
                     report["trend"] = persisted["trend"]
-                except (OSError, TypeError, ValueError) as exc:
+                except (OSError, TypeError, ValueError, RuntimeError) as exc:
                     report["errors"].append(f"Trend history write failed: {type(exc).__name__}")
                     break
             else:

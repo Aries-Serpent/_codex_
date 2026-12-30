@@ -78,7 +78,7 @@ def test_unified_context_honors_budget_path_symbol_and_format() -> None:
 
     filtered = codex_query._filter_unified_context(
         result,
-        paths=("src/x.py",),
+        paths=("src/*.py",),
         symbols=("target",),
     )
     assert len(filtered["symbols"]) == 1
@@ -88,6 +88,67 @@ def test_unified_context_honors_budget_path_symbol_and_format() -> None:
     markdown = codex_query._render_unified_context(filtered, "markdown")
     assert "<codex_context>" in xml
     assert "# Unified State Context" in markdown
+
+
+def test_context_cli_forwards_unified_filters(tmp_path, monkeypatch, capsys) -> None:
+    captured: dict[str, object] = {}
+
+    class FakeArchive:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+    class FakeStateDB:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def reindex(self):
+            return {"indexed": 0}
+
+        def bounded_retrieval(self, query, **kwargs):
+            captured["query"] = query
+            captured.update(kwargs)
+            return {
+                "query": query,
+                "estimated_tokens": 0,
+                "symbol_matches": [],
+                "call_graph_neighbors": [],
+                "fts_matches": [],
+                "episodic_matches": [],
+                "patterns": [],
+            }
+
+    monkeypatch.setenv("CODEX_USE_UNIFIED_STATE_DB", "1")
+    monkeypatch.setattr(codex_query, "CodexArchiveQuery", FakeArchive)
+    monkeypatch.setattr(codex_query, "UnifiedStateDB", lambda _root: FakeStateDB())
+
+    assert (
+        codex_query.main(
+            [
+                str(tmp_path / "archive.sqlite"),
+                "context",
+                "--query",
+                "needle",
+                "--path",
+                "src/*.py",
+                "--symbol",
+                "target",
+            ]
+        )
+        == 0
+    )
+    assert captured["query"] == "needle"
+    assert captured["paths"] == ("src/*.py",)
+    assert captured["symbols"] == ("target",)
+    capsys.readouterr()
 
 
 def test_pack_indexes_text_ast_and_deduplicates_content(packed_tree):
