@@ -458,15 +458,17 @@ class UnifiedStateDB:
         def qualified(name: str) -> str:
             return ".".join([*scope, name])
 
-        class Visitor(ast.NodeVisitor):
-            def __init__(self_outer) -> None:
-                self_outer.symbol_ids: dict[str, int] = {}
+        db_self = self
 
-            def visit_ClassDef(node_self, node: ast.ClassDef) -> None:
+        class Visitor(ast.NodeVisitor):
+            def __init__(self) -> None:
+                self.symbol_ids: dict[str, int] = {}
+
+            def visit_ClassDef(self, node: ast.ClassDef) -> None:
                 scope.append(node.name)
                 qname = qualified(node.name)
                 segment = ast.get_source_segment(text, node)
-                cursor = self.connection.execute(
+                cursor = db_self.connection.execute(
                     """
                     INSERT INTO symbols(file_path,name,kind,line_start,line_end,signature,qualified_name)
                     VALUES (?, ?, 'class', ?, ?, ?, ?)
@@ -483,18 +485,18 @@ class UnifiedStateDB:
                 symbol_id = cursor.lastrowid
                 if symbol_id is None:
                     raise RuntimeError("SQLite did not assign a class symbol id")
-                node_self.symbol_ids[qname] = symbol_id
-                node_self.generic_visit(node)
+                self.symbol_ids[qname] = symbol_id
+                self.generic_visit(node)
                 scope.pop()
 
             def visit_function(
-                node_self,
+                self,
                 node: ast.FunctionDef | ast.AsyncFunctionDef,
             ) -> None:
                 scope.append(node.name)
                 qname = qualified(node.name)
                 segment = ast.get_source_segment(text, node)
-                cursor = self.connection.execute(
+                cursor = db_self.connection.execute(
                     """
                     INSERT INTO symbols(file_path,name,kind,line_start,line_end,signature,qualified_name)
                     VALUES (?, ?, 'function', ?, ?, ?, ?)
@@ -511,7 +513,7 @@ class UnifiedStateDB:
                 symbol_id = cursor.lastrowid
                 if symbol_id is None:
                     raise RuntimeError("SQLite did not assign a function symbol id")
-                node_self.symbol_ids[qname] = symbol_id
+                self.symbol_ids[qname] = symbol_id
                 for child in ast.walk(node):
                     if not isinstance(child, ast.Call):
                         continue
@@ -521,17 +523,17 @@ class UnifiedStateDB:
                         callee = child.func.attr
                     else:
                         continue
-                    self.connection.execute(
+                    db_self.connection.execute(
                         "INSERT INTO edges(caller_id,callee_name,kind) VALUES (?, ?, 'call')",
                         (symbol_id, callee),
                     )
                 scope.pop()
 
-            def visit_FunctionDef(node_self, node: ast.FunctionDef) -> None:
-                node_self.visit_function(node)
+            def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+                self.visit_function(node)
 
-            def visit_AsyncFunctionDef(node_self, node: ast.AsyncFunctionDef) -> None:
-                node_self.visit_function(node)
+            def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+                self.visit_function(node)
 
         Visitor().visit(tree)
 

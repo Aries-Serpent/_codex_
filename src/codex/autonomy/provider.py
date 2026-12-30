@@ -117,12 +117,10 @@ class TokenBudget:
     total: int
     slots: tuple[BudgetSlot, ...]
 
-    def __post_init__(object_self) -> None:
-        actual = sum(slot.tokens for slot in object_self.slots)
-        if actual != object_self.total:
-            raise ValueError(
-                f"{object_self.name} budget mismatch: slots={actual}, total={object_self.total}"
-            )
+    def __post_init__(self) -> None:
+        actual = sum(slot.tokens for slot in self.slots)
+        if actual != self.total:
+            raise ValueError(f"{self.name} budget mismatch: slots={actual}, total={self.total}")
 
     def slot(self, name: str) -> BudgetSlot:
         for slot in self.slots:
