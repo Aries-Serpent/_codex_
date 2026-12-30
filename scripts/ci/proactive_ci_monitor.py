@@ -42,6 +42,7 @@ import logging
 import os
 import re
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -538,6 +539,29 @@ def _load_proactive_history(history_path: Path) -> dict[str, Any]:
     return payload
 
 
+def _atomic_write_history(history_path: Path, payload: dict[str, Any]) -> None:
+    history_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=history_path.parent,
+            prefix=f".{history_path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as stream:
+            temporary = Path(stream.name)
+            json.dump(payload, stream, indent=2)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, history_path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def _persist_proactive_history(
     history_path: Path,
     payload: dict[str, Any],
@@ -560,10 +584,7 @@ def _persist_proactive_history(
         "prs": bounded_prs,
         "last_updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
-    history_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = history_path.with_name(f".{history_path.name}.{os.getpid()}.tmp")
-    temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    os.replace(temporary, history_path)
+    _atomic_write_history(history_path, payload)
     return payload
 
 
@@ -855,10 +876,7 @@ def _persist_monitor_trend_history(
         "snapshots": bounded,
         "trend": _summarize_monitor_trend(bounded),
     }
-    history_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = history_path.with_name(f".{history_path.name}.{os.getpid()}.tmp")
-    temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    os.replace(temporary, history_path)
+    _atomic_write_history(history_path, payload)
     return payload
 
 

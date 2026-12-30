@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 import urllib.error
 from pathlib import Path
@@ -145,6 +146,30 @@ def test_history_path_rejects_symlinked_monitor_parent(tmp_path, monkeypatch):
         )
 
     assert not any(outside.iterdir())
+
+
+@pytest.mark.parametrize("history_kind", ["proactive", "trend"])
+def test_history_persistence_does_not_follow_predictable_temp_symlink(
+    tmp_path, monkeypatch, history_kind
+):
+    history_path = runtime_history_path(monkeypatch, tmp_path, "history.json")
+    history_path.parent.mkdir(parents=True)
+    outside = tmp_path / "outside.json"
+    outside.write_text("untouched\n", encoding="utf-8")
+    predictable = history_path.with_name(f".{history_path.name}.{os.getpid()}.tmp")
+    predictable.symlink_to(outside)
+
+    if history_kind == "proactive":
+        monitor._persist_proactive_history(
+            history_path,
+            {"schema_version": 1, "observations": 0, "prs": {}},
+        )
+    else:
+        monitor._persist_monitor_trend_history(history_path, [])
+
+    assert outside.read_text(encoding="utf-8") == "untouched\n"
+    assert history_path.is_file()
+    assert not history_path.is_symlink()
 
 
 def test_reader_denial_is_explicit_nonzero():
