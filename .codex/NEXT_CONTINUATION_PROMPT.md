@@ -1,44 +1,46 @@
 ## Next Continuation Prompt
 
 ```text
-Continue Aries-Serpent/_codex_ from Issue #5854 and No active PR.
+Continue Aries-Serpent/_codex_ from PR #6007.
 
 Objective:
-Clean Codespace closeout after exact owner phrase
+Resume PR 6007 continuation after Codespace restart
 
 Verified handoff state:
-- Branch: 0D_base_
-- HEAD: e83323a60c1ac2644a8f362ef39cb5fbb74b4f2e
+- Branch: copilot/clean-continuation-top10-20261228
+- HEAD: d5d605c397dccc61517cf0f144b6eef81f494d1d
 - origin/main: e83323a60c1ac2644a8f362ef39cb5fbb74b4f2e
 - origin/0D_base_: e83323a60c1ac2644a8f362ef39cb5fbb74b4f2e
-- Checkpoint: cp_20261228_007fc7b6
+- Checkpoint: cp_20261230_55f62ff6
 - Bundle: none
+- Keepalive: inactive; approximately 5171 seconds remained in the prior window
+- Live checks: 73 passing, 0 pending, 0 failed
+- Unresolved review threads: 3
 
 Completed:
-- [x] Live branch aligned: HEAD, origin/main and origin/0D_base_ point to 9a690c5fb27473c89e45c9185bb0c8c9d9be360f
-- [x] PR 5967 promotion is closed and merged at b3a5082d7e2f66f85d04c7e2015f09c200f666e6
-- [x] No open pull request remains
-- [x] The worktree is clean; no staged or unstaged source changes remain
-- [x] Latest canonical and runtime checkpoints are 25c7fda1, 7bf61b1b, 4278e2e0 and 07bdd357
-- [x] Tracked continuation prompt and handoff were superseded with live branch, PR and checkpoint state
-- [x] Runtime startup packet rebuilt and validated at 0D_base_/9a690c5fb27473c89e45c9185bb0c8c9d9be360f
-- [x] Chronicle reindex completed with 2 sessions and 12 turns
-- [x] Owner supplied exact closeout phrase
-- [x] Verified Codespace closeout implementation and keepalive state
-- [x] Keepalive stopped and inactive
-- [x] Canonical checkpoint and handoff sealed
+- [x] Captured PR head d5d605c397dccc61517cf0f144b6eef81f494d1d
+- [x] Captured branch copilot/clean-continuation-top10-20261228
+- [x] Captured 73 passing checks and 3 unresolved threads
+- [x] Created verified runtime checkpoint cp_20261230_b80748fe
+- [x] Verified checkpoint resume and exact branch/SHA state
+- [x] Preserved current untracked worktree artifacts
 
 Pending:
-- [ ] Advance AGENT-SELF-IMPROVEMENT-001 phase 4/5 only with permitted live or local evidence
-- [ ] Do not replay PR 5967 promotion or merge work
-- [ ] Confirm remaining hosted/owner work
-- [ ] Remaining hosted/owner work outside #5854
+- [ ] Rebind live GitHub state and refresh credentials
+- [ ] Start 12-hour Keepalive with 43200-second max duration and marker TTL
+- [ ] Fix the live review threads in unified-state context, coverage gates, and diff parsing
+- [ ] Run formatting, focused suites, broad suites, security, workflow, and pre-commit validation
+- [ ] Commit and push through canonical closeout gates
+- [ ] Resolve threads, request fresh Copilot review, and publish exact-SHA APPROVED review
+- [ ] Merge PR 6007 into 0D_base_
+- [ ] Create or reuse the promotion PR and merge it into main
+- [ ] Verify SHA ancestry, clean worktree, canonical evidence, and final Keepalive state
 
 First checks:
-1. Fetch origin and verify live branch, issue, PR, SHA, review, and check state.
+1. Fetch origin and verify live branch, PR, SHA, review, and check state.
 2. Read .codex/session_handoff.json and .codex/NEXT_CONTINUATION_PROMPT.md.
 3. Preserve dirty/untracked work; do not reset, stash, clean, rebase, or force-push.
-4. Run strict readiness and verify the latest checkpoint or bundle before mutation.
+4. Rebind credentials and verify exact-SHA write scope before mutation.
 
 Rules:
 - No direct push to 0D_base_ or main.

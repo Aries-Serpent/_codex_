@@ -51,6 +51,20 @@ def test_coverage_gate_validator_uses_canonical_floor(capsys) -> None:
     assert "Failed: 0" in capsys.readouterr().out
 
 
+def test_aggregation_only_workflow_allows_zero_shard_floor(tmp_path) -> None:
+    from scripts.validate_coverage_gates import check_governed_file
+
+    workflow = tmp_path / "ml-tests.yml"
+    workflow.write_text(
+        "pytest tests/ --cov=src --cov-fail-under=0 --ml-slow-aggregate\n",
+        encoding="utf-8",
+    )
+
+    found, detail = check_governed_file(workflow)
+    assert found
+    assert "aggregate" in detail.lower() or "report" in detail.lower()
+
+
 def test_explicit_coverage_override_must_be_canonical(tmp_path) -> None:
     from scripts.validate_coverage_gates import check_governed_file
 

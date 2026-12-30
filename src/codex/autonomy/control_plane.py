@@ -766,11 +766,9 @@ class GovernanceControlPlane:
                 in_hunk = False
             elif line.startswith("@@"):
                 in_hunk = True
-            elif in_hunk and line.startswith("+") and not line.startswith("+++ "):
+            elif in_hunk and line.startswith("+"):
                 changed_lines += 1
-            elif in_hunk and line.startswith("-") and not line.startswith("--- "):
-                changed_lines += 1
-            elif in_hunk and line.startswith(("+++ ", "--- ")):
+            elif in_hunk and line.startswith("-"):
                 changed_lines += 1
         if changed_lines > self.limits.max_changed_lines:
             raise GovernanceDenied("candidate diff exceeds the 1,000-changed-line limit")

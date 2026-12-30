@@ -580,6 +580,34 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     result: Any
     try:
+        if args.command == "context" and os.getenv("CODEX_USE_UNIFIED_STATE_DB") == "1":
+            root = Path.cwd().resolve()
+            with UnifiedStateDB(root) as state_db:
+                state_db.reindex()
+                result = state_db.bounded_retrieval(
+                    args.query or "",
+                    max_tokens=args.budget_tokens,
+                    paths=tuple(args.path),
+                    symbols=tuple(args.symbol),
+                )
+            result = _filter_unified_context(
+                result,
+                paths=tuple(args.path),
+                symbols=tuple(args.symbol),
+            )
+            content = _render_unified_context(result, args.format)
+            print(content, end="")
+            print(
+                json.dumps(
+                    {
+                        "estimated_tokens": result.get("estimated_tokens", 0),
+                        "budget_tokens": args.budget_tokens,
+                    },
+                    sort_keys=True,
+                ),
+                file=sys.stderr,
+            )
+            return 0
         with CodexArchiveQuery(
             args.archive,
             max_blob_bytes=args.max_blob_bytes,
@@ -615,34 +643,6 @@ def main(argv: list[str] | None = None) -> int:
             elif args.command == "callgraph":
                 result = archive.query_call_graph(args.symbol)
             else:
-                if os.getenv("CODEX_USE_UNIFIED_STATE_DB") == "1":
-                    root = Path.cwd().resolve()
-                    with UnifiedStateDB(root) as state_db:
-                        state_db.reindex()
-                        result = state_db.bounded_retrieval(
-                            args.query or "",
-                            max_tokens=args.budget_tokens,
-                            paths=tuple(args.path),
-                            symbols=tuple(args.symbol),
-                        )
-                    result = _filter_unified_context(
-                        result,
-                        paths=tuple(args.path),
-                        symbols=tuple(args.symbol),
-                    )
-                    content = _render_unified_context(result, args.format)
-                    print(content, end="")
-                    print(
-                        json.dumps(
-                            {
-                                "estimated_tokens": result.get("estimated_tokens", 0),
-                                "budget_tokens": args.budget_tokens,
-                            },
-                            sort_keys=True,
-                        ),
-                        file=sys.stderr,
-                    )
-                    return 0
                 result = archive.build_llm_context(
                     query=args.query,
                     paths=tuple(args.path),

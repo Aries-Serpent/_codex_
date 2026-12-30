@@ -1,107 +1,84 @@
 {
-  "active_issue": 5854,
-  "active_pr": null,
-  "branch": "0D_base_",
+  "active_issue": null,
+  "active_pr": 6007,
+  "branch": "copilot/clean-continuation-top10-20261228",
   "checkpoint": {
-    "checkpoint_id": "cp_20261228_007fc7b6",
-    "path": "/workspaces/_codex_/.codex/checkpoints/v1/codespace-closeout/checkpoint_cp_20261228_007fc7b6.json.gz"
+    "checkpoint_id": "cp_20261230_55f62ff6",
+    "path": "/home/vscode/.codex/runtime/checkpoints/v1/codespace-restart-final-20261230/checkpoint_cp_20261230_55f62ff6.json.gz"
   },
   "completed_tasks": [
-    "Live branch aligned: HEAD, origin/main and origin/0D_base_ point to 9a690c5fb27473c89e45c9185bb0c8c9d9be360f",
-    "PR 5967 promotion is closed and merged at b3a5082d7e2f66f85d04c7e2015f09c200f666e6",
-    "No open pull request remains",
-    "The worktree is clean; no staged or unstaged source changes remain",
-    "Latest canonical and runtime checkpoints are 25c7fda1, 7bf61b1b, 4278e2e0 and 07bdd357",
-    "Tracked continuation prompt and handoff were superseded with live branch, PR and checkpoint state",
-    "Runtime startup packet rebuilt and validated at 0D_base_/9a690c5fb27473c89e45c9185bb0c8c9d9be360f",
-    "Chronicle reindex completed with 2 sessions and 12 turns",
-    "Owner supplied exact closeout phrase",
-    "Verified Codespace closeout implementation and keepalive state",
-    "Keepalive stopped and inactive",
-    "Canonical checkpoint and handoff sealed"
+    "Captured PR head d5d605c397dccc61517cf0f144b6eef81f494d1d",
+    "Captured branch copilot/clean-continuation-top10-20261228",
+    "Captured 73 passing checks and 3 unresolved threads",
+    "Created verified runtime checkpoint cp_20261230_b80748fe",
+    "Verified checkpoint resume and exact branch/SHA state",
+    "Preserved the current untracked worktree artifacts without resetting or cleaning them",
+    "Recorded the inactive Keepalive state and remaining 5171-second window"
   ],
   "files": {
     "created": [
-      ".codex/.session_context_cache.json",
-      ".codex/logs/session_1a89197b-3d0b-40cb-a44b-a0080fcc545f.jsonl",
-      ".codex/logs/session_95c69ba5-7593-4356-a010-384677de266f.jsonl",
-      ".codex/logs/session_dummy.jsonl",
-      ".codex/rbac_audit.jsonl",
-      ".codex/reports/errors_2026-12-28.md",
-      ".github/workflows/mutation-testing.yml",
-      "memory/reflections/reflection_20261228_015820_agent_runner_cycle.json",
-      "tests/ci/test_mutation_workflow.py"
+      "approval-decision.json",
+      "memory/reflections/reflection_20261229_030417_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_033407_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_035326_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_040615_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_041931_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_050956_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_052021_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_052133_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_052901_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_054337_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_054907_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_062009_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_062636_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_063353_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_064243_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_064906_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_070358_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_070837_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_093121_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_093617_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_094026_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_094123_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_102610_agent_runner_cycle.json",
+      "memory/reflections/reflection_20261229_103510_agent_runner_cycle.json",
+      "memory/sessions/.current_session.json",
+      "memory/sessions/session_3128f8a5-1756-406d-8708-f66d514665f1.md",
+      "memory/sessions/session_3e1f6039-d914-4bbd-88c1-16341a30e880.md",
+      "memory/sessions/session_4287b1f2-9e16-4bb9-ad15-a40e615c0ca3.md",
+      "memory/sessions/session_4ffd92b8-d2e9-4aaf-aa7e-2736b0c51c8c.md",
+      "memory/sessions/session_69b294c7-7a02-49ab-801a-62042795bf4b.md",
+      "memory/sessions/session_8ed78865-8a91-45ba-a9ad-f600fda0b3db.md",
+      "memory/sessions/session_a49a8099-8052-4818-86cf-59576dd6fb90.md",
+      "memory/sessions/session_aaf63b7d-4668-4744-80ff-96ddfa8224d0.md",
+      "memory/sessions/session_f55e4b9c-f5b4-4637-91f2-576f6025ce67.md"
     ],
-    "deleted": [
-      "audit_artifacts/baselines/github_guru_session_20261214_005350.json",
-      "audit_artifacts/security_severity.json"
-    ],
-    "modified": [
-      ".codex/NEXT_CONTINUATION_PROMPT.md",
-      ".codex/audit/security_events.jsonl",
-      ".codex/compatibility/CHANGELOG.md",
-      ".codex/compatibility/accountability.md",
-      ".codex/compatibility/pda_iterations.jsonl",
-      ".codex/concurrency_metrics.json",
-      ".codex/errors.ndjson",
-      ".codex/evidence/archive_ops.jsonl",
-      ".codex/health/connectors.remote.ndjson",
-      ".codex/plans/LEAN_WORKFLOW_OS_PLANSET.md",
-      ".codex/rate_limit_cooldown.json",
-      ".codex/rate_limit_log.jsonl",
-      ".codex/safety/events.ndjson",
-      ".codex/session_handoff.json",
-      ".codex/session_startup_packet.json",
-      ".github/workflows/copilot-setup-steps.yml",
-      "artifacts/knowledge.release.manifest.json",
-      "audit_artifacts/secret_entropy_report.json",
-      "audit_run_manifest.json",
-      "docs/audits/WORKFLOW_COMPLIANCE_MATRIX.md",
-      "runs/default/provenance/environment.json",
-      "runs/default/provenance/environment.ndjson",
-      "runs/default/provenance/pip-freeze.txt",
-      "runs/train_loop/metrics.json",
-      "runs/train_loop/metrics.ndjson",
-      "runs/train_loop/telemetry.ndjson",
-      "scripts/aftermath/living_doc_sync.py",
-      "scripts/ci/auto_fix_common_issues.py",
-      "scripts/ci/autonomous_rag_context.py",
-      "scripts/ci/proactive_ci_monitor.py",
-      "scripts/ci/startup_health.py",
-      "scripts/validate_coverage_gates.py",
-      "src/codex/cognitive_brain/writer_recovery.py",
-      "test_a.py",
-      "test_b.py",
-      "tests/archive/test_cdx_context.py",
-      "tests/ci/test_monitor_transport_integrity.py",
-      "tests/ci/test_proactive_monitor_integrity.py",
-      "tests/ci/test_rp031_assert_messages.py",
-      "tests/self_improvement/test_writer_recovery_integration.py",
-      "tests/unit/test_coverage_toml_floor.py"
-    ]
+    "deleted": [],
+    "modified": []
   },
-  "generated_at": "2026-12-28T03:36:57Z",
-  "head": "e83323a60c1ac2644a8f362ef39cb5fbb74b4f2e",
+  "generated_at": "2026-12-30T16:43:56Z",
+  "head": "d5d605c397dccc61517cf0f144b6eef81f494d1d",
   "next_continuation_prompt": ".codex/NEXT_CONTINUATION_PROMPT.md",
-  "objective": "Clean Codespace closeout after exact owner phrase",
+  "objective": "Resume PR 6007 continuation after Codespace restart",
   "origin_refs": {
     "0D_base_": "e83323a60c1ac2644a8f362ef39cb5fbb74b4f2e",
     "main": "e83323a60c1ac2644a8f362ef39cb5fbb74b4f2e"
   },
   "owner": "mbaetiong",
   "pending_tasks": [
-    "Advance AGENT-SELF-IMPROVEMENT-001 phase 4/5 only with permitted live or local evidence",
-    "Do not replay PR 5967 promotion or merge work",
-    "Confirm remaining hosted/owner work",
-    "Remaining hosted/owner work outside #5854"
+    "Rebind live GitHub state and refresh credentials",
+    "Start 12-hour Keepalive with 43200-second max duration and marker TTL",
+    "Fix the live review threads in unified-state context, coverage gates, and diff parsing",
+    "Run formatting, focused suites, broad suites, security, workflow, and pre-commit validation",
+    "Commit and push through canonical closeout gates",
+    "Resolve threads, request fresh Copilot review, and publish exact-SHA APPROVED review",
+    "Merge PR 6007 into 0D_base_",
+    "Create or reuse the promotion PR and merge it into main",
+    "Verify SHA ancestry, clean worktree, canonical evidence, and final Keepalive state"
   ],
   "preservation_bundle": {
     "path": null,
     "sha256": null
-  },
-  "reindex": {
-    "reason": "disabled",
-    "reindexed": false
   },
   "remote": "https://github.com/Aries-Serpent/_codex_",
   "repository": "Aries-Serpent/_codex_",
@@ -119,30 +96,34 @@
       {
         "code": "dirty_worktree",
         "path": "/workspaces/_codex_"
+      },
+      {
+        "code": "repository_process_running",
+        "path": "/workspaces/_codex_"
       }
     ],
-    "generated_at": "2026-12-28T03:36:57Z",
+    "generated_at": "2026-12-30T16:43:57Z",
     "keepalive": {
       "active": false,
       "codespace": "glorious-dollop-qgg97744x5whxrx4",
       "connection": {
         "active": false,
         "mode": "codespace_ssh",
-        "pid": 55681
+        "pid": 52773
       },
-      "elapsed_seconds": 11605,
-      "heartbeat_at": "2026-12-28T03:32:53Z",
+      "elapsed_seconds": 38029,
+      "heartbeat_at": "2026-12-30T15:07:01Z",
       "marker": "/home/vscode/.codex/runtime/agent-session.active",
       "marker_ttl_seconds": 43200,
       "max_duration_seconds": 43200,
       "overrides_platform_idle_policy": false,
-      "pid": 55680,
+      "pid": 52761,
       "platform_idle_timeout_minutes": 30,
-      "platform_last_used_at": "2026-12-27T16:53:19-06:00",
+      "platform_last_used_at": "2026-12-29T21:07:49-06:00",
       "platform_note": "Forced-TTY terminal output refreshes inactivity; no platform policy is overridden.",
       "platform_policy_observed": true,
       "platform_state": "Available",
-      "remaining_seconds": 31595,
+      "remaining_seconds": 5171,
       "running": false,
       "schema_version": 1,
       "service": {
@@ -150,25 +131,32 @@
         "http_status": null,
         "reachable": false
       },
-      "started_at": "2026-12-28T00:19:27Z"
+      "started_at": "2026-12-30T04:33:11Z"
     },
     "ready": false,
-    "repository_processes": [],
+    "repository_processes": [
+      {
+        "cwd": "/workspaces/_codex_",
+        "kind": "scripts/autonomous/mcp_server.py",
+        "pid": 5548,
+        "ports": []
+      }
+    ],
     "schema_version": 1,
     "stashes": 0,
     "worktrees": [
       {
-        "branch": "0D_base_",
+        "branch": "copilot/clean-continuation-top10-20261228",
         "dirty": true,
         "divergence": {
           "ahead": 0,
           "behind": 0
         },
-        "head": "e83323a60c1ac2644a8f362ef39cb5fbb74b4f2e",
+        "head": "d5d605c397dccc61517cf0f144b6eef81f494d1d",
         "operation_state": "none",
         "path": "/workspaces/_codex_",
-        "status_entries": 52,
-        "upstream": "origin/main"
+        "status_entries": 35,
+        "upstream": "origin/copilot/clean-continuation-top10-20261228"
       }
     ]
   }

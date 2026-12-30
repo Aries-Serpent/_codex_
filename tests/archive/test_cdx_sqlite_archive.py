@@ -151,6 +151,57 @@ def test_context_cli_forwards_unified_filters(tmp_path, monkeypatch, capsys) -> 
     capsys.readouterr()
 
 
+def test_unified_context_does_not_require_positional_archive(tmp_path, monkeypatch, capsys) -> None:
+    class ForbiddenArchive:
+        def __init__(self, *_args, **_kwargs):
+            raise AssertionError("unified context must not open the positional archive")
+
+    class FakeStateDB:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def reindex(self):
+            return {"indexed": 0}
+
+        def bounded_retrieval(self, query, **kwargs):
+            assert query == "needle"
+            assert kwargs["paths"] == ("src/*.py",)
+            assert kwargs["symbols"] == ("target",)
+            return {
+                "query": query,
+                "estimated_tokens": 0,
+                "symbol_matches": [],
+                "call_graph_neighbors": [],
+                "fts_matches": [],
+                "episodic_matches": [],
+                "patterns": [],
+            }
+
+    monkeypatch.setenv("CODEX_USE_UNIFIED_STATE_DB", "1")
+    monkeypatch.setattr(codex_query, "CodexArchiveQuery", ForbiddenArchive)
+    monkeypatch.setattr(codex_query, "UnifiedStateDB", lambda _root: FakeStateDB())
+
+    assert (
+        codex_query.main(
+            [
+                str(tmp_path / "missing.cdx.sqlite"),
+                "context",
+                "--query",
+                "needle",
+                "--path",
+                "src/*.py",
+                "--symbol",
+                "target",
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+
 def test_pack_indexes_text_ast_and_deduplicates_content(packed_tree):
     source, archive, _ = packed_tree
     with CodexArchiveQuery(archive) as query:

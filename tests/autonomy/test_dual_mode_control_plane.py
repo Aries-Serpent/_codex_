@@ -52,6 +52,23 @@ def test_patch_attempt_limit_is_three(tmp_path) -> None:
         plane.record_patch_attempt(diffs[3])
 
 
+def test_validate_diff_counts_header_like_hunk_content(tmp_path) -> None:
+    plane = GovernanceControlPlane(tmp_path)
+    hunk_lines = [
+        "+++ valid-added-content",
+        "--- valid-deleted-content",
+    ] * 501
+    diff = (
+        "diff --git a/huge.txt b/huge.txt\n"
+        "--- a/huge.txt\n"
+        "+++ b/huge.txt\n"
+        "@@ -1,1000 +1,1000 @@\n" + "\n".join(hunk_lines)
+    )
+
+    with pytest.raises(GovernanceDenied, match="1,000-changed-line"):
+        plane.validate_diff(diff)
+
+
 def test_change_caps_and_diff_hash(tmp_path) -> None:
     plane = GovernanceControlPlane(tmp_path)
     lines = "\n".join(f"+line-{index}" for index in range(1001))

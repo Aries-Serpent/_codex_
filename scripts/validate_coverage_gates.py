@@ -132,6 +132,12 @@ def check_governed_file(filepath: Path) -> tuple[bool, str]:
         return False, content
     if re.search(STALE_COVERAGE_PATTERN, content) or _PROSE_COVERAGE_35.search(content):
         return False, "stale 3.5 coverage override"
+    if re.search(r"--cov-fail-under\s*=\s*0(?:\b|\D)", content) and re.search(
+        r"(?:ml-slow-aggregate|coverage shard|aggregate unit coverage)",
+        content,
+        re.I,
+    ):
+        return True, "aggregation-only reporting workflow"
     explicit_values = _explicit_coverage_values(content)
     if any(value != 34.0 for value in explicit_values):
         return False, "coverage override is not the canonical 34% floor"
