@@ -864,6 +864,30 @@ def test_approve_driver_uses_and_revokes_github_app_token(monkeypatch: Any, caps
     assert json.loads(capsys.readouterr().out)["review_result"]["status"] == "review_complete"
 
 
+def test_approve_driver_propagates_revocation_failure(monkeypatch: Any) -> None:
+    monkeypatch.setattr(run_ai_review, "get_token", lambda **_kwargs: ("read-token", "test"))
+    monkeypatch.setattr(
+        run_ai_review,
+        "load_review_context",
+        lambda *_args, **_kwargs: (pull_request(), ["src/example.py"], "+example"),
+    )
+    monkeypatch.setattr(run_ai_review, "mint_review_token", lambda _repo: ("app-token", 123))
+    monkeypatch.setattr(
+        run_ai_review,
+        "revoke_token",
+        lambda _token: (_ for _ in ()).throw(RuntimeError("revocation failed")),
+    )
+
+    async def execute(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {"status": "review_complete"}
+
+    monkeypatch.setattr(run_ai_review, "execute_review", execute)
+    monkeypatch.setattr("sys.argv", ["run_ai_review.py", "--pr", "5766", "--sha", SHA, "--approve"])
+
+    with pytest.raises(RuntimeError, match="revocation failed"):
+        run_ai_review.main()
+
+
 def test_driver_returns_nonzero_for_failed_review_without_app_revoke(
     monkeypatch: Any, capsys: Any
 ) -> None:

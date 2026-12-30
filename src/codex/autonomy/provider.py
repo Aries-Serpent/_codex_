@@ -388,7 +388,10 @@ class _RejectRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 def _open_no_redirect(request: urllib.request.Request, *, timeout: float) -> Any:
-    opener = urllib.request.build_opener(_RejectRedirectHandler())
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        _RejectRedirectHandler(),
+    )
     return opener.open(request, timeout=timeout)
 
 

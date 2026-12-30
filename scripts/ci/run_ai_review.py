@@ -727,10 +727,7 @@ def main() -> int:
         )
     finally:
         if args.approve and review_token:
-            try:
-                revoke_token(review_token)
-            except RuntimeError:
-                pass
+            revoke_token(review_token)
     print(json.dumps({**summary, "review_result": result}, sort_keys=True))
     if result.get("status") != "review_complete":
         return 1

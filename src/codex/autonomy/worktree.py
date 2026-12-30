@@ -403,27 +403,6 @@ class WorktreeManager:
     def cleanup_worktree(self, worktree: str | Path) -> None:
         worktree = self._assert_managed_worktree(worktree, for_cleanup=True)
         if worktree.exists():
-            for name in (
-                "__pycache__",
-                ".pytest_cache",
-                ".ruff_cache",
-                ".mypy_cache",
-                ".venv*",
-                "node_modules",
-                "target",
-                "dist",
-                "build",
-                ".cache",
-                "runs",
-                "artifacts",
-                "mlruns",
-                "wandb",
-            ):
-                for path in worktree.rglob(name):
-                    if path.is_dir():
-                        shutil.rmtree(path, ignore_errors=True)
-                    elif path.is_file():
-                        path.unlink(missing_ok=True)
             clean_code, clean_output = self._run(
                 ("git", "-C", str(worktree), "clean", "-ffdX"),
                 cwd=worktree,

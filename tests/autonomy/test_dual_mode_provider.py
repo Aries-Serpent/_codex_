@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -120,6 +121,31 @@ def test_unix_loopback_connection_closes_on_oversized_response(tmp_path, monkeyp
 def test_external_llama_endpoint_is_blocked() -> None:
     with pytest.raises(RuntimeError, match="loopback"):
         LlamaCppGenerationProvider("http://example.com/v1")
+
+
+def test_open_no_redirect_disables_ambient_proxies(monkeypatch) -> None:
+    from codex.autonomy.provider import _open_no_redirect
+
+    observed: dict[str, object] = {}
+
+    class FakeOpener:
+        def open(self, _request, timeout):
+            observed["timeout"] = timeout
+            return "response"
+
+    def build_opener(*handlers):
+        observed["handlers"] = handlers
+        return FakeOpener()
+
+    monkeypatch.setattr("codex.autonomy.provider.urllib.request.build_opener", build_opener)
+    request = urllib.request.Request("http://127.0.0.1:8080/v1")
+
+    assert _open_no_redirect(request, timeout=3) == "response"
+    assert any(
+        isinstance(handler, urllib.request.ProxyHandler) and handler.proxies == {}
+        for handler in observed["handlers"]
+    )
+    assert observed["timeout"] == 3
 
 
 def test_unix_provider_rejects_non_mapping_json(tmp_path, monkeypatch) -> None:

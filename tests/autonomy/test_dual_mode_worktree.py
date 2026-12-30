@@ -739,6 +739,35 @@ def test_failure_artifact_rejects_symlinked_reports_directory(tmp_path) -> None:
     assert not (outside / "autonomy" / "artifact-test.json").exists()
 
 
+def test_cleanup_preserves_tracked_cache_named_directories(tmp_path, monkeypatch) -> None:
+    repo = tmp_path / "repo"
+    base = _init_repo(repo)
+    tracked = repo / "build" / "tracked.txt"
+    tracked.parent.mkdir()
+    tracked.write_text("tracked\n", encoding="utf-8")
+    _git(repo, "add", "build/tracked.txt")
+    _git(repo, "commit", "-m", "track build")
+    base = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    manager = WorktreeManager(repo)
+    worktree, _branch, _recorded_base = manager.prepare("tracked-cache-name", base_sha=base)
+    candidate = worktree / "build" / "tracked.txt"
+    original_run = manager._run
+    observed = False
+
+    def observe(command, **kwargs):
+        nonlocal observed
+        if command[:4] == ("git", "worktree", "remove", "--force"):
+            assert candidate.read_text(encoding="utf-8") == "tracked\n"
+            observed = True
+        return original_run(command, **kwargs)
+
+    monkeypatch.setattr(manager, "_run", observe)
+    manager.cleanup_worktree(worktree)
+
+    assert observed
+    assert tracked.read_text(encoding="utf-8") == "tracked\n"
+
+
 def test_cleanup_remove_executes_validated_managed_target(tmp_path) -> None:
     repo = tmp_path / "repo"
     base = _init_repo(repo)
