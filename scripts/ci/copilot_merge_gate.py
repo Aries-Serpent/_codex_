@@ -236,8 +236,7 @@ def check_adversarial_review(
         }
 
     routing = adversarial_review.get("routing")
-    routing_pass = isinstance(routing, Mapping)
-    if routing_pass:
+    if isinstance(routing, Mapping):
         routing_pass = (
             str(routing.get("model") or "") in {"MAI Code 2 Flash", "MAI Code 2.1 Flash"}
             and str(routing.get("effort") or "") == "max"
@@ -247,6 +246,8 @@ def check_adversarial_review(
             and isinstance(routing.get("lanes"), list)
             and len(routing.get("lanes") or []) >= 4
         )
+    else:
+        routing_pass = False
     if not routing_pass:
         return {
             "pass": False,

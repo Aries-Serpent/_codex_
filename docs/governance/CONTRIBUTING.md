@@ -174,7 +174,7 @@ When changes affect the snapshot database or related tooling, perform manual val
 
 ## Scope
 
-See [docs/guides/.codex/archive/deprecated/AGENTS.md](../.github/.codex/archive/deprecated/AGENTS.md) for full guidelines.
+See [.codex/archive/deprecated/AGENTS.md](../../.codex/archive/deprecated/AGENTS.md) for full guidelines.
 
 ## Extending Codex ML components
 
@@ -196,14 +196,14 @@ documenting a third-party plugin:
 ## Local quality gates (no GitHub Actions)
 
 - First run may be slow while `pre-commit` installs hook environments; use `--verbose` and `pre-commit clean` if needed.
-- Tests with coverage: `pytest --cov=src/codex_ml --cov-fail-under=3.5 --cov-report=term`.
+- Tests with coverage: `pytest --cov=src/codex_ml --cov-fail-under=34 --cov-report=term`.
 - **Do not** enable any GitHub Actions. All checks run locally.
 
 ### Coverage requirements
 
-- Minimum coverage gate: **3.5%** (enforced via `configs/development/pytest.ini`, `configs/development/Makefile`, `configs/development/noxfile.py`, and `.github/workflows/` pipelines).
+- Minimum coverage gate: **34%** (enforced via `configs/development/pytest.ini`, `configs/development/Makefile`, `configs/development/noxfile.py`, and `.github/workflows/` pipelines).
 - Local commands respecting the gate:
- - `pytest --cov=src/codex_ml --cov-fail-under=3.5`
+ - `pytest --cov=src/codex_ml --cov-fail-under=34`
  - `make -C config test`
  - `nox -s tests`
 - Update README badges and contributor docs when the gate changes.

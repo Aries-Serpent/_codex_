@@ -5,9 +5,7 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-from codex_ml import maintainer_cli
-from codex_ml import maintainer_mcp_health
-
+from codex_ml import maintainer_cli, maintainer_mcp_health
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -24,6 +22,7 @@ def test_maintainer_entrypoints_declared() -> None:
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     scripts = data["project"]["scripts"]
 
+    assert scripts["codex-unified"] == "codex.autonomy.cli:main"
     assert scripts["codex-maintainer"] == "codex_ml.maintainer_cli:main"
     assert scripts["codex-chronicle"] == "aries_serpent_core.cli:main"
     assert scripts["codex-exact-watch"] == "codex_ml.maintainer_exact_watch:main"

@@ -68,6 +68,12 @@ def test_exact_sha_ai_review_accepts_only_bound_copilot_approval() -> None:
     human_result = gate.check_current_sha_ai_review(pr, [human], sha)
     assert human_result["pass"] is False
 
+    for login in ("copilot-pull-request-reviewer", "copilot-pull-request-reviewer[bot]"):
+        assert gate.check_current_sha_ai_review(pr, [_ai_review(sha, login)], sha)["pass"] is False
+
+    commented = {**_ai_review(sha, "cognitive-brain[bot]"), "state": "COMMENTED"}
+    assert gate.check_current_sha_ai_review(pr, [commented], sha)["pass"] is False
+
 
 def test_required_checks_fail_closed_for_pending_missing_or_failure() -> None:
     checks = _passing_checks()

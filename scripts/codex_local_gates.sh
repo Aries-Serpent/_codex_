@@ -2,6 +2,14 @@
 # Hardened local gate: fail fast on any unmet prerequisite.
 set -Eeuo pipefail
 
+# Strangler-fig compatibility: enable the unified G0-G5 chain without
+# changing legacy default behavior.
+if [[ "${CODEX_UNIFIED_GATES:-0}" == "1" ]]; then
+  exec python -m codex.autonomy.cli verify \
+    --profile "${CODEX_PROFILE:-codespace}" \
+    --json
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/libtorch_policy.sh"

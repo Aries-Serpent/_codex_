@@ -99,6 +99,7 @@ ACCOUNTABILITY_PATH = REPO_ROOT / "docs" / "accountability" / "AGENT_ACCOUNTABIL
 AGENT_CONTEXT_PATH = REPO_ROOT / ".codex" / "agent_context.json"
 # RP-007 variant: agent_auth_session.json rotates on every agent-auth-delegation run
 AGENT_AUTH_SESSION_PATH = REPO_ROOT / ".codex" / "agent_auth_session.json"
+STARTUP_PACKET_PATH = REPO_ROOT / ".codex" / "session_startup_packet.json"
 
 # Sentinel for auto-generated entries
 _AUTO_SYNC_SENTINEL = "[auto-sync]"
@@ -126,6 +127,7 @@ def _set_repo_root(root: Path) -> None:
         "ACCOUNTABILITY_PATH": root / "docs/accountability/AGENT_ACCOUNTABILITY_REPORT.md",
         "AGENT_CONTEXT_PATH": root / ".codex/agent_context.json",
         "AGENT_AUTH_SESSION_PATH": root / ".codex/agent_auth_session.json",
+        "STARTUP_PACKET_PATH": root / ".codex/session_startup_packet.json",
     }
     for path in paths.values():
         if not path.resolve().is_relative_to(root):
@@ -401,6 +403,153 @@ def check_secrets_baseline(result: SyncResult, *, fix: bool) -> None:
 
 
 # ---------------------------------------------------------------------------
+def check_startup_packet_baseline(result: SyncResult, *, fix: bool) -> None:
+    """Verify the rotating startup packet's intentional Secret Keyword baseline row."""
+
+    if not STARTUP_PACKET_PATH.exists():
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=True,
+            message="session_startup_packet.json not found — skip",
+        )
+        return
+    if not SECRETS_BASELINE.exists():
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=False,
+            message=".secrets.baseline not found",
+        )
+        return
+    if not _detect_secrets_available():
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=False,
+            message="detect-secrets unavailable; startup packet baseline cannot be verified",
+        )
+        return
+
+    try:
+        new_entries = _scan_baseline_file(STARTUP_PACKET_PATH)
+    except Exception as exc:
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=False,
+            message=f"detect-secrets scan failed: {exc}",
+        )
+        return
+    try:
+        packet = json.loads(STARTUP_PACKET_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=False,
+            message=f"startup packet could not be parsed: {type(exc).__name__}",
+        )
+        return
+    common_preflight = packet.get("cdx_common_preflight")
+    name_clarifications = (
+        common_preflight.get("name_clarifications") if isinstance(common_preflight, dict) else None
+    )
+    alias_value = (
+        name_clarifications.get("run_secret_scanner")
+        if isinstance(name_clarifications, dict)
+        else None
+    )
+    if alias_value != "compatibility_alias_of_run_secret_scanners":
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=False,
+            message="startup packet canonical secret alias is missing or has an unexpected value",
+        )
+        return
+    packet_lines = STARTUP_PACKET_PATH.read_text(encoding="utf-8").splitlines()
+    expected_alias = "compatibility_alias_of_run_secret_scanners"
+    expected_line_numbers = [
+        line_number
+        for line_number, line in enumerate(packet_lines, 1)
+        if re.fullmatch(
+            rf'\s*"run_secret_scanner"\s*:\s*"{re.escape(expected_alias)}"\s*,?\s*',
+            line,
+        )
+    ]
+    if len(expected_line_numbers) > 1:
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=False,
+            message="startup packet contains multiple canonical Secret Keyword aliases",
+        )
+        return
+    expected_line_number = expected_line_numbers[0] if expected_line_numbers else None
+    if (
+        expected_line_number is not None
+        and alias_value != "compatibility_alias_of_run_secret_scanners"
+    ):
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=False,
+            message="startup packet canonical secret alias is missing its exact value",
+        )
+        return
+    expected_entries = [
+        entry
+        for entry in new_entries
+        if entry.get("type") == "Secret Keyword"
+        and entry.get("filename") == str(STARTUP_PACKET_PATH.relative_to(REPO_ROOT))
+        and entry.get("line_number") == expected_line_number
+    ]
+    if (
+        len(new_entries) != len(expected_entries)
+        or (expected_line_number is not None and len(expected_entries) != 1)
+        or (expected_line_number is None and new_entries)
+    ):
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=False,
+            message="startup packet scan produced unexpected secret findings",
+        )
+        return
+    for entry in expected_entries:
+        entry["is_secret"] = False
+    try:
+        with SECRETS_BASELINE.open(encoding="utf-8") as handle:
+            baseline: dict[str, Any] = json.load(handle)
+    except (OSError, json.JSONDecodeError) as exc:
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=False,
+            message=f"JSON parse error in .secrets.baseline: {exc}",
+        )
+        return
+
+    relative = str(STARTUP_PACKET_PATH.relative_to(REPO_ROOT))
+    existing_entries = baseline.get("results", {}).get(relative, [])
+    if existing_entries == new_entries:
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=True,
+            message="startup packet baseline entry is current",
+        )
+        return
+    if not fix:
+        result.record(
+            ".secrets.baseline (startup packet)",
+            ok=False,
+            message="startup packet baseline entry is stale",
+        )
+        return
+
+    baseline.setdefault("results", {})[relative] = new_entries
+    baseline["generated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    _write_json_atomic(SECRETS_BASELINE, baseline)
+    result.record(
+        ".secrets.baseline (startup packet)",
+        ok=False,
+        fixed=True,
+        message="startup packet baseline entry was stale",
+        fix_description=f"refreshed {len(new_entries)} intentional row(s)",
+    )
+
+
 # 2b. .secrets.baseline — agent_context.json entry (RP-007 prevention)
 # ---------------------------------------------------------------------------
 
@@ -842,7 +991,7 @@ def check_accountability_freshness(result: SyncResult, *, fix: bool) -> None:
 def _post_to_discussion(discussion_number: int, sync_result: SyncResult) -> None:
     """Post the sync report as a comment on a GitHub Discussion."""
     try:
-        from codex.github.mcp_poster import GitHubMCPPoster  # type: ignore[import]
+        from codex.github.mcp_poster import GitHubMCPPoster
     except ImportError:
         print("⚠️  codex.github.mcp_poster not available — skipping discussion post")
         return
@@ -1133,6 +1282,7 @@ def main(argv: list[str] | None = None) -> int:
     if manifest_scope:
         check_manifest_integrity(sync, fix=do_fix)
         check_secrets_baseline(sync, fix=do_fix)
+        check_startup_packet_baseline(sync, fix=do_fix)
         check_agent_context_baseline(sync, fix=do_fix)  # RP-007: agent_context.json drift
         check_agent_auth_session_baseline(
             sync, fix=do_fix

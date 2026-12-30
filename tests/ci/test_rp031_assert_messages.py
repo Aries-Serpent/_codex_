@@ -223,6 +223,42 @@ class TestClass:
 
         assert len(issues) == 0, "Issues must not be empty"
 
+    def test_skip_trivial_assertions(self, tmp_repo):
+        """Test that unconditional assertions are never auto-enriched."""
+        repo_root, tests_dir = tmp_repo
+
+        test_file = tests_dir / "test_example.py"
+        original = (
+            "def test_trivial():\n" "    assert True\n" "    assert False\n" "    assert ...\n"
+        )
+        test_file.write_text(original)
+
+        fixer = CommonIssueFixer(repo_root, check_only=True, dry_run=False)
+        issues = fixer.fix_assert_messages()
+
+        assert issues == []
+        assert test_file.read_text() == original
+
+    def test_skip_multiline_assertion_condition(self, tmp_repo):
+        """Test that a multiline assertion is left for manual review."""
+        repo_root, tests_dir = tmp_repo
+
+        test_file = tests_dir / "test_example.py"
+        original = (
+            "def test_multiline():\n"
+            "    assert (\n"
+            "        1 == 1\n"
+            "        and 2 == 2\n"
+            "    )\n"
+        )
+        test_file.write_text(original)
+
+        fixer = CommonIssueFixer(repo_root, check_only=True, dry_run=False)
+        issues = fixer.fix_assert_messages()
+
+        assert issues == []
+        assert test_file.read_text() == original
+
     def test_context_keyword_detection(self, tmp_repo):
         """Test that context keywords generate appropriate messages."""
         repo_root, tests_dir = tmp_repo

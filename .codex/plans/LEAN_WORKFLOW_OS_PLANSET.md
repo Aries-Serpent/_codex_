@@ -488,16 +488,16 @@ Current `copilot-setup-steps.yml` already includes:
 3. ✅ Autonomous RAG Context Build (autonomous_rag_context.py → session_context_latest.md)
 4. ✅ Merge Conflict Pre-Check
 
-Enhancements needed:
-5. [ ] **F1** — Add `branch_drift_severity` field to `session_access_strategy.json`
-   (in `session_access_probe.py`) — see Plan C3
-6. [ ] **F2** — Add bootstrap health score computation and export to `GITHUB_ENV` in
-   `autonomous_rag_context.py`
-7. [ ] **F3** — Add living-doc freshness check step after RAG context build
+Enhancements implemented:
+5. [x] **F1** — Add `branch_drift_severity` field to `session_access_strategy.json`
+   (in `session_access_probe.py` and `autonomous_rag_context.py`) — see Plan C3
+6. [x] **F2** — Add bootstrap health score computation and export to `GITHUB_ENV` in
+   `startup_health.py`
+7. [x] **F3** — Add living-doc freshness check step after RAG context build
    (uses `living_doc_sync.py --check-freshness-only`)
-8. [ ] **F4** — Add "Must-Fix Before Editing" list generation to startup packet based on
+8. [x] **F4** — Add "Must-Fix Before Editing" list generation to startup packet based on
    health score and failing checks
-9. [ ] **F5** — Export `SESSION_BOOTSTRAP_HEALTH=<score>` to `GITHUB_ENV` so downstream
+9. [x] **F5** — Export `SESSION_BOOTSTRAP_HEALTH=<score>` to `GITHUB_ENV` so downstream
    steps can gate on it
 
 ### Acceptance Criteria

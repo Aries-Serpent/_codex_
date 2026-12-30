@@ -9,11 +9,11 @@ maximise mutation score in CPU-only CI environments.
 import os
 import random
 
-from codex_ml.utils.determinism import (
-    enable_determinism,
-    set_deterministic,
-    set_global_determinism,
-)
+import codex_ml.utils.determinism as determinism_module
+
+enable_determinism = determinism_module.enable_determinism
+set_deterministic = determinism_module.set_deterministic
+set_global_determinism = determinism_module.set_global_determinism
 from codex_ml.utils.seed import deterministic_shuffle, set_seed
 
 # ---------------------------------------------------------------------------
@@ -68,6 +68,17 @@ class TestEnableDeterminismReturnShape:
         state = enable_determinism(seed=5, num_threads=2)
         assert "num_threads" in state, "Condition must be true"
         assert state["num_threads"] == 2, "Condition must be true"
+
+    def test_stub_torch_num_threads_is_safe(self, monkeypatch):
+        """A Torch stub without set_num_threads must not break determinism setup."""
+
+        class StubTorch:
+            cuda = type("Cuda", (), {"is_available": staticmethod(lambda: False)})()
+
+        monkeypatch.setattr(determinism_module, "torch", StubTorch(), raising=False)
+        state = enable_determinism(seed=5, num_threads=2)
+        assert state["num_threads"] == 2
+        assert state["torch"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -142,8 +153,9 @@ class TestSetGlobalDeterminism:
         set_deterministic(seed=1337, deterministic=True)
         b = random.random()
 
-        assert (a == b, "a is not valid"
-        ), "set_global_determinism(1337) must produce same state as set_deterministic(1337)"
+        assert a == b, (
+            "set_global_determinism(1337) must produce same state as " "set_deterministic(1337)"
+        )
 
     def test_default_call_seeds_random(self):
         """Calling set_global_determinism() with no args should seed random."""

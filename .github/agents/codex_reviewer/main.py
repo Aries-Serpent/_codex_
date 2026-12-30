@@ -43,6 +43,7 @@ class ReviewContext:
     timestamp: datetime = field(default_factory=lambda: datetime.utcnow())
     azimuthal_gate: Optional[dict[str, Any]] = None
     azimuthal_gate_recheck: Optional[Callable[[], dict[str, Any]]] = None
+    review_event: str = "COMMENT"
 
 
 @dataclass
@@ -102,7 +103,14 @@ class CodexQuantumReviewer:
 
         # Initialize GitHub client with config
         if github_config:
-            self.github_client = GitHubAPIClient(GitHubConfig(**github_config))
+            self.github_client = GitHubAPIClient(
+                GitHubConfig(
+                    token=github_config.get("token"),
+                    base_url=str(github_config.get("base_url", "https://api.github.com")),
+                    timeout=int(github_config.get("timeout", 30)),
+                    max_retries=int(github_config.get("max_retries", 3)),
+                )
+            )
         else:
             self.github_client = GitHubAPIClient()
 
@@ -176,9 +184,9 @@ class CodexQuantumReviewer:
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
         # Filter out any exceptions and log them
-        valid_results = []
+        valid_results: list[dict[str, Any]] = []
         for i, result in enumerate(results):
-            if isinstance(result, Exception):
+            if isinstance(result, BaseException):
                 logger.error(
                     f"Analysis task {i} failed: {result}"
                 )  # codeql[py/clear-text-logging-sensitive-data]
@@ -363,6 +371,7 @@ class CodexQuantumReviewer:
             head_sha=pr.get("head", {}).get("sha", ""),
             azimuthal_gate=event.get("azimuthal_gate"),
             azimuthal_gate_recheck=event.get("azimuthal_gate_recheck"),
+            review_event=str(event.get("review_event") or "COMMENT").upper(),
             labels=[label.get("name", "") for label in pr.get("labels", [])],
             reviewers=[r.get("login", "") for r in pr.get("requested_reviewers", [])],
         )
@@ -816,9 +825,14 @@ class CodexQuantumReviewer:
         if self.head_verifier is not None and not self.head_verifier(context):
             raise RuntimeError("pull request head changed after azimuthal recheck")
 
-        # This repository uses COMMENT-only publication for local and hosted
-        # adversarial review lanes. Approval requires a separate exact-SHA gate.
-        action = "COMMENT"
+        action = context.review_event
+        if action not in {"COMMENT", "APPROVE"}:
+            raise RuntimeError(f"unsupported review event: {action}")
+        if action == "APPROVE":
+            if result.status != "approved":
+                raise RuntimeError("review result does not support APPROVE publication")
+            if gate is None or not gate.get("passed", False):
+                raise RuntimeError("exact-SHA approval gate is not passing")
 
         # Post via GitHub API (delegated to GitHub integration module)
         try:
@@ -862,7 +876,7 @@ class CodexQuantumReviewer:
             body.append("### 📊 Review Summary")
             body.append(f"Found **{len(result.suggestions)}** suggestions across:")
 
-            categories = {}
+            categories: dict[str, int] = {}
             for s in result.suggestions:
                 cat = s.get("category", "general")
                 categories[cat] = categories.get(cat, 0) + 1

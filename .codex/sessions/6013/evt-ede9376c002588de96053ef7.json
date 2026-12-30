@@ -1,0 +1,23 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "unknown",
+  "branch": "0D_base_",
+  "event_id": "evt-ede9376c002588de96053ef7",
+  "head_sha": "5a0fff39987d6f97275fbc0e4caa2222e3cece79",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_accountability": false,
+    "append_changelog": false
+  },
+  "outcome": "completed",
+  "pr_number": 6013,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "",
+  "summary": "Accountability closeout evidence for PR #6013 at SHA 5a0fff39987d6f97275fbc0e4caa2222e3cece79. Run: N/A.",
+  "timestamp": "2026-12-30T19:11:04Z",
+  "validation": {
+    "compatibility_view": true,
+    "req4": true
+  }
+}

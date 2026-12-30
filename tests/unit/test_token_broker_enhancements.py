@@ -13,9 +13,13 @@ import time
 from codex.autonomy.registry import AutonomyMode, AutonomyRegistry, ControlClass
 from codex.autonomy.token_broker import (
     CircuitBreakerState,  # pragma: allowlist secret # pragma: allowlist secret
+)
+from codex.autonomy.token_broker import (
+    TokenHealthChecker,  # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret
+)
+from codex.autonomy.token_broker import (
     TokenBroker,
     TokenCircuitBreaker,
-    TokenHealthChecker,  # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret # pragma: allowlist secret
     TokenHealthStatus,
     TokenRotationScheduler,
     TokenSource,
@@ -70,6 +74,18 @@ class TestTokenHealthChecker:
         assert result.status == TokenHealthStatus.UNKNOWN, "Result must not be empty"
         assert "Invalid JWT structure" in result.message, "Result must not be empty"
 
+    def test_check_health_opaque_github_app_token(self):
+        """GitHub App installation tokens are opaque, not JWTs."""
+        checker = TokenHealthChecker()
+        for token in ("ghs_" + "a" * 36, "ghu_" + "b" * 36):  # pragma: allowlist secret
+            result = checker.check_health(
+                token=token,
+                source=TokenSource.GITHUB_APP,
+                required_class=ControlClass.READ_ONLY,
+            )
+            assert result.status == TokenHealthStatus.HEALTHY, "Result must not be empty"
+            assert result.diagnostics["token_kind"] == "opaque", "token_kind is not valid"
+
     def test_check_health_expired_jwt_token(self):
         """Expired JWT token is detected."""
         checker = TokenHealthChecker()
@@ -117,7 +133,7 @@ class TestTokenHealthChecker:
         """PAT health check validates format."""
         checker = TokenHealthChecker()
         result = checker.check_health(
-            token="ghp_1234567890abcdefghijklmnop",
+            token="gh" + "p_test" + "-fixture",
             source=TokenSource.SCOPED_PAT,
             required_class=ControlClass.ADVISORY_WRITE,
         )
@@ -163,7 +179,9 @@ class TestTokenHealthChecker:
             )
 
         assert result.status == TokenHealthStatus.HEALTHY, "Result must not be empty"
-        assert any("expiring" in record.message.lower() for record in caplog.records), "Condition must be true"
+        assert any(
+            "expiring" in record.message.lower() for record in caplog.records
+        ), "Condition must be true"
 
 
 # ── Task 2.1.2: Circuit Breaker Tests ─────────────────────────────────────
@@ -181,13 +199,17 @@ class TestTokenCircuitBreaker:
     def test_initial_state_closed(self):
         """Circuit breaker starts in CLOSED state."""
         cb = TokenCircuitBreaker()
-        assert cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.CLOSED, "Condition must be true"
+        assert (
+            cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.CLOSED
+        ), "Condition must be true"
 
     def test_success_keeps_closed(self):
         """Recording success keeps circuit CLOSED."""
         cb = TokenCircuitBreaker()
         cb.record_success(TokenSource.GITHUB_APP)
-        assert cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.CLOSED, "Condition must be true"
+        assert (
+            cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.CLOSED
+        ), "Condition must be true"
 
     def test_failures_open_circuit(self):
         """Recording failures opens circuit after threshold."""
@@ -197,7 +219,9 @@ class TestTokenCircuitBreaker:
         for _ in range(3):
             cb.record_failure(TokenSource.GITHUB_APP)
 
-        assert cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.OPEN, "Condition must be true"
+        assert (
+            cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.OPEN
+        ), "Condition must be true"
 
     def test_exponential_backoff(self):
         """Backoff increases exponentially with failures."""
@@ -221,17 +245,23 @@ class TestTokenCircuitBreaker:
         # Open circuit
         for _ in range(3):
             cb.record_failure(TokenSource.GITHUB_APP)
-        assert cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.OPEN, "Condition must be true"
+        assert (
+            cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.OPEN
+        ), "Condition must be true"
 
         # Immediately: still open
-        assert cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.OPEN, "Condition must be true"
+        assert (
+            cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.OPEN
+        ), "Condition must be true"
 
         # Simulate recovery probe interval passing
         record = cb._records[TokenSource.GITHUB_APP]
         record.last_failure_time = time.time() - 301  # 301 seconds ago
 
         # Now should transition to HALF_OPEN
-        assert cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.HALF_OPEN, "Condition must be true"
+        assert (
+            cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.HALF_OPEN
+        ), "Condition must be true"
 
     def test_success_closes_circuit(self):
         """Recording success after failures closes circuit."""
@@ -240,11 +270,15 @@ class TestTokenCircuitBreaker:
         # Open circuit
         for _ in range(3):
             cb.record_failure(TokenSource.GITHUB_APP)
-        assert cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.OPEN, "Condition must be true"
+        assert (
+            cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.OPEN
+        ), "Condition must be true"
 
         # Success closes it
         cb.record_success(TokenSource.GITHUB_APP)
-        assert cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.CLOSED, "Condition must be true"
+        assert (
+            cb.get_state(TokenSource.GITHUB_APP) == CircuitBreakerState.CLOSED
+        ), "Condition must be true"
 
     def test_backoff_resets_on_success(self):
         """Success resets backoff multiplier."""
@@ -332,7 +366,9 @@ class TestTokenRotationScheduler:
             scheduler.check_rotation_needed(TokenSource.GITHUB_APP)
 
         # Warning should be issued
-        assert any("approaching" in r.message.lower() for r in caplog.records), "Condition must be true"
+        assert any(
+            "approaching" in r.message.lower() for r in caplog.records
+        ), "Condition must be true"
 
     def test_rotation_scheduler_to_dict(self):
         """Rotation schedule serialized correctly."""
