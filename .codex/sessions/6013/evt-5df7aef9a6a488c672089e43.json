@@ -1,0 +1,22 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "unknown",
+  "branch": "0D_base_",
+  "event_id": "evt-5df7aef9a6a488c672089e43",
+  "head_sha": "54f9a2b61431771070087c701d3e71822fbd2684",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_changelog": false
+  },
+  "outcome": "completed",
+  "pr_number": 6013,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "",
+  "summary": "Changelog closeout evidence for PR #6013 at SHA 54f9a2b61431771070087c701d3e71822fbd2684.",
+  "timestamp": "2026-12-30T18:38:11Z",
+  "validation": {
+    "compatibility_view": true,
+    "req5": true
+  }
+}

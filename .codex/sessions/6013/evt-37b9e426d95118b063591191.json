@@ -1,0 +1,22 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "unknown",
+  "branch": "0D_base_",
+  "event_id": "evt-37b9e426d95118b063591191",
+  "head_sha": "54f9a2b61431771070087c701d3e71822fbd2684",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_pda": false
+  },
+  "outcome": "autonomous",
+  "pr_number": 6013,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "auto-pda-2026-12-30",
+  "summary": "PDA closeout evidence for 2026-12-30, PR #6013, SHA 54f9a2b61431771070087c701d3e71822fbd2684. Run: N/A.",
+  "timestamp": "2026-12-30T18:38:11Z",
+  "validation": {
+    "pattern_id": "PDA-AUTO-20261230",
+    "pda_date": "2026-12-30"
+  }
+}
