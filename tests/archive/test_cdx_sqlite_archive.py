@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from defusedxml import ElementTree as ET
 
-from scripts.archive import cdx_common, codex_packer, codex_rehydrate
+from scripts.archive import cdx_common, codex_packer, codex_query, codex_rehydrate
 from scripts.archive.cdx_common import compute_merkle_root
 from scripts.archive.codex_query import CodexArchiveQuery
 from scripts.archive.codex_rehydrate import (
@@ -64,6 +64,142 @@ def packed_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, 
     archive = tmp_path / "snapshot.cdx.sqlite"
     codex_packer.pack_archive(source, archive)
     return source, archive, symlink_mtime_supported
+
+
+def test_unified_context_honors_budget_path_symbol_and_format() -> None:
+    result = {
+        "estimated_tokens": 20,
+        "symbols": [
+            {"file_path": "src/x.py", "name": "target", "qualified_name": "pkg.target"},
+            {"file_path": "src/y.py", "name": "other", "qualified_name": "pkg.other"},
+        ],
+        "fts": [],
+    }
+
+    filtered = codex_query._filter_unified_context(
+        result,
+        paths=("src/*.py",),
+        symbols=("target",),
+    )
+    assert len(filtered["symbols"]) == 1
+    assert filtered["symbols"][0]["file_path"] == "src/x.py"
+
+    xml = codex_query._render_unified_context(filtered, "xml")
+    markdown = codex_query._render_unified_context(filtered, "markdown")
+    assert "<codex_context>" in xml
+    assert "# Unified State Context" in markdown
+
+
+def test_context_cli_forwards_unified_filters(tmp_path, monkeypatch, capsys) -> None:
+    captured: dict[str, object] = {}
+
+    class FakeArchive:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+    class FakeStateDB:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def reindex(self):
+            return {"indexed": 0}
+
+        def bounded_retrieval(self, query, **kwargs):
+            captured["query"] = query
+            captured.update(kwargs)
+            return {
+                "query": query,
+                "estimated_tokens": 0,
+                "symbol_matches": [],
+                "call_graph_neighbors": [],
+                "fts_matches": [],
+                "episodic_matches": [],
+                "patterns": [],
+            }
+
+    monkeypatch.setenv("CODEX_USE_UNIFIED_STATE_DB", "1")
+    monkeypatch.setattr(codex_query, "CodexArchiveQuery", FakeArchive)
+    monkeypatch.setattr(codex_query, "UnifiedStateDB", lambda _root: FakeStateDB())
+
+    assert (
+        codex_query.main(
+            [
+                str(tmp_path / "archive.sqlite"),
+                "context",
+                "--query",
+                "needle",
+                "--path",
+                "src/*.py",
+                "--symbol",
+                "target",
+            ]
+        )
+        == 0
+    )
+    assert captured["query"] == "needle"
+    assert captured["paths"] == ("src/*.py",)
+    assert captured["symbols"] == ("target",)
+    capsys.readouterr()
+
+
+def test_unified_context_does_not_require_positional_archive(tmp_path, monkeypatch, capsys) -> None:
+    class ForbiddenArchive:
+        def __init__(self, *_args, **_kwargs):
+            raise AssertionError("unified context must not open the positional archive")
+
+    class FakeStateDB:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def reindex(self):
+            return {"indexed": 0}
+
+        def bounded_retrieval(self, query, **kwargs):
+            assert query == "needle"
+            assert kwargs["paths"] == ("src/*.py",)
+            assert kwargs["symbols"] == ("target",)
+            return {
+                "query": query,
+                "estimated_tokens": 0,
+                "symbol_matches": [],
+                "call_graph_neighbors": [],
+                "fts_matches": [],
+                "episodic_matches": [],
+                "patterns": [],
+            }
+
+    monkeypatch.setenv("CODEX_USE_UNIFIED_STATE_DB", "1")
+    monkeypatch.setattr(codex_query, "CodexArchiveQuery", ForbiddenArchive)
+    monkeypatch.setattr(codex_query, "UnifiedStateDB", lambda _root: FakeStateDB())
+
+    assert (
+        codex_query.main(
+            [
+                str(tmp_path / "missing.cdx.sqlite"),
+                "context",
+                "--query",
+                "needle",
+                "--path",
+                "src/*.py",
+                "--symbol",
+                "target",
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
 
 
 def test_pack_indexes_text_ast_and_deduplicates_content(packed_tree):

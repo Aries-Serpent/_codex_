@@ -410,7 +410,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, TypeError, RecursionError, RuntimeError):
         print("BLOCKED: private queue input, binding or checkpoint validation failed")
         return 2
-    public_projection = {
+    public_projection: dict[str, object] = {
         "status": "public-summary",
         "clearance": "not_evaluated",
     }

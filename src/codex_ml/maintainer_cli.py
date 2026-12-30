@@ -12,11 +12,21 @@ def _load_script_module(module_name: str):
     try:
         return __import__(module_name, fromlist=["main"])
     except (ImportError, AttributeError, ModuleNotFoundError) as exc:
-        raise RuntimeError(f"Maintainer module unavailable: {module_name}: {type(exc).__name__}") from exc
+        raise RuntimeError(
+            f"Maintainer module unavailable: {module_name}: {type(exc).__name__}"
+        ) from exc
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="codex-maintainer", description="Repository maintainer operations")
+    arguments = list(argv if argv is not None else sys.argv[1:])
+    if arguments and arguments[0] in {"init", "doctor", "verify", "heal", "daemon"}:
+        from codex.autonomy.cli import main as unified_main
+
+        return unified_main(arguments)
+
+    parser = argparse.ArgumentParser(
+        prog="codex-maintainer", description="Repository maintainer operations"
+    )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     subparsers.add_parser("mission-preflight", add_help=True)
@@ -26,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     subparsers.add_parser("mcp-health", add_help=True)
     subparsers.add_parser("chronicle-import", add_help=True)
 
-    args, remaining = parser.parse_known_args(argv)
+    args, remaining = parser.parse_known_args(argv if argv is not None else arguments)
     if args.command == "mission-preflight":
         module = _load_script_module("scripts.ci.mission_preflight")
         return module.main(remaining)
@@ -45,7 +55,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "chronicle-import":
         module = _load_script_module("scripts.ci.chronicle_session_import")
         return module.main(remaining)
-    print(json.dumps({"error": "unknown maintainer command", "command": args.command}), file=sys.stderr)
+    print(
+        json.dumps({"error": "unknown maintainer command", "command": args.command}),
+        file=sys.stderr,
+    )
     return 3
 
 

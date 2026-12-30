@@ -179,6 +179,8 @@ class AccessStrategy:
     best_token_var: str = ""
     open_prs: list[int] = field(default_factory=list)
     branch: str = ""
+    branch_drift_severity: str = "UNKNOWN"
+    main_commits_ahead: int = 0
 
     @classmethod
     def from_manifest(cls) -> "AccessStrategy":
@@ -198,6 +200,15 @@ class AccessStrategy:
                     methods.append("codeql_local")
                 if not methods:
                     methods = ["local_fs"]  # ultimate fallback
+                drift_severity = str(data.get("branch_drift_severity", "UNKNOWN")).upper()
+                if drift_severity not in {"LOW", "MEDIUM", "HIGH", "CRITICAL"}:
+                    drift_severity = "UNKNOWN"
+                try:
+                    commits_ahead = int(data.get("main_commits_ahead", 0))
+                except (TypeError, ValueError):
+                    commits_ahead = 0
+                if commits_ahead < 0:
+                    commits_ahead = 0
                 return cls(
                     methods=methods,
                     rest_available=data.get("rest", {}).get("available", False),
@@ -210,6 +221,8 @@ class AccessStrategy:
                     best_token_var=data.get("best_token_var", ""),
                     open_prs=data.get("open_prs", []),
                     branch=data.get("branch", ""),
+                    branch_drift_severity=drift_severity,
+                    main_commits_ahead=commits_ahead,
                 )
             except Exception as exc:
                 logger.warning("Could not load access manifest: %s", exc)
@@ -907,6 +920,8 @@ def _write_access_strategy(strategy: AccessStrategy) -> None:
         "best_token_var": strategy.best_token_var,
         "open_prs": strategy.open_prs[:MAX_RAG_FILE_PREVIEWS],
         "branch": strategy.branch,
+        "branch_drift_severity": strategy.branch_drift_severity,
+        "main_commits_ahead": strategy.main_commits_ahead,
         "recommendation": (
             "Use REST for data fetches. "
             if strategy.rest_available and strategy.rest_remaining >= 100

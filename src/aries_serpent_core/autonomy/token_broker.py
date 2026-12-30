@@ -154,18 +154,20 @@ class TokenHealthChecker:
             )
 
         try:
-            # For JWT tokens (GitHub App, OIDC), attempt basic structure validation
-            if source in (TokenSource.GITHUB_APP, TokenSource.OIDC):
+            if source == TokenSource.GITHUB_APP:
+                if token.startswith(("ghs_", "ghu_")):
+                    return self._check_github_app_health(token)
                 return self._check_jwt_health(token, source, required_class)
-            elif source == TokenSource.SCOPED_PAT:
+            if source == TokenSource.OIDC:
+                return self._check_jwt_health(token, source, required_class)
+            if source == TokenSource.SCOPED_PAT:
                 return self._check_pat_health(token, required_class)
-            elif source == TokenSource.CODEX_MASTER:
+            if source == TokenSource.CODEX_MASTER:
                 return self._check_master_health(token, required_class)
-            else:
-                return TokenHealthCheck(
-                    status=TokenHealthStatus.UNKNOWN,
-                    message=f"Unknown token source: {source.value}",
-                )
+            return TokenHealthCheck(
+                status=TokenHealthStatus.UNKNOWN,
+                message=f"Unknown token source: {source.value}",
+            )
         except (ValueError, TypeError, RuntimeError) as exc:  # noqa: BLE001
             logger.warning(
                 "Credential health check failed for %s: %s",
@@ -250,6 +252,25 @@ class TokenHealthChecker:
                 message=f"JWT decode error: {exc}",
                 diagnostics={"error": str(exc)},
             )
+
+    def _check_github_app_health(self, token: str) -> TokenHealthCheck:
+        """Validate an opaque GitHub App installation access token."""
+        prefix, separator, suffix = token.partition("_")
+        if separator != "_" or prefix not in {"ghs", "ghu"} or len(suffix) < 8:
+            return TokenHealthCheck(
+                status=TokenHealthStatus.UNKNOWN,
+                message="GitHub App installation token format invalid",
+            )
+        if not all(character.isalnum() or character in "_-" for character in suffix):
+            return TokenHealthCheck(
+                status=TokenHealthStatus.UNKNOWN,
+                message="GitHub App installation token format invalid",
+            )
+        return TokenHealthCheck(
+            status=TokenHealthStatus.HEALTHY,
+            message="GitHub App installation token format valid",
+            diagnostics={"token_length": len(token), "token_kind": "opaque"},
+        )
 
     def _check_pat_health(
         self,

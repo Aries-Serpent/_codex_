@@ -267,6 +267,11 @@ jobs:
       continue-on-error: true
       run: |
         python3 scripts/ci/startup_health.py
+    - name: "Living document freshness check"
+      id: living_doc_freshness
+      continue-on-error: true
+      run: |
+        python3 scripts/aftermath/living_doc_sync.py --check-freshness-only
     - name: "🧠 Phase 10.3: Context Scorer Invocation (pattern relevance scoring)"
       id: context_scorer
       continue-on-error: true

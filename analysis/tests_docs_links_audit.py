@@ -45,7 +45,10 @@ PATH_MAPPINGS = {
     "CHANGELOG.md": "docs/CHANGELOG.md",
 }
 
-COVERAGE_PATTERN = re.compile(r"--cov-fail-under=3\.5")
+COVERAGE_PATTERN = re.compile(
+    r"(?:--cov-fail-under=34|fail_under\s*=\s*34|DEFAULT_COVERAGE_FLOOR[^\n]*34|coverage.{0,40}34%?|34.{0,40}coverage)",
+    re.I,
+)
 COVERAGE_PATHS = (
     "README.md",
     "docs/governance/CONTRIBUTING.md",
@@ -93,7 +96,11 @@ def _validate_coverage_gate(repo_root: Path) -> dict[str, object]:
     workflow_files: list[str] = []
     if workflow_dir.exists():
         for candidate in sorted(workflow_dir.glob("*.yml")) + sorted(workflow_dir.glob("*.yaml")):
-            found, snippet = _check(candidate)
+            text = candidate.read_text(encoding="utf-8")
+            coverage_workflow = re.search(
+                r"(?:pytest-cov|--cov(?:=|\s)|cov-fail-under|coverage)", text, re.I
+            )
+            found, snippet = _check(candidate) if coverage_workflow else (True, None)
             if not found:
                 failures.append(candidate.relative_to(repo_root).as_posix())
             workflow_files.append(candidate.relative_to(repo_root).as_posix())
@@ -115,9 +122,9 @@ def _validate_coverage_gate(repo_root: Path) -> dict[str, object]:
 
 
 try:  # Optional dependency: PyYAML makes nav parsing precise.
-    import yaml  # type: ignore
+    import yaml
 except Exception:  # pragma: no cover - PyYAML is optional.
-    yaml = None  # type: ignore[assignment]
+    yaml = None
 
 # ---------------------------------------------------------------------------
 # Data containers

@@ -41,7 +41,10 @@ def set_deterministic(seed: int = 42, deterministic: bool = True) -> None:
     if np is not None:
         np.random.seed(seed)
     if torch is not None:
-        torch.manual_seed(seed)
+        try:
+            torch.manual_seed(seed)
+        except (AttributeError, IOError, OSError, ModuleNotFoundError, ImportError):
+            logger.debug("torch.manual_seed unavailable", exc_info=True)
         if hasattr(torch, "cuda"):
             try:
                 torch.cuda.manual_seed_all(seed)
@@ -124,9 +127,12 @@ def enable_determinism(
 
     if torch is not None and num_threads is not None:
         try:
-            torch.set_num_threads(int(num_threads))
-            state["torch_num_threads"] = int(num_threads)
+            setter = getattr(torch, "set_num_threads", None)
+            if callable(setter):
+                setter(int(num_threads))
+                state["torch_num_threads"] = int(num_threads)
         except (
+            AttributeError,
             IOError,
             OSError,
             ModuleNotFoundError,

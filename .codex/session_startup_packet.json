@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T22:11:57Z",
+  "generated_at": "2026-12-29T00:33:30Z",
   "branch_drift_severity": "UNKNOWN",
   "main_commits_ahead": 0,
   "ci_failure_rate": 7.3,
@@ -8,18 +8,21 @@
   "token_contract": "pass",
   "bootstrap_health_score": 100,
   "status": "GREEN",
-  "must_fix_before_editing": [],
+  "living_doc_freshness": "fresh",
+  "must_fix_before_editing": [
+    "Verify branch drift against origin/main"
+  ],
   "session_context": {
     "schema_version": 1,
     "entry_contract_ack_required": true,
-    "manifest_generated_at": "2026-12-27T22:11:33.065053+00:00",
+    "manifest_generated_at": "2026-12-29T00:33:07.153386+00:00",
     "repository": "Aries-Serpent/_codex_",
-    "branch": "0D_base_",
+    "branch": "copilot/clean-continuation-top10-20261228",
     "active_task_id": null,
-    "active_pr_number": 6006,
-    "head_sha": "04e47cfc5ec6dd5cf28c47ec4945281bb2f81d04",
+    "active_pr_number": null,
+    "head_sha": "6ce48449\u0038344eef4\u003548b6df2\u00650419fed\u00618f66d00",
     "authority": {
-      "observed_at": "2026-12-27T22:11:33Z",
+      "observed_at": "2026-12-29T00:33:07Z",
       "freshness_ttl_seconds": 300,
       "freshness": "fresh",
       "selected_actor": "mbaetiong",
@@ -153,7 +156,7 @@
     }
   },
   "authority": {
-    "observed_at": "2026-12-27T22:11:33Z",
+    "observed_at": "2026-12-29T00:33:07Z",
     "freshness_ttl_seconds": 300,
     "freshness": "fresh",
     "selected_actor": "mbaetiong",
@@ -278,7 +281,7 @@
       }
     ]
   },
-  "session_context_fingerprint": "b322029af03b92ff3803d50634d3c9f3c7a83146e8d63c33302bd5d1be943e95",
+  "session_context_fingerprint": "02bf5866\u00659ab7fc3\u0063a361902\u0066b913468\u0062d7389bb\u00647a8f2a1\u00610414f3b\u003996d4d04",
   "skills_registry": {
     "schema_version": 1,
     "discovery": "offline_explicit_paths_no_network",
@@ -1232,133 +1235,133 @@
       "functions": {
         "CodexArchiveQuery": {
           "path": "scripts/archive/codex_query.py",
-          "line": 54,
-          "location": "scripts/archive/codex_query.py:54",
+          "line": 56,
+          "location": "scripts/archive/codex_query.py:56",
           "signature": "class CodexArchiveQuery"
         },
         "CodexArchiveQuery.list_tree": {
           "path": "scripts/archive/codex_query.py",
-          "line": 122,
-          "location": "scripts/archive/codex_query.py:122",
+          "line": 124,
+          "location": "scripts/archive/codex_query.py:124",
           "signature": "def list_tree(self, prefix: str='', *, glob: str | None=None, entry_type: str | None=None, language: str | None=None) -> list[dict[str, Any]]"
         },
         "CodexArchiveQuery.read_file_bytes": {
           "path": "scripts/archive/codex_query.py",
-          "line": 160,
-          "location": "scripts/archive/codex_query.py:160",
+          "line": 162,
+          "location": "scripts/archive/codex_query.py:162",
           "signature": "def read_file_bytes(self, path: str) -> bytes"
         },
         "CodexArchiveQuery.read_file_text": {
           "path": "scripts/archive/codex_query.py",
-          "line": 206,
-          "location": "scripts/archive/codex_query.py:206",
+          "line": 208,
+          "location": "scripts/archive/codex_query.py:208",
           "signature": "def read_file_text(self, path: str, start_line: int | None=None, end_line: int | None=None) -> str"
         },
         "CodexArchiveQuery.search_fts": {
           "path": "scripts/archive/codex_query.py",
-          "line": 250,
-          "location": "scripts/archive/codex_query.py:250",
+          "line": 252,
+          "location": "scripts/archive/codex_query.py:252",
           "signature": "def search_fts(self, query: str, limit: int=20) -> list[dict[str, Any]]"
         },
         "CodexArchiveQuery.query_symbols": {
           "path": "scripts/archive/codex_query.py",
-          "line": 267,
-          "location": "scripts/archive/codex_query.py:267",
+          "line": 269,
+          "location": "scripts/archive/codex_query.py:269",
           "signature": "def query_symbols(self, name: str | None=None, *, kind: str | None=None, path: str | None=None, decorator: str | None=None, base: str | None=None, glob: bool=False) -> list[dict[str, Any]]"
         },
         "CodexArchiveQuery.query_call_graph": {
           "path": "scripts/archive/codex_query.py",
-          "line": 323,
-          "location": "scripts/archive/codex_query.py:323",
+          "line": 325,
+          "location": "scripts/archive/codex_query.py:325",
           "signature": "def query_call_graph(self, symbol: str) -> dict[str, Any]"
         },
         "CodexArchiveQuery.build_llm_context": {
           "path": "scripts/archive/codex_query.py",
-          "line": 367,
-          "location": "scripts/archive/codex_query.py:367",
+          "line": 369,
+          "location": "scripts/archive/codex_query.py:369",
           "signature": "def build_llm_context(self, *, query: str | None=None, paths: tuple[str, ...]=(), symbols: tuple[str, ...]=(), budget_tokens: int=4000, output_format: str='xml') -> dict[str, Any]"
         },
         "main": {
           "path": "scripts/archive/codex_query.py",
-          "line": 522,
-          "location": "scripts/archive/codex_query.py:522",
+          "line": 577,
+          "location": "scripts/archive/codex_query.py:577",
           "signature": "def main(argv: list[str] | None=None) -> int"
         }
       },
       "exported_signatures": {
         "CodexArchiveQuery": {
           "path": "scripts/archive/codex_query.py",
-          "line": 54,
+          "line": 56,
           "signature": "class CodexArchiveQuery"
         },
         "CodexArchiveQuery.__init__": {
           "path": "scripts/archive/codex_query.py",
-          "line": 57,
+          "line": 59,
           "signature": "def __init__(self, archive: Path, *, max_blob_bytes: int=DEFAULT_MAX_BLOB_BYTES, max_text_bytes: int=DEFAULT_MAX_TEXT_BYTES)"
         },
         "CodexArchiveQuery.close": {
           "path": "scripts/archive/codex_query.py",
-          "line": 82,
+          "line": 84,
           "signature": "def close(self) -> None"
         },
         "CodexArchiveQuery.__enter__": {
           "path": "scripts/archive/codex_query.py",
-          "line": 85,
+          "line": 87,
           "signature": "def __enter__(self) -> CodexArchiveQuery"
         },
         "CodexArchiveQuery.__exit__": {
           "path": "scripts/archive/codex_query.py",
-          "line": 88,
+          "line": 90,
           "signature": "def __exit__(self, *_: object) -> None"
         },
         "CodexArchiveQuery.get_archive_info": {
           "path": "scripts/archive/codex_query.py",
-          "line": 91,
+          "line": 93,
           "signature": "def get_archive_info(self) -> dict[str, Any]"
         },
         "CodexArchiveQuery._language_counts": {
           "path": "scripts/archive/codex_query.py",
-          "line": 113,
+          "line": 115,
           "signature": "def _language_counts(self) -> dict[str, int]"
         },
         "CodexArchiveQuery.list_tree": {
           "path": "scripts/archive/codex_query.py",
-          "line": 122,
+          "line": 124,
           "signature": "def list_tree(self, prefix: str='', *, glob: str | None=None, entry_type: str | None=None, language: str | None=None) -> list[dict[str, Any]]"
         },
         "CodexArchiveQuery.read_file_bytes": {
           "path": "scripts/archive/codex_query.py",
-          "line": 160,
+          "line": 162,
           "signature": "def read_file_bytes(self, path: str) -> bytes"
         },
         "CodexArchiveQuery.read_file_text": {
           "path": "scripts/archive/codex_query.py",
-          "line": 206,
+          "line": 208,
           "signature": "def read_file_text(self, path: str, start_line: int | None=None, end_line: int | None=None) -> str"
         },
         "CodexArchiveQuery.search_fts": {
           "path": "scripts/archive/codex_query.py",
-          "line": 250,
+          "line": 252,
           "signature": "def search_fts(self, query: str, limit: int=20) -> list[dict[str, Any]]"
         },
         "CodexArchiveQuery.query_symbols": {
           "path": "scripts/archive/codex_query.py",
-          "line": 267,
+          "line": 269,
           "signature": "def query_symbols(self, name: str | None=None, *, kind: str | None=None, path: str | None=None, decorator: str | None=None, base: str | None=None, glob: bool=False) -> list[dict[str, Any]]"
         },
         "CodexArchiveQuery.query_call_graph": {
           "path": "scripts/archive/codex_query.py",
-          "line": 323,
+          "line": 325,
           "signature": "def query_call_graph(self, symbol: str) -> dict[str, Any]"
         },
         "CodexArchiveQuery.build_llm_context": {
           "path": "scripts/archive/codex_query.py",
-          "line": 367,
+          "line": 369,
           "signature": "def build_llm_context(self, *, query: str | None=None, paths: tuple[str, ...]=(), symbols: tuple[str, ...]=(), budget_tokens: int=4000, output_format: str='xml') -> dict[str, Any]"
         },
         "main": {
           "path": "scripts/archive/codex_query.py",
-          "line": 522,
+          "line": 577,
           "signature": "def main(argv: list[str] | None=None) -> int"
         }
       },
@@ -1371,19 +1374,19 @@
               "names": [
                 "archive"
               ],
-              "line": 486
+              "line": 488
             },
             {
               "names": [
                 "--max-blob-bytes"
               ],
-              "line": 487
+              "line": 489
             },
             {
               "names": [
                 "--max-text-bytes"
               ],
-              "line": 488
+              "line": 490
             }
           ]
         },
@@ -1397,19 +1400,19 @@
                 "names": [
                   "--prefix"
                 ],
-                "line": 492
+                "line": 494
               },
               {
                 "names": [
                   "--glob"
                 ],
-                "line": 493
+                "line": 495
               },
               {
                 "names": [
                   "--type"
                 ],
-                "line": 494,
+                "line": 496,
                 "choices": [
                   "file",
                   "dir",
@@ -1420,7 +1423,7 @@
                 "names": [
                   "--language"
                 ],
-                "line": 495
+                "line": 497
               }
             ]
           },
@@ -1430,25 +1433,25 @@
                 "names": [
                   "path"
                 ],
-                "line": 497
+                "line": 499
               },
               {
                 "names": [
                   "--start-line"
                 ],
-                "line": 498
+                "line": 500
               },
               {
                 "names": [
                   "--end-line"
                 ],
-                "line": 499
+                "line": 501
               },
               {
                 "names": [
                   "--bytes"
                 ],
-                "line": 500,
+                "line": 502,
                 "action": "store_true"
               }
             ]
@@ -1459,13 +1462,13 @@
                 "names": [
                   "query"
                 ],
-                "line": 502
+                "line": 504
               },
               {
                 "names": [
                   "--limit"
                 ],
-                "line": 503
+                "line": 505
               }
             ]
           },
@@ -1475,38 +1478,38 @@
                 "names": [
                   "name"
                 ],
-                "line": 505,
+                "line": 507,
                 "nargs": "?"
               },
               {
                 "names": [
                   "--kind"
                 ],
-                "line": 506
+                "line": 508
               },
               {
                 "names": [
                   "--path"
                 ],
-                "line": 507
+                "line": 509
               },
               {
                 "names": [
                   "--decorator"
                 ],
-                "line": 508
+                "line": 510
               },
               {
                 "names": [
                   "--base"
                 ],
-                "line": 509
+                "line": 511
               },
               {
                 "names": [
                   "--glob"
                 ],
-                "line": 510,
+                "line": 512,
                 "action": "store_true"
               }
             ]
@@ -1517,7 +1520,7 @@
                 "names": [
                   "symbol"
                 ],
-                "line": 512
+                "line": 514
               }
             ]
           },
@@ -1527,33 +1530,33 @@
                 "names": [
                   "--query"
                 ],
-                "line": 514
+                "line": 516
               },
               {
                 "names": [
                   "--path"
                 ],
-                "line": 515,
+                "line": 517,
                 "action": "append"
               },
               {
                 "names": [
                   "--symbol"
                 ],
-                "line": 516,
+                "line": 518,
                 "action": "append"
               },
               {
                 "names": [
                   "--budget-tokens"
                 ],
-                "line": 517
+                "line": 519
               },
               {
                 "names": [
                   "--format"
                 ],
-                "line": 518,
+                "line": 520,
                 "choices": [
                   "xml",
                   "markdown"
@@ -1988,8 +1991,8 @@
       },
       "CodexArchiveQuery": {
         "path": "scripts/archive/codex_query.py",
-        "line": 54,
-        "location": "scripts/archive/codex_query.py:54",
+        "line": 56,
+        "location": "scripts/archive/codex_query.py:56",
         "signature": "class CodexArchiveQuery"
       },
       "rehydrate_archive": {

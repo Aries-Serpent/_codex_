@@ -108,8 +108,11 @@ class TestSessionStartEnd:
             session_file = tmp_path / f"session_{session_id}.json"
             assert session_file.exists(), "Session file must exist after end"
             data = json.loads(session_file.read_text())
-            assert data.get("status") in {"completed", "ended", "finished"}, \
-                "Status must indicate completion"
+            assert data.get("status") in {
+                "completed",
+                "ended",
+                "finished",
+            }, "Status must indicate completion"
 
 
 class TestArchiveSession:
@@ -191,8 +194,11 @@ class TestSessionList:
     def test_archive_session_in_list(self, tmp_path):
         """Archived sessions appear in list with correct status."""
         mod = _import_tracker()
-        if not (hasattr(mod, "start_session") and hasattr(mod, "archive_session")
-                and hasattr(mod, "list_sessions")):
+        if not (
+            hasattr(mod, "start_session")
+            and hasattr(mod, "archive_session")
+            and hasattr(mod, "list_sessions")
+        ):
             pytest.skip("start_session / archive_session / list_sessions not exported")
 
         with patch.object(mod, "SESSION_DIR", tmp_path):
@@ -224,8 +230,11 @@ class TestSessionMetrics:
     def test_metrics_counts_statuses(self, tmp_path):
         """session_metrics correctly counts sessions by status."""
         mod = _import_tracker()
-        if not (hasattr(mod, "start_session") and hasattr(mod, "archive_session")
-                and hasattr(mod, "session_metrics")):
+        if not (
+            hasattr(mod, "start_session")
+            and hasattr(mod, "archive_session")
+            and hasattr(mod, "session_metrics")
+        ):
             pytest.skip("required functions not exported")
 
         with patch.object(mod, "SESSION_DIR", tmp_path):
@@ -236,10 +245,10 @@ class TestSessionMetrics:
 
         assert result["active"] >= 1, "Active count must be at least 1"
         assert result["archived"] >= 1, "Archived count must be at least 1"
-        assert result["total"] == (result["active"] + result["completed"], "Result must not be empty"
-                                   + result["error"] + result["archived"]
-                                   + result.get("unknown", 0)), \
-            "Total must equal sum of all categories"
+        expected_total = sum(
+            result[name] for name in ("active", "completed", "error", "archived", "unknown")
+        )
+        assert result["total"] == expected_total, "Total must equal sum of all categories"
 
     def test_metrics_tombstone_counted(self, tmp_path):
         """session_metrics counts tombstone records separately."""
@@ -272,8 +281,9 @@ class TestSessionCommands:
         captured = capsys.readouterr()
         # Check for expected output keywords
         output_lower = captured.out.lower()
-        assert "archived" in output_lower or "total" in output_lower, \
-            "Output must contain session metrics"
+        assert (
+            "archived" in output_lower or "total" in output_lower
+        ), "Output must contain session metrics"
 
     def test_cmd_metrics_json_output(self, tmp_path, capsys):
         """cmd_metrics with json format produces valid JSON."""

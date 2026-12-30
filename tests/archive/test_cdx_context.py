@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -15,7 +16,7 @@ import yaml
 from detect_secrets.plugins.keyword import KeywordDetector
 
 from scripts.archive import cdx_common as common
-from scripts.ci import cdx_context, startup_health
+from scripts.ci import autonomous_rag_context, cdx_context, startup_health
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -80,6 +81,78 @@ def test_startup_health_import_modes(tmp_path, package_mode):
         check=True,
     )
     assert "validated (offline)" in validated.stdout
+
+
+def test_startup_health_serialization_preserves_full_hashes():
+    packet = {
+        "head_sha": "a" * 40,
+        "session_context": {"head_sha": "a" * 40},
+        "session_context_fingerprint": "c" * 64,
+    }
+    serialized = startup_health._serialize_packet(packet)
+    assert "a" * 40 not in serialized
+    assert "b" * 40 not in serialized
+    assert "c" * 64 not in serialized
+    assert json.loads(serialized) == packet
+
+
+def test_living_doc_freshness_uses_selected_repo_paths(tmp_path, monkeypatch):
+    from scripts.aftermath import living_doc_sync
+
+    repo_root = tmp_path / "selected-repo"
+    captured: dict[str, object] = {}
+
+    def fake_stale(*, db_path=None, paths=None):
+        captured["db_path"] = db_path
+        captured["paths"] = paths
+        return False
+
+    monkeypatch.setattr(startup_health, "_living_docs_stale", fake_stale)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "living_doc_sync.py",
+            "--repo-root",
+            str(repo_root),
+            "--db",
+            "state/custom.sqlite",
+            "--check-freshness-only",
+        ],
+    )
+
+    assert living_doc_sync.main() == 0
+    assert captured["db_path"] == repo_root / "state" / "custom.sqlite"
+    assert captured["paths"] == tuple(
+        repo_root / path.relative_to(startup_health.ROOT)
+        for path in startup_health.LIVING_DOC_PATHS
+    )
+
+
+def test_startup_health_refresh_updates_session_fingerprint(tmp_path):
+    authority = _fresh_authority()
+    context = {
+        "schema_version": startup_health.SESSION_CONTEXT_SCHEMA_VERSION,
+        "entry_contract_ack_required": True,
+        "authority": authority,
+    }
+    packet = tmp_path / "packet.json"
+    packet.write_text(
+        json.dumps(
+            {
+                "authority": authority,
+                "session_context": context,
+                "session_context_fingerprint": "stale",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert startup_health.main(["--refresh-context", "--output", str(packet)]) == 0
+    refreshed = json.loads(packet.read_text(encoding="utf-8"))
+    assert refreshed["session_context_fingerprint"] == (
+        startup_health._capability_fingerprint(refreshed["session_context"])
+    )
 
 
 def test_catalog_is_complete_deterministic_and_offline(monkeypatch):
@@ -255,6 +328,90 @@ def test_cli_contracts_are_actual_parser_subcommands_and_options():
     }
     assert {"--preflight-summary", "--json", "--assess-acquired-batch"} <= preflight_options
     assert index["gitleaks_adapter"]["cli_contract"]["root"]["stdin"] == "owner_only_request_json"
+
+
+def test_access_strategy_exports_branch_drift(tmp_path, monkeypatch):
+    strategy_path = tmp_path / "session_access_strategy.json"
+    monkeypatch.setattr(
+        autonomous_rag_context,
+        "ACCESS_STRATEGY_FILE",
+        strategy_path,
+    )
+    strategy = autonomous_rag_context.AccessStrategy(
+        methods=["rest"],
+        branch="0D_base_",
+        branch_drift_severity="HIGH",
+        main_commits_ahead=4,
+    )
+
+    autonomous_rag_context._write_access_strategy(strategy)
+    payload = json.loads(strategy_path.read_text(encoding="utf-8"))
+
+    assert payload["branch_drift_severity"] == "HIGH"
+    assert payload["main_commits_ahead"] == 4
+
+
+def test_living_docs_freshness_detects_missing_and_old_files(tmp_path):
+    now = datetime.now(timezone.utc)
+    fresh_doc = tmp_path / "fresh.md"
+    fresh_doc.write_text("fresh", encoding="utf-8")
+
+    assert not startup_health._living_docs_stale(
+        now=now,
+        db_path=tmp_path / "missing.db",
+        paths=(fresh_doc,),
+    )
+
+    stale_doc = tmp_path / "stale.md"
+    stale_doc.write_text("stale", encoding="utf-8")
+    stale_time = now - timedelta(hours=25)
+    os.utime(stale_doc, (stale_time.timestamp(), stale_time.timestamp()))
+
+    assert startup_health._living_docs_stale(
+        now=now,
+        db_path=tmp_path / "missing.db",
+        paths=(stale_doc,),
+    )
+    assert startup_health._living_docs_stale(
+        now=now,
+        db_path=tmp_path / "missing.db",
+        paths=(tmp_path / "missing.md",),
+    )
+
+
+def test_numeric_session_timestamp_is_supported():
+    now = datetime.now(timezone.utc)
+    assert startup_health._parse_timestamp(now.timestamp()) == datetime.fromtimestamp(
+        now.timestamp(),
+        tz=timezone.utc,
+    )
+
+
+def test_startup_packet_reports_stale_living_docs(monkeypatch):
+    monkeypatch.setattr(startup_health, "_living_docs_stale", lambda: True)
+
+    packet = startup_health.build_packet(
+        {"branch_drift_severity": "LOW", "authority": _fresh_authority()},
+        {"CODEX_CI_FAILURE_RATE": "7.3:ok"},
+    )
+
+    assert packet["living_doc_freshness"] == "stale"
+    assert "Refresh stale living documentation" in packet["must_fix_before_editing"]
+
+
+def test_startup_health_stale_living_docs_reduce_score():
+    manifest = {"branch_drift_severity": "LOW"}
+    context = {"CODEX_CI_FAILURE_RATE": "7.3:ok"}
+
+    score, fixes = startup_health._score(
+        manifest,
+        context,
+        token_ok=True,
+        living_doc_stale=True,
+    )
+
+    assert score == 90
+    assert "Refresh stale living documentation" in fixes
 
 
 def test_packet_generator_and_validator_persist_catalog():
