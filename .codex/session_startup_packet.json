@@ -18,7 +18,7 @@
     "branch": "0D_base_",
     "active_task_id": null,
     "active_pr_number": null,
-    "head_sha": "1b168ed72104b5bbc316c248edc61d881a8e7fcd",
+    "head_sha": null,
     "authority": {
       "observed_at": "2026-12-31T03:07:28Z",
       "freshness_ttl_seconds": 300,
