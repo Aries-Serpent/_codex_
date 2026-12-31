@@ -14,7 +14,7 @@ from unittest.mock import Mock
 import pytest
 from omegaconf import DictConfig, OmegaConf
 
-from codex_ml.utils import config_loader
+from codex_ml.utils import config_loader, optional
 
 
 def _isolated_module(
@@ -38,6 +38,51 @@ def _isolated_module(
     monkeypatch.setitem(sys.modules, name, module)
     spec.loader.exec_module(module)
     return module
+
+
+def test_optional_import_returns_loaded_module(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = ModuleType("demo_optional")
+    monkeypatch.setattr(optional.importlib, "import_module", lambda _name: module)
+
+    loaded, available = optional.optional_import("demo_optional")
+
+    assert loaded is module
+    assert available is True
+
+
+@pytest.mark.parametrize("failure", [ImportError("missing"), AttributeError("missing attribute")])
+def test_optional_import_handles_optional_import_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    failure: Exception,
+) -> None:
+    def fail(_name: str) -> ModuleType:
+        raise failure
+
+    monkeypatch.setattr(optional.importlib, "import_module", fail)
+
+    loaded, available = optional.optional_import("broken_optional")
+
+    assert loaded is None
+    assert available is False
+
+
+def test_optional_dependency_error_uses_custom_hint() -> None:
+    error = optional.optional_dependency_error(
+        "demo_pkg",
+        purpose="demo feature",
+        install_hint="pip install demo_pkg",
+    )
+
+    assert isinstance(error, ImportError)
+    assert "demo_pkg" in str(error)
+    assert "demo feature" in str(error)
+    assert "pip install demo_pkg" in str(error)
+
+
+def test_optional_dependency_error_defaults_to_package_hint() -> None:
+    error = optional.optional_dependency_error("demo_pkg", purpose="demo feature")
+
+    assert "demo_pkg is required for demo feature" in str(error)
 
 
 def test_training_config_preserves_non_string_keys_and_aliases() -> None:

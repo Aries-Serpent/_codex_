@@ -329,7 +329,7 @@ if [ "${CODEX_START_COGNITIVE_APP:-true}" = "true" ]; then
     "$PYTHON_BIN" -c 'import json,sys; json.dump({"pid":int(sys.argv[1]),"vite_pid":int(sys.argv[2]) if sys.argv[2].isdigit() else None,"cwd":sys.argv[3],"marker":"cognitive-app-5173"},open(sys.argv[4],"w",encoding="utf-8"))' \
         "$UI_PID" "$vite_pid" "$WORKSPACE/cognitive_app" "$UI_OWNER_FILE"
     UI_READY=0
-    for _ in 1 2 3 4 5 6 7 8; do
+    for _ in {1..30}; do
         sleep 1
         if ! kill -0 "$UI_PID" 2>/dev/null; then
             break

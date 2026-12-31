@@ -10,6 +10,8 @@ files=$(find . \( \
     -o -path "./security/validate" \
     -o -path "./.github" \
     -o -path "./.codex" \
+    -o -path "./.venv" \
+    -o -path "./.nox" \
     -o -path "./.venv_ci" \
     -o -path "./.venv_validation" \
     -o -path "./.venv_agent" \

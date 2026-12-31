@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
-- PR #6017 — `68ab174f5aea95390432b94507549165acf93750` — Accountability closeout evidence for PR #6017 at SHA 68ab174f5aea95390432b94507549165acf93750. Run: N/A. (evt-08e9d9d29a7dfcd02b8c65b5)
-- PR #6017 — `68ab174f5aea95390432b94507549165acf93750` — Changelog closeout evidence for PR #6017 at SHA 68ab174f5aea95390432b94507549165acf93750. (evt-1e4808418de6924a96d4b072)
-- PR #6017 — `68ab174f5aea95390432b94507549165acf93750` — PDA closeout evidence for 2026-12-31, PR #6017, SHA 68ab174f5aea95390432b94507549165acf93750. Run: N/A. (evt-1fec869e4e12a362b451230f)
+- PR #6018 — `e4b3a35c2ff30e99ac6fa9678c5c7372c18f13af` — PDA closeout evidence for 2026-12-31, PR #6018, SHA e4b3a35c2ff30e99ac6fa9678c5c7372c18f13af. Run: N/A. (evt-280016a2352bc557d6010746)
+- PR #6018 — `e4b3a35c2ff30e99ac6fa9678c5c7372c18f13af` — Accountability closeout evidence for PR #6018 at SHA e4b3a35c2ff30e99ac6fa9678c5c7372c18f13af. Run: N/A. (evt-41987ce6e5f9bdbac6cdb90e)
+- PR #6018 — `e4b3a35c2ff30e99ac6fa9678c5c7372c18f13af` — Changelog closeout evidence for PR #6018 at SHA e4b3a35c2ff30e99ac6fa9678c5c7372c18f13af. (evt-9a7a973e96f4f3f50acb2f80)
+- PR #6018 — `bfafe9fff8e922aedff3b3a0f3d0e761ed363203` — Accountability closeout evidence for PR #6018 at SHA bfafe9fff8e922aedff3b3a0f3d0e761ed363203. Run: N/A. (evt-7cd849bcd43dd8ed380827be)
+- PR #6018 — `bfafe9fff8e922aedff3b3a0f3d0e761ed363203` — PDA closeout evidence for 2026-12-31, PR #6018, SHA bfafe9fff8e922aedff3b3a0f3d0e761ed363203. Run: N/A. (evt-996893cf8bbc29860dc61146)
+- PR #6018 — `b86d1891afa1339510f0208c958e285d34d85c57` — PDA closeout evidence for 2026-12-31, PR #6018, SHA b86d1891afa1339510f0208c958e285d34d85c57. Run: N/A. (evt-1fcac753749540fa36b66fa3)
+- PR #6018 — `b86d1891afa1339510f0208c958e285d34d85c57` — Accountability closeout evidence for PR #6018 at SHA b86d1891afa1339510f0208c958e285d34d85c57. Run: N/A. (evt-2345eda5ff8418bc7a2c5939)

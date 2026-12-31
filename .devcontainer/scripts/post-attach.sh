@@ -14,9 +14,14 @@ WORKSPACE="${CODESPACE_VSCODE_FOLDER:-/workspaces/_codex_}"
 CODEX_RUNTIME_DIR="${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}"
 PYTHON_BIN="${WORKSPACE}/.venv/bin/python"
 if [ -x "$PYTHON_BIN" ]; then
-    "$PYTHON_BIN" scripts/autonomous/codespace_keepalive.py touch \
-        --runtime-dir "$CODEX_RUNTIME_DIR" --repo-root "$WORKSPACE" --json \
-        >/dev/null 2>&1 || true
+    "$PYTHON_BIN" scripts/autonomous/codespace_keepalive.py start \
+        --runtime-dir "$CODEX_RUNTIME_DIR" \
+        --repo-root "$WORKSPACE" \
+        --interval-seconds 60 \
+        --marker-ttl-seconds 43200 \
+        --max-duration-seconds 43200 \
+        --service-url "http://127.0.0.1:8765/api/health" \
+        --json >/dev/null 2>&1 || true
 fi
 
 # ── Server health ─────────────────────────────────────────────────────────────
@@ -53,7 +58,7 @@ if [ -x "$PYTHON_BIN" ]; then
         2>/dev/null || true
     )"
     if [ "$KEEPALIVE_STATE" = "active" ]; then
-      echo "    ✅  Codespace 8-hour terminal keepalive → active"
+      echo "    ✅  Codespace 12-hour terminal keepalive → active"
     else
       echo "    ⚠️  Codespace terminal keepalive → inactive"
     fi

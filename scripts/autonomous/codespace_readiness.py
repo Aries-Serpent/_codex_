@@ -174,7 +174,12 @@ def keepalive_status() -> dict[str, Any]:
     return read_status(runtime_dir_default())
 
 
-def build_report(worktrees: list[Path], temp_roots: list[Path]) -> dict[str, Any]:
+def build_report(
+    worktrees: list[Path],
+    temp_roots: list[Path],
+    *,
+    allow_running_services: bool = False,
+) -> dict[str, Any]:
     worktree_reports = [worktree_state(path) for path in worktrees]
     processes = owned_processes(worktrees)
     repository = worktrees[0] if worktrees else ROOT
@@ -191,8 +196,9 @@ def build_report(worktrees: list[Path], temp_roots: list[Path]) -> dict[str, Any
             blockers.append({"code": "upstream_divergence", "path": state["path"]})
     if stash_count(repository):
         blockers.append({"code": "stashes_present", "path": str(repository)})
-    for process in processes:
-        blockers.append({"code": "repository_process_running", "path": process["cwd"]})
+    if not allow_running_services:
+        for process in processes:
+            blockers.append({"code": "repository_process_running", "path": process["cwd"]})
 
     return {
         "schema_version": 1,
@@ -212,6 +218,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--worktree", action="append", type=Path, dest="worktrees")
     parser.add_argument("--temp-root", action="append", type=Path, dest="temp_roots")
     parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--agent-session", action="store_true")
     parser.add_argument("--json", action="store_true", help="Emit the JSON report (default)")
     return parser.parse_args(argv)
 
@@ -220,7 +227,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     worktrees = [path.resolve() for path in (args.worktrees or [ROOT])]
     temp_roots = [path.resolve() for path in (args.temp_roots or [Path("/tmp")])]
-    report = build_report(worktrees, temp_roots)
+    report = build_report(
+        worktrees,
+        temp_roots,
+        allow_running_services=args.agent_session,
+    )
     print(json.dumps(report, sort_keys=True, indent=2))
     return 1 if args.strict and not report["ready"] else 0
 
