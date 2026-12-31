@@ -125,6 +125,35 @@ def test_runtime_checkpoint_and_cold_resume(
     assert resume["mode"] == "checkpoint"
 
 
+def test_select_resume_checkpoint_prefers_latest_over_stale_handoff(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    handoff_dir = tmp_path / ".codex"
+    handoff_dir.mkdir()
+    handoff_path = handoff_dir / "session_handoff.json"
+    handoff_path.write_text(
+        json.dumps({"checkpoint": {"checkpoint_id": "cp_old_handoff"}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(guard, "HANDOFF_PATH", handoff_path)
+    monkeypatch.setattr(
+        guard,
+        "find_latest_checkpoint",
+        lambda _repo, _runtime: {"checkpoint_id": "cp_live_latest"},
+    )
+
+    selected, latest, handoff_error = guard.select_resume_checkpoint_id(
+        tmp_path,
+        tmp_path / "runtime",
+        None,
+    )
+
+    assert selected == "cp_live_latest"
+    assert latest == {"checkpoint_id": "cp_live_latest"}
+    assert handoff_error is None
+
+
 def test_resume_without_checkpoint_is_cold_bootstrap(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

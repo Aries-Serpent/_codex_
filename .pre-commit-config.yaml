@@ -106,6 +106,8 @@ repos:
             files=$(grep -r "import xml.etree.ElementTree" --include="*.py" . \
               | grep -v ".git" \
               | grep -v "test_\|_test\.py" \
+              | grep -v ".venv" \
+              | grep -v ".nox" \
               | grep -v ".venv_ci" \
               | grep -v ".venv_validation" \
               | grep -v ".venv_agent" \

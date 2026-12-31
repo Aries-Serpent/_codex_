@@ -48,5 +48,6 @@
       100
     ]
   },
-  "files.insertFinalNewline": true
+  "files.insertFinalNewline": true,
+  "chat.agent.maxRequests": 9999
 }

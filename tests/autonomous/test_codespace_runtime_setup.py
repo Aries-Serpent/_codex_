@@ -305,6 +305,44 @@ def test_decode_mcp_json_handles_sse() -> None:
     assert payload == {"jsonrpc": "2.0", "id": 1, "result": {"ok": True}}
 
 
+def test_probe_http_endpoint_reports_transport_failure(monkeypatch) -> None:
+    import urllib.error
+
+    def fail(_url: str, timeout: int) -> None:
+        raise urllib.error.URLError("offline")
+
+    monkeypatch.setattr(codespace_runtime_setup.urllib.request, "urlopen", fail)
+
+    report = codespace_runtime_setup.probe_http_endpoint("http://127.0.0.1:8765/api/health")
+
+    assert report == {"ok": False, "http_status": None, "error_type": "transport"}
+
+
+def test_local_services_report_requires_api_ui_keepalive_and_mcp(monkeypatch) -> None:
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "probe_http_endpoint",
+        lambda url: {"ok": True, "http_status": 200},
+    )
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "cognitive_brain_mcp_processes",
+        lambda: [{"pid": 1234, "cwd": "/workspaces/_codex_"}],
+    )
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "keepalive_report",
+        lambda: {"ok": True, "status": {"running": True, "active": True}},
+    )
+
+    report = codespace_runtime_setup.local_services_report()
+
+    assert report["ok"] is True
+    assert report["cli_api"]["http_status"] == 200
+    assert report["cognitive_app"]["http_status"] == 200
+    assert report["cognitive_brain_mcp"]["processes"][0]["pid"] == 1234
+
+
 def test_keepalive_report_accepts_12_hour_defaults(monkeypatch, tmp_path) -> None:
     from scripts.autonomous import codespace_keepalive
 
