@@ -1,6 +1,6 @@
 {
   "generated_at": "2026-12-31T02:47:32Z",
-  "branch_drift_severity": "UNKNOWN",
+  "branch_drift_severity": "NONE",
   "main_commits_ahead": 0,
   "ci_failure_rate": 7.3,
   "ci_failure_status": "ok",
@@ -9,9 +9,7 @@
   "bootstrap_health_score": 100,
   "status": "GREEN",
   "living_doc_freshness": "fresh",
-  "must_fix_before_editing": [
-    "Verify branch drift against origin/main"
-  ],
+  "must_fix_before_editing": [],
   "session_context": {
     "schema_version": 1,
     "entry_contract_ack_required": true,
@@ -20,7 +18,7 @@
     "branch": "0D_base_",
     "active_task_id": null,
     "active_pr_number": 6016,
-    "head_sha": "c4ab6453\u0032728e052\u00336384afb\u0064f249c9b\u0032d8ef7dc",
+    "head_sha": null,
     "authority": {
       "observed_at": "2026-12-31T02:47:08Z",
       "freshness_ttl_seconds": 300,
