@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-31T03:07:52Z",
-  "branch_drift_severity": "UNKNOWN",
+  "generated_at": "2026-12-31T03:34:00Z",
+  "branch_drift_severity": "NONE",
   "main_commits_ahead": 0,
   "ci_failure_rate": 7.3,
   "ci_failure_status": "ok",
@@ -9,18 +9,16 @@
   "bootstrap_health_score": 100,
   "status": "GREEN",
   "living_doc_freshness": "fresh",
-  "must_fix_before_editing": [
-    "Verify branch drift against origin/main"
-  ],
+  "must_fix_before_editing": [],
   "session_context": {
     "schema_version": 1,
     "entry_contract_ack_required": true,
-    "manifest_generated_at": "2026-12-31T03:07:28.201612+00:00",
+    "manifest_generated_at": "2026-12-31T03:34:00Z",
     "repository": "Aries-Serpent/_codex_",
     "branch": "0D_base_",
     "active_task_id": null,
-    "active_pr_number": 6016,
-    "head_sha": "f577a3a6\u003373d5221\u0031bf63124\u003159a8e7b\u00619760060",
+    "active_pr_number": null,
+    "head_sha": "1b168ed72104b5bbc316c248edc61d881a8e7fcd",
     "authority": {
       "observed_at": "2026-12-31T03:07:28Z",
       "freshness_ttl_seconds": 300,
