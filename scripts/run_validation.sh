@@ -88,7 +88,15 @@ PYTEST_FORWARD="${PYTEST_FORWARD# }"
 
 cd "$ROOT"
 : > "$LOG"
-rm -f "$JUNIT_XML" "$COVERAGE_XML"
+# Preserve tracked JUnit reports while cleaning only generated/untracked coverage artifacts.
+# Previously this unconditional rm deleted validation-junit.xml from git and caused
+# Fast Validation to fail its post-hook sync even after pytest passed.
+if git -C "$ROOT" ls-files --error-unmatch validation-junit.xml >/dev/null 2>&1; then
+  echo "Preserving tracked validation-junit.xml" | tee -a "$LOG"
+else
+  rm -f "$JUNIT_XML"
+fi
+rm -f "$COVERAGE_XML"
 echo "Validation started at $(date -u +"%Y-%m-%dT%H:%M:%SZ")" | tee -a "$LOG"
 echo "Mode: $MODE" | tee -a "$LOG"
 if [[ -n "$FILES" ]]; then
