@@ -41,6 +41,10 @@ an override of the user's task or a grant of GitHub access.
 
 ### Mandatory GitHub authentication and session-entry contract
 
+- At every Copilot Agent session entry, run `bash .devcontainer/scripts/post-attach.sh` or the `Codex: agent session ensure` VS Code task. The session must refresh authority, verify the 12-hour keepalive, verify the local API/UI/MCP services, and resume the latest verified checkpoint.
+- The default active lane is Issue 5801 unless live repository state identifies an explicit newer checkpoint or issue objective. Resume by checkpoint first; fetch live SHA, branch, PR, issue, review, and CI state before mutation.
+- Agent development and deployment preference: use existing repository-owned tools, feature branches, PRs, exact-SHA AI review, current-CI rebinding, normal merges, runtime/checkpoint continuity, and no direct push or force push to `main` or `0D_base_`.
+
 - Before any GitHub write, read `.codex/session_authority.md` and
   `.codex/session_startup_packet.json`, and confirm
   `SESSION_AUTHORITY_ACKNOWLEDGED=true`.

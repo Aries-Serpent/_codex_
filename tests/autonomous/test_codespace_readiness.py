@@ -67,6 +67,25 @@ def test_repository_process_is_a_blocker(tmp_path: Path, monkeypatch: pytest.Mon
     assert "cmdline" not in report["repository_processes"][0]
 
 
+def test_agent_session_allows_owned_running_services(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    initialize_repo(tmp_path)
+    process = {
+        "pid": 1234,
+        "kind": "cognitive_app.src.server.cli_api_server:app",
+        "cwd": str(tmp_path),
+        "ports": [8765],
+    }
+    monkeypatch.setattr(codespace_readiness, "owned_processes", lambda _roots: [process])
+    monkeypatch.setattr(codespace_readiness, "temporary_candidates", lambda _roots: [])
+
+    report = codespace_readiness.build_report([tmp_path], [], allow_running_services=True)
+
+    assert report["ready"] is True
+    assert report["blockers"] == []
+
+
 def test_temporary_candidates_exclude_platform_secret_files(tmp_path: Path) -> None:
     (tmp_path / ".env").write_text("TOKEN=secret\n", encoding="utf-8")
     (tmp_path / "resume-note.txt").write_text("safe metadata\n", encoding="utf-8")

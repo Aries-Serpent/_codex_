@@ -619,18 +619,35 @@ def status_report(repo: Path, runtime_dir: Path, refresh: bool = False) -> dict[
     }
 
 
+def select_resume_checkpoint_id(
+    repo: Path,
+    runtime_dir: Path,
+    checkpoint_id: str | None,
+) -> tuple[str | None, dict[str, Any] | None, str | None]:
+    if checkpoint_id:
+        return checkpoint_id, None, None
+
+    latest = find_latest_checkpoint(repo, runtime_dir)
+    if latest:
+        return latest["checkpoint_id"], latest, None
+
+    handoff, handoff_error = load_handoff()
+    if handoff:
+        checkpoint = handoff.get("checkpoint")
+        if isinstance(checkpoint, dict) and checkpoint.get("checkpoint_id"):
+            return str(checkpoint["checkpoint_id"]), None, handoff_error
+
+    return None, None, handoff_error
+
+
 def resume_report(repo: Path, runtime_dir: Path, checkpoint_id: str | None) -> dict[str, Any]:
     handoff, handoff_error = load_handoff()
-    target_id = checkpoint_id
-    if target_id is None and handoff:
-        checkpoint = handoff.get("checkpoint")
-        if isinstance(checkpoint, dict):
-            target_id = checkpoint.get("checkpoint_id")
-
-    if not target_id:
-        latest = find_latest_checkpoint(repo, runtime_dir)
-        if latest:
-            target_id = latest["checkpoint_id"]
+    target_id, _latest, selected_handoff_error = select_resume_checkpoint_id(
+        repo,
+        runtime_dir,
+        checkpoint_id,
+    )
+    handoff_error = selected_handoff_error or handoff_error
 
     if not target_id:
         return {
@@ -884,7 +901,6 @@ def main(argv: list[str] | None = None) -> int:
         atomic_json_write(HANDOFF_PATH, handoff)
         atomic_text_write(CONTINUATION_PATH, continuation_prompt(handoff))
 
-        failures: list[str] = failures if "failures" in locals() else []
         if not checkpoint["created"]:
             failures.append("checkpoint_failed")
         if not args.no_bundle and not bundle["created"]:

@@ -110,6 +110,105 @@ def mcp_config_report() -> dict[str, Any]:
     }
 
 
+def probe_http_endpoint(url: str) -> dict[str, Any]:
+    try:
+        with urllib.request.urlopen(url, timeout=3) as response:
+            return {"ok": True, "http_status": response.status}
+    except urllib.error.HTTPError as exc:
+        return {"ok": False, "http_status": exc.code, "error_type": "http_error"}
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return {"ok": False, "http_status": None, "error_type": "transport"}
+
+
+def cognitive_brain_mcp_processes() -> list[dict[str, Any]]:
+    processes: list[dict[str, Any]] = []
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            raw = (
+                (proc / "cmdline")
+                .read_bytes()
+                .replace(b"\0", b" ")
+                .decode("utf-8", errors="replace")
+            )
+            cwd = Path((proc / "cwd").resolve())
+        except (OSError, RuntimeError):
+            continue
+        if "scripts/autonomous/mcp_server.py" not in raw:
+            continue
+        if cwd != ROOT and ROOT not in cwd.parents:
+            continue
+        processes.append({"pid": int(proc.name), "cwd": str(cwd)})
+    return sorted(processes, key=lambda item: item["pid"])
+
+
+def local_services_report() -> dict[str, Any]:
+    cli_api = probe_http_endpoint("http://127.0.0.1:8765/api/health")
+    cognitive_app = probe_http_endpoint("http://127.0.0.1:5173/")
+    mcp_processes = cognitive_brain_mcp_processes()
+    keepalive = keepalive_report()
+    return {
+        "ok": bool(cli_api["ok"] and cognitive_app["ok"] and keepalive["ok"] and mcp_processes),
+        "cli_api": cli_api,
+        "cognitive_app": cognitive_app,
+        "cognitive_brain_mcp": {"ok": bool(mcp_processes), "processes": mcp_processes},
+        "keepalive": keepalive,
+    }
+
+
+def ensure_session_report() -> dict[str, Any]:
+    runtime_dir = Path(
+        os.environ.get("CODEX_RUNTIME_DIR", str(Path.home() / ".codex" / "runtime"))
+    ).expanduser()
+    initial = local_services_report()
+    launched_post_start = False
+    post_start_exit_code: int | None = None
+    if not initial["ok"]:
+        post_start = ROOT / ".devcontainer" / "scripts" / "post-start.sh"
+        if post_start.is_file():
+            launched_post_start = True
+            result = subprocess.run(
+                ["bash", str(post_start)],
+                cwd=ROOT,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=300,
+            )
+            post_start_exit_code = result.returncode
+
+    final = local_services_report()
+    resume_result = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "autonomous" / "codespace_session_guard.py"),
+            "resume",
+            "--runtime-dir",
+            str(runtime_dir),
+        ],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    try:
+        resume = json.loads(resume_result.stdout)
+    except json.JSONDecodeError:
+        resume = {"resumed": False, "mode": "resume_command", "reason": "invalid_json"}
+    return {
+        "ok": bool(
+            final["ok"] and (resume.get("resumed") or resume.get("mode") == "cold_bootstrap")
+        ),
+        "launched_post_start": launched_post_start,
+        "post_start_exit_code": post_start_exit_code,
+        "initial": initial,
+        "final": final,
+        "resume": resume,
+    }
+
+
 def decode_mcp_json(body: bytes) -> dict[str, Any]:
     text = body.decode("utf-8", errors="replace").strip()
     if not text:
@@ -376,6 +475,7 @@ def build_report(apply_limits: bool) -> dict[str, Any]:
         "github_mcp": github_mcp_report(),
         "playwright": playwright_report(),
         "keepalive": keepalive_report(),
+        "local_services": local_services_report(),
         "platform_limits": (
             apply_platform_limits()
             if apply_limits
@@ -391,20 +491,28 @@ def build_report(apply_limits: bool) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply-platform-limits", action="store_true")
+    parser.add_argument("--ensure-session", action="store_true")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
-    report = build_report(args.apply_platform_limits)
+    report = (
+        ensure_session_report() if args.ensure_session else build_report(args.apply_platform_limits)
+    )
     text = json.dumps(report, indent=2, sort_keys=True)
     if args.json:
         print(text)
     else:
         print(text)
-    mcp_ok = bool(
-        report["mcp_config"].get("ok")
-        and report["github_mcp"].get("ok")
-        and report["playwright"].get("ok")
-        and report["keepalive"].get("ok")
-    )
+    if args.ensure_session:
+        mcp_ok = bool(report.get("ok"))
+    else:
+        local_services = report.get("local_services")
+        mcp_ok = bool(
+            report["mcp_config"].get("ok")
+            and report["github_mcp"].get("ok")
+            and report["playwright"].get("ok")
+            and report["keepalive"].get("ok")
+            and (local_services is None or local_services.get("ok"))
+        )
     return 0 if mcp_ok else 1
 
 

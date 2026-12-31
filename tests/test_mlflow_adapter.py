@@ -16,6 +16,14 @@ def test_maybe_mlflow_noop_when_disabled():
         mlf.log_artifact("does_not_exist.txt")
 
 
+def test_as_flat_params_handles_nested_mappings_and_scalars():
+    from codex_ml.utils.experiment_tracking_mlflow import _as_flat_params
+
+    result = _as_flat_params({"training": {"lr": 0.25, "epochs": 3}, "name": "demo"})
+
+    assert result == {"training.lr": "0.25", "training.epochs": "3", "name": "demo"}
+
+
 def test_maybe_mlflow_import_guard(monkeypatch):
     import builtins
 
