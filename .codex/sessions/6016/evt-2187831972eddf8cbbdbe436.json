@@ -1,0 +1,22 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "unknown",
+  "branch": "0D_base_",
+  "event_id": "evt-2187831972eddf8cbbdbe436",
+  "head_sha": "970c89276d27de35c16a931c1e8c7c38a08dc29d",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_changelog": false
+  },
+  "outcome": "completed",
+  "pr_number": 6016,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "",
+  "summary": "Changelog closeout evidence for PR #6016 at SHA 970c89276d27de35c16a931c1e8c7c38a08dc29d.",
+  "timestamp": "2026-12-31T02:37:42Z",
+  "validation": {
+    "compatibility_view": true,
+    "req5": true
+  }
+}
