@@ -4,6 +4,9 @@
 
 
 
+
+### Fixed (canonical session evidence — PR #6015)
+- 2026-12-31: Changelog closeout evidence for PR #6015 at SHA 95af4c96e443f4424c8180e2e0c639d95fc6d66b. [direct-execution] (evt-9ddf5dd35de3b37dad3593d2).
 ### Fixed (canonical session evidence — PR #6013)
 - 2026-12-30: Changelog closeout evidence for PR #6013 at SHA 54f9a2b61431771070087c701d3e71822fbd2684. [direct-execution] (evt-5df7aef9a6a488c672089e43).
 ### Fixed (canonical session evidence — PR #6007)
