@@ -8,9 +8,9 @@ Resume exact-SHA work for open repository issues, starting with Issue #5801.
 
 Verified handoff state:
 - Branch: 0D_base_
-- HEAD: 1fa7df5472df7329dea00bbe38ae752022de52d8
+- HEAD: 777672eb0395d9d0a8299a939f38c957bedd7a5e
 - origin/main: 40355781dbdf02659a637b9599caab2e9c2fc800
-- origin/0D_base_: 1fa7df5472df7329dea00bbe38ae752022de52d8
+- origin/0D_base_: 777672eb0395d9d0a8299a939f38c957bedd7a5e
 - Merge base: main is an ancestor of 0D_base_
 - Tree: 0D_base_ exactly matches main
 - Active PR: none
