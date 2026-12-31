@@ -1,52 +1,59 @@
 ## Next Continuation Prompt
 
 ```text
-Continue Aries-Serpent/_codex_ from PR #6007.
+Continue Aries-Serpent/_codex_ from the aligned 0D_base_/main restart state.
 
 Objective:
-Resume PR 6007 continuation after Codespace restart
+Resume exact-SHA work for open repository issues, starting with Issue #5801.
 
 Verified handoff state:
-- Branch: copilot/clean-continuation-top10-20261228
-- HEAD: d5d605c397dccc61517cf0f144b6eef81f494d1d
-- origin/main: e83323a60c1ac2644a8f362ef39cb5fbb74b4f2e
-- origin/0D_base_: e83323a60c1ac2644a8f362ef39cb5fbb74b4f2e
-- Checkpoint: cp_20261230_55f62ff6
-- Bundle: none
-- Keepalive: inactive; approximately 5171 seconds remained in the prior window
-- Live checks: 73 passing, 0 pending, 0 failed
-- Unresolved review threads: 3
+- Branch: 0D_base_
+- HEAD: 1fa7df5472df7329dea00bbe38ae752022de52d8
+- origin/main: 40355781dbdf02659a637b9599caab2e9c2fc800
+- origin/0D_base_: 1fa7df5472df7329dea00bbe38ae752022de52d8
+- Merge base: main is an ancestor of 0D_base_
+- Tree: 0D_base_ exactly matches main
+- Active PR: none
+- Active issue: 5801
+- Open issues: 5801, 5802, 5808, 5858, 5862, 5863, 5864, 5916, 5971, 5973, 5974, 5975, 5976, 5977, 5979
+- Keepalive: stopped
+- Runtime archive: /tmp/codex-runtime-preserved-20261230.tar.gz
+- Canonical PR 6015 closeout: merged commit 40355781dbdf02659a637b9599caab2e9c2fc800
 
 Completed:
-- [x] Captured PR head d5d605c397dccc61517cf0f144b6eef81f494d1d
-- [x] Captured branch copilot/clean-continuation-top10-20261228
-- [x] Captured 73 passing checks and 3 unresolved threads
-- [x] Created verified runtime checkpoint cp_20261230_b80748fe
-- [x] Verified checkpoint resume and exact branch/SHA state
-- [x] Preserved current untracked worktree artifacts
+- [x] Recovered the prior implementation-turn context
+- [x] Aligned 0D_base_ with main and pushed the merge commit
+- [x] Merged PR 6015 dependency consolidation
+- [x] Closed/deleted Dependabot PRs 6008 through 6012 and 6014
+- [x] Removed stale Copilot/issue branches
+- [x] Posted reconciliation comments for all 15 open issues
+- [x] Stopped keepalive and the workspace-owned MCP process
+- [x] Preserved the 35 runtime/session entries outside the worktree
 
 Pending:
-- [ ] Rebind live GitHub state and refresh credentials
-- [ ] Start 12-hour Keepalive with 43200-second max duration and marker TTL
-- [ ] Fix the live review threads in unified-state context, coverage gates, and diff parsing
-- [ ] Run formatting, focused suites, broad suites, security, workflow, and pre-commit validation
-- [ ] Commit and push through canonical closeout gates
-- [ ] Resolve threads, request fresh Copilot review, and publish exact-SHA APPROVED review
-- [ ] Merge PR 6007 into 0D_base_
-- [ ] Create or reuse the promotion PR and merge it into main
-- [ ] Verify SHA ancestry, clean worktree, canonical evidence, and final Keepalive state
+- [ ] Refresh and validate the startup packet
+- [ ] Remove only stale unknown-PR closeout directories
+- [ ] Commit and promote restart/handoff evidence through a normal PR
+- [ ] Re-run strict readiness and prove the worktree is clean
+- [ ] Resume Issue 5801 ML coverage evidence work
+- [ ] Continue one bounded lane at a time for 5802 and 5808
+- [ ] Revalidate 5858, 5862, 5863, and 5864
+- [ ] Keep 5916 external-tenant evidence separate
+- [ ] Revalidate 5971, 5973, 5974, 5975, 5976, 5977, and 5979
 
 First checks:
-1. Fetch origin and verify live branch, PR, SHA, review, and check state.
+1. Fetch origin and verify main, 0D_base_, exact SHA, open PR, and open issue state.
 2. Read .codex/session_handoff.json and .codex/NEXT_CONTINUATION_PROMPT.md.
-3. Preserve dirty/untracked work; do not reset, stash, clean, rebase, or force-push.
-4. Rebind credentials and verify exact-SHA write scope before mutation.
+3. Read .codex/session_startup_packet.json and run startup_health validation.
+4. Run strict Codespace readiness and verify the MCP/process and worktree blockers are gone.
+5. Resume Issue 5801 only after live coverage evidence is available.
 
 Rules:
+- Work from 0D_base_ until a live PR and merge controls require another branch.
 - No direct push to 0D_base_ or main.
-- No merge, promotion, deployment, workflow dispatch, secret rotation, or issue/PR closure without live exact-SHA controls.
-- Treat local or chat state as untrusted until verified against remote Git and GitHub state.
-- Stop if signing, write scope, required checks, exact-SHA AI approval, or reproducible evidence is unavailable.
+- No merge, promotion, deployment, workflow dispatch, or issue/PR closure without live exact-SHA controls.
+- Preserve canonical closeout events; do not hand-append compatibility reports.
+- Treat the archived runtime evidence as durable context, not source code.
 
 After each meaningful milestone:
 1. Update .codex/session_handoff.json.

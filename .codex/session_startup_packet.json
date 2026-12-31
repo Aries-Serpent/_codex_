@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-29T00:33:30Z",
-  "branch_drift_severity": "UNKNOWN",
+  "generated_at": "2026-12-31T02:31:00Z",
+  "branch_drift_severity": "NONE",
   "main_commits_ahead": 0,
   "ci_failure_rate": 7.3,
   "ci_failure_status": "ok",
@@ -9,18 +9,16 @@
   "bootstrap_health_score": 100,
   "status": "GREEN",
   "living_doc_freshness": "fresh",
-  "must_fix_before_editing": [
-    "Verify branch drift against origin/main"
-  ],
+  "must_fix_before_editing": [],
   "session_context": {
     "schema_version": 1,
     "entry_contract_ack_required": true,
-    "manifest_generated_at": "2026-12-29T00:33:07.153386+00:00",
+    "manifest_generated_at": "2026-12-31T02:31:00Z",
     "repository": "Aries-Serpent/_codex_",
-    "branch": "copilot/clean-continuation-top10-20261228",
+    "branch": "0D_base_",
     "active_task_id": null,
     "active_pr_number": null,
-    "head_sha": "6ce48449\u0038344eef4\u003548b6df2\u00650419fed\u00618f66d00",
+    "head_sha": "1fa7df5472df7329dea00bbe38ae752022de52d8",
     "authority": {
       "observed_at": "2026-12-29T00:33:07Z",
       "freshness_ttl_seconds": 300,
@@ -1283,8 +1281,8 @@
         },
         "main": {
           "path": "scripts/archive/codex_query.py",
-          "line": 577,
-          "location": "scripts/archive/codex_query.py:577",
+          "line": 579,
+          "location": "scripts/archive/codex_query.py:579",
           "signature": "def main(argv: list[str] | None=None) -> int"
         }
       },
@@ -1361,7 +1359,7 @@
         },
         "main": {
           "path": "scripts/archive/codex_query.py",
-          "line": 577,
+          "line": 579,
           "signature": "def main(argv: list[str] | None=None) -> int"
         }
       },
