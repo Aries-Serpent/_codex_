@@ -145,6 +145,21 @@ class TokenBudget:
 
 
 TOKEN_BUDGETS: dict[str, TokenBudget] = {
+    "8k": TokenBudget(
+        "8k",
+        8_000,
+        (
+            BudgetSlot("policy", 400),
+            BudgetSlot("goal", 300),
+            BudgetSlot("plan", 600),
+            BudgetSlot("ast", 2_500),
+            BudgetSlot("episodic", 400),
+            BudgetSlot("diff", 800),
+            BudgetSlot("evidence", 800),
+            BudgetSlot("response", 1_200),
+            BudgetSlot("reserve", 1_000),
+        ),
+    ),
     "16k": TokenBudget(
         "16k",
         16_000,
@@ -199,11 +214,11 @@ TOKEN_BUDGETS: dict[str, TokenBudget] = {
 class GenerationRequest:
     prompt: str
     system_prompt: str | None = None
-    max_tokens: int = 3000
+    max_tokens: int = 1200
     temperature: float = 0.0
     model: str | None = None
     metadata: Mapping[str, Any] | None = None
-    budget_name: str = "16k"
+    budget_name: str = "8k"
     slot_usage: Mapping[str, int] | None = None
 
 
@@ -632,7 +647,7 @@ class ProfileProvider:
         profile: str,
         repo_root: str | Path = ".",
         mock: bool = False,
-        context: str = "16k",
+        context: str = "8k",
         control_plane: Any | None = None,
     ) -> None:
         canonical = canonical_profile_name(profile)

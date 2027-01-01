@@ -93,6 +93,111 @@ def test_gate_run_records_one_evidence_verified_episode(
     assert episodes[0]["success"] == 1
 
 
+def test_gate_two_uses_package_changed_file_route(tmp_path, monkeypatch) -> None:
+    import codex.autonomy.gates as gates_module
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    target = repo / "tests" / "autonomy" / "test_selected.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("def test_route():\n    pass\n", encoding="utf-8")
+    monkeypatch.setattr(
+        gates_module,
+        "route_files",
+        lambda _files: {
+            "primary_tests": ["tests/autonomy/test_selected.py"],
+            "components": ["autonomy_doctor"],
+        },
+        raising=False,
+    )
+
+    with GateRunner(repo, task_id="route-g2") as runner:
+        runner.changed_files = ("src/codex/autonomy/doctor.py",)
+        commands: list[tuple[str, ...]] = []
+
+        def capture(_gate, command, **_kwargs):
+            commands.append(tuple(command))
+            return 0, "ok"
+
+        monkeypatch.setattr(runner, "_run_command", capture)
+        result = runner.g2_targeted()
+
+    assert result.passed
+    assert commands == [
+        (
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "tests/autonomy/test_selected.py",
+        )
+    ]
+
+
+def test_gate_three_uses_compact_smoke_by_default(tmp_path, monkeypatch) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    for relative in (
+        "tests/autonomy/test_dual_mode_control_plane.py",
+        "tests/autonomy/test_dual_mode_gates.py",
+    ):
+        path = repo / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("def test_fixture():\n    pass\n", encoding="utf-8")
+    with GateRunner(repo, task_id="compact-smoke") as runner:
+        commands: list[tuple[str, ...]] = []
+        monkeypatch.setattr(
+            runner,
+            "_run_command",
+            lambda _gate, command, **_kwargs: (commands.append(tuple(command)) or 0, "ok"),
+        )
+        result = runner.g3_full()
+
+    assert result.passed
+    assert commands and "tests" not in commands[0]
+    assert len([item for item in commands[0] if item.startswith("tests/")]) <= 2
+
+
+def test_gate_three_broad_suite_requires_explicit_opt_in(tmp_path, monkeypatch) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    with GateRunner(repo, task_id="broad-smoke", full_suite=True) as runner:
+        commands: list[tuple[str, ...]] = []
+        monkeypatch.setattr(
+            runner,
+            "_run_command",
+            lambda _gate, command, **_kwargs: (commands.append(tuple(command)) or 0, "ok"),
+        )
+        result = runner.g3_full()
+
+    assert result.passed
+    assert commands and "tests" in commands[0]
+    assert "-n" in commands[0]
+    assert commands[0][commands[0].index("-n") + 1] == "2"
+
+
+def test_gate_evidence_hard_stops_resource_budget(tmp_path, monkeypatch) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    monkeypatch.setattr(
+        "codex.autonomy.verification.resources.process_system_rss",
+        lambda: (1, 1),
+    )
+    with GateRunner(repo, task_id="resource-stop") as runner:
+        monkeypatch.setattr(
+            runner.resource_guard,
+            "require",
+            lambda: (_ for _ in ()).throw(GovernanceDenied("system RSS exceeds 12 GiB")),
+        )
+        result = runner.g0_policy()
+
+    assert not result.passed
+    assert result.exit_code == 31
+    assert "resource budget failed" in result.detail
+
+
 def test_gate_zero_rejects_invalid_revision_and_untracked_over_caps(tmp_path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()

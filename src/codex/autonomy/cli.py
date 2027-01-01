@@ -234,6 +234,11 @@ def verify_command(argv: Sequence[str]) -> int:
     parser.add_argument("--base")
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--task-id")
+    parser.add_argument(
+        "--full-suite",
+        action="store_true",
+        help="Explicit supervised broad pytest mode; default remains changed-file focused",
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
@@ -269,6 +274,7 @@ def verify_command(argv: Sequence[str]) -> int:
                 task_id=task_id,
                 base_sha=args.base,
                 head_sha=args.head,
+                full_suite=args.full_suite,
             ) as runner:
                 results = runner.run()
         except GovernanceDenied as exc:
@@ -409,7 +415,7 @@ def _heal_command_impl(argv: Sequence[str]) -> int:
                 profile=args.profile,
                 repo_root=root,
                 mock=args.mock,
-                context="16k",
+                context="8k",
                 control_plane=control_plane,
             )
             if not provider.health_check():
@@ -417,8 +423,8 @@ def _heal_command_impl(argv: Sequence[str]) -> int:
             response = provider.complete(
                 GenerationRequest(
                     prompt=_generated_healing_prompt(worktree, task_id),
-                    max_tokens=3000,
-                    budget_name="16k",
+                    max_tokens=1200,
+                    budget_name="8k",
                 )
             )
             diff_text = _extract_candidate_diff(response.content)
