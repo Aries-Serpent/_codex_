@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import sqlite3
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -37,6 +39,12 @@ PRIVATE_KEY_BASENAMES = {
     "id_ed25519_sk",
     "id_ecdsa_sk",
 }
+BUNDLE_SECRET_PATTERNS = (
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{20,}\b"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"),
+    re.compile(r"AKIA[0-9A-Z]{16,}"),
+    re.compile(r"BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY"),
+)
 
 
 def utc_timestamp() -> str:
@@ -86,8 +94,9 @@ def worktree_entries(repo: Path) -> dict[str, list[str]]:
     modified: list[str] = []
     created: list[str] = []
     deleted: list[str] = []
+    untracked: list[str] = []
     if result.returncode != 0:
-        return {"modified": modified, "created": created, "deleted": deleted}
+        return {"modified": modified, "created": created, "deleted": deleted, "untracked": untracked}
 
     records = result.stdout.split("\0")
     index = 0
@@ -112,7 +121,10 @@ def worktree_entries(repo: Path) -> dict[str, list[str]]:
 
         if "D" in code:
             deleted.append(path)
-        elif code.startswith("??") or "A" in code:
+        elif code.startswith("??"):
+            created.append(path)
+            untracked.append(path)
+        elif "A" in code:
             created.append(path)
         else:
             modified.append(path)
@@ -120,6 +132,7 @@ def worktree_entries(repo: Path) -> dict[str, list[str]]:
         "modified": sorted(set(modified)),
         "created": sorted(set(created)),
         "deleted": sorted(set(deleted)),
+        "untracked": sorted(set(untracked)),
     }
 
 
@@ -173,10 +186,7 @@ def readiness_report(repo: Path) -> dict[str, Any]:
 
 def find_latest_checkpoint(repo: Path, runtime_dir: Path) -> dict[str, Any] | None:
     candidates: list[Path] = []
-    for root in (
-        repo / ".codex" / "checkpoints",
-        runtime_dir / "checkpoints",
-    ):
+    for root in (runtime_dir / "checkpoints",):
         if root.is_dir():
             candidates.extend(root.rglob("checkpoint_cp_*.json"))
             candidates.extend(root.rglob("checkpoint_cp_*.json.gz"))
@@ -221,7 +231,25 @@ def find_local_session_store(repo: Path) -> Path | None:
 
 def is_sensitive_path(relative_path: str) -> bool:
     lower = relative_path.lower()
-    name = Path(lower).name
+    path = Path(lower)
+    name = path.name
+    protected_roots = {
+        ".codex",
+        ".venv",
+        ".venv_agent",
+        ".cache",
+        ".git",
+        ".ssh",
+        "node_modules",
+        "target",
+        "models",
+        "datasets",
+        "site",
+    }
+    if any(part in protected_roots for part in path.parts):
+        return True
+    if name.endswith((".sqlite", ".sqlite3", ".db", ".gguf", ".pt", ".pth")):
+        return True
     if name in PRIVATE_KEY_BASENAMES:
         return True
     if name == ".env":
@@ -255,6 +283,19 @@ def validate_bundle_paths(entries: dict[str, list[str]], repo: Path | None = Non
                 resolved.relative_to(repo_resolved)
             except (FileNotFoundError, OSError, RuntimeError, ValueError):
                 blocked.append(f"outside_repo:{path}")
+                continue
+            if not source.is_file() or source.stat().st_size > 8 * 1024 * 1024:
+                continue
+            try:
+                lines = source.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                blocked.append(f"unreadable:{path}")
+                continue
+            scanned = "\n".join(
+                line for line in lines if "pragma: allowlist secret" not in line.lower()
+            )
+            if any(pattern.search(scanned) for pattern in BUNDLE_SECRET_PATTERNS):
+                blocked.append(f"secret_content:{path}")
     return sorted(set(blocked))
 
 
@@ -409,9 +450,9 @@ Pending:
 
 First checks:
 1. Fetch origin and verify live branch, issue, PR, SHA, review, and check state.
-2. Read .codex/session_handoff.json and .codex/NEXT_CONTINUATION_PROMPT.md.
+2. Resume only from a validated runtime checkpoint; handoff/continuation files are compatibility evidence, not authority.
 3. Preserve dirty/untracked work; do not reset, stash, clean, rebase, or force-push.
-4. Run strict readiness and verify the latest checkpoint or bundle before mutation.
+4. Run strict readiness and verify the latest runtime checkpoint before mutation.
 
 Rules:
 - No direct push to 0D_base_ or main.
@@ -458,6 +499,11 @@ def write_handoff(
     return handoff
 
 
+def contains_secret_text(values: list[str]) -> bool:
+    scanned = "\n".join(values)
+    return any(pattern.search(scanned) for pattern in BUNDLE_SECRET_PATTERNS)
+
+
 def create_checkpoint(
     repo: Path,
     runtime_dir: Path,
@@ -470,6 +516,8 @@ def create_checkpoint(
     active_pr: int | None,
     checkpoint_in_repo: bool,
 ) -> dict[str, Any]:
+    if contains_secret_text([session_id, task, *completed, *pending]):
+        return {"created": False, "reason": "secret_metadata_detected"}
     try:
         from scripts.cognitive.session_checkpoint_manager import SessionCheckpointManager
     except ImportError as exc:
@@ -529,6 +577,13 @@ def create_checkpoint(
 
 
 def create_bundle(repo: Path) -> dict[str, Any]:
+    inventory = git(repo, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+    if inventory.returncode != 0:
+        return {
+            "created": False,
+            "reason": "dirty_state_unknown",
+            "error": "git status inventory unavailable",
+        }
     entries = worktree_entries(repo)
     blocked = validate_bundle_paths(entries, repo)
     if blocked:
@@ -593,6 +648,170 @@ def reindex_session_store(repo: Path, runtime_dir: Path) -> dict[str, Any]:
     }
 
 
+def release_inactive_task_leases(repo: Path) -> dict[str, Any]:
+    database_path = repo / ".codex" / "codex.sqlite"
+    if not database_path.is_file():
+        return {"released": [], "unreleased": [], "database": str(database_path)}
+    released: list[str] = []
+    unreleased: list[dict[str, str | None]] = []
+    try:
+        connection = sqlite3.connect(database_path)
+        connection.row_factory = sqlite3.Row
+        table = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'"
+        ).fetchone()
+        if table is None:
+            connection.close()
+            return {"released": [], "unreleased": [], "database": str(database_path)}
+        rows = connection.execute(
+            "SELECT id, lease_owner, lease_until FROM tasks "
+            "WHERE lease_owner IS NOT NULL AND lease_owner != ''"
+        ).fetchall()
+        now = datetime.now(timezone.utc)
+        for row in rows:
+            owner = str(row["lease_owner"] or "")
+            expires = None
+            try:
+                expires = datetime.strptime(str(row["lease_until"] or ""), "%Y-%m-%dT%H:%M:%SZ").replace(
+                    tzinfo=timezone.utc
+                )
+            except ValueError:
+                pass
+            match = re.fullmatch(r"codex-(\d+)-[0-9a-f]+", owner)
+            owner_alive = False
+            if match:
+                try:
+                    os.kill(int(match.group(1)), 0)
+                    owner_alive = True
+                except (OSError, ValueError):
+                    owner_alive = False
+            lease_expired = expires is not None and expires <= now
+            owner_proven_dead = match is not None and not owner_alive
+            if not (lease_expired or owner_proven_dead):
+                unreleased.append(
+                    {
+                        "task_id": str(row["id"]),
+                        "lease_owner": owner,
+                        "lease_until": str(row["lease_until"]),
+                    }
+                )
+                continue
+            connection.execute(
+                "UPDATE tasks SET state='released', lease_owner=NULL, lease_until=NULL, updated_at=? "
+                "WHERE id=? AND lease_owner=?",
+                (utc_timestamp(), row["id"], owner),
+            )
+            released.append(str(row["id"]))
+        connection.commit()
+        connection.close()
+    except sqlite3.Error as exc:
+        return {
+            "released": [],
+            "unreleased": [],
+            "database": str(database_path),
+            "error": type(exc).__name__,
+        }
+    return {
+        "released": sorted(released),
+        "unreleased": unreleased,
+        "database": str(database_path),
+    }
+
+
+def managed_worktree_paths(repo: Path) -> list[Path]:
+    result = git(repo, "worktree", "list", "--porcelain", "-z")
+    if result.returncode != 0:
+        return []
+    managed_root = (repo / ".codex" / "worktrees").resolve()
+    paths: list[Path] = []
+    for record in result.stdout.split("\0"):
+        if not record.startswith("worktree "):
+            continue
+        path = Path(record.removeprefix("worktree ")).resolve()
+        if path != managed_root and managed_root in path.parents:
+            paths.append(path)
+    return sorted(paths)
+
+
+def cleanup_managed_worktrees(repo: Path, active_task_ids: set[str]) -> dict[str, Any]:
+    paths = managed_worktree_paths(repo)
+    cleaned: list[str] = []
+    blocked: list[dict[str, Any]] = []
+    for path in paths:
+        relative = path.name
+        if relative in active_task_ids:
+            blocked.append({"path": str(path), "reason": "active_lease"})
+            continue
+        entries = worktree_entries(path)
+        sensitive = validate_bundle_paths(entries, path)
+        if sensitive:
+            blocked.append({"path": str(path), "reason": "sensitive_paths", "paths": sensitive})
+            continue
+        status = git(path, "rev-parse", "HEAD")
+        if status.returncode != 0:
+            blocked.append({"path": str(path), "reason": "unknown_worktree_head"})
+            continue
+        removed = git(repo, "worktree", "remove", "--force", str(path))
+        if removed.returncode == 0:
+            cleaned.append(str(path))
+        else:
+            blocked.append({"path": str(path), "reason": "remove_failed"})
+    git(repo, "worktree", "prune")
+    return {
+        "worktree_paths": [str(path) for path in paths],
+        "cleaned": cleaned,
+        "blocked": blocked,
+    }
+
+
+def stop_report(repo: Path, runtime_dir: Path) -> dict[str, Any]:
+    inventory = git(repo, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+    dirty_state_known = inventory.returncode == 0
+    entries = worktree_entries(repo)
+    sensitive = validate_bundle_paths(entries, repo)
+    checkpoint = create_checkpoint(
+        repo,
+        runtime_dir,
+        session_id=f"codespace-stop-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}",
+        task="Clean Codespace stop",
+        completed=[],
+        pending=[],
+        active_issue=None,
+        active_pr=None,
+        checkpoint_in_repo=False,
+    )
+    leases = release_inactive_task_leases(repo)
+    active_task_ids = {
+        str(item.get("task_id"))
+        for item in leases.get("unreleased", [])
+        if isinstance(item, dict) and item.get("task_id")
+    }
+    worktrees = (
+        cleanup_managed_worktrees(repo, active_task_ids)
+        if dirty_state_known
+        else {
+            "worktree_paths": [],
+            "cleaned": [],
+            "blocked": [{"path": str(repo), "reason": "dirty_state_unknown"}],
+        }
+    )
+    return {
+        "schema_version": 1,
+        "generated_at": utc_timestamp(),
+        "branch": git_value(repo, "branch", "--show-current"),
+        "head": git_value(repo, "rev-parse", "HEAD"),
+        "changed_files": sorted(entries["modified"] + entries["deleted"]),
+        "untracked_files": entries.get("untracked", []),
+        "checkpoint": checkpoint,
+        "worktrees": worktrees,
+        "leases": leases,
+        "dirty_state_known": dirty_state_known,
+        "sensitive_path_blockers": sensitive,
+        "bundle_created": False,
+        "deletion_warning": "Warning: unpushed work can be deleted by Codespace deletion and may not be recoverable.",
+    }
+
+
 def status_report(repo: Path, runtime_dir: Path, refresh: bool = False) -> dict[str, Any]:
     if refresh:
         git(repo, "fetch", "--no-tags", "origin", "--prune")
@@ -631,13 +850,7 @@ def select_resume_checkpoint_id(
     if latest:
         return latest["checkpoint_id"], latest, None
 
-    handoff, handoff_error = load_handoff()
-    if handoff:
-        checkpoint = handoff.get("checkpoint")
-        if isinstance(checkpoint, dict) and checkpoint.get("checkpoint_id"):
-            return str(checkpoint["checkpoint_id"]), None, handoff_error
-
-    return None, None, handoff_error
+    return None, None, "handoff_not_authoritative"
 
 
 def resume_report(repo: Path, runtime_dir: Path, checkpoint_id: str | None) -> dict[str, Any]:
@@ -658,10 +871,7 @@ def resume_report(repo: Path, runtime_dir: Path, checkpoint_id: str | None) -> d
             "continuation_prompt": str(CONTINUATION_PATH),
         }
 
-    for checkpoint_root in (
-        runtime_dir / "checkpoints",
-        repo / ".codex" / "checkpoints",
-    ):
+    for checkpoint_root in (runtime_dir / "checkpoints",):
         try:
             from scripts.cognitive.session_checkpoint_manager import SessionCheckpointManager
             from scripts.cognitive.session_resume_engine import SessionResumeEngine
@@ -749,7 +959,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     checkpoint.add_argument("--pending", action="append", default=[])
     checkpoint.add_argument("--active-pr", type=int)
     checkpoint.add_argument("--active-issue", type=int)
-    checkpoint.add_argument("--runtime-only", action="store_true")
+    checkpoint.add_argument("--runtime-only", action="store_true", default=True)
+    checkpoint.add_argument(
+        "--repo-checkpoint",
+        action="store_false",
+        dest="runtime_only",
+        help="Explicitly store a repository-local compatibility checkpoint",
+    )
     checkpoint.add_argument("--runtime-dir", type=Path)
 
     resume = subparsers.add_parser("resume", help="Restore the latest verified checkpoint")
@@ -758,6 +974,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
     reindex = subparsers.add_parser("reindex", help="Rebuild the local Chronicle session index")
     reindex.add_argument("--runtime-dir", type=Path)
+
+    stop = subparsers.add_parser("stop", help="Checkpoint, release stale leases, and report cleanup")
+    stop.add_argument("--runtime-dir", type=Path)
 
     closeout = subparsers.add_parser("closeout", help="Create the canonical closeout handoff")
     closeout.add_argument("--active-pr", type=int)
@@ -821,6 +1040,18 @@ def main(argv: list[str] | None = None) -> int:
         result = resume_report(ROOT, runtime_dir, args.checkpoint_id)
         print(json.dumps(result, indent=2, sort_keys=True))
         return 0 if result["resumed"] or result["mode"] == "cold_bootstrap" else 1
+
+    if args.command == "stop":
+        stop_result = stop_report(ROOT, runtime_dir)
+        atomic_json_write(runtime_dir / "session_stop.json", stop_result)
+        print(json.dumps(stop_result, indent=2, sort_keys=True))
+        return (
+            1
+            if not stop_result["dirty_state_known"]
+            or stop_result["sensitive_path_blockers"]
+            or stop_result["worktrees"]["blocked"]
+            else 0
+        )
 
     if args.command == "reindex":
         result = reindex_session_store(ROOT, runtime_dir)
