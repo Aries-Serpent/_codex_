@@ -110,10 +110,7 @@
     "CODEX_RUNTIME_DIR": "/home/vscode/.codex/runtime",
     "CODEX_SESSION_LOG_DIR": "/home/vscode/.codex/sessions",
     "CODEX_SQLITE_POOL": "1",
-    "CODEX_KEEPALIVE_ENABLED": "true",
-    "CODEX_KEEPALIVE_INTERVAL_SECONDS": "60",
-    "CODEX_KEEPALIVE_ACTIVE_WINDOW_SECONDS": "43200",
-    "CODEX_KEEPALIVE_MAX_DURATION_SECONDS": "43200",
+    "CODEX_KEEPALIVE_ENABLED": "false",
     "PLAYWRIGHT_BROWSERS_PATH": "/home/vscode/.cache/ms-playwright",
     "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH": "/home/vscode/.local/bin/chromium",
     "LD_LIBRARY_PATH": "/home/vscode/.local/portable-root/usr/lib/pulseaudio:/home/vscode/.local/portable-root/usr/lib:/home/vscode/.local/portable-root/lib",
@@ -209,9 +206,9 @@
   "updateContentCommand": "bash .devcontainer/scripts/update-content.sh",
   // Phase 5+6: final validation + agent context injection
   "postCreateCommand": "bash .devcontainer/scripts/post-create.sh",
-  // Phase 7: start background services (CLI API server)
+  // Phase 7: finite read-only runtime status; no background services
   "postStartCommand": "bash .devcontainer/scripts/post-start.sh",
-  // Phase 8: print agent quick-start banner on every terminal attach
+  // Phase 8: bounded branch/profile banner on terminal attach
   "postAttachCommand": "bash .devcontainer/scripts/post-attach.sh",
   // ── VS Code / Copilot customizations ──────────────────────────────────────
   "customizations": {
@@ -323,7 +320,7 @@
   "shutdownAction": "stopContainer",
   "hostRequirements": {
     "cpus": 4,
-    "memory": "8gb",
+    "memory": "16gb",
     "storage": "32gb"
   }
 }

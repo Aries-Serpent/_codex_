@@ -210,7 +210,7 @@ def test_devcontainer_mcp_discovery_and_token_scope() -> None:
     escaped_fallback = r'export CODEX_GITHUB_MCP_TOKEN="\${CODEX_GITHUB_MCP_TOKEN:-\${GITHUB_TOKEN:-}}"'
     runtime_fallback = 'export CODEX_GITHUB_MCP_TOKEN="${CODEX_GITHUB_MCP_TOKEN:-${GITHUB_TOKEN:-}}"'
     assert escaped_fallback in post_create
-    assert runtime_fallback in post_start
+    assert runtime_fallback not in post_start
 
 
 def test_post_create_reports_copilot_cli_and_oauth_status() -> None:
@@ -270,18 +270,18 @@ def test_devcontainer_matches_live_vscode_user_and_persistent_paths() -> None:
     assert "target=/home/vscode/.npm" in devcontainer
 
 
-def test_post_start_refreshes_expired_oauth_state() -> None:
+def test_post_start_does_not_refresh_auth_or_authority() -> None:
     script = POST_START.read_text(encoding="utf-8")
 
-    assert "github_app_user_oauth.py --status --json" in script
-    refresh_index = script.index("copilot_cloud_route.py refresh-authority")
-    ack_index = script.index("export SESSION_AUTHORITY_ACKNOWLEDGED=true")
-    assert ack_index > refresh_index
-    assert "unset SESSION_AUTHORITY_ACKNOWLEDGED" in script
-    assert "sed -i '/^export SESSION_AUTHORITY_ACKNOWLEDGED=true$/d'" in script
-    assert "github_app_user_oauth.py --refresh --sync-codespaces --json" in script
-    assert "github_app_oauth_status.json" in script
-    assert 'd.get("refresh_token_present")' in script
+    forbidden = (
+        "github_app_user_oauth.py",
+        "copilot_cloud_route.py refresh-authority",
+        "SESSION_AUTHORITY_ACKNOWLEDGED",
+        "gh variable set",
+        "gh codespace ports visibility",
+        "setup_git_signing.py",
+    )
+    assert not [token for token in forbidden if token in script]
 
 
 def test_cognitive_app_vite_uses_authoritative_5173_default() -> None:
@@ -313,31 +313,25 @@ def test_post_create_uses_workspace_python_for_pip_status() -> None:
     assert "$(pip --version" not in script
 
 
-def test_post_start_uses_configurable_bind_and_secret_files() -> None:
+def test_post_start_is_a_finite_lean_resource_profile() -> None:
     script = POST_START.read_text(encoding="utf-8")
 
-    assert '--host "${CLI_API_BIND_HOST}"' in script
-    assert "UI_BOOTSTRAP_BROWSER_FILE" in script
-    assert 'UI_BOOTSTRAP_BROWSER_FILE="${CODEX_RUNTIME_DIR}/ui_bootstrap_browser"' in script
-    assert 'printf \'%s\' "$UI_BOOTSTRAP_BROWSER" > "$UI_BOOTSTRAP_BROWSER_FILE"' in script
-    assert 'printf \'%s\' "$UI_BOOTSTRAP_MCP" > "${WORKSPACE}/.codex/ui_bootstrap_mcp"' in script
-    assert (
-        'chmod 0600 "$UI_BOOTSTRAP_BROWSER_FILE" "$UI_BOOTSTRAP_MCP_FILE" "${WORKSPACE}/.codex/ui_bootstrap_mcp"'
-        in script
+    assert "profile=github-codespace-4c" in script
+    assert "UV_CONCURRENT_BUILDS=1" in script
+    assert "UV_CONCURRENT_DOWNLOADS=1" in script
+    assert "CARGO_BUILD_JOBS=1" in script
+    assert "RAYON_NUM_THREADS=1" in script
+    assert "--max-old-space-size=512" in script
+    forbidden = (
+        "nohup",
+        "npm run dev",
+        "uvicorn",
+        "install_node_user.sh",
+        "UI_BOOTSTRAP_",
+        "codespace_keepalive.py",
+        "gh codespace",
     )
-    assert "install_node_user.sh" in script
-    assert "${HOME}/.local/opt/codex-node/bin" in script
-    assert "UI launch fragment: #codex_ui_bootstrap=${UI_BOOTSTRAP_BROWSER}" not in script
-    assert (
-        'CODEX_ALLOWED_ORIGINS="${CODEX_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}"'
-        in script
-    )
-    assert 'CODEX_ALLOWED_ORIGINS="${CODEX_ALLOWED_ORIGINS},${CODESPACE_UI_ORIGIN}"' in script
-    assert 'SERVER_PID_FILE="${CODEX_RUNTIME_DIR}/cli_api_server.pid"' in script
-    assert 'UI_PID_FILE="${CODEX_RUNTIME_DIR}/cognitive_app.pid"' in script
-    assert 'stop_owned_process "$UI_PID_FILE" "npm run dev" "Cognitive App"' in script
-    assert 'npm run dev -- --host "$UI_BIND_HOST" --port "$UI_PORT"' in script
-    assert 'CODESPACE_REPORT="${CODEX_RUNTIME_DIR}/copilot-agent-environment-report.txt"' in script
+    assert not [token for token in forbidden if token in script]
 
 
 def test_update_content_precommit_install_uses_supported_options() -> None:

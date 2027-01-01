@@ -27,7 +27,7 @@ from scripts.ci._token_resolver import (  # noqa: E402
 
 DESIRED_IDLE_TIMEOUT_MINUTES = 240
 DESIRED_RETENTION_PERIOD_MINUTES = 43200
-DESIRED_KEEPALIVE_SECONDS = 43200
+DESIRED_KEEPALIVE_SECONDS = 15 * 60
 REQUIRED_MCP_SERVERS = ("github", "codex-cognitive-brain", "playwright")
 APPROVED_GITHUB_MCP_URL = "https://api.githubcopilot.com/mcp/"
 
@@ -161,24 +161,7 @@ def ensure_session_report() -> dict[str, Any]:
     runtime_dir = Path(
         os.environ.get("CODEX_RUNTIME_DIR", str(Path.home() / ".codex" / "runtime"))
     ).expanduser()
-    initial = local_services_report()
-    launched_post_start = False
-    post_start_exit_code: int | None = None
-    if not initial["ok"]:
-        post_start = ROOT / ".devcontainer" / "scripts" / "post-start.sh"
-        if post_start.is_file():
-            launched_post_start = True
-            result = subprocess.run(
-                ["bash", str(post_start)],
-                cwd=ROOT,
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=300,
-            )
-            post_start_exit_code = result.returncode
-
-    final = local_services_report()
+    services = local_services_report()
     resume_result = subprocess.run(
         [
             sys.executable,
@@ -198,13 +181,12 @@ def ensure_session_report() -> dict[str, Any]:
     except json.JSONDecodeError:
         resume = {"resumed": False, "mode": "resume_command", "reason": "invalid_json"}
     return {
-        "ok": bool(
-            final["ok"] and (resume.get("resumed") or resume.get("mode") == "cold_bootstrap")
-        ),
-        "launched_post_start": launched_post_start,
-        "post_start_exit_code": post_start_exit_code,
-        "initial": initial,
-        "final": final,
+        "ok": bool(resume.get("resumed") or resume.get("mode") == "cold_bootstrap"),
+        "launched_post_start": False,
+        "post_start_exit_code": None,
+        "initial": services,
+        "final": services,
+        "optional_services_required": False,
         "resume": resume,
     }
 
