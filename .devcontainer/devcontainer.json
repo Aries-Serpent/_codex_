@@ -18,18 +18,15 @@
   // Documentation: docs/agent/CODESPACE_COPILOT_AGENT_GUIDE.md
   // ──────────────────────────────────────────────────────────────────────────
   "name": "Codex — Copilot Agent Workspace",
-  // Use the minimal preview-dev image when already built; fall back locally.
-  // The locked Codespace package profile is installed into one .venv at content update.
-  "image": "ghcr.io/aries-serpent/_codex_/preview-dev:latest",
+  // Build from the digest-pinned minimal Python base; Codespaces consumes one
+  // locked .venv at content update. No mutable preview image or prebuild is required.
   "build": {
     "dockerfile": "../.config/Dockerfile.preview",
     "target": "preview-dev",
-    "context": "..",
-    "cacheFrom": "ghcr.io/aries-serpent/_codex_/preview-dev:latest"
+    "context": ".."
   },
-  // Preserve the dedicated MCP credential in the VS Code extension host.
-  // GITHUB_TOKEN is used only by shell/bootstrap fallback when the dedicated
-  // CODEX_GITHUB_MCP_TOKEN secret is absent.
+  // Forward the optional GitHub MCP credential to the VS Code extension host.
+  // It is not a bootstrap or safety-doctor requirement.
   "remoteEnv": {
     "CODEX_GITHUB_MCP_TOKEN": "${containerEnv:CODEX_GITHUB_MCP_TOKEN}"
   },
@@ -37,12 +34,10 @@
   // Each feature is a self-contained setup script published to GHCR.
   "features": {
     "ghcr.io/devcontainers/features/git:1": {
-      "ppa": false,
-      "version": "latest"
+      "ppa": false
     },
     "ghcr.io/devcontainers/features/github-cli:1": {
-      "installDirectlyFromGitHubRelease": true,
-      "version": "latest"
+      "installDirectlyFromGitHubRelease": true
     },
     "ghcr.io/devcontainers/features/python:1": {
       "version": "3.12",

@@ -115,8 +115,8 @@ echo "✅ Git LFS configured (smudge skip — fetch blobs on demand)"
 
 # ── Runtime directories ───────────────────────────────────────────────────────
 mkdir -p \
-    "$WORKSPACE/.codex/sessions" \
     "$WORKSPACE/artifacts" \
-    "$HOME/.codex"
+    "$HOME/.codex/runtime" \
+    "$HOME/.codex/sessions"
 
 echo "✅ on-create complete"

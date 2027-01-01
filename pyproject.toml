@@ -95,6 +95,9 @@ version = "0.3.0"  # New release: OIDC security migration, 6 CWE fixes, 14 new s
 #   - For: development, testing, experimentation
 #   - Includes: core + runtime + all dev tools, test utilities, plugins
 #
+# Codespaces select only `codespace` from the frozen lock. Runtime, UI, browser,
+# embedding, training, docs, and native-indexer extras remain explicit opt-ins.
+#
 
 # CORE PROFILE (minimum viable, offline-first)
 core = [

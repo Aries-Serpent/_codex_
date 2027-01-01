@@ -848,6 +848,24 @@ def test_live_probe_rejects_malformed_numeric_evidence_without_crashing(tmp_path
     assert report.exit_code == 40
 
 
+def test_codespace_doctor_classifies_local_model_as_unsupported(tmp_path) -> None:
+    codex_dir = tmp_path / ".codex"
+    codex_dir.mkdir()
+    (codex_dir / "config.toml").write_text(
+        "[profiles.github-codespace-4c]\n"
+        'local_model_policy = "supported"\n'
+        'provider_context = "32k"\n'
+        "local_model_benchmark = true\n",
+        encoding="utf-8",
+    )
+
+    report = doctor_codespace(tmp_path, resource_probe=MockCodespaceResourceProbe())
+    provider = next(check for check in report.checks if check.name == "optional_provider_policy")
+
+    assert not provider.passed
+    assert report.exit_code == 40
+
+
 def test_codespace_doctor_rejects_loosened_profile_ceilings(tmp_path) -> None:
     codex_dir = tmp_path / ".codex"
     codex_dir.mkdir()

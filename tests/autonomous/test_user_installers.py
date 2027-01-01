@@ -241,6 +241,29 @@ def test_codespace_extra_is_lean_and_optional_extras_are_defined() -> None:
     assert any(dependency.startswith("playwright") for dependency in extras["browser"])
 
 
+def test_codespace_guide_documents_bounded_offline_baseline() -> None:
+    guide = (ROOT / "docs" / "agent" / "CODESPACE_COPILOT_AGENT_GUIDE.md").read_text(
+        encoding="utf-8"
+    )
+
+    for expected in (
+        "4C/16G/32G",
+        "no background service",
+        "Ports stay private",
+        "Cold-start, warm-start, and custom-image-size claims",
+        "Prebuilds remain disabled",
+        "unpushed work",
+    ):
+        assert expected in guide
+    for stale_claim in (
+        "The CLI API server starts automatically",
+        "post-start.sh owns a single keepalive",
+        "CODEX_MASTER_KEY` | **Yes**",
+        "Codespace public URL",
+    ):
+        assert stale_claim not in guide
+
+
 def test_devcontainer_defaults_to_essential_features_only() -> None:
     devcontainer = (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
     on_create = ON_CREATE.read_text(encoding="utf-8")
@@ -258,6 +281,21 @@ def test_devcontainer_defaults_to_essential_features_only() -> None:
     assert "chromium" not in on_create.lower()
     assert "cargo" not in on_create.lower()
     assert "rustup" not in on_create.lower()
+
+
+def test_devcontainer_uses_pinned_build_and_home_runtime_state() -> None:
+    devcontainer = (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
+    dockerfile = (ROOT / ".config" / "Dockerfile.preview").read_text(encoding="utf-8")
+    on_create = ON_CREATE.read_text(encoding="utf-8")
+
+    assert '"image":' not in devcontainer
+    assert '"cacheFrom"' not in devcontainer
+    assert '"version": "latest"' not in devcontainer
+    assert '"target": "preview-dev"' in devcontainer
+    assert "@sha256:" in dockerfile.split("AS preview-dev", 1)[0]
+    assert '"$WORKSPACE/.codex/sessions"' not in on_create
+    assert '"$HOME/.codex/sessions"' in on_create
+    assert '"prebuild"' not in devcontainer.lower()
 
 
 def test_preview_image_excludes_nonruntime_repository_data() -> None:

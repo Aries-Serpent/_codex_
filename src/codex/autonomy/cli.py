@@ -127,6 +127,9 @@ def init_command(argv: Sequence[str]) -> int:
             "max_rss_mib = 12288\n"
             'default_context = "8k"\n'
             'maximum_context = "16k"\n'
+            'provider_context = "8k"\n'
+            'local_model_policy = "unsupported-larger-machine-only"\n'
+            "local_model_benchmark = false\n"
             "requires_model = false\n"
             "requires_local_gguf = false\n"
             "requires_gpu = false\n"

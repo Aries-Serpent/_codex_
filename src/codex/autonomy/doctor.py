@@ -637,6 +637,30 @@ def doctor_codespace(
         )
     )
 
+    local_model_policy = codespace.get(
+        "local_model_policy", "unsupported-larger-machine-only"
+    )
+    provider_context = codespace.get(
+        "provider_context", CODESPACE_RESOURCE_POLICY.default_context
+    )
+    local_model_benchmark = codespace.get("local_model_benchmark", False)
+    provider_ok = (
+        local_model_policy == "unsupported-larger-machine-only"
+        and provider_context in {"4k", "8k"}
+        and local_model_benchmark is False
+    )
+    checks.append(
+        CheckResult(
+            "optional_provider_policy",
+            provider_ok,
+            (
+                f"local model={local_model_policy}, provider context={provider_context}, benchmark disabled"
+                if provider_ok
+                else "14B/local model must be larger-machine-only with 4K-8K default and benchmark disabled"
+            ),
+        )
+    )
+
     import_ok, import_detail = _package_import_smoke()
     checks.append(CheckResult("package_import_boundary", import_ok, import_detail))
 
