@@ -1,0 +1,26 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "6630a930322bbc2561e6ea15a68156b022e48231",
+  "branch": "copilot/session-codespace-completion",
+  "event_id": "evt-cb8a53841f425270ec80391a",
+  "head_sha": "526e7748ad74d7c4f78511144cbe1861b8138c0b",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_accountability": false,
+    "append_changelog": false,
+    "append_pda": false
+  },
+  "outcome": "completed",
+  "pr_number": 6026,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "codespace-completion-6026-final-head",
+  "summary": "PR 6026 final implementation head: Codespace architecture cutover, focused gates, blocker issues, and publication evidence.",
+  "timestamp": "2027-01-01T20:42:19Z",
+  "validation": {
+    "exact_head": true,
+    "pda_date": "2027-01-01",
+    "req4": true,
+    "req5": true
+  }
+}
