@@ -753,6 +753,8 @@ class UnifiedStateDB:
         success: bool,
         summary: str = "",
     ) -> None:
+        if not gate_verified:
+            raise ValueError("learning episodes must be gate-verified")
         self.connection.execute(
             """
             INSERT INTO episodes(

@@ -332,6 +332,37 @@ def test_init_command_creates_unified_database(tmp_path, monkeypatch) -> None:
     assert (tmp_path / ".codex" / "codex.sqlite").is_file()
 
 
+def test_heal_command_releases_task_lease(monkeypatch, tmp_path) -> None:
+    events: list[str] = []
+
+    class FakeEngine:
+        def __init__(self, _root, **kwargs):
+            events.append(f"init:{kwargs['task_id']}")
+
+        def acquire(self, **_kwargs) -> bool:
+            events.append("acquire")
+            return True
+
+        def release(self, *, state: str) -> bool:
+            events.append(f"release:{state}")
+            return True
+
+        def close(self) -> None:
+            events.append("close")
+
+    monkeypatch.setattr(autonomy_cli, "AutonomyEngine", FakeEngine)
+    monkeypatch.setattr(
+        autonomy_cli,
+        "_heal_command_impl",
+        lambda argv: 0 if "--task-id" in argv else 10,
+        raising=False,
+    )
+    monkeypatch.chdir(tmp_path)
+
+    assert autonomy_cli.heal_command(["--task-id", "heal-lease", "--json"]) == 0
+    assert events == ["init:heal-lease", "acquire", "release:verified", "close"]
+
+
 def test_heal_integrate_without_patch_cleans_detached_worktree(tmp_path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
     created: list[Path] = []
@@ -534,6 +565,114 @@ def test_heal_cleans_worktree_on_unexpected_gate_runtime_error(tmp_path, monkeyp
     with pytest.raises(sqlite3.OperationalError, match="database unavailable"):
         autonomy_cli.heal_command(["--json"])
     assert created and not created[0].exists()
+
+
+def test_verify_command_owns_and_releases_task_lease(monkeypatch, tmp_path, capsys) -> None:
+    events: list[str] = []
+
+    class FakeEngine:
+        def __init__(self, _root, **kwargs):
+            events.append(f"init:{kwargs['task_id']}")
+
+        def acquire(self, **_kwargs) -> bool:
+            events.append("acquire")
+            return True
+
+        def release(self, *, state: str) -> bool:
+            events.append(f"release:{state}")
+            return True
+
+        def close(self) -> None:
+            events.append("close")
+
+    class FakeGateRunner:
+        def __init__(self, *_args, **_kwargs) -> None:
+            events.append("runner")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args) -> None:
+            pass
+
+        def run(self):
+            return [
+                type(
+                    "Result",
+                    (),
+                    {
+                        "gate": gate,
+                        "passed": True,
+                        "exit_code": 0,
+                        "as_dict": lambda self: {
+                            "gate": self.gate,
+                            "passed": True,
+                            "exit_code": 0,
+                        },
+                    },
+                )()
+                for gate in ("G0", "G1", "G2", "G3", "G4", "G5")
+            ]
+
+    monkeypatch.setattr(autonomy_cli, "AutonomyEngine", FakeEngine, raising=False)
+    monkeypatch.setattr(autonomy_cli, "GateRunner", FakeGateRunner)
+    monkeypatch.chdir(tmp_path)
+
+    assert autonomy_cli.verify_command(["--task-id", "lease-task", "--json"]) == 0
+    capsys.readouterr()
+    assert events == ["init:lease-task", "acquire", "runner", "release:verified", "close"]
+
+
+def test_daemon_once_runs_one_cycle_and_releases_lease(monkeypatch, tmp_path, capsys) -> None:
+    events: list[str] = []
+
+    class FakeEngine:
+        def __init__(self, _root, **_kwargs):
+            events.append("init")
+
+        def acquire(self, **_kwargs) -> bool:
+            events.append("acquire")
+            return True
+
+        def release(self, *, state: str) -> bool:
+            events.append(f"release:{state}")
+            return True
+
+        def close(self) -> None:
+            events.append("close")
+
+    class FakeGateRunner:
+        def __init__(self, *_args, **_kwargs) -> None:
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args) -> None:
+            pass
+
+        def run(self):
+            events.append("cycle")
+            return [
+                type(
+                    "Result",
+                    (),
+                    {
+                        "gate": gate,
+                        "passed": True,
+                        "as_dict": lambda self: {"gate": self.gate, "passed": True},
+                    },
+                )()
+                for gate in ("G0", "G1", "G2", "G3", "G4", "G5")
+            ]
+
+    monkeypatch.setattr(autonomy_cli, "AutonomyEngine", FakeEngine)
+    monkeypatch.setattr(autonomy_cli, "GateRunner", FakeGateRunner)
+    monkeypatch.chdir(tmp_path)
+
+    assert autonomy_cli.daemon_command(["--once", "--json"]) == 0
+    capsys.readouterr()
+    assert events == ["init", "acquire", "cycle", "release:verified", "close"]
 
 
 def test_unified_help_returns_success(capsys) -> None:

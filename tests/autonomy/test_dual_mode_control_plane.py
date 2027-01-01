@@ -763,13 +763,13 @@ def test_explicit_safe_mode_disable_is_fail_closed(tmp_path) -> None:
         plane.assert_task_within_bounds()
 
 
-def test_legacy_autonomy_namespace_resolves_to_canonical_modules() -> None:
-    from aries_serpent_core.autonomy import registry as canonical_registry
+def test_legacy_autonomy_namespace_resolves_to_canonical_classes() -> None:
+    from aries_serpent_core.autonomy import registry as legacy_registry
     from codex.autonomy import registry as compatibility_registry
+    from codex.autonomy.governance import registry as canonical_registry
 
-    assert (
-        Path(compatibility_registry.__file__).resolve()
-        == Path(canonical_registry.__file__).resolve()
-    )
-    assert compatibility_registry is canonical_registry
+    assert "codex/autonomy/governance" in Path(canonical_registry.__file__).as_posix()
+    assert "aries_serpent_core/autonomy" in Path(legacy_registry.__file__).as_posix()
+    assert "codex/autonomy" in Path(compatibility_registry.__file__).as_posix()
     assert compatibility_registry.AutonomyRegistry is canonical_registry.AutonomyRegistry
+    assert legacy_registry.AutonomyRegistry is canonical_registry.AutonomyRegistry

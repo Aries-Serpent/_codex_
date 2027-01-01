@@ -13,6 +13,7 @@ from typing import Sequence
 
 from .control_plane import GovernanceControlPlane, GovernanceDenied
 from .doctor import doctor_codespace, doctor_strict_offline
+from .engine import AutonomyEngine
 from .gates import GateRunner
 from .optional_setup import OptionalSetupError, setup_lane
 from .patch_engine import DeterministicPatchEngine
@@ -250,44 +251,60 @@ def verify_command(argv: Sequence[str]) -> int:
                 )
             return READINESS_FAILED
     task_id = args.task_id or _task_id("verify")
+    engine = AutonomyEngine(root, profile=args.profile, task_id=task_id)
+    lease_owned = False
+    release_state = "failed"
     try:
-        with GateRunner(
-            root,
-            profile=args.profile,
-            task_id=task_id,
-            base_sha=args.base,
-            head_sha=args.head,
-        ) as runner:
-            results = runner.run()
-    except GovernanceDenied as exc:
+        if not engine.acquire(base_sha=args.base):
+            if args.json:
+                _json_print({"status": "circuit_open", "detail": "task lease unavailable"})
+            else:
+                print("task lease unavailable", file=sys.stderr)
+            return CIRCUIT_OPEN
+        lease_owned = True
+        try:
+            with GateRunner(
+                root,
+                profile=args.profile,
+                task_id=task_id,
+                base_sha=args.base,
+                head_sha=args.head,
+            ) as runner:
+                results = runner.run()
+        except GovernanceDenied as exc:
+            if args.json:
+                _json_print({"status": "circuit_open", "detail": str(exc)})
+            else:
+                print(str(exc), file=sys.stderr)
+            return CIRCUIT_OPEN
+
+        passed = all(result.passed for result in results) and len(results) == 6
+        release_state = "verified" if passed else "failed"
+        payload = {
+            "status": "passed" if passed else "failed",
+            "task_id": task_id,
+            "results": [result.as_dict() for result in results],
+        }
         if args.json:
-            _json_print({"status": "circuit_open", "detail": str(exc)})
+            _json_print(payload)
         else:
-            print(str(exc), file=sys.stderr)
-        return CIRCUIT_OPEN
-
-    payload = {
-        "status": (
-            "passed" if all(result.passed for result in results) and len(results) == 6 else "failed"
-        ),
-        "task_id": task_id,
-        "results": [result.as_dict() for result in results],
-    }
-    if args.json:
-        _json_print(payload)
-    else:
-        for result in results:
-            print(
-                f"{result.gate} {'PASS' if result.passed else 'FAIL'} " f"exit={result.exit_code}"
-            )
-    if all(result.passed for result in results) and len(results) == 6:
-        return SUCCESS
-    if results and results[-1].gate == "G5":
-        return ROLLBACK_COMPLETED
-    return GATE_FAILED
+            for result in results:
+                print(
+                    f"{result.gate} {'PASS' if result.passed else 'FAIL'} "
+                    f"exit={result.exit_code}"
+                )
+        if passed:
+            return SUCCESS
+        if results and results[-1].gate == "G5":
+            return ROLLBACK_COMPLETED
+        return GATE_FAILED
+    finally:
+        if lease_owned:
+            engine.release(state=release_state)
+        engine.close()
 
 
-def heal_command(argv: Sequence[str]) -> int:
+def _heal_command_impl(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="codex heal")
     parser.add_argument(
         "--profile",
@@ -478,6 +495,40 @@ def heal_command(argv: Sequence[str]) -> int:
     return GATE_FAILED
 
 
+def _option_value(arguments: list[str], name: str) -> str | None:
+    for index, argument in enumerate(arguments):
+        if argument == name and index + 1 < len(arguments):
+            return arguments[index + 1]
+        if argument.startswith(f"{name}="):
+            return argument.split("=", 1)[1]
+    return None
+
+
+def heal_command(argv: Sequence[str]) -> int:
+    arguments = list(argv)
+    task_id = _option_value(arguments, "--task-id") or _task_id("heal")
+    if _option_value(arguments, "--task-id") is None:
+        arguments.extend(("--task-id", task_id))
+    profile = _option_value(arguments, "--profile") or CODESPACE_PROFILE
+    base_sha = _option_value(arguments, "--base-sha")
+    engine = AutonomyEngine(_repo_root(), profile=profile, task_id=task_id)
+    lease_owned = False
+    release_state = "failed"
+    try:
+        if not engine.acquire(base_sha=base_sha):
+            return CIRCUIT_OPEN
+        lease_owned = True
+        exit_code = _heal_command_impl(arguments)
+        release_state = (
+            "verified" if exit_code == SUCCESS else "rolled_back" if exit_code == ROLLBACK_COMPLETED else "failed"
+        )
+        return exit_code
+    finally:
+        if lease_owned:
+            engine.release(state=release_state)
+        engine.close()
+
+
 def daemon_command(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="codex daemon")
     parser.add_argument(
@@ -509,30 +560,42 @@ def daemon_command(argv: Sequence[str]) -> int:
                     )
                 return READINESS_FAILED
         task_id = _task_id("daemon")
+        engine = AutonomyEngine(root, profile=args.profile, task_id=task_id)
+        lease_owned = False
+        release_state = "failed"
         try:
-            with GateRunner(root, profile=args.profile, task_id=task_id) as runner:
-                results = runner.run()
-        except GovernanceDenied as exc:
+            if not engine.acquire():
+                return CIRCUIT_OPEN
+            lease_owned = True
+            try:
+                with GateRunner(root, profile=args.profile, task_id=task_id) as runner:
+                    results = runner.run()
+            except GovernanceDenied as exc:
+                if args.json:
+                    _json_print({"status": "circuit_open", "detail": str(exc)})
+                else:
+                    print(str(exc), file=sys.stderr)
+                return CIRCUIT_OPEN
+            passed = all(result.passed for result in results) and len(results) == 6
+            release_state = "verified" if passed else "failed"
+            payload = {
+                "status": "passed" if passed else "failed",
+                "task_id": task_id,
+                "results": [result.as_dict() for result in results],
+            }
             if args.json:
-                _json_print({"status": "circuit_open", "detail": str(exc)})
+                _json_print(payload)
             else:
-                print(str(exc), file=sys.stderr)
-            return CIRCUIT_OPEN
-        passed = all(result.passed for result in results) and len(results) == 6
-        payload = {
-            "status": "passed" if passed else "failed",
-            "task_id": task_id,
-            "results": [result.as_dict() for result in results],
-        }
-        if args.json:
-            _json_print(payload)
-        else:
-            print(f"daemon cycle={'PASS' if passed else 'FAIL'} task={task_id}")
-        if passed:
-            return SUCCESS
-        if results and results[-1].gate == "G5":
-            return ROLLBACK_COMPLETED
-        return GATE_FAILED
+                print(f"daemon cycle={'PASS' if passed else 'FAIL'} task={task_id}")
+            if passed:
+                return SUCCESS
+            if results and results[-1].gate == "G5":
+                return ROLLBACK_COMPLETED
+            return GATE_FAILED
+        finally:
+            if lease_owned:
+                engine.release(state=release_state)
+            engine.close()
 
     if args.once:
         return one_cycle()

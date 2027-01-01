@@ -22,6 +22,7 @@ from .control_plane import (
     validate_git_revision,
     validate_task_id,
 )
+from .learning import record_verification_episode
 from .state_db import UnifiedStateDB
 from .worktree import WorktreeManager
 
@@ -97,6 +98,7 @@ class GateRunner:
         self.changed_files_error: str | None = None
         self.changed_line_count = 0
         self.changed_files = self._changed_files()
+        self._learning_recorded = False
 
     def close(self) -> None:
         self.db.close()
@@ -860,4 +862,10 @@ class GateRunner:
                 result = self.g5_integration(smoke_check=smoke_check)
             if not result.passed:
                 break
+        if not self._learning_recorded and record_verification_episode(
+            self.db,
+            task_id=self.task_id,
+            results=self.results,
+        ):
+            self._learning_recorded = True
         return self.results

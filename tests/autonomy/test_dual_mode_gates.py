@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from codex.autonomy.control_plane import GovernanceDenied
-from codex.autonomy.gates import GateRunner
+from codex.autonomy.gates import GateResult, GateRunner
 from codex.autonomy.worktree import WorktreeManager
 
 
@@ -46,6 +46,51 @@ def test_gate_zero_g4_and_g5_clean_smoke(tmp_path) -> None:
     assert g4.passed
     assert g5.passed
     assert g5.exit_code == 0
+
+
+def test_gate_run_records_one_evidence_verified_episode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert _git(repo, "init", "-b", "main").returncode == 0
+    (repo / "fixture.txt").write_text("fixture\n", encoding="utf-8")
+    _git(repo, "add", "fixture.txt")
+
+    with GateRunner(repo, task_id="learning-run") as runner:
+        def result_for(gate: str) -> GateResult:
+            result = GateResult(
+                gate=gate,
+                passed=True,
+                exit_code=0,
+                evidence_path=repo / ".codex" / "runs" / f"{gate}.json",
+                changed_files=("fixture.txt",),
+                output_hash="a" * 64,
+                started_at="2027-01-01T00:00:00Z",
+                finished_at="2027-01-01T00:00:01Z",
+                detail="passed",
+            )
+            runner.results.append(result)
+            return result
+
+        for index, method_name in enumerate(
+            ("g0_policy", "g1_parse_format", "g2_targeted", "g3_full", "g4_security", "g5_integration")
+        ):
+            monkeypatch.setattr(
+                runner,
+                method_name,
+                lambda *args, _index=index, **kwargs: result_for(f"G{_index}"),
+            )
+        results = runner.run()
+        episodes = runner.db.connection.execute(
+            "SELECT gate_verified, success FROM episodes WHERE task_id = ?",
+            ("learning-run",),
+        ).fetchall()
+
+    assert len(results) == 6
+    assert len(episodes) == 1
+    assert episodes[0]["gate_verified"] == 1
+    assert episodes[0]["success"] == 1
 
 
 def test_gate_zero_rejects_invalid_revision_and_untracked_over_caps(tmp_path) -> None:
