@@ -11,6 +11,7 @@ import uuid
 from pathlib import Path
 from typing import Sequence
 
+from .cache_policy import apply_cleanup, build_cache_report, plan_cleanup
 from .control_plane import GovernanceControlPlane, GovernanceDenied
 from .doctor import doctor_codespace, doctor_strict_offline
 from .engine import AutonomyEngine
@@ -614,6 +615,28 @@ def daemon_command(argv: Sequence[str]) -> int:
         return SUCCESS
 
 
+def caches_command(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(prog="codex caches")
+    parser.add_argument("action", choices=("report", "clean"))
+    parser.add_argument("--heavy", action="store_true")
+    parser.add_argument("--apply", action="store_true", help="Apply the protected cleanup plan")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    report = build_cache_report(_repo_root(), heavy=args.heavy)
+    if args.action == "clean":
+        plan = plan_cleanup(_repo_root(), heavy=args.heavy)
+        report["cleanup"] = {
+            "applied": bool(args.apply),
+            "plan": plan,
+            "removed": apply_cleanup(plan) if args.apply else [],
+        }
+    if args.json:
+        _json_print(report)
+    else:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    return SUCCESS
+
+
 def setup_command(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="codex setup")
     parser.add_argument("lane", choices=("ui", "rust", "embedding", "training", "browser"))
@@ -673,6 +696,7 @@ def maintainer_main(argv: Sequence[str] | None = None) -> int:
         "daemon",
         "setup",
         "ui",
+        "caches",
     }:
         return main(arguments)
     from codex_ml import maintainer_cli
@@ -692,6 +716,7 @@ def codex_main(argv: Sequence[str] | None = None) -> int:
         "daemon",
         "setup",
         "ui",
+        "caches",
     }:
         return main(arguments)
     try:
@@ -726,11 +751,11 @@ def chronicle_main(argv: Sequence[str] | None = None) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = list(argv if argv is not None else sys.argv[1:])
     if arguments in (["-h"], ["--help"]):
-        print("usage: codex {init,doctor,verify,heal,daemon,setup,ui}")
+        print("usage: codex {init,doctor,verify,heal,daemon,setup,ui,caches}")
         return SUCCESS
     if not arguments:
         print(
-            "usage: codex {init,doctor,verify,heal,daemon,setup,ui}",
+            "usage: codex {init,doctor,verify,heal,daemon,setup,ui,caches}",
             file=sys.stderr,
         )
         return GATE_FAILED
@@ -749,6 +774,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return setup_command(remaining)
     if command == "ui":
         return ui_command(remaining)
+    if command == "caches":
+        return caches_command(remaining)
     print(f"unknown codex command: {command}", file=sys.stderr)
     return GATE_FAILED
 

@@ -567,6 +567,23 @@ def test_heal_cleans_worktree_on_unexpected_gate_runtime_error(tmp_path, monkeyp
     assert created and not created[0].exists()
 
 
+def test_caches_command_reports_without_deleting(monkeypatch, tmp_path, capsys) -> None:
+    monkeypatch.setattr(
+        autonomy_cli,
+        "build_cache_report",
+        lambda *_args, **_kwargs: {
+            "resources": {"heavy_setup_allowed": True},
+            "caches": [],
+        },
+        raising=False,
+    )
+    monkeypatch.chdir(tmp_path)
+
+    assert autonomy_cli.main(["caches", "report", "--json"]) == 0
+    report = __import__("json").loads(capsys.readouterr().out)
+    assert report["resources"]["heavy_setup_allowed"] is True
+
+
 def test_verify_command_owns_and_releases_task_lease(monkeypatch, tmp_path, capsys) -> None:
     events: list[str] = []
 
@@ -677,7 +694,7 @@ def test_daemon_once_runs_one_cycle_and_releases_lease(monkeypatch, tmp_path, ca
 
 def test_unified_help_returns_success(capsys) -> None:
     assert unified_main(["--help"]) == 0
-    assert "{init,doctor,verify,heal,daemon,setup,ui}" in capsys.readouterr().out
+    assert "{init,doctor,verify,heal,daemon,setup,ui,caches}" in capsys.readouterr().out
 
 
 def test_setup_and_ui_commands_route_through_package_implementation(monkeypatch, capsys) -> None:

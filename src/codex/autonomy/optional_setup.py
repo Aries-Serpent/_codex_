@@ -102,6 +102,7 @@ def _venv_python(repo_root: Path) -> Path:
 
 def _sync_extra(repo_root: Path, extra: str) -> None:
     python = _venv_python(repo_root)
+    _enforce_directory_limit(repo_root / ".venv", PYTHON_HEAVY_LIMIT_BYTES, "Python environment")
     _run(
         [str(python), "-m", "pip", "install", f"uv=={UV_VERSION}", "--quiet"],
         cwd=repo_root,
@@ -153,9 +154,12 @@ def _resolve_node(repo_root: Path) -> tuple[Path, Path, Path]:
 
 
 def _setup_ui(repo_root: Path) -> dict[str, Any]:
+    app_root = repo_root / "cognitive_app"
+    _enforce_directory_limit(
+        app_root / "node_modules", NODE_MODULES_LIMIT_BYTES, "cognitive_app node_modules"
+    )
     _sync_extra(repo_root, "ui")
     _node, npm, _npx = _resolve_node(repo_root)
-    app_root = repo_root / "cognitive_app"
     _run([str(npm), "ci", "--prefer-offline", "--no-audit"], cwd=app_root)
     _enforce_directory_limit(
         app_root / "node_modules", NODE_MODULES_LIMIT_BYTES, "cognitive_app node_modules"
@@ -164,6 +168,7 @@ def _setup_ui(repo_root: Path) -> dict[str, Any]:
 
 
 def _setup_rust(repo_root: Path) -> dict[str, Any]:
+    _enforce_directory_limit(repo_root / "target", RUST_TARGET_LIMIT_BYTES, "Rust target")
     cargo = shutil.which("cargo")
     if not cargo:
         raise OptionalSetupError("cargo is unavailable; enable the optional Rust lane first")
@@ -173,9 +178,10 @@ def _setup_rust(repo_root: Path) -> dict[str, Any]:
 
 
 def _setup_browser(repo_root: Path) -> dict[str, Any]:
+    browser_root = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", Path.home() / ".cache" / "ms-playwright"))
+    _enforce_directory_limit(browser_root, PLAYWRIGHT_LIMIT_BYTES, "Playwright browsers")
     _sync_extra(repo_root, "browser")
     python = _venv_python(repo_root)
-    browser_root = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", Path.home() / ".cache" / "ms-playwright"))
     environment = _safe_environment()
     environment["PLAYWRIGHT_BROWSERS_PATH"] = str(browser_root)
     result = subprocess.run(
