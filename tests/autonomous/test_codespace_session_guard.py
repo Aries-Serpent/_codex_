@@ -140,7 +140,7 @@ def test_checkpoint_rejects_secret_shaped_metadata(tmp_path: Path) -> None:
         tmp_path,
         tmp_path / "runtime",
         session_id="secret-metadata-test",
-        task="token=ghp_abcdefghijklmnopqrstuvwxyz123456",  # pragma: allowlist secret
+        task="token=ghp_1234567890abcdefghij123456789012",  # pragma: allowlist secret
         completed=[],
         pending=[],
         active_issue=None,
@@ -289,7 +289,7 @@ def test_conventional_ssh_private_keys_are_sensitive() -> None:
 def test_validate_bundle_paths_refuses_secret_content(tmp_path: Path) -> None:
     path = tmp_path / "notes.txt"
     path.write_text(
-        "token=ghp_abcdefghijklmnopqrstuvwxyz123456\n",  # pragma: allowlist secret
+        "token=ghp_1234567890abcdefghij123456789012\n",  # pragma: allowlist secret
         encoding="utf-8",
     )
 
