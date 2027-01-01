@@ -35,7 +35,6 @@ try:
     from aries_serpent_core.security.storage import (
         SecureStorage,
     )
-    from aries_serpent_core.security.storage import generate_key as storage_generate_key
 except ImportError:  # pragma: no cover - fallback for lightweight runtime
     try:
         from utils.log_sanitizer import sanitize_log_input as sanitize_log
@@ -56,9 +55,6 @@ except ImportError:  # pragma: no cover - fallback for lightweight runtime
             return f"{token[:effective_keep]}...{token[-effective_keep:]}"
 
     SecureStorage = None  # type: ignore[assignment]
-
-    def storage_generate_key() -> str:  # type: ignore[no-redef]
-        raise ImportError("aries_serpent_core.security.storage is unavailable")
 
 
 try:
