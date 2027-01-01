@@ -1,0 +1,26 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "bc61ce91723a82e2eac14037d854e30a13a013e8",
+  "branch": "copilot/session-codespace-main-sync",
+  "event_id": "evt-848cbf6ccdf9b79d35cb8246",
+  "head_sha": "8c25a18656599e74fda897d126d1c59a740e5cd5",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_accountability": false,
+    "append_changelog": false,
+    "append_pda": false
+  },
+  "outcome": "completed",
+  "pr_number": 6030,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "codespace-promotion-6030",
+  "summary": "PR 6030 closeout: ancestry-preserving merge of main into 0D for promotion PR 6027.",
+  "timestamp": "2027-01-01T22:32:03Z",
+  "validation": {
+    "exact_head": true,
+    "pda_date": "2027-01-01",
+    "req4": true,
+    "req5": true
+  }
+}
