@@ -33,3 +33,6 @@
 - PR #6030 — `8c25a18656599e74fda897d126d1c59a740e5cd5` — PR 6030 closeout: ancestry-preserving merge of main into 0D for promotion PR 6027. (evt-848cbf6ccdf9b79d35cb8246)
 - PR #6030 — `8c25a18656599e74fda897d126d1c59a740e5cd5` — Changelog closeout evidence for PR #6030 at SHA 8c25a18656599e74fda897d126d1c59a740e5cd5. (evt-b18bd8b347f41c59d4cd2c21)
 - PR #6030 — `8c25a18656599e74fda897d126d1c59a740e5cd5` — PDA closeout evidence for 2027-01-01, PR #6030, SHA 8c25a18656599e74fda897d126d1c59a740e5cd5. Run: N/A. (evt-d16433fa4c28672083cff60b)
+- PR #6031 — `8b5d0d96ebac4d925641846e57e7f545e732e0bb` — PDA closeout evidence for 2027-01-01, PR #6031, SHA 8b5d0d96ebac4d925641846e57e7f545e732e0bb. Run: N/A. (evt-04344646d7e9cdc96d4802b1)
+- PR #6031 — `8b5d0d96ebac4d925641846e57e7f545e732e0bb` — Changelog closeout evidence for PR #6031 at SHA 8b5d0d96ebac4d925641846e57e7f545e732e0bb. (evt-112eec1b637eedb06c7fec74)
+- PR #6031 — `8b5d0d96ebac4d925641846e57e7f545e732e0bb` — Accountability closeout evidence for PR #6031 at SHA 8b5d0d96ebac4d925641846e57e7f545e732e0bb. Run: N/A. (evt-9b02033cab2516cd9ed03787)

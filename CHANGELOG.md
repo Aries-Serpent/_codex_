@@ -18,6 +18,9 @@
 
 
 
+
+### Fixed (canonical session evidence — PR #6031)
+- 2027-01-01: Changelog closeout evidence for PR #6031 at SHA 8b5d0d96ebac4d925641846e57e7f545e732e0bb. [direct-execution] (evt-112eec1b637eedb06c7fec74).
 ### Fixed (canonical session evidence — PR #6030)
 - 2027-01-01: Changelog closeout evidence for PR #6030 at SHA 8c25a18656599e74fda897d126d1c59a740e5cd5. [direct-execution] (evt-b18bd8b347f41c59d4cd2c21).
 ### Fixed (canonical session evidence — PR #6029)
