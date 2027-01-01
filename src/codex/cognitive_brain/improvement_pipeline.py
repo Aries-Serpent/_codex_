@@ -57,6 +57,7 @@ logger = logging.getLogger(__name__)
 
 # Signals that can never produce an actionable proposal on their own.
 _NON_ACTIONABLE_KINDS = frozenset({"heartbeat", "metric_sample", "info_event"})
+_MIN_PATTERN_MATCH_SCORE = 0.60
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,6 +166,15 @@ class ImprovementPipeline:
 
         symptoms = [signal.summary, *self._detail_terms(signal)]
         matches = self.brain.query_patterns(symptoms)
+        confident_matches = []
+        for match in matches:
+            try:
+                score = float(getattr(match, "match_score", 1.0))
+            except (TypeError, ValueError):
+                score = 0.0
+            if score >= _MIN_PATTERN_MATCH_SCORE:
+                confident_matches.append(match)
+        matches = confident_matches
         if self.evidence_store is not None:
             matches = [
                 match for match in matches if self.evidence_store.pattern_enabled(match.pattern_id)

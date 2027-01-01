@@ -443,6 +443,14 @@ wheels = [
 ]
 
 [[package]]
+name = "codex-cognitive-sdk"
+source = { editable = "packages/cognitive_sdk" }
+
+[package.metadata]
+requires-dist = [{ name = "pytest", marker = "extra == 'test'", specifier = ">=9.0.3,<10" }]
+provides-extras = ["test"]
+
+[[package]]
 name = "codex-contracts"
 source = { editable = "packages/contracts" }
 
@@ -458,6 +466,7 @@ dependencies = [
     { name = "bcrypt" },
     { name = "certifi" },
     { name = "click" },
+    { name = "codex-cognitive-sdk" },
     { name = "codex-contracts" },
     { name = "cryptography" },
     { name = "defusedxml" },
@@ -1085,6 +1094,7 @@ requires-dist = [
     { name = "click", marker = "extra == 'full'", specifier = ">=8.4.2,<9.0" },
     { name = "click", marker = "extra == 'test-core'", specifier = ">=8.4.2,<9.0" },
     { name = "click", marker = "extra == 'train'", specifier = ">=8.4.2,<9.0" },
+    { name = "codex-cognitive-sdk", editable = "packages/cognitive_sdk" },
     { name = "codex-contracts", editable = "packages/contracts" },
     { name = "codex-contracts", marker = "extra == 'core'", editable = "packages/contracts" },
     { name = "coverage", extras = ["toml"], marker = "extra == 'dev'", specifier = ">=7.15.1,<8" },
