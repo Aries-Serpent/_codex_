@@ -19,9 +19,9 @@ def set_mark_time(path: Path, timestamp: datetime) -> None:
     os.utime(path, (epoch, epoch))
 
 
-def test_maximum_defaults_cover_the_platform_lifetime() -> None:
-    assert codespace_keepalive.DEFAULT_ACTIVE_MARKER_TTL_SECONDS == 12 * 60 * 60
-    assert codespace_keepalive.DEFAULT_MAX_DURATION_SECONDS == 12 * 60 * 60
+def test_defaults_are_bounded_diagnostic_windows() -> None:
+    assert codespace_keepalive.DEFAULT_ACTIVE_MARKER_TTL_SECONDS == 15 * 60
+    assert codespace_keepalive.DEFAULT_MAX_DURATION_SECONDS == 15 * 60
 
 
 def test_active_marker_expires(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -71,37 +71,22 @@ def test_stale_pid_is_not_treated_as_owned(tmp_path: Path) -> None:
     assert codespace_keepalive.pid_is_owned(pid_file, tmp_path / "repo") is False
 
 
-def test_connection_uses_forced_tty_terminal_output(
+def test_connection_compatibility_probe_does_not_spawn_ssh(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    captured: dict[str, Any] = {}
-
-    class FakeProcess:
-        pid = 4321
-
-    def fake_popen(command: list[str], **kwargs: Any) -> FakeProcess:
-        captured["command"] = command
-        captured["kwargs"] = kwargs
-        return FakeProcess()
-
-    monkeypatch.setenv("CODESPACE_NAME", "future-codespace")
-    monkeypatch.setenv("CODEX_BACKUP_KEY", "test-token")
-    monkeypatch.setattr(codespace_keepalive, "github_cli_path", lambda: Path("/usr/bin/gh"))
-    monkeypatch.setattr(codespace_keepalive.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(
+        codespace_keepalive.subprocess,
+        "Popen",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("SSH must not spawn")),
+    )
 
     process = codespace_keepalive.connection_process(
         runtime_dir=tmp_path,
-        max_duration_seconds=28_800,
+        max_duration_seconds=900,
     )
 
-    assert process is not None
-    command = captured["command"]
-    assert "-tt" in command
-    assert any("codex-codespace-keepalive" in item for item in command)
-    assert command[-1].startswith("sh -c '")
-    assert command[-1].endswith("'")
-    assert "sleep 30" in command[-1]
-    assert captured["kwargs"]["env"]["GH_TOKEN"] == "test-token"
+    assert process is None
+    assert not (tmp_path / codespace_keepalive.SSH_PID_NAME).exists()
 
 
 def test_start_is_idempotent_when_owned_process_exists(
@@ -115,9 +100,31 @@ def test_start_is_idempotent_when_owned_process_exists(
     pid_file.write_text("12345\n", encoding="utf-8")
     monkeypatch.setattr(codespace_keepalive, "pid_is_owned", lambda *_args, **_kwargs: True)
 
-    result = codespace_keepalive.start_daemon(runtime_dir=runtime_dir, repo_root=repo_root)
+    result = codespace_keepalive.start_daemon(
+        runtime_dir=runtime_dir,
+        repo_root=repo_root,
+        diagnostic=True,
+    )
 
     assert result == {"started": False, "already_running": True, "pid": 12345}
+
+
+def test_start_requires_explicit_diagnostic_opt_in(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        codespace_keepalive.subprocess,
+        "Popen",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("daemon must not start")),
+    )
+
+    result = codespace_keepalive.start_daemon(
+        runtime_dir=tmp_path / "runtime",
+        repo_root=tmp_path,
+    )
+
+    assert result["started"] is False
+    assert result["requires_diagnostic_opt_in"] is True
 
 
 def test_periodic_checkpoint_command_passes_custom_runtime_dir(tmp_path: Path) -> None:
@@ -207,6 +214,7 @@ def test_start_daemon_rejects_nonpositive_continuity_interval(
             runtime_dir=tmp_path / "runtime",
             repo_root=tmp_path,
             continuity_checkpoint_interval_seconds=0,
+            diagnostic=True,
         )
 
 

@@ -34,6 +34,45 @@ class DeterministicPatchEngine:
         )
         return self.control_plane.record_patch_attempt(diff)
 
+    def check_candidate_diff(self, worktree: str | Path, diff_text: str) -> PatchAttempt:
+        """Run only git apply --check and return the bounded patch attempt."""
+
+        worktree_root = self.control_plane.validate_managed_worktree(worktree)
+        attempt = self.control_plane.record_patch_attempt(diff_text)
+        for relative in attempt.changed_files:
+            self.control_plane.assert_mutation_allowed(relative, worktree=worktree_root)
+
+        check_command = self.control_plane.validate_subprocess(
+            ("git", "-C", str(worktree_root), "apply", "--check", "-")
+        )
+        try:
+            self.control_plane.authorize_executor_call()
+            check = subprocess.run(
+                check_command,
+                input=diff_text,
+                text=True,
+                cwd=worktree_root,
+                capture_output=True,
+                timeout=30,
+                check=False,
+                env=scrub_subprocess_environment(),
+            )
+            if check.returncode != 0:
+                self.control_plane.record_tool_failure(kind="executor", reason=check.stderr)
+                raise GovernanceDenied(
+                    f"candidate diff failed git apply --check: {check.stderr.strip()}"
+                )
+            self.control_plane.record_executor_success()
+        except subprocess.TimeoutExpired as exc:
+            self.control_plane.record_tool_failure(kind="executor", reason="patch check timeout")
+            raise GovernanceDenied("candidate diff apply-check timed out") from exc
+        return attempt
+
+    def apply_check_candidate_diff(self, worktree: str | Path, diff_text: str) -> PatchAttempt:
+        """Compatibility alias for the non-mutating candidate apply check."""
+
+        return self.check_candidate_diff(worktree, diff_text)
+
     def apply_candidate_diff(self, worktree: str | Path, diff_text: str) -> PatchAttempt:
         worktree_root = self.control_plane.validate_managed_worktree(worktree)
         attempt = self.control_plane.record_patch_attempt(diff_text)

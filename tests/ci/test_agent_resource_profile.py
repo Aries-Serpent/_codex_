@@ -14,7 +14,8 @@ def test_healthy_runner_uses_bounded_workers_and_serial_dependency_graph() -> No
     )
 
     assert decision.mode == "bounded"
-    assert decision.agent_workers == 2
+    assert decision.agent_workers == 1
+    assert decision.pytest_workers == 2
     assert decision.dependency_graph_workers == 1
     assert decision.dependency_graph_serialized is True
     assert decision.runner_profile == "ubuntu-latest-m"
@@ -31,7 +32,9 @@ def test_constrained_runner_serializes_agent_and_dependencies() -> None:
     assert decision.agent_workers == 1
     assert decision.dependency_graph_workers == 1
     assert decision.npm_jobs == 1
-    assert decision.node_heap_mib == 3072
+    assert decision.gomaxprocs == 1
+    assert decision.node_heap_mib == 512
+    assert decision.max_node_heap_mib == 1024
     assert decision.runner_profile == "ubuntu-latest-m"
     assert decision.larger_runner_required is False
 
@@ -65,5 +68,6 @@ def test_missing_telemetry_fails_closed_to_serialized_mode() -> None:
     assert decision.mode == "serialized"
     assert decision.agent_workers == 1
     assert decision.dependency_graph_workers == 1
-    assert decision.gomaxprocs == 2
+    assert decision.gomaxprocs == 1
     assert decision.node_heap_mib == 512
+    assert decision.max_node_heap_mib == 1024

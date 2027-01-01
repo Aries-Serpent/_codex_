@@ -22,12 +22,20 @@ from codex.autonomy.provider import (
 
 @pytest.mark.parametrize(
     ("name", "total"),
-    (("16k", 16000), ("32k", 32000), ("64k", 64000)),
+    (("8k", 8000), ("16k", 16000), ("32k", 32000), ("64k", 64000)),
 )
 def test_exact_token_budget_totals(name: str, total: int) -> None:
     budget = TOKEN_BUDGETS[name]
     assert budget.total == total
     assert sum(slot.tokens for slot in budget.slots) == total
+
+
+def test_codespace_provider_defaults_to_8k_context(tmp_path) -> None:
+    request = GenerationRequest(prompt="bounded prompt")
+    provider = ProfileProvider(profile="github-codespace-4c", repo_root=tmp_path, mock=True)
+
+    assert request.budget_name == "8k"
+    assert provider.context == "8k"
 
 
 def test_offline_loopback_response_is_bounded() -> None:
@@ -196,7 +204,12 @@ def test_mock_and_profile_provider_are_deterministic(tmp_path) -> None:
 
     profile = ProfileProvider(profile="codespace", repo_root=tmp_path, mock=True)
     assert profile.health_check()
-    assert profile.complete(GenerationRequest(prompt="hello", max_tokens=3000)).provider == "mock"
+    assert (
+        profile.complete(
+            GenerationRequest(prompt="hello", max_tokens=3000, budget_name="16k")
+        ).provider
+        == "mock"
+    )
 
 
 def test_codespace_provider_rejects_file_endpoint() -> None:
@@ -224,7 +237,7 @@ def test_offline_profile_rejects_missing_model_pin(tmp_path) -> None:
         mock=False,
     )
     with pytest.raises(RuntimeError, match="model pin"):
-        profile.complete(GenerationRequest(prompt="hello", max_tokens=3000))
+        profile.complete(GenerationRequest(prompt="hello", max_tokens=3000, budget_name="16k"))
 
 
 def test_offline_model_pin_rejects_symlink(tmp_path) -> None:
@@ -277,7 +290,7 @@ def test_codespace_config_cannot_enable_implicit_mock(tmp_path) -> None:
 
 def test_generation_request_default_response_budget_is_supported() -> None:
     request = GenerationRequest(prompt="hello")
-    assert request.max_tokens == 3000
+    assert request.max_tokens == 1200
     budget = TOKEN_BUDGETS[request.budget_name]
     assert request.max_tokens <= budget.slot("response").tokens
 

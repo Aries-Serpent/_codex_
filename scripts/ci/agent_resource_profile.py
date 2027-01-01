@@ -38,9 +38,11 @@ class ResourceDecision:
     agent_workers: int
     dependency_graph_workers: int
     dependency_graph_serialized: bool
+    pytest_workers: int
     npm_jobs: int
     gomaxprocs: int
     node_heap_mib: int
+    max_node_heap_mib: int
 
 
 def _read_integer(path: Path) -> int | None:
@@ -194,19 +196,19 @@ def choose_resource_profile(
     ):
         runner_profile = high_headroom_runner_profile
 
-    memory = capacity.memory_available_mib
-    heap_mib = min(4096, max(512, (memory or 1024) // 2))
-    gomaxprocs = min(2, max(1, capacity.cpu_count or 1))
+    bounded = not constrained
     return ResourceDecision(
-        mode="serialized" if constrained else "bounded",
+        mode="bounded" if bounded else "serialized",
         runner_profile=runner_profile,
         larger_runner_required=larger_runner_required,
-        agent_workers=1 if constrained else 2,
+        agent_workers=1,
         dependency_graph_workers=1,
         dependency_graph_serialized=True,
+        pytest_workers=2 if bounded else 1,
         npm_jobs=1,
-        gomaxprocs=gomaxprocs,
-        node_heap_mib=heap_mib,
+        gomaxprocs=1,
+        node_heap_mib=512,
+        max_node_heap_mib=1024,
     )
 
 
@@ -257,16 +259,21 @@ def main() -> int:
     if args.github_env:
         _append_output(args.github_env, {
             "COPILOT_AGENT_WORKERS": str(decision.agent_workers),
+            "CODEX_PYTEST_WORKERS": str(decision.pytest_workers),
             "npm_config_jobs": str(decision.npm_jobs),
             "GOMAXPROCS": str(decision.gomaxprocs),
             # NODE_OPTIONS cannot use GITHUB_ENV; the workflow consumes the
             # node_heap_mib output explicitly as step-local NODE_OPTIONS.
-            "CARGO_BUILD_JOBS": str(decision.agent_workers),
-            "MAKEFLAGS": f"-j{decision.agent_workers}",
-            "UV_CONCURRENT_BUILDS": str(decision.agent_workers),
-            "UV_CONCURRENT_DOWNLOADS": "2",
-            "UV_THREADPOOL_SIZE": str(decision.agent_workers),
-            "RAYON_NUM_THREADS": str(decision.agent_workers),
+            "CARGO_BUILD_JOBS": "1",
+            "MAKEFLAGS": "-j1",
+            "UV_CONCURRENT_BUILDS": "1",
+            "UV_CONCURRENT_DOWNLOADS": "1",
+            "UV_THREADPOOL_SIZE": "1",
+            "RAYON_NUM_THREADS": "1",
+            "OMP_NUM_THREADS": "1",
+            "OPENBLAS_NUM_THREADS": "1",
+            "MKL_NUM_THREADS": "1",
+            "NUMEXPR_NUM_THREADS": "1",
         })
 
     with args.summary.open("a", encoding="utf-8") as summary:

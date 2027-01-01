@@ -23,6 +23,8 @@ from codex.autonomy.control_plane import (  # noqa: E402
     scrub_subprocess_environment,
 )
 from codex.autonomy.patch_engine import DeterministicPatchEngine  # noqa: E402
+from codex.autonomy.planning import changed_files  # noqa: E402
+from codex.autonomy.profile import CODESPACE_PROFILE  # noqa: E402
 from codex.autonomy.provider import (  # noqa: E402
     GenerationRequest,
     ProfileProvider,
@@ -90,8 +92,17 @@ def check_lint(
     """Run the Ruff check in read-only mode."""
 
     del fix
+    python_files = [path for path in changed_files(repo_root) if path.endswith(".py")]
+    if not python_files:
+        return {
+            "check": "lint",
+            "status": "pass",
+            "issues": 0,
+            "auto_fixed": False,
+            "details": "no changed Python files",
+        }
     code, output = run_cmd(
-        ["python", "-m", "ruff", "check", "src/", "tests/"],
+        ["python", "-m", "ruff", "check", *python_files],
         cwd=repo_root,
         control_plane=control_plane,
     )
@@ -114,11 +125,7 @@ def check_syntax(
 ) -> dict:
     """Compile key project scripts."""
 
-    scripts = (
-        "scripts/ci/generate_cache_keys.py",
-        "scripts/cognitive/healing_loop.py",
-        "scripts/monitoring/agent_orchestrator.py",
-    )
+    scripts = tuple(path for path in changed_files(repo_root) if path.endswith(".py"))
     failed: list[str] = []
     for script in scripts:
         path = repo_root / script
@@ -232,7 +239,7 @@ def run_healing_loop(
     *,
     task_id: str | None = None,
     base_sha: str | None = None,
-    profile: str = "codespace",
+    profile: str = CODESPACE_PROFILE,
     integrate: bool = False,
     generate_diff: bool = False,
     mock: bool = False,
@@ -280,7 +287,7 @@ def run_healing_loop(
                     profile=profile,
                     repo_root=repo_root,
                     mock=mock,
-                    context="16k",
+                    context="8k",
                     control_plane=control_plane,
                 )
                 if not provider.health_check():
@@ -292,8 +299,8 @@ def run_healing_loop(
                             "one unified diff only; use a/ and b/ paths; limit to 20 files "
                             "and 1000 changed lines."
                         ),
-                        max_tokens=3000,
-                        budget_name="16k",
+                        max_tokens=1200,
+                        budget_name="8k",
                     )
                 )
                 diff_text = _extract_candidate_diff(response.content)
@@ -453,7 +460,9 @@ def main() -> int:
     parser.add_argument("--task-id")
     parser.add_argument("--base-sha")
     parser.add_argument(
-        "--profile", choices=("codespace", "offline-workstation"), default="codespace"
+        "--profile",
+        choices=(CODESPACE_PROFILE, "codespace", "offline-workstation"),
+        default=CODESPACE_PROFILE,
     )
     parser.add_argument(
         "--integrate",

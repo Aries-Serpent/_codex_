@@ -1,0 +1,22 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "unknown",
+  "branch": "0D_base_",
+  "event_id": "evt-1fb202593b6c6ee274acafe9",
+  "head_sha": "95404721daea6113a912598278da78dc81cc833e",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_changelog": false
+  },
+  "outcome": "completed",
+  "pr_number": 6020,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "",
+  "summary": "Changelog closeout evidence for PR #6020 at SHA 95404721daea6113a912598278da78dc81cc833e.",
+  "timestamp": "2027-01-01T07:16:01Z",
+  "validation": {
+    "compatibility_view": true,
+    "req5": true
+  }
+}

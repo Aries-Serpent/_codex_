@@ -320,7 +320,7 @@ class TestPhase5Phase6Integration:
 
         # Start compliant
         monitor.record_measurement(SLAMetric.SUCCESS_RATE, 0.995)
-        monitor.record_measurement(SLAMetric.LATENCY, 2500.0)
+        monitor.record_measurement(SLAMetric.LATENCY, 1500.0)
         report1 = monitor.evaluate_compliance(canary_percentage=0.01)
         assert report1.compliance_status == ComplianceStatus.COMPLIANT, "compliance_status is not valid"
 

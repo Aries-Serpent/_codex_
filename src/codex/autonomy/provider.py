@@ -13,7 +13,9 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Protocol, runtime_checkable
+
+from .profile import CODESPACE_PROFILE, canonical_profile_name
 
 try:
     import tomllib
@@ -143,6 +145,21 @@ class TokenBudget:
 
 
 TOKEN_BUDGETS: dict[str, TokenBudget] = {
+    "8k": TokenBudget(
+        "8k",
+        8_000,
+        (
+            BudgetSlot("policy", 400),
+            BudgetSlot("goal", 300),
+            BudgetSlot("plan", 600),
+            BudgetSlot("ast", 2_500),
+            BudgetSlot("episodic", 400),
+            BudgetSlot("diff", 800),
+            BudgetSlot("evidence", 800),
+            BudgetSlot("response", 1_200),
+            BudgetSlot("reserve", 1_000),
+        ),
+    ),
     "16k": TokenBudget(
         "16k",
         16_000,
@@ -197,11 +214,11 @@ TOKEN_BUDGETS: dict[str, TokenBudget] = {
 class GenerationRequest:
     prompt: str
     system_prompt: str | None = None
-    max_tokens: int = 3000
+    max_tokens: int = 1200
     temperature: float = 0.0
     model: str | None = None
     metadata: Mapping[str, Any] | None = None
-    budget_name: str = "16k"
+    budget_name: str = "8k"
     slot_usage: Mapping[str, int] | None = None
 
 
@@ -212,6 +229,21 @@ class GenerationResponse:
     usage: dict[str, int]
     finish_reason: str = "stop"
     provider: str = "unknown"
+
+
+@runtime_checkable
+class CandidateProvider(Protocol):
+    """Structural protocol for a candidate-generation provider lane."""
+
+    @property
+    def provider_name(self) -> str:
+        ...
+
+    def complete(self, request: GenerationRequest) -> GenerationResponse:
+        ...
+
+    def health_check(self) -> bool:
+        ...
 
 
 class GenerationProvider:
@@ -610,9 +642,14 @@ def _profile_config(config: Mapping[str, Any], name: str) -> dict[str, Any]:
     profiles = config.get("profiles")
     if not isinstance(profiles, dict):
         raise RuntimeError("invalid .codex/config.toml: profiles must be a table")
-    profile = profiles.get(name)
+    canonical = canonical_profile_name(name)
+    source_name = canonical
+    profile = profiles.get(canonical)
+    if profile is None and canonical == CODESPACE_PROFILE:
+        source_name = "codespace"
+        profile = profiles.get(source_name)
     if profile is not None and not isinstance(profile, dict):
-        raise RuntimeError(f"invalid .codex/config.toml: profiles.{name} must be a table")
+        raise RuntimeError(f"invalid .codex/config.toml: profiles.{source_name} must be a table")
     return profile if isinstance(profile, dict) else {}
 
 
@@ -625,12 +662,13 @@ class ProfileProvider:
         profile: str,
         repo_root: str | Path = ".",
         mock: bool = False,
-        context: str = "16k",
+        context: str = "8k",
         control_plane: Any | None = None,
     ) -> None:
-        if profile not in {"codespace", "offline-workstation"}:
-            raise ValueError("profile must be codespace or offline-workstation")
-        self.profile = profile
+        canonical = canonical_profile_name(profile)
+        if canonical not in {CODESPACE_PROFILE, "offline-workstation"}:
+            raise ValueError("profile must be github-codespace-4c or offline-workstation")
+        self.profile = canonical
         self.repo_root = Path(repo_root).resolve()
         self.context = context
         self.control_plane = control_plane
@@ -664,8 +702,8 @@ class ProfileProvider:
         config = self._load_config()
         if mock:
             return MockGenerationProvider()
-        if self.profile == "codespace":
-            profile_config = _profile_config(config, "codespace")
+        if self.profile == CODESPACE_PROFILE:
+            profile_config = _profile_config(config, CODESPACE_PROFILE)
             return CodespaceGenerationProvider(
                 endpoint=profile_config.get("llm_endpoint"),
                 model=profile_config.get("model", "copilot-cloud"),

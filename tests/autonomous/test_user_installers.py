@@ -180,9 +180,140 @@ def test_mcp_config_uses_vscode_environment_substitutions_and_inherited_path() -
     assert root_brain["args"] == ["scripts/autonomous/mcp_server.py"]
 
 
-def test_update_content_installs_copilot_cli() -> None:
-    script = UPDATE_CONTENT.read_text(encoding="utf-8")
-    assert "scripts/autonomous/install_copilot_cli_user.py" in script
+def test_default_codespace_setup_uses_one_lean_python_environment() -> None:
+    update_content = UPDATE_CONTENT.read_text(encoding="utf-8")
+    post_create = POST_CREATE.read_text(encoding="utf-8")
+    devcontainer = (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
+
+    assert "uv sync --frozen --extra codespace" in update_content
+    forbidden = (
+        ".venv_agent",
+        "--extra dev",
+        "--extra brain-api",
+        "install_node_user.sh",
+        "install_copilot_cli_user.py",
+        "install_chromium_user.sh",
+        "npm ci",
+        "cargo build --release",
+    )
+    combined = "\n".join((update_content, post_create, devcontainer))
+    assert not [token for token in forbidden if token in combined]
+
+
+def test_fresh_bootstrap_creates_only_one_python_environment(tmp_path: Path) -> None:
+    venv = tmp_path / ".venv"
+
+    result = subprocess.run(
+        [sys.executable, "-m", "venv", str(venv)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert (venv / "bin" / "python").is_file()
+    assert not (tmp_path / ".venv_agent").exists()
+
+
+def test_codespace_extra_is_lean_and_optional_extras_are_defined() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    extras = project["project"]["optional-dependencies"]
+    codespace_dependencies = "\n".join(extras["codespace"]).lower()
+
+    assert {"test", "github", "docs", "security", "analysis"} <= extras.keys()
+    for dependency in (
+        "torch",
+        "transformers",
+        "datasets",
+        "accelerate",
+        "peft",
+        "ray",
+        "faiss",
+        "playwright",
+        "mkdocs",
+        "maturin",
+    ):
+        assert dependency not in codespace_dependencies
+    assert any(dependency.startswith("pytest") for dependency in extras["codespace"])
+    assert any(dependency.startswith("ruff") for dependency in extras["codespace"])
+    assert any(dependency.startswith("detect-secrets") for dependency in extras["codespace"])
+    assert not any(dependency.startswith("playwright") for dependency in extras["ui"])
+    assert any(dependency.startswith("playwright") for dependency in extras["browser"])
+
+
+def test_codespace_guide_documents_bounded_offline_baseline() -> None:
+    guide = (ROOT / "docs" / "agent" / "CODESPACE_COPILOT_AGENT_GUIDE.md").read_text(
+        encoding="utf-8"
+    )
+
+    for expected in (
+        "4C/16G/32G",
+        "no background service",
+        "Ports stay private",
+        "Cold-start, warm-start, and custom-image-size claims",
+        "Prebuilds remain disabled",
+        "unpushed work",
+    ):
+        assert expected in guide
+    for stale_claim in (
+        "The CLI API server starts automatically",
+        "post-start.sh owns a single keepalive",
+        "CODEX_MASTER_KEY` | **Yes**",
+        "Codespace public URL",
+    ):
+        assert stale_claim not in guide
+
+
+def test_devcontainer_defaults_to_essential_features_only() -> None:
+    devcontainer = (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
+    on_create = ON_CREATE.read_text(encoding="utf-8")
+
+    for essential_feature in ("features/git:1", "features/github-cli:1", "features/python:1"):
+        assert essential_feature in devcontainer
+    forbidden = (
+        "features/node:1",
+        "features/rust:1",
+        "docker-in-docker",
+        "codex-npm-cache",
+        "codex-playwright-cache",
+    )
+    assert not [token for token in forbidden if token in devcontainer]
+    assert "chromium" not in on_create.lower()
+    assert "cargo" not in on_create.lower()
+    assert "rustup" not in on_create.lower()
+
+
+def test_devcontainer_uses_pinned_build_and_home_runtime_state() -> None:
+    devcontainer = (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
+    dockerfile = (ROOT / ".config" / "Dockerfile.preview").read_text(encoding="utf-8")
+    on_create = ON_CREATE.read_text(encoding="utf-8")
+
+    assert '"image":' not in devcontainer
+    assert '"cacheFrom"' not in devcontainer
+    assert '"version": "latest"' not in devcontainer
+    assert '"target": "preview-dev"' in devcontainer
+    assert "@sha256:" in dockerfile.split("AS preview-dev", 1)[0]
+    assert '"$WORKSPACE/.codex/sessions"' not in on_create
+    assert '"$HOME/.codex/sessions"' in on_create
+    assert '"prebuild"' not in devcontainer.lower()
+
+
+def test_preview_image_excludes_nonruntime_repository_data() -> None:
+    dockerfile = (ROOT / ".config" / "Dockerfile.preview").read_text(encoding="utf-8")
+
+    for forbidden_copy in (
+        "COPY --chown=vscode:vscode .codex/",
+        "COPY --chown=vscode:vscode tests/",
+        "COPY --chown=vscode:vscode docs-data/",
+        "COPY --chown=vscode:vscode site/",
+        "COPY --chown=vscode:vscode models/",
+        "COPY --chown=vscode:vscode datasets/",
+    ):
+        assert forbidden_copy not in dockerfile
+    preview_dev = dockerfile.split("AS preview-dev", 1)[1]
+    assert "FROM preview AS preview-dev" not in dockerfile
+    assert "pip install --no-cache-dir" not in preview_dev
+    assert "COPY " not in preview_dev
 
 
 def test_vscode_mcp_discovery_is_restricted() -> None:
@@ -207,21 +338,23 @@ def test_devcontainer_mcp_discovery_and_token_scope() -> None:
         encoding="utf-8"
     )
     post_start = (ROOT / ".devcontainer" / "scripts" / "post-start.sh").read_text(encoding="utf-8")
-    escaped_fallback = r'export CODEX_GITHUB_MCP_TOKEN="\${CODEX_GITHUB_MCP_TOKEN:-\${GITHUB_TOKEN:-}}"'
     runtime_fallback = 'export CODEX_GITHUB_MCP_TOKEN="${CODEX_GITHUB_MCP_TOKEN:-${GITHUB_TOKEN:-}}"'
-    assert escaped_fallback in post_create
-    assert runtime_fallback in post_start
+    assert runtime_fallback not in post_create
+    assert runtime_fallback not in post_start
+    assert "GITHUB_APP_PRIVATE_KEY" not in post_create
 
 
-def test_post_create_reports_copilot_cli_and_oauth_status() -> None:
+def test_post_create_is_secret_free_and_has_no_authority_refresh() -> None:
     script = POST_CREATE.read_text(encoding="utf-8")
-    assert "Copilot:" in script or "copilot --version" in script
-    assert "github_app_user_oauth.py --status --json" in script
-    refresh_index = script.index("copilot_cloud_route.py refresh-authority")
-    ack_index = script.index("export SESSION_AUTHORITY_ACKNOWLEDGED=true")
-    assert ack_index > refresh_index
-    assert "unset SESSION_AUTHORITY_ACKNOWLEDGED" in script
-    assert "sed -i '/^export SESSION_AUTHORITY_ACKNOWLEDGED=true$/d'" in script
+
+    forbidden = (
+        "copilot --version",
+        "github_app_user_oauth.py",
+        "copilot_cloud_route.py refresh-authority",
+        "SESSION_AUTHORITY_ACKNOWLEDGED",
+        "setup_git_signing.py",
+    )
+    assert not [token for token in forbidden if token in script]
 
 
 def test_portable_playwright_launcher_resolves_cache_layout(tmp_path: Path) -> None:
@@ -247,13 +380,14 @@ def test_portable_playwright_launcher_resolves_cache_layout(tmp_path: Path) -> N
         os.environ.update(old_environ)
 
 
-def test_post_create_defines_python_before_oauth_status() -> None:
+def test_post_create_uses_only_the_single_workspace_environment() -> None:
     script = POST_CREATE.read_text(encoding="utf-8")
 
     assert 'PYTHON_BIN="${WORKSPACE}/.venv/bin/python"' in script
-    assert 'PYTHON_BIN="$(command -v python3.12 || command -v python3)"' in script
-    assert script.index("PYTHON_BIN=") < script.index("github_app_user_oauth.py --status --json")
-    assert '"$PYTHON_BIN" scripts/ci/github_app_user_oauth.py --status --json' in script
+    assert 'command -v python3.12' not in script
+    assert '"$PYTHON_BIN" -I -c' in script
+    assert ".venv_agent" not in script
+    assert "github_app_user_oauth.py" not in script
 
 
 def test_devcontainer_matches_live_vscode_user_and_persistent_paths() -> None:
@@ -267,21 +401,22 @@ def test_devcontainer_matches_live_vscode_user_and_persistent_paths() -> None:
     assert '"CODEX_SESSION_LOG_DIR": "/home/vscode/.codex/sessions"' in devcontainer
     assert "target=/home/vscode/.cache/pip" in devcontainer
     assert "target=/home/vscode/.codex" in devcontainer
-    assert "target=/home/vscode/.npm" in devcontainer
+    assert "target=/home/vscode/.npm" not in devcontainer
+    assert "target=/home/vscode/.cache/ms-playwright" not in devcontainer
 
 
-def test_post_start_refreshes_expired_oauth_state() -> None:
+def test_post_start_does_not_refresh_auth_or_authority() -> None:
     script = POST_START.read_text(encoding="utf-8")
 
-    assert "github_app_user_oauth.py --status --json" in script
-    refresh_index = script.index("copilot_cloud_route.py refresh-authority")
-    ack_index = script.index("export SESSION_AUTHORITY_ACKNOWLEDGED=true")
-    assert ack_index > refresh_index
-    assert "unset SESSION_AUTHORITY_ACKNOWLEDGED" in script
-    assert "sed -i '/^export SESSION_AUTHORITY_ACKNOWLEDGED=true$/d'" in script
-    assert "github_app_user_oauth.py --refresh --sync-codespaces --json" in script
-    assert "github_app_oauth_status.json" in script
-    assert 'd.get("refresh_token_present")' in script
+    forbidden = (
+        "github_app_user_oauth.py",
+        "copilot_cloud_route.py refresh-authority",
+        "SESSION_AUTHORITY_ACKNOWLEDGED",
+        "gh variable set",
+        "gh codespace ports visibility",
+        "setup_git_signing.py",
+    )
+    assert not [token for token in forbidden if token in script]
 
 
 def test_cognitive_app_vite_uses_authoritative_5173_default() -> None:
@@ -293,11 +428,12 @@ def test_cognitive_app_vite_uses_authoritative_5173_default() -> None:
     assert "sparkPlugin({ port: appPort })" in config
 
 
-def test_post_create_defers_cognitive_app_install_without_npm() -> None:
+def test_post_create_does_not_install_or_start_cognitive_app() -> None:
     script = POST_CREATE.read_text(encoding="utf-8")
 
-    assert "if command -v npm >/dev/null 2>&1; then" in script
-    assert "npm unavailable; Cognitive App dependency install deferred" in script
+    assert "npm" not in script
+    assert "cognitive_app" not in script
+    assert "npm run dev" not in script
 
 
 def test_bootstrap_secret_is_explicitly_ignored() -> None:
@@ -306,38 +442,34 @@ def test_bootstrap_secret_is_explicitly_ignored() -> None:
     assert ".codex/ui_bootstrap_mcp" in gitignore
 
 
-def test_post_create_uses_workspace_python_for_pip_status() -> None:
+def test_post_create_runs_doctor_with_workspace_python() -> None:
     script = POST_CREATE.read_text(encoding="utf-8")
 
-    assert '"$PYTHON_BIN" -m pip --version' in script
+    assert '"$PYTHON_BIN" -m codex.autonomy.cli doctor' in script
+    assert "github-codespace-4c" in script
     assert "$(pip --version" not in script
 
 
-def test_post_start_uses_configurable_bind_and_secret_files() -> None:
+def test_post_start_is_a_finite_lean_resource_profile() -> None:
     script = POST_START.read_text(encoding="utf-8")
 
-    assert '--host "${CLI_API_BIND_HOST}"' in script
-    assert "UI_BOOTSTRAP_BROWSER_FILE" in script
-    assert 'UI_BOOTSTRAP_BROWSER_FILE="${CODEX_RUNTIME_DIR}/ui_bootstrap_browser"' in script
-    assert 'printf \'%s\' "$UI_BOOTSTRAP_BROWSER" > "$UI_BOOTSTRAP_BROWSER_FILE"' in script
-    assert 'printf \'%s\' "$UI_BOOTSTRAP_MCP" > "${WORKSPACE}/.codex/ui_bootstrap_mcp"' in script
-    assert (
-        'chmod 0600 "$UI_BOOTSTRAP_BROWSER_FILE" "$UI_BOOTSTRAP_MCP_FILE" "${WORKSPACE}/.codex/ui_bootstrap_mcp"'
-        in script
+    assert "profile=github-codespace-4c" in script
+    assert "UV_CONCURRENT_BUILDS=1" in script
+    assert "UV_CONCURRENT_DOWNLOADS=1" in script
+    assert "CARGO_BUILD_JOBS=1" in script
+    assert "RAYON_NUM_THREADS=1" in script
+    assert "--max-old-space-size=512" in script
+    assert "codex.autonomy.cli doctor --profile github-codespace-4c --json" in script
+    forbidden = (
+        "nohup",
+        "npm run dev",
+        "uvicorn",
+        "install_node_user.sh",
+        "UI_BOOTSTRAP_",
+        "codespace_keepalive.py",
+        "gh codespace",
     )
-    assert "install_node_user.sh" in script
-    assert "${HOME}/.local/opt/codex-node/bin" in script
-    assert "UI launch fragment: #codex_ui_bootstrap=${UI_BOOTSTRAP_BROWSER}" not in script
-    assert (
-        'CODEX_ALLOWED_ORIGINS="${CODEX_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}"'
-        in script
-    )
-    assert 'CODEX_ALLOWED_ORIGINS="${CODEX_ALLOWED_ORIGINS},${CODESPACE_UI_ORIGIN}"' in script
-    assert 'SERVER_PID_FILE="${CODEX_RUNTIME_DIR}/cli_api_server.pid"' in script
-    assert 'UI_PID_FILE="${CODEX_RUNTIME_DIR}/cognitive_app.pid"' in script
-    assert 'stop_owned_process "$UI_PID_FILE" "npm run dev" "Cognitive App"' in script
-    assert 'npm run dev -- --host "$UI_BIND_HOST" --port "$UI_PORT"' in script
-    assert 'CODESPACE_REPORT="${CODEX_RUNTIME_DIR}/copilot-agent-environment-report.txt"' in script
+    assert not [token for token in forbidden if token in script]
 
 
 def test_update_content_precommit_install_uses_supported_options() -> None:
@@ -349,53 +481,53 @@ def test_update_content_precommit_install_uses_supported_options() -> None:
 
 def test_python_dependencies_are_restored_from_authoritative_lock() -> None:
     script = UPDATE_CONTENT.read_text(encoding="utf-8")
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    brain_api = project["project"]["optional-dependencies"]["brain-api"]
 
     assert "uv==0.13.9" in script
-    assert "uv sync --frozen --extra dev --extra brain-api" in script
+    assert "uv sync --frozen --extra codespace" in script
+    assert "--extra dev" not in script
+    assert "--extra brain-api" not in script
     assert 'pip install --cache-dir "$HOME/.cache/pip" \\\n    ruff' not in script
-    assert any(dependency.startswith("fastapi") for dependency in brain_api)
-    assert any(dependency.startswith("httpx") for dependency in brain_api)
-    assert any(dependency.startswith("uvicorn[standard]") for dependency in brain_api)
-    assert any(dependency.startswith("python-multipart") for dependency in brain_api)
+    assert '"$PYTHON_BIN" -m pip check' in script
+    assert '"$PYTHON_BIN" -I -c \'import codex.autonomy.cli\'' in script
 
 
-def test_post_create_installs_agent_contracts_and_resolves_dependencies() -> None:
+def test_post_create_does_not_create_or_reinstall_an_agent_environment() -> None:
     script = POST_CREATE.read_text(encoding="utf-8")
 
-    assert "packages/contracts" in script
-    assert 'pip" install --cache-dir ~/.cache/pip -e ".[dev]"' in script
-    assert "--no-deps" not in script
+    assert ".venv_agent" not in script
+    assert "pip install" not in script
+    assert "AGENT_VENV" not in script
+    assert 'codex.autonomy.cli doctor --profile github-codespace-4c --json' in script
 
 
-def test_generated_auth_status_uses_runtime_storage() -> None:
+def test_post_create_does_not_persist_auth_status() -> None:
     script = (ROOT / ".devcontainer" / "scripts" / "post-create.sh").read_text(encoding="utf-8")
 
-    assert (
-        'AUTH_STATUS_FILE="${CODEX_RUNTIME_DIR:-${HOME}/.codex/runtime}/codespace_auth_status.json"'
-        in script
-    )
-    assert 'AUTH_STATUS_FILE="${WORKSPACE}/.codex/codespace_auth_status.json"' not in script
+    assert "codespace_auth_status.json" not in script
+    assert "github_app_oauth_status.json" not in script
+    assert "GITHUB_APP_PRIVATE_KEY" not in script
 
 
-def test_frontend_dependencies_are_installed_before_chromium_setup() -> None:
+def test_default_update_content_does_not_install_frontend_or_browser() -> None:
     script = UPDATE_CONTENT.read_text(encoding="utf-8")
 
-    assert script.index("npm --prefix cognitive_app ci") < script.index("install_chromium_user.sh")
+    assert "npm ci" not in script
+    assert "cognitive_app" not in script
+    assert "install_chromium_user.sh" not in script
 
 
-def test_on_create_supports_alpine_and_debian_package_managers() -> None:
+def test_on_create_supports_only_essential_alpine_and_debian_packages() -> None:
     script = ON_CREATE.read_text(encoding="utf-8")
 
     assert "command -v apk" in script
     assert "apk add --no-cache" in script
     assert "apt-get install" in script
-    assert "chromium" in script
-    assert "libc6-compat" in script
-    assert "gtk+3.0" in script
-    assert "at-spi2-core" in script
-    assert "libatk-bridge-2.0" in script
+    assert "build-base" in script
+    assert "git-lfs" in script
+    assert "sqlite" in script
+    assert "chromium" not in script
+    assert "cargo" not in script
+    assert "rustup" not in script
 
 
 def test_node_installer_uses_supported_feature_runtime_without_apk(tmp_path: Path) -> None:

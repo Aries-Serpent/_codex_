@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Optional
@@ -181,21 +183,25 @@ class ShadowExecutor:
         seed: Optional[int] = None,
         solver_name: str = "solver",
     ) -> SolverResult:
-        """Safely execute a solver with timeout"""
+        """Safely execute a solver with a real wall-clock timeout."""
 
+        if seed is not None:
+            params = {**params, "seed": seed}
+
+        executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"codex-shadow-{solver_name}")
+        future = executor.submit(solver, **params)
         try:
-            # Add seed if provided
-            if seed is not None:
-                params = {**params, "seed": seed}
-
-            result = solver(**params)
+            result = future.result(timeout=max(0.001, self.timeout_ms / 1000.0))
+            if not isinstance(result, SolverResult):
+                raise TypeError("shadow solver must return SolverResult")
             result.solver_name = solver_name
             result.execution_seed = seed
             result.status = ExecutionStatus.COMPLETED
+            executor.shutdown(wait=True, cancel_futures=True)
             return result
-
-        except TimeoutError:
+        except FutureTimeoutError:
             logger.warning(f"Solver {solver_name} timed out")
+            executor.shutdown(wait=False, cancel_futures=True)
             return SolverResult(
                 solver_name=solver_name,
                 status=ExecutionStatus.TIMEOUT,
@@ -205,15 +211,16 @@ class ShadowExecutor:
                 error="Timeout",
                 execution_seed=seed,
             )
-        except Exception as e:
-            logger.error(f"Solver {solver_name} failed: {e}")
+        except Exception as exc:
+            logger.error(f"Solver {solver_name} failed: {exc}")
+            executor.shutdown(wait=True, cancel_futures=True)
             return SolverResult(
                 solver_name=solver_name,
                 status=ExecutionStatus.FAILED,
                 quality=0.0,
                 latency_ms=0.0,
                 constraints_satisfied=False,
-                error=str(e),
+                error=str(exc),
                 execution_seed=seed,
             )
 

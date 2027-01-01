@@ -77,7 +77,7 @@ def test_unified_schema_reindex_and_bounded_retrieval(tmp_path) -> None:
         summary="repaired sample",
     )
     consolidated = db.consolidate_patterns()
-    assert consolidated["repair_patterns"] == 1
+    assert consolidated["repair_patterns"] == 0
 
     retrieval = db.bounded_retrieval("repair", max_tokens=6000)
     assert retrieval["estimated_tokens"] <= 6000

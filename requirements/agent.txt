@@ -1,21 +1,12 @@
 # requirements/agent.txt
 #
-# Copilot Coding Agent — lean deployable environment
+# Copilot Coding Agent - lean deployable environment
 #
-# Design principles:
-#   - NO PyTorch / heavy ML (handled by lock-ml.txt when needed)
-#   - NO GPU dependencies
-#   - Includes everything the agent needs: lint, test, docs, auth, CI scripts
-#   - Pinned to same versions as lock.txt where they appear
-#   - Installable in < 90 seconds on a cold runner (vs ~8 min for full lock.txt)
+# Codespaces use one .venv and uv.lock:
+#   .venv/bin/python -m uv sync --frozen --extra codespace
 #
-# Cache key: {os}-agent-venv-{CODEX_CACHE_VERSION}-py3.12-{hash(this file + pyproject.toml)}
-#
-# Usage:
-#   python -m venv .venv_agent
-#   .venv_agent/bin/pip install -U pip setuptools wheel
-#   .venv_agent/bin/pip install -r requirements/agent.txt
-#   .venv_agent/bin/pip install -e ".[dev]" --no-deps
+# This compatibility manifest is intentionally free of GPU, ML, model,
+# browser, native-indexer, and documentation dependencies.
 #
 # ── Core packaging ────────────────────────────────────────────────────────────
 pip>=26.1.2
@@ -47,12 +38,6 @@ pre-commit>=4.6.2
 bandit>=1.9.4
 detect-secrets>=1.5.0
 pip-audit>=2.10.1
-
-# ── Docs (MkDocs + Material) ──────────────────────────────────────────────────
-mkdocs>=1.6.1
-mkdocs-material>=9.7.7
-pymdown-extensions>=11.0.2
-mkdocs-mermaid2-plugin>=1.2.3
 
 # ── CI tooling & scripts ──────────────────────────────────────────────────────
 nox>=2026.8.17
