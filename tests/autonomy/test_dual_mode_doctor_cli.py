@@ -7,10 +7,12 @@ import shutil
 import sqlite3
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 import codex.autonomy.cli as autonomy_cli
+import codex.autonomy.doctor as autonomy_doctor
 from codex.autonomy.cli import doctor_command, init_command
 from codex.autonomy.cli import main as unified_main
 from codex.autonomy.control_plane import CREDENTIAL_ENV_NAMES
@@ -20,6 +22,28 @@ from codex.autonomy.doctor import (
     doctor_strict_offline,
 )
 from codex.autonomy.provider import GenerationResponse
+
+
+class MockCodespaceResourceProbe:
+    def __init__(
+        self,
+        *,
+        cpu_count: int | None = 8,
+        memory_total_bytes: int | None = 16_000_000_000,
+        memory_available_bytes: int | None = 8 * 1024**3,
+        disk_total_bytes: int | None = 32_000_000_000,
+        disk_free_bytes: int | None = 20 * 1024**3,
+    ) -> None:
+        self.capacity = SimpleNamespace(
+            cpu_count=cpu_count,
+            memory_total_bytes=memory_total_bytes,
+            memory_available_bytes=memory_available_bytes,
+            disk_total_bytes=disk_total_bytes,
+            disk_free_bytes=disk_free_bytes,
+        )
+
+    def probe(self) -> SimpleNamespace:
+        return self.capacity
 
 
 class MockHardwareProbe:
@@ -62,6 +86,11 @@ def _write_offline_config(repo: Path, gguf: Path) -> None:
 
 def test_codespace_doctor_passes_with_local_resources(tmp_path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        autonomy_doctor,
+        "_package_import_smoke",
+        lambda: (True, "isolated package import fixture passed"),
+    )
     marker = tmp_path / "hook-ran"
     hooks = tmp_path / "hooks"
     hooks.mkdir()
@@ -87,10 +116,104 @@ def test_codespace_doctor_passes_with_local_resources(tmp_path, monkeypatch) -> 
         "# unit fixture\n",
         encoding="utf-8",
     )
-    report = doctor_codespace(tmp_path)
+    report = doctor_codespace(tmp_path, resource_probe=MockCodespaceResourceProbe())
+    assert report.profile == "github-codespace-4c"
     assert report.exit_code == 0
     assert report.passed
     assert not marker.exists()
+
+
+def test_codespace_doctor_rejects_undersized_measured_capacity(tmp_path) -> None:
+    class TinyCodespaceProbe:
+        def probe(self) -> SimpleNamespace:
+            return SimpleNamespace(
+                cpu_count=2,
+                memory_total_bytes=8 * 1024**3,
+                memory_available_bytes=6 * 1024**3,
+                disk_total_bytes=32 * 1024**3,
+                disk_free_bytes=20 * 1024**3,
+            )
+
+    report = doctor_codespace(tmp_path, resource_probe=TinyCodespaceProbe())
+
+    assert report.profile == "github-codespace-4c"
+    cpu = next(check for check in report.checks if check.name == "measured_cpu_capacity")
+    memory = next(check for check in report.checks if check.name == "measured_memory_capacity")
+    assert cpu.passed is False
+    assert memory.passed is False
+    assert report.exit_code == 40
+
+
+def test_codespace_doctor_accepts_larger_machine_without_raising_ceilings(tmp_path) -> None:
+    report = doctor_codespace(
+        tmp_path,
+        resource_probe=MockCodespaceResourceProbe(
+            cpu_count=32,
+            memory_total_bytes=128 * 1024**3,
+            memory_available_bytes=96 * 1024**3,
+            disk_total_bytes=200 * 1024**3,
+            disk_free_bytes=176 * 1024**3,
+        ),
+    )
+
+    resource_checks = {
+        "measured_cpu_capacity",
+        "measured_memory_capacity",
+        "codespace_disk_headroom",
+        "codespace_ram_headroom",
+    }
+    assert all(check.passed for check in report.checks if check.name in resource_checks)
+    worker = next(check for check in report.checks if check.name == "codespace_worker_cap")
+    rss = next(check for check in report.checks if check.name == "peak_rss_policy")
+    assert worker.detail.endswith("maximum 4)")
+    assert "ceiling 12 GiB" in rss.detail
+
+
+def test_codespace_doctor_fails_closed_on_unknown_measurements(tmp_path) -> None:
+    report = doctor_codespace(
+        tmp_path,
+        resource_probe=MockCodespaceResourceProbe(
+            cpu_count=None,
+            memory_total_bytes=None,
+            memory_available_bytes=None,
+            disk_total_bytes=None,
+            disk_free_bytes=None,
+        ),
+    )
+
+    for check_name in (
+        "measured_cpu_capacity",
+        "measured_memory_capacity",
+        "codespace_disk_headroom",
+        "codespace_ram_headroom",
+    ):
+        assert not next(check for check in report.checks if check.name == check_name).passed
+    assert report.exit_code == 40
+
+
+def test_codespace_doctor_rejects_less_than_eight_gib_disk(tmp_path) -> None:
+    report = doctor_codespace(
+        tmp_path,
+        resource_probe=MockCodespaceResourceProbe(disk_free_bytes=int(7.9 * 1024**3)),
+    )
+
+    disk = next(check for check in report.checks if check.name == "codespace_disk_headroom")
+    assert not disk.passed
+    assert "minimum 8 GiB" in disk.detail
+
+
+def test_codespace_doctor_enforces_normal_storage_ceiling(tmp_path) -> None:
+    report = doctor_codespace(
+        tmp_path,
+        resource_probe=MockCodespaceResourceProbe(
+            disk_total_bytes=40 * 1024**3,
+            disk_free_bytes=15 * 1024**3,
+        ),
+    )
+
+    storage = next(check for check in report.checks if check.name == "codespace_storage_ceiling")
+    assert not storage.passed
+    assert "ceiling 24 GiB" in storage.detail
 
 
 def test_strict_offline_mocked_probe_passes(tmp_path, monkeypatch) -> None:
@@ -185,6 +308,19 @@ def test_init_rejects_symlinked_runtime_directory(tmp_path, monkeypatch) -> None
 
     assert init_command(["--profile", "codespace", "--json"]) == 20
     assert not any(outside.iterdir())
+
+
+def test_init_defaults_to_bounded_codespace_profile(tmp_path, monkeypatch) -> None:
+    subprocess.run(["git", "init", "-b", "main"], cwd=tmp_path, check=False)
+    monkeypatch.chdir(tmp_path)
+
+    assert init_command(["--json"]) == 0
+    config_text = (tmp_path / ".codex" / "config.toml").read_text(encoding="utf-8")
+    assert 'profile = "github-codespace-4c"' in config_text
+    assert "[profiles.github-codespace-4c]" in config_text
+    assert "disk_free_min_gb = 8" in config_text
+    assert "max_rss_mib = 12288" in config_text
+    assert 'default_context = "8k"' in config_text
 
 
 def test_init_command_creates_unified_database(tmp_path, monkeypatch) -> None:
@@ -532,6 +668,32 @@ def test_live_probe_rejects_malformed_numeric_evidence_without_crashing(tmp_path
 
     offload = next(check for check in report.checks if check.name == "gpu_layers_zero_cpu_offload")
     assert not offload.passed
+    assert report.exit_code == 40
+
+
+def test_codespace_doctor_rejects_loosened_profile_ceilings(tmp_path) -> None:
+    codex_dir = tmp_path / ".codex"
+    codex_dir.mkdir()
+    (codex_dir / "config.toml").write_text(
+        "[profiles.github-codespace-4c]\n"
+        "workers = 8\n"
+        "warn_rss_mib = 12288\n"
+        "max_rss_mib = 16384\n"
+        'default_context = "32k"\n'
+        'maximum_context = "32k"\n'
+        "requires_model = true\n",
+        encoding="utf-8",
+    )
+
+    report = doctor_codespace(tmp_path, resource_probe=MockCodespaceResourceProbe())
+
+    for check_name in (
+        "codespace_worker_cap",
+        "peak_rss_policy",
+        "codespace_context_policy",
+        "safety_without_optional_capabilities",
+    ):
+        assert not next(check for check in report.checks if check.name == check_name).passed
     assert report.exit_code == 40
 
 

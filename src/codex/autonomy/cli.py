@@ -15,6 +15,7 @@ from .control_plane import GovernanceControlPlane, GovernanceDenied
 from .doctor import doctor_codespace, doctor_strict_offline
 from .gates import GateRunner
 from .patch_engine import DeterministicPatchEngine
+from .profile import CODESPACE_PROFILE, canonical_profile_name
 from .provider import GenerationRequest, ProfileProvider
 from .state_db import UnifiedStateDB
 from .worktree import WorktreeManager
@@ -73,11 +74,12 @@ def init_command(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="codex init")
     parser.add_argument(
         "--profile",
-        choices=("codespace", "offline-workstation"),
-        default="codespace",
+        choices=(CODESPACE_PROFILE, "codespace", "offline-workstation"),
+        default=CODESPACE_PROFILE,
     )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    selected_profile = canonical_profile_name(args.profile)
 
     root = _repo_root()
     codex_dir = root / ".codex"
@@ -93,7 +95,7 @@ def init_command(argv: Sequence[str]) -> int:
     created_config = not config_path.exists()
     if created_config:
         config_path.write_text(
-            f"""profile = "{args.profile}"\n\n"""
+            f"""profile = "{selected_profile}"\n\n"""
             "[governance]\n"
             'safe_mode = "fail_closed"\n'
             "max_patch_attempts = 3\n"
@@ -106,13 +108,26 @@ def init_command(argv: Sequence[str]) -> int:
             "model_circuit_recovery_seconds = 600\n"
             "executor_circuit_failures = 5\n"
             "executor_circuit_recovery_seconds = 300\n\n"
-            "[profiles.codespace]\n"
+            "[profiles.github-codespace-4c]\n"
             'llm_endpoint = ""\n'
             "mock_by_default = false\n"
             "workers = 4\n"
-            "disk_free_min_gb = 4\n"
+            "agent_workers = 1\n"
+            "dependency_graph_workers = 1\n"
+            "pytest_workers = 2\n"
+            "disk_free_min_gb = 8\n"
+            "disk_free_stop_gb = 6\n"
             "ram_free_min_gb = 3\n"
-            'max_context = "32k"\n\n'
+            "normal_storage_ceiling_gb = 24\n"
+            "warn_rss_mib = 10240\n"
+            "max_rss_mib = 12288\n"
+            'default_context = "8k"\n'
+            'maximum_context = "16k"\n'
+            "requires_model = false\n"
+            "requires_local_gguf = false\n"
+            "requires_gpu = false\n"
+            "requires_cloud_credentials = false\n"
+            "requires_running_services = false\n\n"
             "[profiles.offline-workstation]\n"
             'llm_endpoint = "http://127.0.0.1:8080/v1"\n'
             'unix_socket = ""\n'
@@ -147,20 +162,20 @@ def init_command(argv: Sequence[str]) -> int:
         if re.search(r"^profile\s*=", current, flags=re.MULTILINE):
             current = re.sub(
                 r"^profile\s*=.*$",
-                f'profile = "{args.profile}"',
+                f'profile = "{selected_profile}"',
                 current,
                 count=1,
                 flags=re.MULTILINE,
             )
         else:
-            current = f'profile = "{args.profile}"\n\n' + current
+            current = f'profile = "{selected_profile}"\n\n' + current
         config_path.write_text(current, encoding="utf-8")
     db = UnifiedStateDB(root)
     db.reindex()
     db.close()
     payload = {
         "status": "initialized",
-        "profile": args.profile,
+        "profile": selected_profile,
         "config": str(config_path),
         "config_created": created_config,
         "database": str(root / ".codex" / "codex.sqlite"),
@@ -169,7 +184,7 @@ def init_command(argv: Sequence[str]) -> int:
     if args.json:
         _json_print(payload)
     else:
-        print(f"initialized {args.profile}: {config_path}")
+        print(f"initialized {selected_profile}: {config_path}")
     return SUCCESS
 
 
@@ -177,13 +192,13 @@ def doctor_command(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="codex doctor")
     parser.add_argument(
         "--profile",
-        choices=("codespace", "offline-workstation"),
-        default="codespace",
+        choices=(CODESPACE_PROFILE, "codespace", "offline-workstation"),
+        default=CODESPACE_PROFILE,
     )
     parser.add_argument(
         "--strict-offline",
         action="store_true",
-        help="Fail closed unless all 12 live workstation invariants pass",
+        help="Fail closed unless all strict offline readiness checks pass",
     )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
@@ -210,8 +225,8 @@ def verify_command(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="codex verify")
     parser.add_argument(
         "--profile",
-        choices=("codespace", "offline-workstation"),
-        default="codespace",
+        choices=(CODESPACE_PROFILE, "codespace", "offline-workstation"),
+        default=CODESPACE_PROFILE,
     )
     parser.add_argument("--base")
     parser.add_argument("--head", default="HEAD")
@@ -274,8 +289,8 @@ def heal_command(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="codex heal")
     parser.add_argument(
         "--profile",
-        choices=("codespace", "offline-workstation"),
-        default="codespace",
+        choices=(CODESPACE_PROFILE, "codespace", "offline-workstation"),
+        default=CODESPACE_PROFILE,
     )
     parser.add_argument("--task-id")
     parser.add_argument("--base-sha")
@@ -471,8 +486,8 @@ def daemon_command(argv: Sequence[str]) -> int:
     parser.add_argument("--interval", type=int, default=300)
     parser.add_argument(
         "--profile",
-        choices=("codespace", "offline-workstation"),
-        default="codespace",
+        choices=(CODESPACE_PROFILE, "codespace", "offline-workstation"),
+        default=CODESPACE_PROFILE,
     )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)

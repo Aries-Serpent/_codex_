@@ -579,3 +579,24 @@ def test_devcontainer_does_not_enable_keepalive() -> None:
     assert '"CODEX_KEEPALIVE_ENABLED": "false"' in devcontainer
     assert "CODEX_KEEPALIVE_ACTIVE_WINDOW_SECONDS" not in devcontainer
     assert "CODEX_KEEPALIVE_MAX_DURATION_SECONDS" not in devcontainer
+
+
+def test_default_runtime_setup_is_safety_only(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "safety_doctor_report",
+        lambda: {"profile": "github-codespace-4c", "passed": True, "exit_code": 0},
+        raising=False,
+    )
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "build_report",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("optional capability report must not run")
+        ),
+    )
+
+    assert codespace_runtime_setup.main(["--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["report_type"] == "safety_doctor"
+    assert report["passed"] is True

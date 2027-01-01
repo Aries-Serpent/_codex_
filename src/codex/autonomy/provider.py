@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
+from .profile import CODESPACE_PROFILE, canonical_profile_name
+
 try:
     import tomllib
 except ModuleNotFoundError:  # pragma: no cover - Python 3.12 is required
@@ -610,9 +612,14 @@ def _profile_config(config: Mapping[str, Any], name: str) -> dict[str, Any]:
     profiles = config.get("profiles")
     if not isinstance(profiles, dict):
         raise RuntimeError("invalid .codex/config.toml: profiles must be a table")
-    profile = profiles.get(name)
+    canonical = canonical_profile_name(name)
+    source_name = canonical
+    profile = profiles.get(canonical)
+    if profile is None and canonical == CODESPACE_PROFILE:
+        source_name = "codespace"
+        profile = profiles.get(source_name)
     if profile is not None and not isinstance(profile, dict):
-        raise RuntimeError(f"invalid .codex/config.toml: profiles.{name} must be a table")
+        raise RuntimeError(f"invalid .codex/config.toml: profiles.{source_name} must be a table")
     return profile if isinstance(profile, dict) else {}
 
 
@@ -628,9 +635,10 @@ class ProfileProvider:
         context: str = "16k",
         control_plane: Any | None = None,
     ) -> None:
-        if profile not in {"codespace", "offline-workstation"}:
-            raise ValueError("profile must be codespace or offline-workstation")
-        self.profile = profile
+        canonical = canonical_profile_name(profile)
+        if canonical not in {CODESPACE_PROFILE, "offline-workstation"}:
+            raise ValueError("profile must be github-codespace-4c or offline-workstation")
+        self.profile = canonical
         self.repo_root = Path(repo_root).resolve()
         self.context = context
         self.control_plane = control_plane
@@ -664,8 +672,8 @@ class ProfileProvider:
         config = self._load_config()
         if mock:
             return MockGenerationProvider()
-        if self.profile == "codespace":
-            profile_config = _profile_config(config, "codespace")
+        if self.profile == CODESPACE_PROFILE:
+            profile_config = _profile_config(config, CODESPACE_PROFILE)
             return CodespaceGenerationProvider(
                 endpoint=profile_config.get("llm_endpoint"),
                 model=profile_config.get("model", "copilot-cloud"),
