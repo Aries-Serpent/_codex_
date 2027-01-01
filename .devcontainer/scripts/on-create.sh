@@ -45,27 +45,7 @@ if command -v apk >/dev/null 2>&1; then
       make \
       tree \
       unzip \
-      sqlite \
-      chromium \
-      libc6-compat \
-      gcompat \
-      nss \
-      nspr \
-      gtk+3.0 \
-      mesa-gbm \
-      dbus-libs \
-      at-spi2-core \
-      libatk-1.0 \
-      libatk-bridge-2.0 \
-      cups-libs \
-      libxkbcommon \
-      alsa-lib \
-      cairo \
-      pango \
-      ttf-freefont \
-      rust \
-      cargo \
-      rustup; then
+      sqlite; then
     echo "✅ Alpine system packages installed"
   else
     echo "⚠️  Some Alpine system packages failed to install (non-fatal)." >&2

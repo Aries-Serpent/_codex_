@@ -237,6 +237,45 @@ def test_codespace_extra_is_lean_and_optional_extras_are_defined() -> None:
     assert any(dependency.startswith("pytest") for dependency in extras["codespace"])
     assert any(dependency.startswith("ruff") for dependency in extras["codespace"])
     assert any(dependency.startswith("detect-secrets") for dependency in extras["codespace"])
+    assert not any(dependency.startswith("playwright") for dependency in extras["ui"])
+    assert any(dependency.startswith("playwright") for dependency in extras["browser"])
+
+
+def test_devcontainer_defaults_to_essential_features_only() -> None:
+    devcontainer = (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
+    on_create = ON_CREATE.read_text(encoding="utf-8")
+
+    for essential_feature in ("features/git:1", "features/github-cli:1", "features/python:1"):
+        assert essential_feature in devcontainer
+    forbidden = (
+        "features/node:1",
+        "features/rust:1",
+        "docker-in-docker",
+        "codex-npm-cache",
+        "codex-playwright-cache",
+    )
+    assert not [token for token in forbidden if token in devcontainer]
+    assert "chromium" not in on_create.lower()
+    assert "cargo" not in on_create.lower()
+    assert "rustup" not in on_create.lower()
+
+
+def test_preview_image_excludes_nonruntime_repository_data() -> None:
+    dockerfile = (ROOT / ".config" / "Dockerfile.preview").read_text(encoding="utf-8")
+
+    for forbidden_copy in (
+        "COPY --chown=vscode:vscode .codex/",
+        "COPY --chown=vscode:vscode tests/",
+        "COPY --chown=vscode:vscode docs-data/",
+        "COPY --chown=vscode:vscode site/",
+        "COPY --chown=vscode:vscode models/",
+        "COPY --chown=vscode:vscode datasets/",
+    ):
+        assert forbidden_copy not in dockerfile
+    preview_dev = dockerfile.split("AS preview-dev", 1)[1]
+    assert "FROM preview AS preview-dev" not in dockerfile
+    assert "pip install --no-cache-dir" not in preview_dev
+    assert "COPY " not in preview_dev
 
 
 def test_vscode_mcp_discovery_is_restricted() -> None:
@@ -324,7 +363,8 @@ def test_devcontainer_matches_live_vscode_user_and_persistent_paths() -> None:
     assert '"CODEX_SESSION_LOG_DIR": "/home/vscode/.codex/sessions"' in devcontainer
     assert "target=/home/vscode/.cache/pip" in devcontainer
     assert "target=/home/vscode/.codex" in devcontainer
-    assert "target=/home/vscode/.npm" in devcontainer
+    assert "target=/home/vscode/.npm" not in devcontainer
+    assert "target=/home/vscode/.cache/ms-playwright" not in devcontainer
 
 
 def test_post_start_does_not_refresh_auth_or_authority() -> None:
@@ -381,6 +421,7 @@ def test_post_start_is_a_finite_lean_resource_profile() -> None:
     assert "CARGO_BUILD_JOBS=1" in script
     assert "RAYON_NUM_THREADS=1" in script
     assert "--max-old-space-size=512" in script
+    assert "codex.autonomy.cli doctor --profile github-codespace-4c --json" in script
     forbidden = (
         "nohup",
         "npm run dev",
@@ -437,17 +478,18 @@ def test_default_update_content_does_not_install_frontend_or_browser() -> None:
     assert "install_chromium_user.sh" not in script
 
 
-def test_on_create_supports_alpine_and_debian_package_managers() -> None:
+def test_on_create_supports_only_essential_alpine_and_debian_packages() -> None:
     script = ON_CREATE.read_text(encoding="utf-8")
 
     assert "command -v apk" in script
     assert "apk add --no-cache" in script
     assert "apt-get install" in script
-    assert "chromium" in script
-    assert "libc6-compat" in script
-    assert "gtk+3.0" in script
-    assert "at-spi2-core" in script
-    assert "libatk-bridge-2.0" in script
+    assert "build-base" in script
+    assert "git-lfs" in script
+    assert "sqlite" in script
+    assert "chromium" not in script
+    assert "cargo" not in script
+    assert "rustup" not in script
 
 
 def test_node_installer_uses_supported_feature_runtime_without_apk(tmp_path: Path) -> None:

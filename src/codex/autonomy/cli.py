@@ -14,8 +14,10 @@ from typing import Sequence
 from .control_plane import GovernanceControlPlane, GovernanceDenied
 from .doctor import doctor_codespace, doctor_strict_offline
 from .gates import GateRunner
+from .optional_setup import OptionalSetupError, setup_lane
 from .patch_engine import DeterministicPatchEngine
 from .profile import CODESPACE_PROFILE, canonical_profile_name
+from .ui_service import UIServiceError, start_ui_services, stop_ui_services, ui_services_status
 from .provider import GenerationRequest, ProfileProvider
 from .state_db import UnifiedStateDB
 from .worktree import WorktreeManager
@@ -543,11 +545,66 @@ def daemon_command(argv: Sequence[str]) -> int:
         return SUCCESS
 
 
+def setup_command(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(prog="codex setup")
+    parser.add_argument("lane", choices=("ui", "rust", "embedding", "training", "browser"))
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        payload = setup_lane(_repo_root(), args.lane)
+    except OptionalSetupError as exc:
+        payload = {"ok": False, "lane": args.lane, "detail": str(exc)}
+        if args.json:
+            _json_print(payload)
+        else:
+            print(str(exc), file=sys.stderr)
+        return GATE_FAILED
+    if args.json:
+        _json_print(payload)
+    else:
+        print(f"setup {args.lane}: ready")
+    return SUCCESS
+
+
+def ui_command(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(prog="codex ui")
+    parser.add_argument("action", choices=("start", "stop", "status"))
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        if args.action == "start":
+            payload = start_ui_services(_repo_root())
+        elif args.action == "stop":
+            payload = stop_ui_services(_repo_root())
+        else:
+            payload = ui_services_status(_repo_root())
+    except UIServiceError as exc:
+        payload = {"ok": False, "action": args.action, "detail": str(exc)}
+        if args.json:
+            _json_print(payload)
+        else:
+            print(str(exc), file=sys.stderr)
+        return GATE_FAILED
+    if args.json:
+        _json_print(payload)
+    else:
+        print(f"ui {args.action}: {json.dumps(payload, sort_keys=True)}")
+    return SUCCESS
+
+
 def maintainer_main(argv: Sequence[str] | None = None) -> int:
     """Codex-maintainer compatibility entry point."""
 
     arguments = list(argv if argv is not None else sys.argv[1:])
-    if arguments and arguments[0] in {"init", "doctor", "verify", "heal", "daemon"}:
+    if arguments and arguments[0] in {
+        "init",
+        "doctor",
+        "verify",
+        "heal",
+        "daemon",
+        "setup",
+        "ui",
+    }:
         return main(arguments)
     from codex_ml import maintainer_cli
 
@@ -558,7 +615,15 @@ def codex_main(argv: Sequence[str] | None = None) -> int:
     """`codex` compatibility shim with legacy ML CLI fallback."""
 
     arguments = list(argv if argv is not None else sys.argv[1:])
-    if arguments and arguments[0] in {"init", "doctor", "verify", "heal", "daemon"}:
+    if arguments and arguments[0] in {
+        "init",
+        "doctor",
+        "verify",
+        "heal",
+        "daemon",
+        "setup",
+        "ui",
+    }:
         return main(arguments)
     try:
         from codex_ml.cli.main import cli
@@ -592,11 +657,11 @@ def chronicle_main(argv: Sequence[str] | None = None) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = list(argv if argv is not None else sys.argv[1:])
     if arguments in (["-h"], ["--help"]):
-        print("usage: codex {init,doctor,verify,heal,daemon}")
+        print("usage: codex {init,doctor,verify,heal,daemon,setup,ui}")
         return SUCCESS
     if not arguments:
         print(
-            "usage: codex {init,doctor,verify,heal,daemon}",
+            "usage: codex {init,doctor,verify,heal,daemon,setup,ui}",
             file=sys.stderr,
         )
         return GATE_FAILED
@@ -611,6 +676,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return heal_command(remaining)
     if command == "daemon":
         return daemon_command(remaining)
+    if command == "setup":
+        return setup_command(remaining)
+    if command == "ui":
+        return ui_command(remaining)
     print(f"unknown codex command: {command}", file=sys.stderr)
     return GATE_FAILED
 

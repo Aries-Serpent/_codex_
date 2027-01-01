@@ -538,7 +538,28 @@ def test_heal_cleans_worktree_on_unexpected_gate_runtime_error(tmp_path, monkeyp
 
 def test_unified_help_returns_success(capsys) -> None:
     assert unified_main(["--help"]) == 0
-    assert "{init,doctor,verify,heal,daemon}" in capsys.readouterr().out
+    assert "{init,doctor,verify,heal,daemon,setup,ui}" in capsys.readouterr().out
+
+
+def test_setup_and_ui_commands_route_through_package_implementation(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(
+        autonomy_cli,
+        "setup_lane",
+        lambda root, lane: {"root": str(root), "lane": lane, "ok": True},
+    )
+    monkeypatch.setattr(
+        autonomy_cli,
+        "start_ui_services",
+        lambda root: {"root": str(root), "started": True, "bind_host": "127.0.0.1"},
+    )
+    monkeypatch.chdir(Path(__file__).resolve().parents[2])
+
+    assert unified_main(["setup", "ui", "--json"]) == 0
+    setup_report = __import__("json").loads(capsys.readouterr().out)
+    assert setup_report["lane"] == "ui"
+    assert unified_main(["ui", "start", "--json"]) == 0
+    ui_report = __import__("json").loads(capsys.readouterr().out)
+    assert ui_report["bind_host"] == "127.0.0.1"
 
 
 def test_strict_offline_rejects_model_in_symlinked_directory(tmp_path) -> None:

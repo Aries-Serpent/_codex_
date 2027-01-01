@@ -21,6 +21,7 @@ else
     PYTHON_BIN="$(command -v python3.12 || command -v python3)"
 fi
 
-"$PYTHON_BIN" -I -c 'import sys; assert sys.version_info >= (3, 12)'
+"$PYTHON_BIN" -I -m codex.autonomy.cli doctor --profile github-codespace-4c --json \
+    >/dev/null
 printf 'Codex lean startup complete: profile=github-codespace-4c; background-services=disabled\n'
-printf 'Run `codex doctor` for the safety report and `codex ui start` for opt-in UI services.\n'
+printf 'Optional UI: `codex setup ui`, then `codex ui start`.\n'

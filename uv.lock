@@ -1053,7 +1053,6 @@ training = [
 ]
 ui = [
     { name = "fastapi" },
-    { name = "playwright" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -1304,7 +1303,6 @@ requires-dist = [
     { name = "playwright", marker = "extra == 'browser'", specifier = ">=1.62.0" },
     { name = "playwright", marker = "extra == 'full'", specifier = ">=1.62.0" },
     { name = "playwright", marker = "extra == 'train'", specifier = ">=1.62.0" },
-    { name = "playwright", marker = "extra == 'ui'", specifier = ">=1.62.0" },
     { name = "pre-commit", marker = "extra == 'all'", specifier = ">=4.6.2,<5.0.0" },
     { name = "pre-commit", marker = "extra == 'codespace'", specifier = ">=4.6.2,<5.0.0" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.6.2,<5.0.0" },
