@@ -74,6 +74,7 @@ def _cpu_count() -> int | None:
     try:
         candidates.append(len(os.sched_getaffinity(0)))
     except (AttributeError, OSError):
+        # Affinity APIs are optional; other capacity probes remain authoritative.
         pass
     if os.cpu_count():
         candidates.append(int(os.cpu_count() or 0))
@@ -82,6 +83,7 @@ def _cpu_count() -> int | None:
         if quota != "max" and int(quota) > 0 and int(period) > 0:
             candidates.append(max(1, int(quota) // int(period)))
     except (OSError, UnicodeError, ValueError):
+        # Cgroup quota is optional and malformed values must remain unknown.
         pass
     measured = [value for value in candidates if value > 0]
     return min(measured) if measured else None
@@ -112,7 +114,9 @@ def _memory_bytes() -> tuple[int | None, int | None, int | None]:
         total = min(total, limit) if total is not None else limit
         if current is not None:
             cgroup_available = max(0, limit - current)
-            available = min(available, cgroup_available) if available is not None else cgroup_available
+            available = (
+                min(available, cgroup_available) if available is not None else cgroup_available
+            )
     return total, available, current
 
 

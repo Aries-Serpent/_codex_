@@ -50,10 +50,13 @@ def process_system_rss() -> tuple[int | None, int | None]:
     """Report Linux child-process peak RSS and aggregate live process RSS separately."""
 
     try:
-        process_rss = max(
-            resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
-            resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,
-        ) * 1024
+        process_rss = (
+            max(
+                resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+                resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,
+            )
+            * 1024
+        )
     except (AttributeError, OSError, ValueError):
         process_rss = None
 
@@ -74,6 +77,7 @@ def process_system_rss() -> tuple[int | None, int | None]:
             except (OSError, ValueError, UnicodeError):
                 continue
     except OSError:
+        # /proc is optional; retain the already measured self/child RSS.
         pass
     return process_rss, total_rss if observed else None
 

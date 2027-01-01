@@ -409,6 +409,35 @@ def test_reindex_failure_has_missing_safe_reason(
     assert result["reason"] == "reindex_failed"
 
 
+def test_stop_owned_repository_processes_scopes_signals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts.autonomous import codespace_readiness
+
+    monkeypatch.setattr(
+        codespace_readiness,
+        "owned_processes",
+        lambda _roots: [
+            {"pid": 424242, "kind": "scripts/autonomous/mcp_server.py", "cwd": str(tmp_path)}
+        ],
+    )
+    sent: list[tuple[int, int]] = []
+
+    def fake_kill(pid: int, sig: int) -> None:
+        sent.append((pid, sig))
+        if sig == 0:
+            raise ProcessLookupError
+
+    monkeypatch.setattr(guard.os, "kill", fake_kill)
+
+    report = guard.stop_owned_repository_processes(tmp_path)
+
+    assert report["stopped"] == [{"pid": 424242, "kind": "scripts/autonomous/mcp_server.py"}]
+    assert report["pending"] == []
+    assert report["failed"] == []
+    assert sent == [(424242, guard.signal.SIGTERM), (424242, 0)]
+
+
 def test_stop_report_inventories_and_preserves_unpushed_work_warning(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -442,6 +471,16 @@ def test_stop_report_inventories_and_preserves_unpushed_work_warning(
         },
         raising=False,
     )
+    monkeypatch.setattr(
+        guard,
+        "stop_owned_repository_processes",
+        lambda *_args, **_kwargs: {
+            "stopped": [{"pid": 424242, "kind": "scripts/autonomous/mcp_server.py"}],
+            "pending": [],
+            "failed": [],
+        },
+        raising=False,
+    )
 
     report = guard.stop_report(tmp_path, tmp_path / "runtime")
 
@@ -451,6 +490,7 @@ def test_stop_report_inventories_and_preserves_unpushed_work_warning(
     assert report["checkpoint"]["checkpoint_id"] == "cp_stop"
     assert report["leases"]["released"] == ["stale-task"]
     assert report["worktrees"]["worktree_paths"]
+    assert report["processes"]["stopped"][0]["pid"] == 424242
     assert report["sensitive_path_blockers"] == []
     assert "unpushed work can be deleted" in report["deletion_warning"]
 
