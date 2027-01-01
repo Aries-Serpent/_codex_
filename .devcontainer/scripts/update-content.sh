@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# .devcontainer/scripts/update-content.sh
-# ─────────────────────────────────────────────────────────────────────────────
-# Phase 3+4 equivalent of copilot-setup-steps.yml
-# Runs on every Codespace rebuild AND on branch switch (content update).
-# This is the right place for anything that depends on the checked-out code.
-#
-# Mirrors:
-#   - Phase 3: Python venv + pip install (Standard profile)
-#   - Phase 4: Node / Rust / optional ML deps
-# ─────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -17,60 +7,31 @@ WORKSPACE="${CODESPACE_VSCODE_FOLDER:-${REPO_ROOT}}"
 VENV="${WORKSPACE}/.venv"
 cd "$WORKSPACE"
 
+export UV_CONCURRENT_BUILDS=1
+export UV_CONCURRENT_DOWNLOADS=1
+export UV_THREADPOOL_SIZE=1
+export CARGO_BUILD_JOBS=1
+export RAYON_NUM_THREADS=1
+export OMP_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
+
 if [ ! -x "${VENV}/bin/python" ]; then
     python3.12 -m venv "$VENV"
 fi
 PYTHON_BIN="${VENV}/bin/python"
 
-echo "══════════════════════════════════════════════════════════"
-echo "  Codex Codespace — update-content (Phase 3+4)"
-echo "══════════════════════════════════════════════════════════"
-
-# ── Python — restore the authoritative lock ───────────────────────────────────
-echo "🐍 Installing Python dependencies from uv.lock…"
+printf 'Installing the locked lean Codespace profile into %s\n' "$VENV"
 "$PYTHON_BIN" -m pip install --cache-dir "$HOME/.cache/pip" uv==0.13.9 --quiet
 UV_PROJECT_ENVIRONMENT="$VENV" \
-    "$PYTHON_BIN" -m uv sync --frozen --extra dev --extra brain-api --python "$PYTHON_BIN" --quiet
-"$PYTHON_BIN" -c 'import fastapi, httpx, uvicorn'
+    "$PYTHON_BIN" -m uv sync --frozen --extra codespace --python "$PYTHON_BIN" --quiet
 
-"$PYTHON_BIN" scripts/autonomous/install_gh_user.py
-bash scripts/autonomous/install_node_user.sh
-export PATH="${HOME}/.local/bin:${PATH}"
-"$PYTHON_BIN" scripts/autonomous/install_copilot_cli_user.py
+"$PYTHON_BIN" -I -c 'import codex.autonomy.cli'
+"$PYTHON_BIN" -m pip check
 
-echo "  Python packages installed:"
-"$PYTHON_BIN" -m pip list --format=columns 2>/dev/null | grep -E "^(pytest|ruff|black|mypy|fastapi|uvicorn|httpx|cryptography|codex)" || true
-
-# ── Node.js ───────────────────────────────────────────────────────────────────
-if command -v npm &>/dev/null && [ -f package.json ]; then
-    echo "📦 Installing Node.js dependencies…"
-    npm ci --prefer-offline --no-audit --quiet
-    echo "✅ Node.js deps installed"
-fi
-
-if command -v npm &>/dev/null && [ -f cognitive_app/package-lock.json ]; then
-    echo "📦 Installing Cognitive App dependencies…"
-    npm --prefix cognitive_app ci --prefer-offline --no-audit --quiet
-    echo "✅ Cognitive App deps installed"
-fi
-
-if bash scripts/autonomous/install_chromium_user.sh && \
-   [ -x "${HOME}/.local/bin/chromium" ]; then
-    export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="${HOME}/.local/bin/chromium"
-fi
-
-# ── Rust ─────────────────────────────────────────────────────────────────────
-if command -v cargo &>/dev/null && [ -f Cargo.toml ]; then
-    echo "🦀 Building Rust components…"
-    cargo build --release --quiet
-    echo "✅ Rust build complete"
-fi
-
-# ── pre-commit hooks ─────────────────────────────────────────────────────────
 if [ -f .pre-commit-config.yaml ] && [ -x "${VENV}/bin/pre-commit" ]; then
-    echo "🔗 Installing pre-commit hooks…"
-    "${VENV}/bin/pre-commit" install --install-hooks || true
-    echo "✅ pre-commit hooks installed"
+    "${VENV}/bin/pre-commit" install --install-hooks
 fi
 
-echo "✅ update-content complete"
+printf 'Lean Codespace package setup complete; optional UI/Rust/ML/browser lanes were not installed.\n'

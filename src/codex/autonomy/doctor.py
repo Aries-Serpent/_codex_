@@ -21,6 +21,14 @@ from .control_plane import (
     GovernanceDenied,
     scrub_subprocess_environment,
 )
+from .profile import (
+    CODESPACE_PROFILE,
+    CODESPACE_RESOURCE_POLICY,
+    CodespaceCapacity,
+    CodespaceResourceProbe,
+    LiveCodespaceResourceProbe,
+    canonical_profile_name,
+)
 from .provider import TOKEN_BUDGETS, _is_loopback_http_endpoint, _validate_unix_socket_path
 
 
@@ -182,9 +190,14 @@ def _config_readiness(config: Mapping[str, Any], profile_name: str) -> tuple[boo
         return True, "config is absent or valid; profile defaults apply"
     if not isinstance(profiles, dict):
         return False, "profiles must be a TOML table"
-    profile = profiles.get(profile_name)
+    canonical = canonical_profile_name(profile_name)
+    source_name = canonical
+    profile = profiles.get(canonical)
+    if profile is None and canonical == CODESPACE_PROFILE:
+        source_name = "codespace"
+        profile = profiles.get(source_name)
     if profile is not None and not isinstance(profile, dict):
-        return False, f"profiles.{profile_name} must be a TOML table"
+        return False, f"profiles.{source_name} must be a TOML table"
     return True, "config syntax and profile shape are valid"
 
 
@@ -217,7 +230,10 @@ def _profile_config(config: Mapping[str, Any], name: str) -> dict[str, Any]:
     profiles = config.get("profiles")
     if not isinstance(profiles, dict):
         return {}
-    profile = profiles.get(name)
+    canonical = canonical_profile_name(name)
+    profile = profiles.get(canonical)
+    if profile is None and canonical == CODESPACE_PROFILE:
+        profile = profiles.get("codespace")
     return profile if isinstance(profile, dict) else {}
 
 
@@ -252,6 +268,25 @@ def _fts5_available() -> bool:
         return False
     finally:
         connection.close()
+
+
+def _package_import_smoke() -> tuple[bool, str]:
+    try:
+        with tempfile.TemporaryDirectory(prefix="codex-doctor-import-") as temporary:
+            result = subprocess.run(
+                (sys.executable, "-I", "-c", "import codex.autonomy.cli"),
+                cwd=temporary,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+                env=scrub_subprocess_environment(),
+            )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, f"isolated codex.autonomy.cli import unavailable: {type(exc).__name__}"
+    if result.returncode == 0:
+        return True, "isolated codex.autonomy.cli import passed"
+    return False, "isolated codex.autonomy.cli import failed"
 
 
 def _worktree_smoke(repo_hint: Path) -> tuple[bool, str]:
@@ -339,16 +374,25 @@ def _worktree_smoke(repo_hint: Path) -> tuple[bool, str]:
         return False, f"worktree smoke unavailable: {type(exc).__name__}"
 
 
-def doctor_codespace(repo_root: str | Path) -> DoctorReport:
-    """Codespace readiness gate with no GPU requirement."""
+def doctor_codespace(
+    repo_root: str | Path,
+    *,
+    resource_probe: CodespaceResourceProbe | None = None,
+) -> DoctorReport:
+    """Provider-free readiness gate for the bounded 4-core Codespace profile."""
 
     root = Path(repo_root).resolve()
     config = _load_config(root)
+    probe = resource_probe or LiveCodespaceResourceProbe(root)
+    try:
+        capacity = probe.probe()
+    except Exception:
+        capacity = CodespaceCapacity(None, None, None, None, None)
     checks: list[CheckResult] = []
-    config_ok, config_detail = _config_readiness(config, "codespace")
+    config_ok, config_detail = _config_readiness(config, CODESPACE_PROFILE)
     checks.append(CheckResult("config_syntax_and_profile", config_ok, config_detail))
     try:
-        GovernanceControlPlane(root, profile="codespace").assert_task_within_bounds()
+        GovernanceControlPlane(root, profile=CODESPACE_PROFILE).assert_task_within_bounds()
     except GovernanceDenied as exc:
         checks.append(CheckResult("governance_fail_closed", False, str(exc)))
     else:
@@ -425,31 +469,110 @@ def doctor_codespace(repo_root: str | Path) -> DoctorReport:
         )
     )
 
-    smoke_ok, smoke_detail = _worktree_smoke(root)
-    checks.append(CheckResult("worktree_rollback_smoke", smoke_ok, smoke_detail))
+    cpu_count = getattr(capacity, "cpu_count", None)
+    cpu_ok = (
+        isinstance(cpu_count, int)
+        and not isinstance(cpu_count, bool)
+        and cpu_count >= CODESPACE_RESOURCE_POLICY.minimum_cpu_count
+    )
+    checks.append(
+        CheckResult(
+            "measured_cpu_capacity",
+            cpu_ok,
+            (
+                f"measured CPU capacity={cpu_count} (minimum 4)"
+                if cpu_count is not None
+                else "measured CPU capacity unavailable"
+            ),
+        )
+    )
 
-    disk_free_gb = shutil.disk_usage(root).free / (1024**3)
-    disk_ok = disk_free_gb >= 4.0
+    memory_total = getattr(capacity, "memory_total_bytes", None)
+    memory_ok = (
+        isinstance(memory_total, int)
+        and not isinstance(memory_total, bool)
+        and memory_total >= CODESPACE_RESOURCE_POLICY.minimum_memory_bytes
+    )
+    checks.append(
+        CheckResult(
+            "measured_memory_capacity",
+            memory_ok,
+            (
+                f"measured RAM={memory_total / 1024**3:.2f} GiB (nominal 16 GB minimum)"
+                if memory_total is not None
+                else "measured total RAM unavailable"
+            ),
+        )
+    )
+
+    disk_total = getattr(capacity, "disk_total_bytes", None)
+    disk_free = getattr(capacity, "disk_free_bytes", None)
+    disk_ok = (
+        isinstance(disk_total, int)
+        and not isinstance(disk_total, bool)
+        and disk_total > 0
+        and isinstance(disk_free, int)
+        and not isinstance(disk_free, bool)
+        and disk_free >= CODESPACE_RESOURCE_POLICY.minimum_disk_free_bytes
+    )
     checks.append(
         CheckResult(
             "codespace_disk_headroom",
             disk_ok,
-            f"{disk_free_gb:.1f} GB free (minimum 4 GB)",
+            (
+                f"disk total={disk_total / 1024**3:.1f} GiB, free={disk_free / 1024**3:.1f} GiB "
+                "(minimum 8 GiB free; hard stop below 6 GiB)"
+                if disk_total is not None and disk_free is not None
+                else "measured total/free disk capacity unavailable"
+            ),
         )
     )
 
-    ram_free_gb = _available_memory_gb()
-    ram_ok = ram_free_gb >= 3.0
+    disk_used = (
+        disk_total - disk_free
+        if isinstance(disk_total, int)
+        and not isinstance(disk_total, bool)
+        and isinstance(disk_free, int)
+        and not isinstance(disk_free, bool)
+        and disk_total >= disk_free
+        else None
+    )
+    storage_ok = (
+        disk_used is not None
+        and disk_used <= CODESPACE_RESOURCE_POLICY.maximum_normal_storage_bytes
+    )
+    checks.append(
+        CheckResult(
+            "codespace_storage_ceiling",
+            storage_ok,
+            (
+                f"measured used storage={disk_used / 1024**3:.1f} GiB (ceiling 24 GiB)"
+                if disk_used is not None
+                else "measured used storage unavailable"
+            ),
+        )
+    )
+
+    memory_available = getattr(capacity, "memory_available_bytes", None)
+    ram_ok = (
+        isinstance(memory_available, int)
+        and not isinstance(memory_available, bool)
+        and memory_available >= CODESPACE_RESOURCE_POLICY.minimum_memory_available_bytes
+    )
     checks.append(
         CheckResult(
             "codespace_ram_headroom",
             ram_ok,
-            f"{ram_free_gb:.1f} GB available (minimum 3 GB)",
+            (
+                f"{memory_available / 1024**3:.1f} GiB available (minimum 3 GiB)"
+                if memory_available is not None
+                else "measured available RAM unavailable"
+            ),
         )
     )
 
-    codespace = _profile_config(config, "codespace")
-    worker_value = codespace.get("workers", 4)
+    codespace = _profile_config(config, CODESPACE_PROFILE)
+    worker_value = codespace.get("workers", CODESPACE_RESOURCE_POLICY.maximum_workers)
     workers = (
         worker_value if isinstance(worker_value, int) and not isinstance(worker_value, bool) else 0
     )
@@ -458,13 +581,95 @@ def doctor_codespace(repo_root: str | Path) -> DoctorReport:
         CheckResult(
             "codespace_worker_cap",
             worker_ok,
-            f"worker concurrency={workers} (4-core limit)",
+            f"worker concurrency={workers} (maximum 4)",
         )
     )
 
+    warn_rss_mib = codespace.get("warn_rss_mib", 10 * 1024)
+    max_rss_mib = codespace.get("max_rss_mib", 12 * 1024)
+    rss_ok = (
+        isinstance(warn_rss_mib, int)
+        and not isinstance(warn_rss_mib, bool)
+        and isinstance(max_rss_mib, int)
+        and not isinstance(max_rss_mib, bool)
+        and 1 <= warn_rss_mib <= max_rss_mib <= 12 * 1024
+    )
+    checks.append(
+        CheckResult(
+            "peak_rss_policy",
+            rss_ok,
+            f"RSS warn={warn_rss_mib} MiB, stop={max_rss_mib} MiB (ceiling 12 GiB)",
+        )
+    )
+
+    default_context = codespace.get(
+        "default_context",
+        codespace.get("max_context", CODESPACE_RESOURCE_POLICY.default_context),
+    )
+    maximum_context = codespace.get("maximum_context", CODESPACE_RESOURCE_POLICY.maximum_context)
+    context_ok = default_context in {"4k", "8k"} and maximum_context == "16k"
+    checks.append(
+        CheckResult(
+            "codespace_context_policy",
+            context_ok,
+            f"default context={default_context}, explicit maximum={maximum_context}",
+        )
+    )
+
+    requirements = {
+        "model": codespace.get("requires_model", False),
+        "GGUF": codespace.get("requires_local_gguf", False),
+        "GPU": codespace.get("requires_gpu", False),
+        "cloud credentials": codespace.get("requires_cloud_credentials", False),
+        "running services": codespace.get("requires_running_services", False),
+    }
+    requirements_ok = all(value is False for value in requirements.values())
+    checks.append(
+        CheckResult(
+            "safety_without_optional_capabilities",
+            requirements_ok,
+            (
+                "model, GGUF, GPU, cloud credentials and running services are not required"
+                if requirements_ok
+                else "unsafe readiness requirements: "
+                + ", ".join(name for name, value in requirements.items() if value is not False)
+            ),
+        )
+    )
+
+    local_model_policy = codespace.get(
+        "local_model_policy", "unsupported-larger-machine-only"
+    )
+    provider_context = codespace.get(
+        "provider_context", CODESPACE_RESOURCE_POLICY.default_context
+    )
+    local_model_benchmark = codespace.get("local_model_benchmark", False)
+    provider_ok = (
+        local_model_policy == "unsupported-larger-machine-only"
+        and provider_context in {"4k", "8k"}
+        and local_model_benchmark is False
+    )
+    checks.append(
+        CheckResult(
+            "optional_provider_policy",
+            provider_ok,
+            (
+                f"local model={local_model_policy}, provider context={provider_context}, benchmark disabled"
+                if provider_ok
+                else "14B/local model must be larger-machine-only with 4K-8K default and benchmark disabled"
+            ),
+        )
+    )
+
+    import_ok, import_detail = _package_import_smoke()
+    checks.append(CheckResult("package_import_boundary", import_ok, import_detail))
+
+    smoke_ok, smoke_detail = _worktree_smoke(root)
+    checks.append(CheckResult("worktree_rollback_smoke", smoke_ok, smoke_detail))
+
     passed = all(check.passed for check in checks)
     return DoctorReport(
-        profile="codespace",
+        profile=CODESPACE_PROFILE,
         passed=passed,
         exit_code=0 if passed else 40,
         checks=tuple(checks),

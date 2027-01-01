@@ -178,8 +178,7 @@ class TestSLAMonitoring:
         """Test evaluation when compliant"""
         monitor = SLAMonitor()
         monitor.record_measurement(SLAMetric.SUCCESS_RATE, 0.995)
-        # Note: Implementation has latency logic inverted - records as breach when value < threshold
-        monitor.record_measurement(SLAMetric.LATENCY, 2500.0)  # Above threshold to avoid breach
+        monitor.record_measurement(SLAMetric.LATENCY, 1500.0)
         monitor.record_measurement(SLAMetric.CORRECTNESS, 0.9995)
         report = monitor.evaluate_compliance(canary_percentage=0.01)
         assert report.compliance_status == ComplianceStatus.COMPLIANT, "compliance_status is not valid"

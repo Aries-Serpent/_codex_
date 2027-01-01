@@ -27,7 +27,7 @@ from scripts.ci._token_resolver import (  # noqa: E402
 
 DESIRED_IDLE_TIMEOUT_MINUTES = 240
 DESIRED_RETENTION_PERIOD_MINUTES = 43200
-DESIRED_KEEPALIVE_SECONDS = 43200
+DESIRED_KEEPALIVE_SECONDS = 15 * 60
 REQUIRED_MCP_SERVERS = ("github", "codex-cognitive-brain", "playwright")
 APPROVED_GITHUB_MCP_URL = "https://api.githubcopilot.com/mcp/"
 
@@ -161,24 +161,7 @@ def ensure_session_report() -> dict[str, Any]:
     runtime_dir = Path(
         os.environ.get("CODEX_RUNTIME_DIR", str(Path.home() / ".codex" / "runtime"))
     ).expanduser()
-    initial = local_services_report()
-    launched_post_start = False
-    post_start_exit_code: int | None = None
-    if not initial["ok"]:
-        post_start = ROOT / ".devcontainer" / "scripts" / "post-start.sh"
-        if post_start.is_file():
-            launched_post_start = True
-            result = subprocess.run(
-                ["bash", str(post_start)],
-                cwd=ROOT,
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=300,
-            )
-            post_start_exit_code = result.returncode
-
-    final = local_services_report()
+    services = local_services_report()
     resume_result = subprocess.run(
         [
             sys.executable,
@@ -198,13 +181,12 @@ def ensure_session_report() -> dict[str, Any]:
     except json.JSONDecodeError:
         resume = {"resumed": False, "mode": "resume_command", "reason": "invalid_json"}
     return {
-        "ok": bool(
-            final["ok"] and (resume.get("resumed") or resume.get("mode") == "cold_bootstrap")
-        ),
-        "launched_post_start": launched_post_start,
-        "post_start_exit_code": post_start_exit_code,
-        "initial": initial,
-        "final": final,
+        "ok": bool(resume.get("resumed") or resume.get("mode") == "cold_bootstrap"),
+        "launched_post_start": False,
+        "post_start_exit_code": None,
+        "initial": services,
+        "final": services,
+        "optional_services_required": False,
         "resume": resume,
     }
 
@@ -466,8 +448,21 @@ def current_branch() -> str:
     return branch or os.environ.get("GITHUB_HEAD_REF") or "detached"
 
 
+def safety_doctor_report() -> dict[str, Any]:
+    source_root = ROOT / "src"
+    if str(source_root) not in sys.path:
+        sys.path.insert(0, str(source_root))
+    from codex.autonomy.doctor import doctor_codespace
+
+    payload = doctor_codespace(ROOT).as_dict()
+    payload["report_type"] = "safety_doctor"
+    payload["optional_services_required"] = False
+    return payload
+
+
 def build_report(apply_limits: bool) -> dict[str, Any]:
     return {
+        "report_type": "optional_capability_report",
         "generated_at": utc_timestamp(),
         "repository": "Aries-Serpent/_codex_",
         "branch": current_branch(),
@@ -476,6 +471,8 @@ def build_report(apply_limits: bool) -> dict[str, Any]:
         "playwright": playwright_report(),
         "keepalive": keepalive_report(),
         "local_services": local_services_report(),
+        "safety_doctor": safety_doctor_report(),
+        "optional_services_required": False,
         "platform_limits": (
             apply_platform_limits()
             if apply_limits
@@ -492,28 +489,26 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply-platform-limits", action="store_true")
     parser.add_argument("--ensure-session", action="store_true")
+    parser.add_argument(
+        "--capabilities",
+        action="store_true",
+        help="Explicitly report optional cloud, MCP, UI, browser, and service capabilities",
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
-    report = (
-        ensure_session_report() if args.ensure_session else build_report(args.apply_platform_limits)
-    )
-    text = json.dumps(report, indent=2, sort_keys=True)
-    if args.json:
-        print(text)
-    else:
-        print(text)
     if args.ensure_session:
-        mcp_ok = bool(report.get("ok"))
+        report = ensure_session_report()
+        success = bool(report.get("ok"))
+    elif args.capabilities or args.apply_platform_limits:
+        report = build_report(args.apply_platform_limits)
+        success = not args.apply_platform_limits or bool(report["platform_limits"].get("ok"))
     else:
-        local_services = report.get("local_services")
-        mcp_ok = bool(
-            report["mcp_config"].get("ok")
-            and report["github_mcp"].get("ok")
-            and report["playwright"].get("ok")
-            and report["keepalive"].get("ok")
-            and (local_services is None or local_services.get("ok"))
-        )
-    return 0 if mcp_ok else 1
+        report = safety_doctor_report()
+        report.setdefault("report_type", "safety_doctor")
+        report.setdefault("optional_services_required", False)
+        success = bool(report.get("passed"))
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0 if success else 1
 
 
 if __name__ == "__main__":

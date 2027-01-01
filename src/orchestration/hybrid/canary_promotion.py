@@ -104,6 +104,9 @@ class CanaryPromoter:
         num_samples: int,
         hours_elapsed: float,
         metadata: dict[str, Any] | None = None,
+        external_verifier_passed: bool = True,
+        g5_passed: bool = True,
+        policy_passed: bool = True,
     ) -> CanaryGateEvaluation:
         """Evaluate readiness to advance to next canary stage"""
 
@@ -127,7 +130,8 @@ class CanaryPromoter:
         accuracy_met = cohort_accuracy >= 0.99
         sla_met = sla_compliant and config["sla_requirement"] <= 1.0
 
-        ready = volume_met and duration_met and accuracy_met and sla_met
+        evidence_ready = external_verifier_passed and g5_passed and policy_passed
+        ready = volume_met and duration_met and accuracy_met and sla_met and evidence_ready
 
         evidence = {
             "stage": stage.value,
@@ -135,6 +139,9 @@ class CanaryPromoter:
             "cohort_accuracy": cohort_accuracy,
             "num_samples": num_samples,
             "hours_elapsed": hours_elapsed,
+            "external_verifier_passed": external_verifier_passed,
+            "g5_passed": g5_passed,
+            "policy_passed": policy_passed,
             "config": config,
             **(metadata or {}),
         }
@@ -151,7 +158,9 @@ class CanaryPromoter:
         )
 
         # Set recommendation
-        if not sla_met:
+        if not evidence_ready:
+            gate_eval.recommendation = "Blocked: external verifier, G5, or policy evidence is missing."
+        elif not sla_met:
             gate_eval.recommendation = (
                 f"❌ SLA not compliant. Keep {config['percentage'] * 100:.0f}% stage."
             )
@@ -201,6 +210,7 @@ class CanaryPromoter:
 
         # Determine next stage
         stage_progression = [
+            CanaryStage.STAGE_0_SHADOW,
             CanaryStage.STAGE_1_CANARY_1PCT,
             CanaryStage.STAGE_2_CANARY_5PCT,
             CanaryStage.STAGE_3_CANARY_25PCT,
@@ -244,6 +254,26 @@ class CanaryPromoter:
     def get_promotion_history(self) -> list[CanaryPromotionStatus]:
         """Get full promotion history"""
         return self._stage_history.copy()
+
+    def rollback_to_shadow(self, reason: str = "SLA breach") -> CanaryPromotionStatus:
+        """Demote immediately to shadow-only classical-fallback mode."""
+
+        self._current_stage = CanaryStage.STAGE_0_SHADOW
+        status = CanaryPromotionStatus(
+            promotion_id=f"rollback_{len(self._stage_history)}",
+            current_stage=CanaryStage.STAGE_0_SHADOW,
+            canary_percentage=0.0,
+            decisions_in_cohort=0,
+            decisions_routed_to_hybrid=0,
+            hybrid_success_rate=0.0,
+            classical_fallback_rate=1.0,
+            gate_evaluations=[],
+            next_stage_ready=False,
+            next_stage_recommendation=f"ROLLED BACK TO SHADOW: {reason}",
+        )
+        self._stage_history.append(status)
+        logger.warning(status.next_stage_recommendation)
+        return status
 
     def is_production_ready(self) -> bool:
         """Check if quantum-hybrid is production-ready (100% stage)"""

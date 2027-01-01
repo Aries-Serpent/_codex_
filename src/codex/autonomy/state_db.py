@@ -7,6 +7,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -191,6 +192,42 @@ def _migrate_fts_schema(connection: sqlite3.Connection) -> None:
     connection.execute("INSERT INTO fts_chunks(fts_chunks) VALUES ('rebuild')")
 
 
+def _migrate_p6_learning_schema(connection: sqlite3.Connection) -> None:
+    episode_columns = {
+        str(row["name"])
+        for row in connection.execute("PRAGMA table_info(episodes)").fetchall()
+    } if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='episodes'").fetchone() else set()
+    episode_additions = {
+        "source_sha": "TEXT",
+        "candidate_sha": "TEXT",
+        "base_sha": "TEXT",
+        "gate_evidence_digest": "TEXT",
+        "independent_review_digest": "TEXT",
+        "reproduction_digest": "TEXT",
+        "authority_digest": "TEXT",
+        "verifier_identity": "TEXT",
+        "expires_at": "TEXT",
+        "external_verifier_passed": "INTEGER NOT NULL DEFAULT 0",
+        "independent_reproduction": "INTEGER NOT NULL DEFAULT 0",
+        "freshness_pass": "INTEGER NOT NULL DEFAULT 0",
+    }
+    for name, declaration in episode_additions.items():
+        if name not in episode_columns:
+            connection.execute(f"ALTER TABLE episodes ADD COLUMN {name} {declaration}")
+
+    pattern_columns = {
+        str(row["name"])
+        for row in connection.execute("PRAGMA table_info(patterns)").fetchall()
+    } if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='patterns'").fetchone() else set()
+    pattern_additions = {
+        "expires_at": "TEXT",
+        "demoted": "INTEGER NOT NULL DEFAULT 0",
+    }
+    for name, declaration in pattern_additions.items():
+        if name not in pattern_columns:
+            connection.execute(f"ALTER TABLE patterns ADD COLUMN {name} {declaration}")
+
+
 class UnifiedStateDB:
     """WAL + FTS5 durable state, run evidence, and repair episode store."""
 
@@ -220,6 +257,7 @@ class UnifiedStateDB:
         self.connection.execute("PRAGMA journal_mode = WAL")
         self.connection.execute("PRAGMA synchronous = NORMAL")
         self.connection.executescript(SCHEMA_SQL)
+        _migrate_p6_learning_schema(self.connection)
         _migrate_fts_schema(self.connection)
         self.connection.commit()
         try:
@@ -752,13 +790,77 @@ class UnifiedStateDB:
         gate_verified: bool,
         success: bool,
         summary: str = "",
+        source_sha: str | None = None,
+        candidate_sha: str | None = None,
+        base_sha: str | None = None,
+        gate_evidence_digest: str | None = None,
+        independent_review_digest: str | None = None,
+        reproduction_digest: str | None = None,
+        authority_digest: str | None = None,
+        verifier_identity: str | None = None,
+        expires_at: str | None = None,
+        external_verifier_passed: bool = False,
+        independent_reproduction: bool = False,
+        freshness_pass: bool = False,
     ) -> None:
+        if not gate_verified:
+            raise ValueError("learning episodes must be gate-verified")
+        sha_fields = (
+            ("source_sha", source_sha),
+            ("candidate_sha", candidate_sha),
+            ("base_sha", base_sha),
+        )
+        for field_name, value in sha_fields:
+            if value is not None and not re.fullmatch(r"[0-9a-f]{40}", value):
+                raise ValueError(f"episode {field_name} must be an exact 40-character SHA")
+        digest_fields = (
+            ("diff_hash", diff_hash),
+            ("gate_evidence_digest", gate_evidence_digest),
+            ("independent_review_digest", independent_review_digest),
+            ("reproduction_digest", reproduction_digest),
+            ("authority_digest", authority_digest),
+        )
+        for field_name, value in digest_fields:
+            if value is not None and not re.fullmatch(r"[0-9a-f]{64}", value):
+                raise ValueError(f"episode {field_name} must be SHA-256")
+        if expires_at is not None:
+            try:
+                datetime.strptime(expires_at, "%Y-%m-%dT%H:%M:%SZ")
+            except (TypeError, ValueError) as exc:
+                raise ValueError("episode promotion expiry must be a UTC Z timestamp") from exc
+        if type(external_verifier_passed) is not bool:
+            raise ValueError("episode external_verifier_passed must be boolean")
+        if type(independent_reproduction) is not bool:
+            raise ValueError("episode independent_reproduction must be boolean")
+        if type(freshness_pass) is not bool:
+            raise ValueError("episode freshness_pass must be boolean")
+        if external_verifier_passed:
+            required_metadata = (
+                source_sha,
+                candidate_sha,
+                base_sha,
+                gate_evidence_digest,
+                independent_review_digest,
+                reproduction_digest,
+                authority_digest,
+                verifier_identity,
+                expires_at,
+            )
+            if any(value is None for value in required_metadata):
+                raise ValueError("external-verifier promotion requires complete provenance")
+            if not independent_reproduction or not freshness_pass:
+                raise ValueError("external-verifier promotion requires reproduction and freshness")
+
         self.connection.execute(
             """
             INSERT INTO episodes(
                 id,task_id,traceback_signature,diff_hash,outcome,
-                gate_verified,success,summary,created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                gate_verified,success,summary,created_at,
+                source_sha,candidate_sha,base_sha,gate_evidence_digest,
+                independent_review_digest,reproduction_digest,authority_digest,
+                verifier_identity,expires_at,external_verifier_passed,
+                independent_reproduction,freshness_pass
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 episode_id,
@@ -770,56 +872,176 @@ class UnifiedStateDB:
                 1 if success else 0,
                 summary,
                 _utcnow(),
+                source_sha,
+                candidate_sha,
+                base_sha,
+                gate_evidence_digest,
+                independent_review_digest,
+                reproduction_digest,
+                authority_digest,
+                verifier_identity,
+                expires_at,
+                1 if external_verifier_passed else 0,
+                1 if independent_reproduction else 0,
+                1 if freshness_pass else 0,
             ),
         )
         self.connection.commit()
 
     def consolidate_patterns(self) -> dict[str, int]:
-        """Promote only gate-verified episodes into repair patterns/anti-patterns."""
+        """Promote repairs only after external verification; demote failures explicitly."""
 
         promoted = 0
         anti = 0
+        now_text = _utcnow()
+        now = datetime.now(timezone.utc)
+
         rows = self.connection.execute("""
-            SELECT diff_hash, outcome, success, COUNT(*) AS episode_count
+            SELECT diff_hash,outcome,success,source_sha,candidate_sha,base_sha,
+                   gate_evidence_digest,independent_review_digest,reproduction_digest,
+                   authority_digest,verifier_identity,expires_at,
+                   external_verifier_passed,independent_reproduction,freshness_pass,
+                   COUNT(*) AS episode_count
             FROM episodes
             WHERE gate_verified = 1
-            GROUP BY diff_hash, outcome, success
+            GROUP BY diff_hash,outcome,success,source_sha,candidate_sha,base_sha,
+                     gate_evidence_digest,independent_review_digest,reproduction_digest,
+                     authority_digest,verifier_identity,expires_at,
+                     external_verifier_passed,independent_reproduction,freshness_pass
             """).fetchall()
-        now = _utcnow()
+
         for row in rows:
-            diff_hash = row["diff_hash"] or "unknown"
             success = bool(row["success"])
+            diff_hash = row["diff_hash"] or "unknown"
             count = int(row["episode_count"])
+
+            if not success:
+                pattern_id = hashlib.sha256(
+                    f"anti:{diff_hash}:{row['outcome']}:{count}".encode()
+                ).hexdigest()
+                self.connection.execute(
+                    """
+                    INSERT INTO patterns(
+                        id,kind,signature,fix_template,rank,episode_count,
+                        anti_pattern,updated_at,expires_at,demoted
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET
+                        rank=excluded.rank,
+                        episode_count=excluded.episode_count,
+                        anti_pattern=1,
+                        demoted=1,
+                        updated_at=excluded.updated_at
+                    """,
+                    (
+                        pattern_id,
+                        "anti-pattern",
+                        diff_hash,
+                        None,
+                        count * 80,
+                        count,
+                        1,
+                        now_text,
+                        None,
+                        1,
+                    ),
+                )
+                anti += 1
+                continue
+
+            external_passed = bool(row["external_verifier_passed"])
+            independent_reproduction = bool(row["independent_reproduction"])
+            freshness_pass = bool(row["freshness_pass"])
+            sha_values = (
+                row["source_sha"],
+                row["candidate_sha"],
+                row["base_sha"],
+            )
+            digest_values = (
+                row["gate_evidence_digest"],
+                row["independent_review_digest"],
+                row["reproduction_digest"],
+                row["authority_digest"],
+            )
+            valid = (
+                external_passed
+                and independent_reproduction
+                and freshness_pass
+                and all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) for value in sha_values)
+                and all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) for value in digest_values)
+                and isinstance(row["verifier_identity"], str)
+                and bool(row["verifier_identity"])
+                and isinstance(row["expires_at"], str)
+            )
+            if not valid:
+                continue
+
+            try:
+                expiry = datetime.strptime(row["expires_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            except (TypeError, ValueError):
+                continue
+            if expiry <= now:
+                continue
+
+            evidence_identity = ":".join(
+                str(value)
+                for value in (
+                    row["source_sha"],
+                    row["candidate_sha"],
+                    row["base_sha"],
+                    row["gate_evidence_digest"],
+                    row["independent_review_digest"],
+                    row["reproduction_digest"],
+                    row["authority_digest"],
+                    row["verifier_identity"],
+                    row["expires_at"],
+                )
+            )
             pattern_id = hashlib.sha256(
-                f"{diff_hash}:{row['outcome']}:{int(success)}".encode()
+                f"repair:{diff_hash}:{evidence_identity}".encode()
             ).hexdigest()
-            kind = "repair" if success else "anti-pattern"
-            rank = count * (100 if success else 80)
             self.connection.execute(
                 """
                 INSERT INTO patterns(
-                    id,kind,signature,fix_template,rank,episode_count,anti_pattern,updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    id,kind,signature,fix_template,rank,episode_count,
+                    anti_pattern,updated_at,expires_at,demoted
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     rank=excluded.rank,
                     episode_count=excluded.episode_count,
+                    anti_pattern=0,
+                    demoted=0,
+                    expires_at=excluded.expires_at,
                     updated_at=excluded.updated_at
                 """,
                 (
                     pattern_id,
-                    kind,
+                    "repair",
                     diff_hash,
-                    diff_hash if success else None,
-                    rank,
+                    diff_hash,
+                    count * 100,
                     count,
-                    0 if success else 1,
-                    now,
+                    0,
+                    now_text,
+                    row["expires_at"],
+                    0,
                 ),
             )
-            if success:
-                promoted += 1
-            else:
-                anti += 1
+            promoted += 1
+
+        expired = self.connection.execute(
+            "SELECT id,expires_at FROM patterns WHERE expires_at IS NOT NULL"
+        ).fetchall()
+        for row in expired:
+            try:
+                expiry = datetime.strptime(row["expires_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            except (TypeError, ValueError):
+                continue
+            if expiry <= now:
+                self.connection.execute(
+                    "UPDATE patterns SET demoted=1, anti_pattern=1, updated_at=? WHERE id=?",
+                    (now_text, row["id"]),
+                )
+
         self.connection.commit()
         return {"repair_patterns": promoted, "anti_patterns": anti}
 

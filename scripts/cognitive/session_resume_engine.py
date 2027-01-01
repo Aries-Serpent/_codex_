@@ -104,7 +104,7 @@ class SessionContext:
 
     def is_valid(self) -> bool:
         """Check if context is valid for resumption."""
-        return (
+        return bool(
             self.session_id
             and self.checkpoint_id
             and self.agent_state is not None

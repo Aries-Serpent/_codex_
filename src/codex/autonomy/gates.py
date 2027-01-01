@@ -16,14 +16,18 @@ from pathlib import Path
 from typing import Callable, Sequence
 
 from .control_plane import (
+    ExactShaBinding,
     GovernanceControlPlane,
     GovernanceDenied,
     scrub_subprocess_environment,
     validate_git_revision,
     validate_task_id,
 )
+from .learning import record_verification_episode
+from .planning import route_files
 from .state_db import UnifiedStateDB
 from .worktree import WorktreeManager
+from .verification.resources import ResourceGuard
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,14 +79,19 @@ class GateRunner:
         control_plane: GovernanceControlPlane | None = None,
         worktree_manager: "WorktreeManager | None" = None,
         expected_ref: str | None = None,
+        full_suite: bool = False,
+        exact_binding: ExactShaBinding | None = None,
     ) -> None:
         self.repo_root = Path(repo_root).resolve()
         self.profile = profile
+        self.resource_guard = ResourceGuard(self.repo_root)
+        self.full_suite = full_suite
         self.task_id = validate_task_id(task_id or f"verify-{uuid.uuid4().hex[:12]}")
         self.base_sha = validate_git_revision(base_sha) if base_sha else None
         self.head_sha = validate_git_revision(head_sha or "HEAD")
         self.commit_sha = validate_git_revision(commit_sha) if commit_sha else None
         self.expected_ref = validate_git_revision(expected_ref) if expected_ref else None
+        self.exact_binding = exact_binding
         self.control_plane = control_plane or GovernanceControlPlane(
             self.repo_root,
             profile=profile,
@@ -97,6 +106,7 @@ class GateRunner:
         self.changed_files_error: str | None = None
         self.changed_line_count = 0
         self.changed_files = self._changed_files()
+        self._learning_recorded = False
 
     def close(self) -> None:
         self.db.close()
@@ -109,6 +119,23 @@ class GateRunner:
 
     def _offline_env(self, import_root: Path | None = None) -> dict[str, str]:
         env = scrub_subprocess_environment(import_root=import_root)
+        env.update(
+            {
+                "UV_CONCURRENT_BUILDS": "1",
+                "UV_CONCURRENT_DOWNLOADS": "1",
+                "UV_THREADPOOL_SIZE": "1",
+                "CARGO_BUILD_JOBS": "1",
+                "RAYON_NUM_THREADS": "1",
+                "OMP_NUM_THREADS": "1",
+                "OPENBLAS_NUM_THREADS": "1",
+                "MKL_NUM_THREADS": "1",
+                "NUMEXPR_NUM_THREADS": "1",
+                "GOMAXPROCS": "1",
+                "MAKEFLAGS": "-j1",
+                "NODE_OPTIONS": "--max-old-space-size=512",
+                "CODEX_PYTEST_WORKERS": "1",
+            }
+        )
         if self.profile == "offline-workstation":
             env.update(
                 {
@@ -179,6 +206,16 @@ class GateRunner:
                 self.changed_files_error = f"invalid base/head revision: {revision}"
                 return ()
             resolved_revisions[revision] = resolved.stdout.strip()
+        if self.exact_binding is not None:
+            reviewed_head = resolved_revisions.get(self.head_sha)
+            current_base = resolved_revisions.get(self.base_sha) if self.base_sha else None
+            binding_error = self.exact_binding.reconciliation_error(
+                current_base_sha=current_base,
+                current_head_sha=reviewed_head,
+            )
+            if binding_error is not None:
+                self.changed_files_error = binding_error
+                return ()
         if self.commit_sha is not None:
             if self.worktree is None:
                 self.changed_files_error = "integration commit requires a managed worktree"
@@ -211,6 +248,16 @@ class GateRunner:
                     "reviewed head, managed worktree HEAD, and integration commit differ"
                 )
                 return ()
+            if self.exact_binding is not None:
+                binding_error = self.exact_binding.reconciliation_error(
+                    current_base_sha=resolved_revisions.get(self.base_sha) if self.base_sha else None,
+                    current_head_sha=reviewed_head,
+                    current_worktree_sha=worktree_result.stdout.strip(),
+                    current_candidate_sha=commit_result.stdout.strip(),
+                )
+                if binding_error is not None:
+                    self.changed_files_error = binding_error
+                    return ()
         if self.base_sha:
             command: tuple[str, ...] = (
                 "git",
@@ -352,6 +399,10 @@ class GateRunner:
         timeout: int = 300,
     ) -> tuple[int, str]:
         try:
+            self.resource_guard.require()
+        except GovernanceDenied as exc:
+            return 31, f"resource budget preflight failed: {exc}"
+        try:
             run_cwd = Path(cwd or self.repo_root).resolve()
             argv = self.control_plane.validate_subprocess(
                 tuple(command),
@@ -455,6 +506,15 @@ class GateRunner:
             passed = False
             exit_code = 31
             detail = f"{detail}; {evidence_error}"
+        try:
+            resource_report = self.resource_guard.require()
+            if resource_report.warnings:
+                output = "\n".join((output, *resource_report.warnings))
+        except GovernanceDenied as exc:
+            passed = False
+            exit_code = 31
+            detail = f"{detail}; resource budget failed: {exc}"
+            output = "\n".join((output, f"resource budget failed: {exc}"))
         output_hash = hashlib.sha256(output.encode("utf-8")).hexdigest()
         result = GateResult(
             gate=gate,
@@ -564,59 +624,25 @@ class GateRunner:
 
     def g2_targeted(self) -> GateResult:
         started = _utcnow()
-        test_paths: list[str] = []
-        for path in self.changed_files:
-            if path.startswith("tests/") and path.endswith(".py"):
-                test_paths.append(path)
-            elif path.startswith("src/codex/autonomy/"):
-                test_paths.append("tests/autonomy")
-            elif path.startswith("scripts/cognitive/healing_loop.py"):
-                test_paths.append("tests/autonomy")
-            elif path.startswith("scripts/archive/"):
-                test_paths.append("tests/archive/test_cdx_sqlite_archive.py")
-            elif path.startswith("scripts/ci/"):
-                test_paths.append("tests/ci")
-        test_paths = list(dict.fromkeys(test_paths))
-        if not test_paths:
-            test_paths = ["tests/autonomy"]
-        existing: list[str] = []
         route_root = self.worktree or self.repo_root
-        for route in test_paths:
-            route_path = route_root / route
-            if route == "tests/autonomy":
-                existing.extend(
-                    str(path.relative_to(route_root))
-                    for path in sorted(route_path.glob("test_dual_mode_*.py"))
-                )
-            elif route_path.is_file():
-                existing.append(route)
-            elif route_path.is_dir():
-                existing.append(route)
-        if not existing:
-            code, output = self._run_command(
-                "G2",
-                ("python", "scripts/ci/test_impact.py", "--json"),
-                cwd=route_root,
-            )
-            if code == 0:
-                try:
-                    report = json.loads(output)
-                    candidates = report.get("primary_tests", [])
-                    for candidate in candidates:
-                        if candidate.startswith("tests/") and "*" not in candidate:
-                            candidate_path = route_root / candidate
-                            if candidate_path.is_file() or candidate_path.is_dir():
-                                existing.append(candidate)
-                except json.JSONDecodeError:
-                    # Malformed routed output falls back to the existing no-test result.
-                    pass
+        report = route_files(self.changed_files)
+        candidates = report.get("primary_tests", ())
+        if not isinstance(candidates, (list, tuple)):
+            candidates = ()
+        existing = sorted(
+            {
+                candidate
+                for candidate in candidates
+                if isinstance(candidate, str) and (route_root / candidate).exists()
+            }
+        )
         if not existing:
             output = "G2 targeted test routing found no existing test module"
             return self._record_gate("G2", False, 10, output, output, started)
         code, output = self._run_command(
             "G2",
-            ("python", "-m", "pytest", "-q", *sorted(set(existing))),
-            cwd=self.worktree or self.repo_root,
+            ("python", "-m", "pytest", "-q", *existing),
+            cwd=route_root,
         )
         return self._record_gate(
             "G2",
@@ -633,6 +659,21 @@ class GateRunner:
 
     def g3_full(self) -> GateResult:
         started = _utcnow()
+        if self.full_suite:
+            code, output = self._run_command(
+                "G3",
+                ("python", "-m", "pytest", "-q", "-n", "2", "-m", "not slow", "tests"),
+                timeout=900,
+                cwd=self.worktree or self.repo_root,
+            )
+            return self._record_gate(
+                "G3",
+                code == 0,
+                code,
+                output,
+                "explicit supervised broad pytest suite with two workers",
+                started,
+            )
         smoke_paths = [
             "tests/autonomy/test_dual_mode_control_plane.py",
             "tests/autonomy/test_dual_mode_worktree.py",
@@ -664,7 +705,7 @@ class GateRunner:
             code == 0,
             code,
             output,
-            "full smoke pytest suite",
+            "compact smoke pytest profile",
             started,
         )
 
@@ -860,4 +901,10 @@ class GateRunner:
                 result = self.g5_integration(smoke_check=smoke_check)
             if not result.passed:
                 break
+        if not self._learning_recorded and record_verification_episode(
+            self.db,
+            task_id=self.task_id,
+            results=self.results,
+        ):
+            self._learning_recorded = True
         return self.results

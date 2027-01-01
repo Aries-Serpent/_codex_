@@ -515,6 +515,24 @@ def test_production_code_does_not_gain_sys_path_mutation() -> None:
     )
 
 
+def test_autonomy_core_has_explicit_six_domain_packages() -> None:
+    autonomy_root = ROOT / "src" / "codex" / "autonomy"
+    domains = (
+        "governance",
+        "memory",
+        "planning",
+        "verification",
+        "execution",
+        "learning",
+        "providers",
+    )
+    for domain in domains:
+        assert (autonomy_root / domain / "__init__.py").is_file()
+    initializer = (autonomy_root / "__init__.py").read_text(encoding="utf-8")
+    assert "sys.modules" not in initializer
+    assert "__path__" not in initializer
+
+
 def test_no_new_package_module_name_collisions() -> None:
     """A source root cannot define both ``name.py`` and ``name/__init__.py``."""
     actual: set[str] = set()

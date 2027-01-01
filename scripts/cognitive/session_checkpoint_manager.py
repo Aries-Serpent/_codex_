@@ -629,7 +629,7 @@ class SessionCheckpointManager:
         start_time = datetime.utcnow()
         skip_fields = skip_fields or []
         errors = []
-        warnings = []
+        warnings: List[ValidationError] = []
         checks_passed = 0
         checks_total = 0
 

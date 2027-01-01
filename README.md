@@ -82,26 +82,31 @@ graph TB subgraph "codex-ml v0.3.0" subgraph "Core ML Platform" CLI[CLI Interfac
 - **CI/CD**: Automated validation, auto-fix, and self-healing workflows.
 ---
 ## Installation Profiles
-Codex ML uses three optional-dependency profiles on top of its required base
+Codex ML exposes optional-dependency profiles on top of its required base
 dependencies. The authoritative contents are in `pyproject.toml`.
 
 | Profile | Adds | Typical use |
 |---|---|---|
+| **codespace** | Focused analysis, pytest, quality, and security tools | Default 4 CPU / 16 GB / 32 GB autonomous coding baseline |
 | **core** | Parsing and configuration helpers | CLI, configuration, and offline-oriented analysis |
-| **runtime** | ML, RAG, data, serving, and telemetry packages | Inference, retrieval, and API services |
-| **full** | Runtime capabilities plus test, quality, training, and experiment tooling | Repository development and ML training |
+| **runtime** | ML, RAG, data, serving, and telemetry packages | Optional inference, retrieval, and API services |
+| **full** | Runtime capabilities plus training and experiment tooling | Explicit ML development and training |
+| **ui/browser/training/embedding/docs** | Selected optional capability | Explicit on-demand lane only |
 
 See [Quick start by profile](docs/QUICKSTART_BY_PROFILE.md) for task-based setup.
 
 ### Quick Start
 ```bash
-# Create virtual environment
-python3 -m venv .venv
-source .venv/bin/activate # or .venv\Scripts\activate on Windows
-# Install this checkout for repository development
-python -m pip install -e ./packages/contracts -e '.[full]'
-# Verify installation
-python -c "import codex; print(codex.__version__)"
+# Create the one Codespace development environment
+python3.12 -m venv .venv
+.venv/bin/python -m pip install uv==0.13.9
+UV_PROJECT_ENVIRONMENT="$PWD/.venv" \
+  .venv/bin/python -m uv sync --frozen --extra codespace \
+  --python "$PWD/.venv/bin/python"
+# Verify the isolated package and safety doctor
+.venv/bin/python -I -c "import codex.autonomy.cli"
+.venv/bin/python -I -m codex.autonomy.cli doctor \
+  --profile github-codespace-4c --json
 ```
 The dependency-free `codex-contracts` distribution is maintained in this
 repository. Install it alongside the checkout until it is available on your

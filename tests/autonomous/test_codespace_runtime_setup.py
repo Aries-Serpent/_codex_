@@ -527,3 +527,76 @@ def test_apply_platform_limits_reports_policy_cap(monkeypatch) -> None:
     assert report["applied"] is False
     assert report["observed_idle_timeout_minutes"] == 30
     assert report["platform_policy_limit"] is True
+
+
+def test_lifecycle_hooks_do_not_start_services_or_mutate_platform() -> None:
+    scripts_dir = codespace_runtime_setup.ROOT / ".devcontainer" / "scripts"
+    hooks = {
+        script: (scripts_dir / script).read_text(encoding="utf-8")
+        for script in ("post-start.sh", "post-attach.sh")
+    }
+    forbidden = (
+        "codespace_keepalive.py start",
+        "codespace_keepalive.py restart",
+        "--apply-platform-limits",
+        "gh variable set",
+        "gh codespace ports visibility",
+        "nohup",
+        "npm run dev",
+    )
+
+    for script, body in hooks.items():
+        assert not [token for token in forbidden if token in body], script
+
+
+def test_ensure_session_does_not_launch_lifecycle_hook(monkeypatch) -> None:
+    commands: list[list[str]] = []
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "local_services_report",
+        lambda: {"ok": False, "optional": True},
+    )
+
+    def fake_run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, stdout='{"resumed": true}\n', stderr="")
+
+    monkeypatch.setattr(codespace_runtime_setup.subprocess, "run", fake_run)
+
+    report = codespace_runtime_setup.ensure_session_report()
+
+    assert report["launched_post_start"] is False
+    assert report["post_start_exit_code"] is None
+    assert report["ok"] is True
+    assert commands and all("post-start.sh" not in command for command in commands)
+
+
+def test_devcontainer_does_not_enable_keepalive() -> None:
+    devcontainer = (
+        codespace_runtime_setup.ROOT / ".devcontainer" / "devcontainer.json"
+    ).read_text(encoding="utf-8")
+
+    assert '"CODEX_KEEPALIVE_ENABLED": "false"' in devcontainer
+    assert "CODEX_KEEPALIVE_ACTIVE_WINDOW_SECONDS" not in devcontainer
+    assert "CODEX_KEEPALIVE_MAX_DURATION_SECONDS" not in devcontainer
+
+
+def test_default_runtime_setup_is_safety_only(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "safety_doctor_report",
+        lambda: {"profile": "github-codespace-4c", "passed": True, "exit_code": 0},
+        raising=False,
+    )
+    monkeypatch.setattr(
+        codespace_runtime_setup,
+        "build_report",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("optional capability report must not run")
+        ),
+    )
+
+    assert codespace_runtime_setup.main(["--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["report_type"] == "safety_doctor"
+    assert report["passed"] is True

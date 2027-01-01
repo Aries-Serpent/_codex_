@@ -174,6 +174,15 @@ def keepalive_status() -> dict[str, Any]:
     return read_status(runtime_dir_default())
 
 
+def safety_doctor_report(repo: Path) -> dict[str, Any]:
+    source_root = repo / "src"
+    if source_root.is_dir() and str(source_root) not in sys.path:
+        sys.path.insert(0, str(source_root))
+    from codex.autonomy.doctor import doctor_codespace
+
+    return doctor_codespace(repo).as_dict()
+
+
 def build_report(
     worktrees: list[Path],
     temp_roots: list[Path],
@@ -200,13 +209,20 @@ def build_report(
         for process in processes:
             blockers.append({"code": "repository_process_running", "path": process["cwd"]})
 
+    keepalive = keepalive_status()
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "generated_at": utc_timestamp(),
+        "safety_doctor": safety_doctor_report(repository),
+        "optional_services": {
+            "required": False,
+            "repository_processes": processes,
+            "keepalive": keepalive,
+        },
         "worktrees": worktree_reports,
         "stashes": stash_count(repository),
         "repository_processes": processes,
-        "keepalive": keepalive_status(),
+        "keepalive": keepalive,
         "temporary_candidates": temporary_candidates(temp_roots),
         "blockers": blockers,
         "ready": not blockers,

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import sqlite3
 import subprocess
 from pathlib import Path
 
@@ -125,6 +127,31 @@ def test_runtime_checkpoint_and_cold_resume(
     assert resume["mode"] == "checkpoint"
 
 
+def test_checkpoint_defaults_to_runtime_only_storage() -> None:
+    args = guard.parse_args(["checkpoint"])
+
+    assert args.runtime_only is True
+
+
+def test_checkpoint_rejects_secret_shaped_metadata(tmp_path: Path) -> None:
+    initialize_repo(tmp_path)
+
+    checkpoint = guard.create_checkpoint(
+        tmp_path,
+        tmp_path / "runtime",
+        session_id="secret-metadata-test",
+        task="token=ghp_1234567890abcdefghij123456789012",  # pragma: allowlist secret
+        completed=[],
+        pending=[],
+        active_issue=None,
+        active_pr=None,
+        checkpoint_in_repo=False,
+    )
+
+    assert checkpoint["created"] is False
+    assert checkpoint["reason"] == "secret_metadata_detected"
+
+
 def test_select_resume_checkpoint_prefers_latest_over_stale_handoff(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -152,6 +179,29 @@ def test_select_resume_checkpoint_prefers_latest_over_stale_handoff(
     assert selected == "cp_live_latest"
     assert latest == {"checkpoint_id": "cp_live_latest"}
     assert handoff_error is None
+
+
+def test_handoff_checkpoint_is_not_resume_authority(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    handoff_path = tmp_path / ".codex" / "session_handoff.json"
+    handoff_path.parent.mkdir()
+    handoff_path.write_text(
+        json.dumps({"checkpoint": {"checkpoint_id": "cp_handoff_only"}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(guard, "HANDOFF_PATH", handoff_path)
+    monkeypatch.setattr(guard, "find_latest_checkpoint", lambda *_args: None)
+
+    selected, latest, error = guard.select_resume_checkpoint_id(
+        tmp_path,
+        tmp_path / "runtime",
+        None,
+    )
+
+    assert selected is None
+    assert latest is None
+    assert error in {None, "handoff_not_authoritative"}
 
 
 def test_resume_without_checkpoint_is_cold_bootstrap(
@@ -211,6 +261,19 @@ def test_sensitive_bundle_paths_are_refused() -> None:
     ]
 
 
+def test_bundle_sensitive_paths_include_runtime_caches_databases_and_models() -> None:
+    for path in (
+        ".venv/state.bin",
+        "node_modules/pkg/file.js",
+        ".cache/pip/wheel.whl",
+        "models/model.gguf",
+        "target/debug/binary",
+        "runtime/session.sqlite",
+        ".codex/checkpoints/checkpoint.json.gz",
+    ):
+        assert guard.is_sensitive_path(path), path
+
+
 def test_conventional_ssh_private_keys_are_sensitive() -> None:
     for name in (
         "id_rsa",
@@ -221,6 +284,38 @@ def test_conventional_ssh_private_keys_are_sensitive() -> None:
         "id_ecdsa_sk",
     ):
         assert guard.is_sensitive_path(f".ssh/{name}")
+
+
+def test_validate_bundle_paths_refuses_secret_content(tmp_path: Path) -> None:
+    path = tmp_path / "notes.txt"
+    path.write_text(
+        "token=ghp_1234567890abcdefghij123456789012\n",  # pragma: allowlist secret
+        encoding="utf-8",
+    )
+
+    blocked = guard.validate_bundle_paths(
+        {"created": ["notes.txt"], "modified": [], "deleted": []},
+        tmp_path,
+    )
+
+    assert "secret_content:notes.txt" in blocked
+
+
+def test_bundle_refuses_unknown_git_inventory(monkeypatch, tmp_path: Path) -> None:
+    initialize_repo(tmp_path)
+    original_git = guard.git
+
+    def fail_status(repo: Path, *args: str):
+        if args[:2] == ("status", "--porcelain=v1"):
+            return subprocess.CompletedProcess([], 1, "", "forced status failure")
+        return original_git(repo, *args)
+
+    monkeypatch.setattr(guard, "git", fail_status)
+
+    result = guard.create_bundle(tmp_path)
+
+    assert result["created"] is False
+    assert result["reason"] == "dirty_state_unknown"
 
 
 def test_bundle_rejects_symlinks_and_outside_targets(tmp_path: Path) -> None:
@@ -237,7 +332,7 @@ def test_bundle_rejects_symlinks_and_outside_targets(tmp_path: Path) -> None:
     assert blocked == ["outside_repo:notes.txt"] or blocked == ["symlink:notes.txt"]
 
 
-def test_repo_checkpoint_is_found_when_runtime_root_is_empty(
+def test_repo_checkpoint_is_not_runtime_resume_authority(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     initialize_repo(tmp_path)
@@ -263,8 +358,9 @@ def test_repo_checkpoint_is_found_when_runtime_root_is_empty(
     runtime_dir = tmp_path / "runtime-missing"
     resume = guard.resume_report(tmp_path, runtime_dir, checkpoint["checkpoint_id"])
 
-    assert resume["resumed"] is True
-    assert resume["mode"] == "checkpoint"
+    assert resume["resumed"] is False
+    assert resume["mode"] == "cold_bootstrap"
+    assert resume["reason"] == "checkpoint_not_restored"
 
 
 def test_corrupt_checkpoint_is_not_reported_as_verified_resume(
@@ -311,6 +407,136 @@ def test_reindex_failure_has_missing_safe_reason(
 
     assert result["reindexed"] is False
     assert result["reason"] == "reindex_failed"
+
+
+def test_stop_owned_repository_processes_scopes_signals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts.autonomous import codespace_readiness
+
+    monkeypatch.setattr(
+        codespace_readiness,
+        "owned_processes",
+        lambda _roots: [
+            {"pid": 424242, "kind": "scripts/autonomous/mcp_server.py", "cwd": str(tmp_path)}
+        ],
+    )
+    sent: list[tuple[int, int]] = []
+
+    def fake_kill(pid: int, sig: int) -> None:
+        sent.append((pid, sig))
+        if sig == 0:
+            raise ProcessLookupError
+
+    monkeypatch.setattr(guard.os, "kill", fake_kill)
+
+    report = guard.stop_owned_repository_processes(tmp_path)
+
+    assert report["stopped"] == [{"pid": 424242, "kind": "scripts/autonomous/mcp_server.py"}]
+    assert report["pending"] == []
+    assert report["failed"] == []
+    assert sent == [(424242, guard.signal.SIGTERM), (424242, 0)]
+
+
+def test_stop_report_inventories_and_preserves_unpushed_work_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    initialize_repo(tmp_path)
+    (tmp_path / "untracked.txt").write_text("keep\n", encoding="utf-8")
+    monkeypatch.setattr(
+        guard,
+        "create_checkpoint",
+        lambda *_args, **_kwargs: {
+            "created": True,
+            "checkpoint_id": "cp_stop",
+            "path": "/runtime/checkpoint.json.gz",
+        },
+    )
+    monkeypatch.setattr(
+        guard,
+        "release_inactive_task_leases",
+        lambda *_args, **_kwargs: {
+            "released": ["stale-task"],
+            "unreleased": [],
+        },
+        raising=False,
+    )
+    monkeypatch.setattr(
+        guard,
+        "cleanup_managed_worktrees",
+        lambda *_args, **_kwargs: {
+            "worktree_paths": [str(tmp_path / ".codex" / "worktrees" / "task")],
+            "cleaned": [],
+            "blocked": [],
+        },
+        raising=False,
+    )
+    monkeypatch.setattr(
+        guard,
+        "stop_owned_repository_processes",
+        lambda *_args, **_kwargs: {
+            "stopped": [{"pid": 424242, "kind": "scripts/autonomous/mcp_server.py"}],
+            "pending": [],
+            "failed": [],
+        },
+        raising=False,
+    )
+
+    report = guard.stop_report(tmp_path, tmp_path / "runtime")
+
+    assert report["branch"] is not None
+    assert report["head"] is not None
+    assert report["untracked_files"] == ["untracked.txt"]
+    assert report["checkpoint"]["checkpoint_id"] == "cp_stop"
+    assert report["leases"]["released"] == ["stale-task"]
+    assert report["worktrees"]["worktree_paths"]
+    assert report["processes"]["stopped"][0]["pid"] == 424242
+    assert report["sensitive_path_blockers"] == []
+    assert "unpushed work can be deleted" in report["deletion_warning"]
+
+
+def test_stop_releases_stale_lease_but_preserves_live_owner(tmp_path: Path) -> None:
+    database = tmp_path / ".codex" / "codex.sqlite"
+    database.parent.mkdir()
+    connection = sqlite3.connect(database)
+    connection.executescript(
+        "CREATE TABLE tasks (id TEXT PRIMARY KEY, state TEXT, lease_owner TEXT, lease_until TEXT, updated_at TEXT)"
+    )
+    connection.execute(
+        "INSERT INTO tasks VALUES (?, ?, ?, ?, ?)",
+        ("stale", "running", "codex-999999-deadbeef", "2099-01-01T00:00:00Z", ""),
+    )
+    connection.execute(
+        "INSERT INTO tasks VALUES (?, ?, ?, ?, ?)",
+        (
+            "active",
+            "running",
+            f"codex-{os.getpid()}-cafebabe",
+            "2099-01-01T00:00:00Z",
+            "",
+        ),
+    )
+    connection.commit()
+    connection.close()
+
+    report = guard.release_inactive_task_leases(tmp_path)
+
+    assert report["released"] == ["stale"]
+    assert [item["task_id"] for item in report["unreleased"]] == ["active"]
+
+
+def test_stop_cleans_unleased_managed_worktree(tmp_path: Path) -> None:
+    initialize_repo(tmp_path)
+    worktree = tmp_path / ".codex" / "worktrees" / "stale-task"
+    worktree.parent.mkdir(parents=True)
+    git(tmp_path, "worktree", "add", "--detach", str(worktree), "HEAD")
+
+    report = guard.cleanup_managed_worktrees(tmp_path, set())
+
+    assert str(worktree) in report["worktree_paths"]
+    assert str(worktree) in report["cleaned"]
+    assert report["blocked"] == []
+    assert not worktree.exists()
 
 
 def test_closeout_propagates_required_operation_failure(

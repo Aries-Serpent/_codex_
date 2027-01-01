@@ -7,7 +7,7 @@
 # Targets:
 #   preview-base    — Python 3.12 + all runtime deps
 #   preview         — production image (non-root, health-checked)
-#   preview-dev     — development image with full toolchain + test deps
+#   preview-dev     — development image with focused Python tools; checkout supplies source tests
 #
 # Build examples:
 #   docker build -f Dockerfile.preview --target preview \
@@ -130,7 +130,6 @@ COPY --chown=vscode:vscode services/ ./services/
 # Copy root codex_utils/ — same reason as services/ (tracking sub-package).
 COPY --chown=vscode:vscode codex_utils/ ./codex_utils/
 COPY --chown=vscode:vscode cognitive_app/ ./cognitive_app/
-COPY --chown=vscode:vscode .codex/ ./.codex/
 COPY --chown=vscode:vscode policies/ ./policies/
 
 # Create stubs for package-dir entries not shipped in the runtime image
@@ -167,36 +166,17 @@ CMD ["uvicorn", \
 HEALTHCHECK --interval=15s --timeout=5s --start-period=25s --retries=3 \
     CMD curl -sf http://localhost:8765/api/health || exit 1
 
-# ── Stage 3: development image ────────────────────────────────────────────────
-FROM preview AS preview-dev
+# ── Stage 3: minimal development image ────────────────────────────────────────
+FROM python:3.12-slim@sha256:090ba77e2958f6af52a5341f788b50b032dd4ca28377d2893dcf1ecbdfdfe203 AS preview-dev
 
-LABEL org.opencontainers.image.description="Codex Cognitive Brain — Preview (dev)"
+LABEL org.opencontainers.image.description="Codex lean Codespace base (dev)"
 
-USER root
+RUN groupadd --gid 1000 vscode \
+ && useradd --uid 1000 --gid vscode --shell /bin/bash --create-home vscode \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends curl git openssh-client \
+ && rm -rf /var/lib/apt/lists/*
 
-# Full dev toolchain
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        vim \
-        less \
-        jq \
-        make \
-        openssh-client \
-    && rm -rf /var/lib/apt/lists/*
-
-# Dev Python deps
-RUN pip install --no-cache-dir \
-        pytest \
-        ruff \
-        black \
-        mypy \
-        ipython \
-        pre-commit \
-        detect-secrets
-
-# Copy test suite
-COPY --chown=vscode:vscode tests/ ./tests/
-
+WORKDIR /workspaces/_codex_
 USER vscode
-
-# Dev image opens a shell by default
 CMD ["/bin/bash"]

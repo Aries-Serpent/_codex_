@@ -11,10 +11,15 @@ import uuid
 from pathlib import Path
 from typing import Sequence
 
+from .cache_policy import apply_cleanup, build_cache_report, plan_cleanup
 from .control_plane import GovernanceControlPlane, GovernanceDenied
 from .doctor import doctor_codespace, doctor_strict_offline
+from .engine import AutonomyEngine
 from .gates import GateRunner
+from .optional_setup import OptionalSetupError, setup_lane
 from .patch_engine import DeterministicPatchEngine
+from .profile import CODESPACE_PROFILE, canonical_profile_name
+from .ui_service import UIServiceError, start_ui_services, stop_ui_services, ui_services_status
 from .provider import GenerationRequest, ProfileProvider
 from .state_db import UnifiedStateDB
 from .worktree import WorktreeManager
@@ -73,11 +78,12 @@ def init_command(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="codex init")
     parser.add_argument(
         "--profile",
-        choices=("codespace", "offline-workstation"),
-        default="codespace",
+        choices=(CODESPACE_PROFILE, "codespace", "offline-workstation"),
+        default=CODESPACE_PROFILE,
     )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    selected_profile = canonical_profile_name(args.profile)
 
     root = _repo_root()
     codex_dir = root / ".codex"
@@ -93,7 +99,7 @@ def init_command(argv: Sequence[str]) -> int:
     created_config = not config_path.exists()
     if created_config:
         config_path.write_text(
-            f"""profile = "{args.profile}"\n\n"""
+            f"""profile = "{selected_profile}"\n\n"""
             "[governance]\n"
             'safe_mode = "fail_closed"\n'
             "max_patch_attempts = 3\n"
@@ -106,13 +112,29 @@ def init_command(argv: Sequence[str]) -> int:
             "model_circuit_recovery_seconds = 600\n"
             "executor_circuit_failures = 5\n"
             "executor_circuit_recovery_seconds = 300\n\n"
-            "[profiles.codespace]\n"
+            "[profiles.github-codespace-4c]\n"
             'llm_endpoint = ""\n'
             "mock_by_default = false\n"
             "workers = 4\n"
-            "disk_free_min_gb = 4\n"
+            "agent_workers = 1\n"
+            "dependency_graph_workers = 1\n"
+            "pytest_workers = 2\n"
+            "disk_free_min_gb = 8\n"
+            "disk_free_stop_gb = 6\n"
             "ram_free_min_gb = 3\n"
-            'max_context = "32k"\n\n'
+            "normal_storage_ceiling_gb = 24\n"
+            "warn_rss_mib = 10240\n"
+            "max_rss_mib = 12288\n"
+            'default_context = "8k"\n'
+            'maximum_context = "16k"\n'
+            'provider_context = "8k"\n'
+            'local_model_policy = "unsupported-larger-machine-only"\n'
+            "local_model_benchmark = false\n"
+            "requires_model = false\n"
+            "requires_local_gguf = false\n"
+            "requires_gpu = false\n"
+            "requires_cloud_credentials = false\n"
+            "requires_running_services = false\n\n"
             "[profiles.offline-workstation]\n"
             'llm_endpoint = "http://127.0.0.1:8080/v1"\n'
             'unix_socket = ""\n'
@@ -147,20 +169,20 @@ def init_command(argv: Sequence[str]) -> int:
         if re.search(r"^profile\s*=", current, flags=re.MULTILINE):
             current = re.sub(
                 r"^profile\s*=.*$",
-                f'profile = "{args.profile}"',
+                f'profile = "{selected_profile}"',
                 current,
                 count=1,
                 flags=re.MULTILINE,
             )
         else:
-            current = f'profile = "{args.profile}"\n\n' + current
+            current = f'profile = "{selected_profile}"\n\n' + current
         config_path.write_text(current, encoding="utf-8")
     db = UnifiedStateDB(root)
     db.reindex()
     db.close()
     payload = {
         "status": "initialized",
-        "profile": args.profile,
+        "profile": selected_profile,
         "config": str(config_path),
         "config_created": created_config,
         "database": str(root / ".codex" / "codex.sqlite"),
@@ -169,7 +191,7 @@ def init_command(argv: Sequence[str]) -> int:
     if args.json:
         _json_print(payload)
     else:
-        print(f"initialized {args.profile}: {config_path}")
+        print(f"initialized {selected_profile}: {config_path}")
     return SUCCESS
 
 
@@ -177,13 +199,13 @@ def doctor_command(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="codex doctor")
     parser.add_argument(
         "--profile",
-        choices=("codespace", "offline-workstation"),
-        default="codespace",
+        choices=(CODESPACE_PROFILE, "codespace", "offline-workstation"),
+        default=CODESPACE_PROFILE,
     )
     parser.add_argument(
         "--strict-offline",
         action="store_true",
-        help="Fail closed unless all 12 live workstation invariants pass",
+        help="Fail closed unless all strict offline readiness checks pass",
     )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
@@ -210,12 +232,17 @@ def verify_command(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="codex verify")
     parser.add_argument(
         "--profile",
-        choices=("codespace", "offline-workstation"),
-        default="codespace",
+        choices=(CODESPACE_PROFILE, "codespace", "offline-workstation"),
+        default=CODESPACE_PROFILE,
     )
     parser.add_argument("--base")
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--task-id")
+    parser.add_argument(
+        "--full-suite",
+        action="store_true",
+        help="Explicit supervised broad pytest mode; default remains changed-file focused",
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
@@ -233,49 +260,66 @@ def verify_command(argv: Sequence[str]) -> int:
                 )
             return READINESS_FAILED
     task_id = args.task_id or _task_id("verify")
+    engine = AutonomyEngine(root, profile=args.profile, task_id=task_id)
+    lease_owned = False
+    release_state = "failed"
     try:
-        with GateRunner(
-            root,
-            profile=args.profile,
-            task_id=task_id,
-            base_sha=args.base,
-            head_sha=args.head,
-        ) as runner:
-            results = runner.run()
-    except GovernanceDenied as exc:
+        if not engine.acquire(base_sha=args.base):
+            if args.json:
+                _json_print({"status": "circuit_open", "detail": "task lease unavailable"})
+            else:
+                print("task lease unavailable", file=sys.stderr)
+            return CIRCUIT_OPEN
+        lease_owned = True
+        try:
+            with GateRunner(
+                root,
+                profile=args.profile,
+                task_id=task_id,
+                base_sha=args.base,
+                head_sha=args.head,
+                full_suite=args.full_suite,
+            ) as runner:
+                results = runner.run()
+        except GovernanceDenied as exc:
+            if args.json:
+                _json_print({"status": "circuit_open", "detail": str(exc)})
+            else:
+                print(str(exc), file=sys.stderr)
+            return CIRCUIT_OPEN
+
+        passed = all(result.passed for result in results) and len(results) == 6
+        release_state = "verified" if passed else "failed"
+        payload = {
+            "status": "passed" if passed else "failed",
+            "task_id": task_id,
+            "results": [result.as_dict() for result in results],
+        }
         if args.json:
-            _json_print({"status": "circuit_open", "detail": str(exc)})
+            _json_print(payload)
         else:
-            print(str(exc), file=sys.stderr)
-        return CIRCUIT_OPEN
-
-    payload = {
-        "status": (
-            "passed" if all(result.passed for result in results) and len(results) == 6 else "failed"
-        ),
-        "task_id": task_id,
-        "results": [result.as_dict() for result in results],
-    }
-    if args.json:
-        _json_print(payload)
-    else:
-        for result in results:
-            print(
-                f"{result.gate} {'PASS' if result.passed else 'FAIL'} " f"exit={result.exit_code}"
-            )
-    if all(result.passed for result in results) and len(results) == 6:
-        return SUCCESS
-    if results and results[-1].gate == "G5":
-        return ROLLBACK_COMPLETED
-    return GATE_FAILED
+            for result in results:
+                print(
+                    f"{result.gate} {'PASS' if result.passed else 'FAIL'} "
+                    f"exit={result.exit_code}"
+                )
+        if passed:
+            return SUCCESS
+        if results and results[-1].gate == "G5":
+            return ROLLBACK_COMPLETED
+        return GATE_FAILED
+    finally:
+        if lease_owned:
+            engine.release(state=release_state)
+        engine.close()
 
 
-def heal_command(argv: Sequence[str]) -> int:
+def _heal_command_impl(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="codex heal")
     parser.add_argument(
         "--profile",
-        choices=("codespace", "offline-workstation"),
-        default="codespace",
+        choices=(CODESPACE_PROFILE, "codespace", "offline-workstation"),
+        default=CODESPACE_PROFILE,
     )
     parser.add_argument("--task-id")
     parser.add_argument("--base-sha")
@@ -375,7 +419,7 @@ def heal_command(argv: Sequence[str]) -> int:
                 profile=args.profile,
                 repo_root=root,
                 mock=args.mock,
-                context="16k",
+                context="8k",
                 control_plane=control_plane,
             )
             if not provider.health_check():
@@ -383,8 +427,8 @@ def heal_command(argv: Sequence[str]) -> int:
             response = provider.complete(
                 GenerationRequest(
                     prompt=_generated_healing_prompt(worktree, task_id),
-                    max_tokens=3000,
-                    budget_name="16k",
+                    max_tokens=1200,
+                    budget_name="8k",
                 )
             )
             diff_text = _extract_candidate_diff(response.content)
@@ -461,6 +505,40 @@ def heal_command(argv: Sequence[str]) -> int:
     return GATE_FAILED
 
 
+def _option_value(arguments: list[str], name: str) -> str | None:
+    for index, argument in enumerate(arguments):
+        if argument == name and index + 1 < len(arguments):
+            return arguments[index + 1]
+        if argument.startswith(f"{name}="):
+            return argument.split("=", 1)[1]
+    return None
+
+
+def heal_command(argv: Sequence[str]) -> int:
+    arguments = list(argv)
+    task_id = _option_value(arguments, "--task-id") or _task_id("heal")
+    if _option_value(arguments, "--task-id") is None:
+        arguments.extend(("--task-id", task_id))
+    profile = _option_value(arguments, "--profile") or CODESPACE_PROFILE
+    base_sha = _option_value(arguments, "--base-sha")
+    engine = AutonomyEngine(_repo_root(), profile=profile, task_id=task_id)
+    lease_owned = False
+    release_state = "failed"
+    try:
+        if not engine.acquire(base_sha=base_sha):
+            return CIRCUIT_OPEN
+        lease_owned = True
+        exit_code = _heal_command_impl(arguments)
+        release_state = (
+            "verified" if exit_code == SUCCESS else "rolled_back" if exit_code == ROLLBACK_COMPLETED else "failed"
+        )
+        return exit_code
+    finally:
+        if lease_owned:
+            engine.release(state=release_state)
+        engine.close()
+
+
 def daemon_command(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="codex daemon")
     parser.add_argument(
@@ -471,8 +549,8 @@ def daemon_command(argv: Sequence[str]) -> int:
     parser.add_argument("--interval", type=int, default=300)
     parser.add_argument(
         "--profile",
-        choices=("codespace", "offline-workstation"),
-        default="codespace",
+        choices=(CODESPACE_PROFILE, "codespace", "offline-workstation"),
+        default=CODESPACE_PROFILE,
     )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
@@ -492,30 +570,42 @@ def daemon_command(argv: Sequence[str]) -> int:
                     )
                 return READINESS_FAILED
         task_id = _task_id("daemon")
+        engine = AutonomyEngine(root, profile=args.profile, task_id=task_id)
+        lease_owned = False
+        release_state = "failed"
         try:
-            with GateRunner(root, profile=args.profile, task_id=task_id) as runner:
-                results = runner.run()
-        except GovernanceDenied as exc:
+            if not engine.acquire():
+                return CIRCUIT_OPEN
+            lease_owned = True
+            try:
+                with GateRunner(root, profile=args.profile, task_id=task_id) as runner:
+                    results = runner.run()
+            except GovernanceDenied as exc:
+                if args.json:
+                    _json_print({"status": "circuit_open", "detail": str(exc)})
+                else:
+                    print(str(exc), file=sys.stderr)
+                return CIRCUIT_OPEN
+            passed = all(result.passed for result in results) and len(results) == 6
+            release_state = "verified" if passed else "failed"
+            payload = {
+                "status": "passed" if passed else "failed",
+                "task_id": task_id,
+                "results": [result.as_dict() for result in results],
+            }
             if args.json:
-                _json_print({"status": "circuit_open", "detail": str(exc)})
+                _json_print(payload)
             else:
-                print(str(exc), file=sys.stderr)
-            return CIRCUIT_OPEN
-        passed = all(result.passed for result in results) and len(results) == 6
-        payload = {
-            "status": "passed" if passed else "failed",
-            "task_id": task_id,
-            "results": [result.as_dict() for result in results],
-        }
-        if args.json:
-            _json_print(payload)
-        else:
-            print(f"daemon cycle={'PASS' if passed else 'FAIL'} task={task_id}")
-        if passed:
-            return SUCCESS
-        if results and results[-1].gate == "G5":
-            return ROLLBACK_COMPLETED
-        return GATE_FAILED
+                print(f"daemon cycle={'PASS' if passed else 'FAIL'} task={task_id}")
+            if passed:
+                return SUCCESS
+            if results and results[-1].gate == "G5":
+                return ROLLBACK_COMPLETED
+            return GATE_FAILED
+        finally:
+            if lease_owned:
+                engine.release(state=release_state)
+            engine.close()
 
     if args.once:
         return one_cycle()
@@ -528,11 +618,89 @@ def daemon_command(argv: Sequence[str]) -> int:
         return SUCCESS
 
 
+def caches_command(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(prog="codex caches")
+    parser.add_argument("action", choices=("report", "clean"))
+    parser.add_argument("--heavy", action="store_true")
+    parser.add_argument("--apply", action="store_true", help="Apply the protected cleanup plan")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    report = build_cache_report(_repo_root(), heavy=args.heavy)
+    if args.action == "clean":
+        plan = plan_cleanup(_repo_root(), heavy=args.heavy)
+        report["cleanup"] = {
+            "applied": bool(args.apply),
+            "plan": plan,
+            "removed": apply_cleanup(plan) if args.apply else [],
+        }
+    if args.json:
+        _json_print(report)
+    else:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    return SUCCESS
+
+
+def setup_command(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(prog="codex setup")
+    parser.add_argument("lane", choices=("ui", "rust", "embedding", "training", "browser"))
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        payload = setup_lane(_repo_root(), args.lane)
+    except OptionalSetupError as exc:
+        payload = {"ok": False, "lane": args.lane, "detail": str(exc)}
+        if args.json:
+            _json_print(payload)
+        else:
+            print(str(exc), file=sys.stderr)
+        return GATE_FAILED
+    if args.json:
+        _json_print(payload)
+    else:
+        print(f"setup {args.lane}: ready")
+    return SUCCESS
+
+
+def ui_command(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(prog="codex ui")
+    parser.add_argument("action", choices=("start", "stop", "status"))
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        if args.action == "start":
+            payload = start_ui_services(_repo_root())
+        elif args.action == "stop":
+            payload = stop_ui_services(_repo_root())
+        else:
+            payload = ui_services_status(_repo_root())
+    except UIServiceError as exc:
+        payload = {"ok": False, "action": args.action, "detail": str(exc)}
+        if args.json:
+            _json_print(payload)
+        else:
+            print(str(exc), file=sys.stderr)
+        return GATE_FAILED
+    if args.json:
+        _json_print(payload)
+    else:
+        print(f"ui {args.action}: {json.dumps(payload, sort_keys=True)}")
+    return SUCCESS
+
+
 def maintainer_main(argv: Sequence[str] | None = None) -> int:
     """Codex-maintainer compatibility entry point."""
 
     arguments = list(argv if argv is not None else sys.argv[1:])
-    if arguments and arguments[0] in {"init", "doctor", "verify", "heal", "daemon"}:
+    if arguments and arguments[0] in {
+        "init",
+        "doctor",
+        "verify",
+        "heal",
+        "daemon",
+        "setup",
+        "ui",
+        "caches",
+    }:
         return main(arguments)
     from codex_ml import maintainer_cli
 
@@ -543,7 +711,16 @@ def codex_main(argv: Sequence[str] | None = None) -> int:
     """`codex` compatibility shim with legacy ML CLI fallback."""
 
     arguments = list(argv if argv is not None else sys.argv[1:])
-    if arguments and arguments[0] in {"init", "doctor", "verify", "heal", "daemon"}:
+    if arguments and arguments[0] in {
+        "init",
+        "doctor",
+        "verify",
+        "heal",
+        "daemon",
+        "setup",
+        "ui",
+        "caches",
+    }:
         return main(arguments)
     try:
         from codex_ml.cli.main import cli
@@ -577,11 +754,11 @@ def chronicle_main(argv: Sequence[str] | None = None) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = list(argv if argv is not None else sys.argv[1:])
     if arguments in (["-h"], ["--help"]):
-        print("usage: codex {init,doctor,verify,heal,daemon}")
+        print("usage: codex {init,doctor,verify,heal,daemon,setup,ui,caches}")
         return SUCCESS
     if not arguments:
         print(
-            "usage: codex {init,doctor,verify,heal,daemon}",
+            "usage: codex {init,doctor,verify,heal,daemon,setup,ui,caches}",
             file=sys.stderr,
         )
         return GATE_FAILED
@@ -596,6 +773,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return heal_command(remaining)
     if command == "daemon":
         return daemon_command(remaining)
+    if command == "setup":
+        return setup_command(remaining)
+    if command == "ui":
+        return ui_command(remaining)
+    if command == "caches":
+        return caches_command(remaining)
     print(f"unknown codex command: {command}", file=sys.stderr)
     return GATE_FAILED
 

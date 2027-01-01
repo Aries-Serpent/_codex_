@@ -18,18 +18,15 @@
   // Documentation: docs/agent/CODESPACE_COPILOT_AGENT_GUIDE.md
   // ──────────────────────────────────────────────────────────────────────────
   "name": "Codex — Copilot Agent Workspace",
-  // Use the preview-dev image when already built; fall back to building locally.
-  // The preview-dev image ships Python 3.12 + all runtime deps pre-installed.
-  "image": "ghcr.io/aries-serpent/_codex_/preview-dev:latest",
+  // Build from the digest-pinned minimal Python base; Codespaces consumes one
+  // locked .venv at content update. No mutable preview image or prebuild is required.
   "build": {
     "dockerfile": "../.config/Dockerfile.preview",
     "target": "preview-dev",
-    "context": "..",
-    "cacheFrom": "ghcr.io/aries-serpent/_codex_/preview-dev:latest"
+    "context": ".."
   },
-  // Preserve the dedicated MCP credential in the VS Code extension host.
-  // GITHUB_TOKEN is used only by shell/bootstrap fallback when the dedicated
-  // CODEX_GITHUB_MCP_TOKEN secret is absent.
+  // Forward the optional GitHub MCP credential to the VS Code extension host.
+  // It is not a bootstrap or safety-doctor requirement.
   "remoteEnv": {
     "CODEX_GITHUB_MCP_TOKEN": "${containerEnv:CODEX_GITHUB_MCP_TOKEN}"
   },
@@ -37,27 +34,14 @@
   // Each feature is a self-contained setup script published to GHCR.
   "features": {
     "ghcr.io/devcontainers/features/git:1": {
-      "ppa": false,
-      "version": "latest"
+      "ppa": false
     },
     "ghcr.io/devcontainers/features/github-cli:1": {
-      "installDirectlyFromGitHubRelease": true,
-      "version": "latest"
+      "installDirectlyFromGitHubRelease": true
     },
     "ghcr.io/devcontainers/features/python:1": {
       "version": "3.12",
       "installTools": true
-    },
-    "ghcr.io/devcontainers/features/node:1": {
-      "version": "22"
-    },
-    "ghcr.io/devcontainers/features/rust:1": {
-      "version": "stable",
-      "profile": "minimal"
-    },
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {
-      "version": "latest",
-      "moby": false
     }
   },
   // ── Port forwarding ────────────────────────────────────────────────────────
@@ -103,21 +87,13 @@
     // Codex core
     "CODEX_ENV": "codespace-copilot-agent",
     "CODEX_FORCE_CPU": "1",
-    "RAG_EMBEDDING_PROVIDER": "tfidf",
     "CODEX_LOG_LEVEL": "INFO",
     "CODEX_STATE_DIR": "/home/vscode/.codex",
     "CODEX_DB_PATH": "/home/vscode/.codex/codex.db",
     "CODEX_RUNTIME_DIR": "/home/vscode/.codex/runtime",
     "CODEX_SESSION_LOG_DIR": "/home/vscode/.codex/sessions",
     "CODEX_SQLITE_POOL": "1",
-    "CODEX_KEEPALIVE_ENABLED": "true",
-    "CODEX_KEEPALIVE_INTERVAL_SECONDS": "60",
-    "CODEX_KEEPALIVE_ACTIVE_WINDOW_SECONDS": "43200",
-    "CODEX_KEEPALIVE_MAX_DURATION_SECONDS": "43200",
-    "PLAYWRIGHT_BROWSERS_PATH": "/home/vscode/.cache/ms-playwright",
-    "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH": "/home/vscode/.local/bin/chromium",
-    "LD_LIBRARY_PATH": "/home/vscode/.local/portable-root/usr/lib/pulseaudio:/home/vscode/.local/portable-root/usr/lib:/home/vscode/.local/portable-root/lib",
-    "NODE_ICU_DATA": "/home/vscode/.local/portable-root/usr/share/icu/76.1",
+    "CODEX_KEEPALIVE_ENABLED": "false",
     // Codespaces APT prebuild controls (consumed by on-create.sh)
     "CODESPACES_APT_UPDATE_RETRY": "true",
     "CODESPACES_APT_CLEANUP_AGGRESSIVE": "true",
@@ -209,9 +185,9 @@
   "updateContentCommand": "bash .devcontainer/scripts/update-content.sh",
   // Phase 5+6: final validation + agent context injection
   "postCreateCommand": "bash .devcontainer/scripts/post-create.sh",
-  // Phase 7: start background services (CLI API server)
+  // Phase 7: finite read-only runtime status; no background services
   "postStartCommand": "bash .devcontainer/scripts/post-start.sh",
-  // Phase 8: print agent quick-start banner on every terminal attach
+  // Phase 8: bounded branch/profile banner on terminal attach
   "postAttachCommand": "bash .devcontainer/scripts/post-attach.sh",
   // ── VS Code / Copilot customizations ──────────────────────────────────────
   "customizations": {
@@ -230,7 +206,6 @@
         "github.vscode-pull-request-github",
         "github.vscode-github-actions",
         // Infrastructure
-        "ms-azuretools.vscode-docker",
         "tamasfe.even-better-toml",
         "redhat.vscode-yaml",
         "ms-vscode.makefile-tools",
@@ -241,7 +216,7 @@
       ],
       "settings": {
         // MCP and Copilot chat launch state
-        "chat.mcp.autostart": "newAndOutdated",
+        "chat.mcp.autostart": "never",
         "chat.mcp.discovery.enabled": false,
         // Python interpreter
         "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
@@ -309,21 +284,14 @@
   "mounts": [
     // Persist pip cache across rebuilds to speed up re-creation
     "source=codex-pipcache,target=/home/vscode/.cache/pip,type=volume",
-    // Persist the Codex SQLite DB across rebuilds
-    "source=codex-db,target=/home/vscode/.codex,type=volume",
-    // Persist the Copilot agent lean venv across rebuilds
-    // This mirrors the L6b GitHub Actions cache so the agent starts instantly
-    "source=codex-agent-venv,target=/workspaces/_codex_/.venv_agent,type=volume",
-    // Persist npm cache for cognitive_app across rebuilds
-    "source=codex-npm-cache,target=/home/vscode/.npm,type=volume",
-    // Persist Playwright browser binaries across rebuilds
-    "source=codex-playwright-cache,target=/home/vscode/.cache/ms-playwright,type=volume"
+    // Persist bounded non-authoritative runtime state across rebuilds
+    "source=codex-db,target=/home/vscode/.codex,type=volume"
   ],
   // ── Shutdown + resource limits ────────────────────────────────────────────
   "shutdownAction": "stopContainer",
   "hostRequirements": {
     "cpus": 4,
-    "memory": "8gb",
+    "memory": "16gb",
     "storage": "32gb"
   }
 }

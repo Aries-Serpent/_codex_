@@ -144,21 +144,25 @@ class SLAMonitor:
             metric_measurements = [m for m in recent if m.metric == metric_type]
 
             if not metric_measurements:
-                # No data - assume OK but warn
                 metrics_summary[metric_type.value] = 1.0
                 continue
 
-            # Calculate average for this metric
             avg_value = sum(m.value for m in metric_measurements) / len(metric_measurements)
             metrics_summary[metric_type.value] = avg_value
 
-            # Check thresholds
-            if avg_value < threshold.breach_threshold:
+            if metric_type is SLAMetric.LATENCY:
+                breached = avg_value > threshold.breach_threshold
+                warning = avg_value > threshold.warning_threshold
+            else:
+                breached = avg_value < threshold.breach_threshold
+                warning = avg_value < threshold.warning_threshold
+
+            if breached:
                 breaches.append(
                     f"{metric_type.value}: {avg_value:.3f} "
                     f"(threshold: {threshold.breach_threshold:.3f})"
                 )
-            elif avg_value < threshold.warning_threshold:
+            elif warning:
                 logger.warning(f"{metric_type.value} approaching breach: {avg_value:.3f}")
 
         # Determine compliance status

@@ -9,12 +9,151 @@ from pathlib import Path
 import pytest
 
 from codex.autonomy.control_plane import (
+    AuthorizationSnapshot,
     CircuitBreaker,
     CycleOutcome,
+    EvidenceState,
+    ExactShaBinding,
     GovernanceControlPlane,
     GovernanceDenied,
     scrub_subprocess_environment,
 )
+
+
+TEST_HEAD_SHA = "e1c4a5056885e37472b2911c59ba5ef192a41a77"  # pragma: allowlist secret
+TEST_BASE_SHA = "8f32d456f7385701bc0b16c58ef9e4637b8d2623"  # pragma: allowlist secret
+
+
+def test_authorization_snapshot_publication_permissions_fail_closed(tmp_path) -> None:
+    snapshot = AuthorizationSnapshot(
+        repository="Aries-Serpent/_codex_",
+        branch="copilot/session-codespace-baseline-measurement",
+        head_sha=TEST_HEAD_SHA,
+        base_sha=TEST_BASE_SHA,
+        base_branch="0D_base_",
+        observed_at="2027-01-01T06:42:42Z",
+        selected_actor="mbaetiong",
+        selected_source="CODEX_MASTER_KEY",
+        credential_state=EvidenceState.PASS,
+        live_transport=EvidenceState.PASS,
+        operation_permissions={"branch.push": EvidenceState.UNKNOWN},
+        dirty_paths=("docs/agent/CODESPACE_4C16G32G_BASELINE.md",),
+        untracked_paths=("tests/autonomous/test_codespace_4c16g32g_baseline.py",),
+    )
+
+    permission = snapshot.publication_permission("branch.push")
+
+    assert permission.state is EvidenceState.UNKNOWN
+    assert permission.reason == "live task-scoped operation evidence is UNKNOWN"
+    assert permission.evidence_sha256 == snapshot.digest()
+    assert snapshot.exact_head_matches(snapshot.head_sha)
+    assert not snapshot.exact_head_matches("a" * 40)
+
+
+def test_exact_sha_binding_requires_all_delivery_heads_to_match() -> None:
+    head = TEST_HEAD_SHA
+    base = TEST_BASE_SHA
+    binding = ExactShaBinding(
+        repository="Aries-Serpent/_codex_",
+        base_branch="0D_base_",
+        base_sha=base,
+        head_sha=head,
+        worktree_sha=head,
+        candidate_sha=head,
+        diff_hash="a" * 64,
+        pr_number=5801,
+        issue_number=5801,
+        review_sha=head,
+        check_sha=head,
+        closeout_sha=head,
+    )
+
+    assert binding.reconcile(
+        current_base_sha=base,
+        current_head_sha=head,
+        current_worktree_sha=head,
+        current_candidate_sha=head,
+        current_review_sha=head,
+        current_check_sha=head,
+        current_closeout_sha=head,
+    )
+    assert binding.reconciliation_error(current_head_sha="b" * 40) is not None
+    assert binding.exact_head_matches(head)
+    assert len(binding.digest()) == 64
+
+
+def test_exact_sha_binding_rejects_internal_head_mismatch() -> None:
+    head = TEST_HEAD_SHA
+    with pytest.raises(GovernanceDenied, match="worktree SHA differs"):
+        ExactShaBinding(
+            repository="Aries-Serpent/_codex_",
+            base_branch="0D_base_",
+            base_sha=TEST_BASE_SHA,
+            head_sha=head,
+            worktree_sha="b" * 40,
+            candidate_sha=head,
+            diff_hash="a" * 64,
+        )
+
+
+def test_authorization_snapshot_digest_is_order_independent(tmp_path) -> None:
+    kwargs = {
+        "repository": "Aries-Serpent/_codex_",
+        "branch": "copilot/session-codespace-baseline-measurement",
+        "head_sha": TEST_HEAD_SHA,
+        "base_sha": TEST_BASE_SHA,
+        "base_branch": "0D_base_",
+        "observed_at": "2027-01-01T06:42:42Z",
+        "selected_actor": "mbaetiong",
+        "selected_source": "CODEX_MASTER_KEY",
+        "credential_state": EvidenceState.PASS,
+        "live_transport": EvidenceState.PASS,
+    }
+
+    first = AuthorizationSnapshot(
+        **kwargs,
+        operation_permissions={"branch.push": EvidenceState.UNKNOWN, "pull_request.create": EvidenceState.BLOCKED},
+    )
+    second = AuthorizationSnapshot(
+        **kwargs,
+        operation_permissions={"pull_request.create": EvidenceState.BLOCKED, "branch.push": EvidenceState.UNKNOWN},
+    )
+
+    assert first.digest() == second.digest()
+
+
+def test_authorization_snapshot_rejects_short_or_malformed_sha(tmp_path) -> None:
+    with pytest.raises(GovernanceDenied, match="exact 40-character SHA"):
+        AuthorizationSnapshot(
+            repository="Aries-Serpent/_codex_",
+            branch="copilot/session-codespace-baseline-measurement",
+            head_sha="short-head",
+            base_sha=TEST_BASE_SHA,
+            base_branch="0D_base_",
+            observed_at="2027-01-01T06:42:42Z",
+            selected_actor="mbaetiong",
+            selected_source="CODEX_MASTER_KEY",
+            credential_state=EvidenceState.PASS,
+            live_transport=EvidenceState.PASS,
+        )
+
+
+def test_authorization_snapshot_rejects_unknown_transport_publication(tmp_path) -> None:
+    snapshot = AuthorizationSnapshot(
+        repository="Aries-Serpent/_codex_",
+        branch="copilot/session-codespace-baseline-measurement",
+        head_sha=TEST_HEAD_SHA,
+        base_sha=TEST_BASE_SHA,
+        base_branch="0D_base_",
+        observed_at="2027-01-01T06:42:42Z",
+        selected_actor="mbaetiong",
+        selected_source="CODEX_MASTER_KEY",
+        credential_state=EvidenceState.PASS,
+        live_transport=EvidenceState.UNKNOWN,
+        operation_permissions={"branch.push": EvidenceState.PASS},
+    )
+
+    assert snapshot.publication_permission("branch.push").state is EvidenceState.BLOCKED
 
 
 def test_governance_config_rejects_symlinked_component(tmp_path) -> None:
@@ -763,13 +902,13 @@ def test_explicit_safe_mode_disable_is_fail_closed(tmp_path) -> None:
         plane.assert_task_within_bounds()
 
 
-def test_legacy_autonomy_namespace_resolves_to_canonical_modules() -> None:
-    from aries_serpent_core.autonomy import registry as canonical_registry
+def test_legacy_autonomy_namespace_resolves_to_canonical_classes() -> None:
+    from aries_serpent_core.autonomy import registry as legacy_registry
     from codex.autonomy import registry as compatibility_registry
+    from codex.autonomy.governance import registry as canonical_registry
 
-    assert (
-        Path(compatibility_registry.__file__).resolve()
-        == Path(canonical_registry.__file__).resolve()
-    )
-    assert compatibility_registry is canonical_registry
+    assert "codex/autonomy/governance" in Path(canonical_registry.__file__).as_posix()
+    assert "aries_serpent_core/autonomy" in Path(legacy_registry.__file__).as_posix()
+    assert "codex/autonomy" in Path(compatibility_registry.__file__).as_posix()
     assert compatibility_registry.AutonomyRegistry is canonical_registry.AutonomyRegistry
+    assert legacy_registry.AutonomyRegistry is canonical_registry.AutonomyRegistry

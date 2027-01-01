@@ -33,6 +33,27 @@ def test_clean_worktree_has_no_blockers(tmp_path: Path, monkeypatch: pytest.Monk
     assert report["worktrees"][0]["dirty"] is False
 
 
+def test_report_separates_safety_from_optional_services(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    initialize_repo(tmp_path)
+    monkeypatch.setattr(codespace_readiness, "owned_processes", lambda _roots: [])
+    monkeypatch.setattr(codespace_readiness, "temporary_candidates", lambda _roots: [])
+    monkeypatch.setattr(
+        codespace_readiness,
+        "safety_doctor_report",
+        lambda _repo: {"profile": "github-codespace-4c", "passed": True},
+        raising=False,
+    )
+
+    report = codespace_readiness.build_report([tmp_path], [])
+
+    assert report["safety_doctor"]["passed"] is True
+    assert report["optional_services"]["required"] is False
+    assert report["optional_services"]["repository_processes"] == []
+    assert report["ready"] is True
+
+
 def test_dirty_worktree_and_untracked_file_block_readiness(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

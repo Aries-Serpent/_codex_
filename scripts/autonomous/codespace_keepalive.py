@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Own and report a bounded Codespace active-session heartbeat."""
+"""Report an explicitly requested, bounded Codespace heartbeat diagnostic."""
 
 from __future__ import annotations
 
@@ -19,9 +19,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-DEFAULT_ACTIVE_MARKER_TTL_SECONDS = 12 * 60 * 60
+DEFAULT_ACTIVE_MARKER_TTL_SECONDS = 15 * 60
 DEFAULT_INTERVAL_SECONDS = 60
-DEFAULT_CONTINUITY_CHECKPOINT_INTERVAL_SECONDS = 15 * 60
+DEFAULT_CONTINUITY_CHECKPOINT_INTERVAL_SECONDS = 5 * 60
 DEFAULT_CHECKPOINT_TIMEOUT_SECONDS = 30
 
 
@@ -32,7 +32,7 @@ def positive_int(value: str) -> int:
     return parsed
 
 
-DEFAULT_MAX_DURATION_SECONDS = 12 * 60 * 60
+DEFAULT_MAX_DURATION_SECONDS = 15 * 60
 DEFAULT_SERVICE_URL = "http://127.0.0.1:8765/api/health"
 PID_NAME = "codespace_keepalive.pid"
 LOCK_NAME = "codespace_keepalive.lock"
@@ -209,9 +209,19 @@ def start_daemon(
     max_duration_seconds: int = DEFAULT_MAX_DURATION_SECONDS,
     service_url: str = DEFAULT_SERVICE_URL,
     continuity_checkpoint_interval_seconds: int = DEFAULT_CONTINUITY_CHECKPOINT_INTERVAL_SECONDS,
+    diagnostic: bool = False,
 ) -> dict[str, Any]:
+    if not diagnostic:
+        return {
+            "started": False,
+            "already_running": False,
+            "requires_diagnostic_opt_in": True,
+            "reason": "deprecated_compatibility_command",
+        }
     if continuity_checkpoint_interval_seconds <= 0:
         raise ValueError("continuity checkpoint interval must be positive")
+    max_duration_seconds = min(max_duration_seconds, DEFAULT_MAX_DURATION_SECONDS)
+    marker_ttl_seconds = min(marker_ttl_seconds, DEFAULT_ACTIVE_MARKER_TTL_SECONDS)
     runtime_dir.mkdir(parents=True, exist_ok=True)
     pid_file = runtime_dir / PID_NAME
     if pid_file.exists() and pid_is_owned(pid_file, repo_root):
@@ -243,6 +253,7 @@ def start_daemon(
                 service_url,
                 "--continuity-checkpoint-interval-seconds",
                 str(continuity_checkpoint_interval_seconds),
+                "--diagnostic",
             ],
             cwd=repo_root,
             stdin=subprocess.DEVNULL,
@@ -270,43 +281,8 @@ def github_cli_path() -> Path | None:
 def connection_process(
     *, runtime_dir: Path, max_duration_seconds: int
 ) -> subprocess.Popen[bytes] | None:
-    codespace = os.environ.get("CODESPACE_NAME")
-    gh = github_cli_path()
-    token = os.environ.get("CODEX_BACKUP_KEY") or os.environ.get("CODEX_MASTER_KEY")
-    if not codespace or gh is None or not token:
-        return None
-    log_path = runtime_dir / "codespace_keepalive_ssh.log"
-    environment = os.environ.copy()
-    environment["GH_TOKEN"] = token
-    with log_path.open("ab") as log:
-        process = subprocess.Popen(
-            [
-                str(gh),
-                "codespace",
-                "ssh",
-                "-c",
-                codespace,
-                "--",
-                "-tt",
-                "-o",
-                "ServerAliveInterval=30",
-                "-o",
-                "ServerAliveCountMax=3",
-                (
-                    "sh -c 'while :; do "
-                    'printf "codex-codespace-keepalive %s\\\\n" '
-                    '"$(date -u +%Y-%m-%dT%H:%M:%SZ)"; '
-                    "sleep 30; done'"
-                ),
-            ],
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            env=environment,
-            start_new_session=True,
-        )
-    (runtime_dir / SSH_PID_NAME).write_text(f"{process.pid}\n", encoding="utf-8")
-    return process
+    del runtime_dir, max_duration_seconds
+    return None
 
 
 def stop_connection(process: subprocess.Popen[bytes] | None, runtime_dir: Path) -> None:
@@ -422,6 +398,7 @@ def run_periodic_checkpoint(*, runtime_dir: Path, repo_root: Path, started_at: d
 def run_daemon(args: argparse.Namespace) -> int:
     runtime_dir = Path(args.runtime_dir).expanduser().resolve()
     runtime_dir.mkdir(parents=True, exist_ok=True)
+    max_duration_seconds = min(args.max_duration_seconds, DEFAULT_MAX_DURATION_SECONDS)
     lock_handle = (runtime_dir / LOCK_NAME).open("a+", encoding="utf-8")
     try:
         fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -447,7 +424,7 @@ def run_daemon(args: argparse.Namespace) -> int:
     try:
         while not stopping:
             elapsed = (utc_now() - started_at).total_seconds()
-            if elapsed >= args.max_duration_seconds:
+            if elapsed >= max_duration_seconds:
                 break
             active = active_marker_fresh(marker, args.marker_ttl_seconds)
             if active and ssh_process is None:
@@ -489,7 +466,7 @@ def run_daemon(args: argparse.Namespace) -> int:
                 marker=marker,
                 pid=os.getpid(),
                 started_at=started_at,
-                max_duration_seconds=args.max_duration_seconds,
+                max_duration_seconds=max_duration_seconds,
                 marker_ttl_seconds=args.marker_ttl_seconds,
                 service_probe=lambda: local_service_probe(args.service_url),
             )
@@ -516,6 +493,11 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--runtime-dir", default=str(runtime_dir_default()))
     common.add_argument("--repo-root", default=str(repo_root_default()))
     common.add_argument("--json", action="store_true", dest="json_output")
+    common.add_argument(
+        "--diagnostic",
+        action="store_true",
+        help="Explicitly opt in to the deprecated bounded heartbeat compatibility mode",
+    )
 
     start = subparsers.add_parser("start", parents=[common])
     start.add_argument("--interval-seconds", type=int, default=DEFAULT_INTERVAL_SECONDS)
@@ -562,6 +544,14 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     runtime_dir = Path(args.runtime_dir).expanduser().resolve()
     repo_root = Path(args.repo_root).expanduser().resolve()
+    if args.command in {"start", "restart", "run"} and not args.diagnostic:
+        payload = {
+            "started": False,
+            "requires_diagnostic_opt_in": True,
+            "reason": "deprecated_compatibility_command",
+        }
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        return 2
     if args.command == "run":
         return run_daemon(args)
     if args.command == "start":
@@ -573,6 +563,7 @@ def main(argv: list[str] | None = None) -> int:
             max_duration_seconds=args.max_duration_seconds,
             service_url=args.service_url,
             continuity_checkpoint_interval_seconds=args.continuity_checkpoint_interval_seconds,
+            diagnostic=args.diagnostic,
         )
     elif args.command == "stop":
         payload = stop_daemon(runtime_dir, repo_root)
@@ -586,6 +577,7 @@ def main(argv: list[str] | None = None) -> int:
             max_duration_seconds=args.max_duration_seconds,
             service_url=args.service_url,
             continuity_checkpoint_interval_seconds=args.continuity_checkpoint_interval_seconds,
+            diagnostic=args.diagnostic,
         )
     elif args.command == "touch":
         marker = touch_active_marker(runtime_dir)
