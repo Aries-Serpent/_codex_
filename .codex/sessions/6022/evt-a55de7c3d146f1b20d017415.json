@@ -1,0 +1,23 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "unknown",
+  "branch": "0D_base_",
+  "event_id": "evt-a55de7c3d146f1b20d017415",
+  "head_sha": "d7a46cdf716f6abce198556bc9533d87a4a659f2",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_accountability": false,
+    "append_changelog": false
+  },
+  "outcome": "completed",
+  "pr_number": 6022,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "",
+  "summary": "Accountability closeout evidence for PR #6022 at SHA d7a46cdf716f6abce198556bc9533d87a4a659f2. Run: N/A.",
+  "timestamp": "2027-01-01T13:43:15Z",
+  "validation": {
+    "compatibility_view": true,
+    "req4": true
+  }
+}
