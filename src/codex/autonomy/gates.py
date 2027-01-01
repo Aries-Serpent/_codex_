@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable, Sequence
 
 from .control_plane import (
+    ExactShaBinding,
     GovernanceControlPlane,
     GovernanceDenied,
     scrub_subprocess_environment,
@@ -79,6 +80,7 @@ class GateRunner:
         worktree_manager: "WorktreeManager | None" = None,
         expected_ref: str | None = None,
         full_suite: bool = False,
+        exact_binding: ExactShaBinding | None = None,
     ) -> None:
         self.repo_root = Path(repo_root).resolve()
         self.profile = profile
@@ -89,6 +91,7 @@ class GateRunner:
         self.head_sha = validate_git_revision(head_sha or "HEAD")
         self.commit_sha = validate_git_revision(commit_sha) if commit_sha else None
         self.expected_ref = validate_git_revision(expected_ref) if expected_ref else None
+        self.exact_binding = exact_binding
         self.control_plane = control_plane or GovernanceControlPlane(
             self.repo_root,
             profile=profile,
@@ -203,6 +206,16 @@ class GateRunner:
                 self.changed_files_error = f"invalid base/head revision: {revision}"
                 return ()
             resolved_revisions[revision] = resolved.stdout.strip()
+        if self.exact_binding is not None:
+            reviewed_head = resolved_revisions.get(self.head_sha)
+            current_base = resolved_revisions.get(self.base_sha) if self.base_sha else None
+            binding_error = self.exact_binding.reconciliation_error(
+                current_base_sha=current_base,
+                current_head_sha=reviewed_head,
+            )
+            if binding_error is not None:
+                self.changed_files_error = binding_error
+                return ()
         if self.commit_sha is not None:
             if self.worktree is None:
                 self.changed_files_error = "integration commit requires a managed worktree"
@@ -235,6 +248,16 @@ class GateRunner:
                     "reviewed head, managed worktree HEAD, and integration commit differ"
                 )
                 return ()
+            if self.exact_binding is not None:
+                binding_error = self.exact_binding.reconciliation_error(
+                    current_base_sha=resolved_revisions.get(self.base_sha) if self.base_sha else None,
+                    current_head_sha=reviewed_head,
+                    current_worktree_sha=worktree_result.stdout.strip(),
+                    current_candidate_sha=commit_result.stdout.strip(),
+                )
+                if binding_error is not None:
+                    self.changed_files_error = binding_error
+                    return ()
         if self.base_sha:
             command: tuple[str, ...] = (
                 "git",

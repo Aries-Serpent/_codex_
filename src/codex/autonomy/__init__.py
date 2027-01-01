@@ -25,7 +25,17 @@ from .governance import (
 )
 from .memory import UnifiedStateDB
 from .providers import GenerationProvider, GenerationRequest, GenerationResponse, ProfileProvider
-from .provider import TOKEN_BUDGETS, BudgetSlot, TokenBudget
+from .provider import TOKEN_BUDGETS, BudgetSlot, CandidateProvider, TokenBudget
+from .review import (
+    IndependentReviewAdapter,
+    ProviderIsolationPair,
+    ProviderLaneIsolation,
+    ReviewAdapter,
+    ReviewEvidence,
+    ReviewIdentity,
+    ReviewState,
+    scrub_review_text,
+)
 
 __all__ = [
     "AuditLogger",
@@ -34,6 +44,7 @@ __all__ = [
     "AutonomyMode",
     "AutonomyRegistry",
     "BudgetSlot",
+    "CandidateProvider",
     "CircuitBreaker",
     "ControlClass",
     "CycleOutcome",
@@ -45,11 +56,18 @@ __all__ = [
     "GovernanceDenied",
     "IngressDecision",
     "IngressEvent",
+    "IndependentReviewAdapter",
     "IngressGateway",
     "MutationClass",
     "ProfileProvider",
     "PromptMetadata",
     "PromptRegistry",
+    "ProviderIsolationPair",
+    "ProviderLaneIsolation",
+    "ReviewAdapter",
+    "ReviewEvidence",
+    "ReviewIdentity",
+    "ReviewState",
     "TaskLimits",
     "TokenBroker",
     "TokenBudget",
@@ -57,4 +75,5 @@ __all__ = [
     "TOKEN_BUDGETS",
     "UnifiedStateDB",
     "WorktreeManager",
+    "scrub_review_text",
 ]

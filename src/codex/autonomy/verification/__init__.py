@@ -4,9 +4,28 @@ from __future__ import annotations
 
 from typing import Any
 
+from .policy import (
+    PolicyDecision,
+    PolicyRequest,
+    PolicyScheduler,
+    PolicyState,
+    RequiredCheckEvidence,
+    is_observation_only_check,
+)
 from .resources import ResourceGuard, ResourceReport
 
-__all__ = ["GateResult", "GateRunner", "ResourceGuard", "ResourceReport"]
+__all__ = [
+    "GateResult",
+    "GateRunner",
+    "PolicyDecision",
+    "PolicyRequest",
+    "PolicyScheduler",
+    "PolicyState",
+    "RequiredCheckEvidence",
+    "ResourceGuard",
+    "ResourceReport",
+    "is_observation_only_check",
+]
 
 
 def __getattr__(name: str) -> Any:

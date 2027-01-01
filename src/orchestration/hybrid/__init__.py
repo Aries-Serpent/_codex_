@@ -37,6 +37,12 @@ from orchestration.hybrid.shadow_mode import (
     SolverResult,
 )
 from orchestration.hybrid.sla_monitor import SLAMonitor, SLAReport, SLAThreshold
+from orchestration.hybrid.cutover import (
+    CutoverBlocked,
+    CutoverStage,
+    DurableHybridCutover,
+    HybridCutoverState,
+)
 
 __all__ = [
     # Phase 5: Shadow Mode
@@ -61,4 +67,8 @@ __all__ = [
     "CanaryPromoter",
     "CanaryPromotionStatus",
     "CanaryStage",
+    "CutoverBlocked",
+    "CutoverStage",
+    "DurableHybridCutover",
+    "HybridCutoverState",
 ]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -11,6 +12,7 @@ import sys
 import threading
 import time
 import tomllib
+from enum import Enum
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
@@ -115,6 +117,302 @@ class PatchAttempt:
     diff_hash: str
     changed_files: tuple[str, ...]
     changed_lines: int
+
+
+class EvidenceState(str, Enum):
+    """Fail-closed tri-state for live authorization evidence."""
+
+    PASS = "PASS"
+    BLOCKED = "BLOCKED"
+    UNKNOWN = "UNKNOWN"
+
+
+@dataclass(frozen=True, slots=True)
+class PublicationPermission:
+    """Immutable publication decision for one repository operation."""
+
+    operation: str
+    state: EvidenceState
+    reason: str
+    evidence_sha256: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.operation, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", self.operation):
+            raise GovernanceDenied("publication operation is not path-safe")
+        if not isinstance(self.state, EvidenceState):
+            raise GovernanceDenied("publication state must be PASS, BLOCKED, or UNKNOWN")
+        if not isinstance(self.reason, str) or not self.reason:
+            raise GovernanceDenied("publication decision requires an evidence reason")
+        if not re.fullmatch(r"[0-9a-f]{64}", self.evidence_sha256):
+            raise GovernanceDenied("publication evidence digest must be SHA-256")
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "operation": self.operation,
+            "state": self.state.value,
+            "reason": self.reason,
+            "evidence_sha256": self.evidence_sha256,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorizationSnapshot:
+    """Runtime-only, exact-SHA evidence used to gate repository publication."""
+
+    repository: str
+    branch: str
+    head_sha: str
+    base_sha: str
+    base_branch: str
+    observed_at: str
+    selected_actor: str
+    selected_source: str
+    credential_state: EvidenceState
+    live_transport: EvidenceState
+    operation_permissions: Mapping[str, EvidenceState] = field(default_factory=dict)
+    pr_number: int | None = None
+    pr_url: str | None = None
+    dirty_paths: tuple[str, ...] = ()
+    untracked_paths: tuple[str, ...] = ()
+    review_sha: str | None = None
+    check_sha: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.repository, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", self.repository):
+            raise GovernanceDenied("authorization repository must be owner/repository")
+        if not isinstance(self.branch, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/@{}^~:+-]{0,159}", self.branch):
+            raise GovernanceDenied("authorization branch is not a safe Git ref")
+        if not re.fullmatch(r"[0-9a-f]{40}", self.head_sha):
+            raise GovernanceDenied("authorization head SHA must be an exact 40-character SHA")
+        if not re.fullmatch(r"[0-9a-f]{40}", self.base_sha):
+            raise GovernanceDenied("authorization base SHA must be an exact 40-character SHA")
+        if not isinstance(self.base_branch, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/@{}^~:+-]{0,159}", self.base_branch):
+            raise GovernanceDenied("authorization base branch is not a safe Git ref")
+        if not isinstance(self.observed_at, str) or not self.observed_at:
+            raise GovernanceDenied("authorization snapshot requires an observation timestamp")
+        if not isinstance(self.selected_actor, str) or not self.selected_actor:
+            raise GovernanceDenied("authorization snapshot requires a selected actor")
+        if not isinstance(self.selected_source, str) or not self.selected_source:
+            raise GovernanceDenied("authorization snapshot requires a credential source")
+        if not isinstance(self.credential_state, EvidenceState):
+            raise GovernanceDenied("credential state must be PASS, BLOCKED, or UNKNOWN")
+        if not isinstance(self.live_transport, EvidenceState):
+            raise GovernanceDenied("live transport state must be PASS, BLOCKED, or UNKNOWN")
+
+        permissions: dict[str, EvidenceState] = {}
+        for operation, state in self.operation_permissions.items():
+            if not isinstance(operation, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", operation):
+                raise GovernanceDenied("authorization operation is not path-safe")
+            if not isinstance(state, EvidenceState):
+                raise GovernanceDenied("authorization operation state must be PASS, BLOCKED, or UNKNOWN")
+            permissions[operation] = state
+
+        if self.pr_number is not None:
+            if isinstance(self.pr_number, bool) or not isinstance(self.pr_number, int) or self.pr_number < 1:
+                raise GovernanceDenied("authorization PR number must be positive")
+        if self.pr_url is not None:
+            if not re.fullmatch(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*", self.pr_url):
+                raise GovernanceDenied("authorization PR URL is not canonical")
+        if self.review_sha is not None and not re.fullmatch(r"[0-9a-f]{40}", self.review_sha):
+            raise GovernanceDenied("review SHA must be an exact 40-character SHA")
+        if self.check_sha is not None and not re.fullmatch(r"[0-9a-f]{40}", self.check_sha):
+            raise GovernanceDenied("check SHA must be an exact 40-character SHA")
+
+        object.__setattr__(self, "operation_permissions", dict(sorted(permissions.items())))
+        object.__setattr__(self, "dirty_paths", tuple(sorted(set(self.dirty_paths))))
+        object.__setattr__(self, "untracked_paths", tuple(sorted(set(self.untracked_paths))))
+
+    def exact_head_matches(self, current_head_sha: str) -> bool:
+        """Return True only for an exact, full-SHA match."""
+
+        return bool(re.fullmatch(r"[0-9a-f]{40}", current_head_sha)) and current_head_sha == self.head_sha
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "repository": self.repository,
+            "branch": self.branch,
+            "head_sha": self.head_sha,
+            "base_sha": self.base_sha,
+            "base_branch": self.base_branch,
+            "observed_at": self.observed_at,
+            "selected_actor": self.selected_actor,
+            "selected_source": self.selected_source,
+            "credential_state": self.credential_state.value,
+            "live_transport": self.live_transport.value,
+            "operation_permissions": {
+                operation: state.value
+                for operation, state in sorted(self.operation_permissions.items())
+            },
+            "pr_number": self.pr_number,
+            "pr_url": self.pr_url,
+            "dirty_paths": list(self.dirty_paths),
+            "untracked_paths": list(self.untracked_paths),
+            "review_sha": self.review_sha,
+            "check_sha": self.check_sha,
+        }
+
+    def digest(self) -> str:
+        canonical = json.dumps(
+            self.to_dict(),
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=True,
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def publication_permission(self, operation: str) -> PublicationPermission:
+        """Return a fail-closed decision for one named publication operation."""
+
+        if not isinstance(operation, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", operation):
+            raise GovernanceDenied("publication operation is not path-safe")
+        if self.credential_state is not EvidenceState.PASS:
+            return PublicationPermission(
+                operation,
+                EvidenceState.BLOCKED,
+                "live credential evidence is not PASS",
+                self.digest(),
+            )
+        if self.live_transport is not EvidenceState.PASS:
+            return PublicationPermission(
+                operation,
+                EvidenceState.BLOCKED,
+                "live transport evidence is not PASS",
+                self.digest(),
+            )
+        state = self.operation_permissions.get(operation, EvidenceState.UNKNOWN)
+        if state is EvidenceState.PASS:
+            reason = "live task-scoped operation evidence is PASS"
+        elif state is EvidenceState.BLOCKED:
+            reason = "live task-scoped operation evidence is BLOCKED"
+        else:
+            reason = "live task-scoped operation evidence is UNKNOWN"
+        return PublicationPermission(operation, state, reason, self.digest())
+
+
+@dataclass(frozen=True, slots=True)
+class ExactShaBinding:
+    """Immutable identity reconciliation for one PR/delivery candidate."""
+
+    repository: str
+    base_branch: str
+    base_sha: str
+    head_sha: str
+    worktree_sha: str
+    candidate_sha: str
+    diff_hash: str
+    pr_number: int | None = None
+    issue_number: int | None = None
+    review_sha: str | None = None
+    check_sha: str | None = None
+    closeout_sha: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.repository, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", self.repository):
+            raise GovernanceDenied("delivery repository must be owner/repository")
+        if not isinstance(self.base_branch, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/@{}^~:+-]{0,159}", self.base_branch):
+            raise GovernanceDenied("delivery base branch is not a safe Git ref")
+        for field_name in ("base_sha", "head_sha", "worktree_sha", "candidate_sha"):
+            value = getattr(self, field_name)
+            if not re.fullmatch(r"[0-9a-f]{40}", value):
+                raise GovernanceDenied(f"delivery {field_name} must be an exact 40-character SHA")
+        if not re.fullmatch(r"[0-9a-f]{64}", self.diff_hash):
+            raise GovernanceDenied("delivery diff hash must be SHA-256")
+        for field_name, value in (("pr_number", self.pr_number), ("issue_number", self.issue_number)):
+            if value is not None:
+                if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                    raise GovernanceDenied(f"delivery {field_name} must be positive")
+        for field_name in ("review_sha", "check_sha", "closeout_sha"):
+            value = getattr(self, field_name)
+            if value is not None:
+                if not re.fullmatch(r"[0-9a-f]{40}", value):
+                    raise GovernanceDenied(f"delivery {field_name} must be an exact 40-character SHA")
+        if self.worktree_sha != self.head_sha:
+            raise GovernanceDenied("worktree SHA differs from the reviewed head SHA")
+        if self.candidate_sha != self.head_sha:
+            raise GovernanceDenied("candidate SHA differs from the reviewed head SHA")
+        for field_name in ("review_sha", "check_sha", "closeout_sha"):
+            value = getattr(self, field_name)
+            if value is not None and value != self.head_sha:
+                raise GovernanceDenied(f"delivery {field_name} differs from the reviewed head SHA")
+
+    def reconciliation_error(
+        self,
+        *,
+        current_base_sha: str | None = None,
+        current_head_sha: str | None = None,
+        current_worktree_sha: str | None = None,
+        current_candidate_sha: str | None = None,
+        current_review_sha: str | None = None,
+        current_check_sha: str | None = None,
+        current_closeout_sha: str | None = None,
+    ) -> str | None:
+        """Return the first exact identity mismatch, or None if identities agree."""
+
+        checks = (
+            ("base SHA", current_base_sha, self.base_sha),
+            ("head SHA", current_head_sha, self.head_sha),
+            ("worktree SHA", current_worktree_sha, self.worktree_sha),
+            ("candidate SHA", current_candidate_sha, self.candidate_sha),
+            ("review SHA", current_review_sha, self.review_sha),
+            ("check SHA", current_check_sha, self.check_sha),
+            ("closeout SHA", current_closeout_sha, self.closeout_sha),
+        )
+        for identity_name, current, bound in checks:
+            if current is not None:
+                if not re.fullmatch(r"[0-9a-f]{40}", current):
+                    return f"current {identity_name} is not an exact 40-character SHA"
+                if current != bound:
+                    return f"current {identity_name} differs from the bound {identity_name}"
+        return None
+
+    def reconcile(
+        self,
+        *,
+        current_base_sha: str | None = None,
+        current_head_sha: str | None = None,
+        current_worktree_sha: str | None = None,
+        current_candidate_sha: str | None = None,
+        current_review_sha: str | None = None,
+        current_check_sha: str | None = None,
+        current_closeout_sha: str | None = None,
+    ) -> bool:
+        return self.reconciliation_error(
+            current_base_sha=current_base_sha,
+            current_head_sha=current_head_sha,
+            current_worktree_sha=current_worktree_sha,
+            current_candidate_sha=current_candidate_sha,
+            current_review_sha=current_review_sha,
+            current_check_sha=current_check_sha,
+            current_closeout_sha=current_closeout_sha,
+        ) is None
+
+    def exact_head_matches(self, current_head_sha: str) -> bool:
+        return bool(re.fullmatch(r"[0-9a-f]{40}", current_head_sha)) and current_head_sha == self.head_sha
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "repository": self.repository,
+            "base_branch": self.base_branch,
+            "base_sha": self.base_sha,
+            "head_sha": self.head_sha,
+            "worktree_sha": self.worktree_sha,
+            "candidate_sha": self.candidate_sha,
+            "diff_hash": self.diff_hash,
+            "pr_number": self.pr_number,
+            "issue_number": self.issue_number,
+            "review_sha": self.review_sha,
+            "check_sha": self.check_sha,
+            "closeout_sha": self.closeout_sha,
+        }
+
+    def digest(self) -> str:
+        canonical = json.dumps(
+            self.to_dict(),
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=True,
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 _FORBIDDEN_COMPONENTS = {

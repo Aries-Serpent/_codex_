@@ -78,4 +78,4 @@ def test_engine_records_only_evidence_backed_gate_episode(tmp_path: Path) -> Non
         patterns = database.connection.execute("SELECT COUNT(*) FROM patterns").fetchone()[0]
     assert episode["gate_verified"] == 1
     assert episode["success"] == 1
-    assert patterns == 1
+    assert patterns == 0

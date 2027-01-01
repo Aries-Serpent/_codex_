@@ -14,6 +14,7 @@ COMPONENT_MAP: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("src/codex/autonomy/patch_engine.py", "autonomy_execution", ("tests/autonomy/test_dual_mode_worktree.py",)),
     ("src/codex/autonomy/provider.py", "autonomy_provider", ("tests/autonomy/test_dual_mode_provider.py",)),
     ("src/codex/autonomy/control_plane.py", "autonomy_governance", ("tests/autonomy/test_dual_mode_control_plane.py",)),
+    ("src/codex/autonomy/planning/candidates.py", "autonomy_planning", ("tests/autonomy/test_candidate_pool.py", "tests/autonomy/test_dual_mode_control_plane.py")),
     ("src/codex/autonomy/cli.py", "autonomy_cli", ("tests/autonomy/test_dual_mode_doctor_cli.py", "tests/autonomy/test_engine.py")),
     ("src/codex/autonomy/", "autonomy", ("tests/autonomy/test_dual_mode_control_plane.py", "tests/autonomy/test_engine.py")),
     ("src/codex_ml/", "python_ml", ("tests/codex_ml",)),

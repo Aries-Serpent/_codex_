@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Protocol, runtime_checkable
 
 from .profile import CODESPACE_PROFILE, canonical_profile_name
 
@@ -229,6 +229,21 @@ class GenerationResponse:
     usage: dict[str, int]
     finish_reason: str = "stop"
     provider: str = "unknown"
+
+
+@runtime_checkable
+class CandidateProvider(Protocol):
+    """Structural protocol for a candidate-generation provider lane."""
+
+    @property
+    def provider_name(self) -> str:
+        ...
+
+    def complete(self, request: GenerationRequest) -> GenerationResponse:
+        ...
+
+    def health_check(self) -> bool:
+        ...
 
 
 class GenerationProvider:
