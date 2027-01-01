@@ -30,19 +30,12 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-ROOT_DIR = Path(__file__).resolve().parents[2]
-SRC_DIR = ROOT_DIR / "src"
-if str(SRC_DIR) not in sys.path:
-    sys.path.insert(0, str(SRC_DIR))
-
 try:
     from aries_serpent_core.security import mask_token, sanitize_log
     from aries_serpent_core.security.storage import (
         SecureStorage,
     )
-    from aries_serpent_core.security.storage import (
-        generate_key as storage_generate_key,
-    )
+    from aries_serpent_core.security.storage import generate_key as storage_generate_key
 except ImportError:  # pragma: no cover - fallback for lightweight runtime
     try:
         from utils.log_sanitizer import sanitize_log_input as sanitize_log
@@ -100,15 +93,9 @@ try:
     from security.encryption import (
         EncryptionError,
     )
-    from security.encryption import (
-        decrypt as crypto_decrypt,
-    )
-    from security.encryption import (
-        encrypt as crypto_encrypt,
-    )
-    from security.encryption import (
-        generate_key as crypto_generate_key,
-    )
+    from security.encryption import decrypt as crypto_decrypt
+    from security.encryption import encrypt as crypto_encrypt
+    from security.encryption import generate_key as crypto_generate_key
 except ImportError:  # pragma: no cover - optional crypto fallback
     try:
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM

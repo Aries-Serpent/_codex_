@@ -20,7 +20,6 @@ import json
 import logging
 import re
 import subprocess
-import sys
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -43,10 +42,6 @@ try:
         make_event_id,
     )
 except ImportError:  # pragma: no cover - exercised only outside the repo
-    _repo_root = Path(__file__).resolve().parents[3]
-    _sdk_src = str(_repo_root / "packages" / "cognitive_sdk" / "src")
-    if _sdk_src not in sys.path:
-        sys.path.append(_sdk_src)
     from codex_cognitive_sdk.evidence import (
         EVIDENCE_SCHEMA_VERSION,
         DataAvailability,

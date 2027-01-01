@@ -10,16 +10,10 @@ from collections.abc import Iterable, Iterator, Mapping, MutableMapping, Sequenc
 from pathlib import Path
 from typing import Any
 
-# Ensure the repo's ``src`` directory is importable when running as a script.
-REPO_ROOT = Path(__file__).resolve().parents[1]
-SRC_DIR = REPO_ROOT / "src"
-if SRC_DIR.exists():
-    import sys
-
-    if str(SRC_DIR) not in sys.path:
-        sys.path.insert(0, str(SRC_DIR))
-
 from codex_ml.data.checksums import manifest_for_paths  # noqa: E402
+
+# Package imports come from the project interpreter and configured PYTHONPATH.
+
 
 SUPPORTED_TASKS = {"proof_logs", "math_word_problems", "tool_traces"}
 

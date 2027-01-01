@@ -7,13 +7,22 @@ from __future__ import annotations
 
 try:
     from codex_ml_telemetry import render_prometheus
-except ModuleNotFoundError:  # pragma: no cover - optional standalone package
-    from codex_ml.monitoring.metrics_export import get_metrics_text as _get_metrics_text
+except ImportError:  # pragma: no cover - optional standalone package
+    try:
+        from prometheus_client import REGISTRY, generate_latest
+    except ImportError:  # pragma: no cover - optional dependency
+        REGISTRY = None
+        generate_latest = None
 
     def render_prometheus(registry=None):
-        """Compatibility wrapper for monolith-only installations."""
+        """Render metrics for monolith-only installations."""
 
-        return _get_metrics_text(registry)
+        if generate_latest is None:
+            return "# prometheus_client not installed\n"
+
+        target = REGISTRY if registry is None else registry
+        payload = generate_latest(target)
+        return payload.decode("utf-8")
 
 
 __all__ = ["render_prometheus"]

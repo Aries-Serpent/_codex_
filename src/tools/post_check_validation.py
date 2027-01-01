@@ -10,7 +10,7 @@ import sys
 import tempfile
 import types
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib import import_module
@@ -21,20 +21,8 @@ SRC_ROOT = REPO_ROOT / "src"
 
 
 @contextmanager
-def _sys_path() -> Sequence[str]:
-    added: list[str] = []
-    for candidate in (str(REPO_ROOT), str(SRC_ROOT)):
-        if candidate not in sys.path:
-            sys.path.insert(0, candidate)
-            added.append(candidate)
-    try:
-        yield added
-    finally:
-        for candidate in added:
-            try:
-                sys.path.remove(candidate)
-            except ValueError:  # pragma: no cover - defensive cleanup
-                _ = None
+def _sys_path() -> Iterator[None]:
+    yield
 
 
 @dataclass

@@ -151,11 +151,7 @@ def main() -> None:
 
     out_dir = Path(ns.out).expanduser().resolve()
 
-    # Add src to path if needed
-    repo_root = Path(__file__).parent.parent.resolve()
-    src_dir = repo_root / "src"
-    if src_dir.exists() and str(src_dir) not in sys.path:
-        sys.path.insert(0, str(src_dir))
+    # Package import resolution is supplied by the project interpreter.
 
     import_report = _scan_imports(ns.package, ns.allow_optional)
     build_report = _build_pdoc(ns.package, out_dir)
