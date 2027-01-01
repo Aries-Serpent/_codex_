@@ -7,9 +7,11 @@ import argparse
 import json
 import os
 import re
+import signal
 import sqlite3
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -96,7 +98,12 @@ def worktree_entries(repo: Path) -> dict[str, list[str]]:
     deleted: list[str] = []
     untracked: list[str] = []
     if result.returncode != 0:
-        return {"modified": modified, "created": created, "deleted": deleted, "untracked": untracked}
+        return {
+            "modified": modified,
+            "created": created,
+            "deleted": deleted,
+            "untracked": untracked,
+        }
 
     records = result.stdout.split("\0")
     index = 0
@@ -672,11 +679,12 @@ def release_inactive_task_leases(repo: Path) -> dict[str, Any]:
             owner = str(row["lease_owner"] or "")
             expires = None
             try:
-                expires = datetime.strptime(str(row["lease_until"] or ""), "%Y-%m-%dT%H:%M:%SZ").replace(
-                    tzinfo=timezone.utc
-                )
+                expires = datetime.strptime(
+                    str(row["lease_until"] or ""), "%Y-%m-%dT%H:%M:%SZ"
+                ).replace(tzinfo=timezone.utc)
             except ValueError:
-                pass
+                # Invalid timestamps do not prove a live task lease.
+                expires = None
             match = re.fullmatch(r"codex-(\d+)-[0-9a-f]+", owner)
             owner_alive = False
             if match:
@@ -764,6 +772,48 @@ def cleanup_managed_worktrees(repo: Path, active_task_ids: set[str]) -> dict[str
     }
 
 
+def stop_owned_repository_processes(repo: Path) -> dict[str, Any]:
+    """Stop recognized optional app processes owned by this repository."""
+    try:
+        from scripts.autonomous.codespace_readiness import owned_processes
+    except Exception as exc:
+        return {
+            "stopped": [],
+            "pending": [],
+            "failed": [],
+            "reason": type(exc).__name__,
+        }
+
+    stopped: list[dict[str, Any]] = []
+    pending: list[dict[str, Any]] = []
+    failed: list[dict[str, Any]] = []
+    protected_pids = {os.getpid(), os.getppid()}
+
+    for process in owned_processes([repo]):
+        pid = int(process["pid"])
+        kind = str(process.get("kind", "unknown"))
+        if pid in protected_pids:
+            pending.append({"pid": pid, "kind": kind, "reason": "protected_process"})
+            continue
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError, OSError) as exc:
+            failed.append({"pid": pid, "kind": kind, "reason": type(exc).__name__})
+            continue
+
+        for _ in range(20):
+            try:
+                os.kill(pid, 0)
+            except OSError:
+                stopped.append({"pid": pid, "kind": kind})
+                break
+            time.sleep(0.05)
+        else:
+            pending.append({"pid": pid, "kind": kind, "reason": "sigterm_timeout"})
+
+    return {"stopped": stopped, "pending": pending, "failed": failed}
+
+
 def stop_report(repo: Path, runtime_dir: Path) -> dict[str, Any]:
     inventory = git(repo, "status", "--porcelain=v1", "-z", "--untracked-files=all")
     dirty_state_known = inventory.returncode == 0
@@ -795,6 +845,7 @@ def stop_report(repo: Path, runtime_dir: Path) -> dict[str, Any]:
             "blocked": [{"path": str(repo), "reason": "dirty_state_unknown"}],
         }
     )
+    processes = stop_owned_repository_processes(repo)
     return {
         "schema_version": 1,
         "generated_at": utc_timestamp(),
@@ -805,6 +856,7 @@ def stop_report(repo: Path, runtime_dir: Path) -> dict[str, Any]:
         "checkpoint": checkpoint,
         "worktrees": worktrees,
         "leases": leases,
+        "processes": processes,
         "dirty_state_known": dirty_state_known,
         "sensitive_path_blockers": sensitive,
         "bundle_created": False,
@@ -975,7 +1027,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     reindex = subparsers.add_parser("reindex", help="Rebuild the local Chronicle session index")
     reindex.add_argument("--runtime-dir", type=Path)
 
-    stop = subparsers.add_parser("stop", help="Checkpoint, release stale leases, and report cleanup")
+    stop = subparsers.add_parser(
+        "stop", help="Checkpoint, release stale leases, and report cleanup"
+    )
     stop.add_argument("--runtime-dir", type=Path)
 
     closeout = subparsers.add_parser("closeout", help="Create the canonical closeout handoff")

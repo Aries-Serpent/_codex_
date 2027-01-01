@@ -49,6 +49,15 @@ from .registry import AutonomyMode, AutonomyRegistry
 
 logger = logging.getLogger(__name__)
 
+
+def _compatibility_logger() -> logging.Logger:
+    try:
+        from codex.autonomy.audit import logger as compatibility_logger
+    except ImportError:
+        return logger
+    return compatibility_logger
+
+
 _DEFAULT_AUDIT_PATH = Path(".codex/autonomy_audit.ndjson")
 _DEFAULT_METRICS_PATH = Path(".codex/autonomy_metrics.ndjson")
 
@@ -195,7 +204,7 @@ class AuditLogger:
     def flush_metrics(self) -> None:
         """Write current metrics snapshot to the metrics NDJSON log."""
         self._write_ndjson(self._metrics_path, self._metrics.to_dict())
-        logger.info(
+        _compatibility_logger().info(
             "AuditLogger: flushed metrics — %d records, dry_run_ratio=%.2f",
             self._metrics.total_records,
             self._metrics.dry_run_ratio,
@@ -224,4 +233,4 @@ class AuditLogger:
             with path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(data, default=str) + "\n")
         except OSError as exc:
-            logger.warning("AuditLogger: failed to write %s: %s", path, exc)
+            _compatibility_logger().warning("AuditLogger: failed to write %s: %s", path, exc)

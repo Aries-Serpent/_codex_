@@ -1,6 +1,7 @@
 """Deprecated compatibility facade for governance-scoped token resolution."""
 
 from codex.autonomy.governance.token_broker import (
+    _SOURCE_CEILING,
     CircuitBreakerRecord,
     CircuitBreakerState,
     TokenBroker,
@@ -13,7 +14,6 @@ from codex.autonomy.governance.token_broker import (
     TokenRotationInfo,
     TokenRotationScheduler,
     TokenSource,
-    _SOURCE_CEILING,
     _cc_level,
 )
 
@@ -28,6 +28,8 @@ __all__ = [
     "TokenHealthStatus",
     "TokenResolution",
     "TokenRotationInfo",
+    "_SOURCE_CEILING",
+    "_cc_level",
     "TokenRotationScheduler",
     "TokenSource",
 ]

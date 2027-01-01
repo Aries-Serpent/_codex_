@@ -10,7 +10,7 @@ from enum import IntEnum
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from .shadow_mode import ShadowExecutor, ShadowComparison, SolverResult
+from .shadow_mode import ShadowComparison, ShadowExecutor, SolverResult
 
 
 class CutoverBlocked(RuntimeError):
@@ -93,7 +93,11 @@ class DurableHybridCutover:
             stage = CutoverStage(int(payload["stage"]))
         except (KeyError, TypeError, ValueError) as exc:
             raise CutoverBlocked("cutover stage is invalid") from exc
-        booleans = (payload.get("shadow_enabled"), payload.get("feature_enabled"), payload.get("classical_fallback"))
+        booleans = (
+            payload.get("shadow_enabled"),
+            payload.get("feature_enabled"),
+            payload.get("classical_fallback"),
+        )
         if any(type(value) is not bool for value in booleans):
             raise CutoverBlocked("cutover state booleans are invalid")
         digest = str(payload.get("evidence_digest") or "")
@@ -124,18 +128,24 @@ class DurableHybridCutover:
     def _save(self, state: HybridCutoverState) -> None:
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.state_path.with_name(self.state_path.name + ".tmp")
-        temporary.write_text(json.dumps(state.to_dict(), sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        temporary.write_text(
+            json.dumps(state.to_dict(), sort_keys=True, indent=2) + "\n", encoding="utf-8"
+        )
         temporary.replace(self.state_path)
 
     @staticmethod
     def _evidence_digest(evidence: Mapping[str, Any]) -> str:
-        canonical = json.dumps(dict(evidence), sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        canonical = json.dumps(
+            dict(evidence), sort_keys=True, separators=(",", ":"), ensure_ascii=True
+        )
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     def get_state(self) -> HybridCutoverState:
         return self._state
 
-    def promote(self, target_stage: CutoverStage | int, evidence: Mapping[str, Any]) -> HybridCutoverState:
+    def promote(
+        self, target_stage: CutoverStage | int, evidence: Mapping[str, Any]
+    ) -> HybridCutoverState:
         if isinstance(target_stage, bool):
             raise CutoverBlocked("target cutover stage is invalid")
         try:
@@ -171,14 +181,16 @@ class DurableHybridCutover:
         except Exception as exc:
             if isinstance(exc, CutoverBlocked):
                 raise
-            self._save(HybridCutoverState(
-                stage=CutoverStage.SHADOW,
-                shadow_enabled=True,
-                feature_enabled=False,
-                classical_fallback=True,
-                evidence_digest="0" * 64,
-                updated_at=self._utcnow(),
-            ))
+            self._save(
+                HybridCutoverState(
+                    stage=CutoverStage.SHADOW,
+                    shadow_enabled=True,
+                    feature_enabled=False,
+                    classical_fallback=True,
+                    evidence_digest="0" * 64,
+                    updated_at=self._utcnow(),
+                )
+            )
             raise CutoverBlocked("feature flag sync failed; cutover demoted to shadow") from exc
         self._state = state
         return state
@@ -202,8 +214,8 @@ class DurableHybridCutover:
         if self.fallback is not None:
             try:
                 self.fallback()
-            except Exception:
-                pass
+            except Exception as exc:
+                reason = f"{reason}; fallback_failed={type(exc).__name__}"
         return self.demote(reason)
 
     def execute_shadow(
