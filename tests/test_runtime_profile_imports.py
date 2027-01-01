@@ -21,8 +21,23 @@ Coverage:
 import builtins
 import importlib.util
 import types
+from importlib.metadata import PackageNotFoundError, version
 
 import pytest
+
+_REQUIRED_RUNTIME_DISTRIBUTIONS = ("numpy", "pandas", "torch")
+_MISSING_RUNTIME_DISTRIBUTIONS = []
+for _distribution in _REQUIRED_RUNTIME_DISTRIBUTIONS:
+    try:
+        version(_distribution)
+    except PackageNotFoundError:
+        _MISSING_RUNTIME_DISTRIBUTIONS.append(_distribution)
+if _MISSING_RUNTIME_DISTRIBUTIONS:
+    pytest.skip(
+        "runtime profile is not installed; missing: "
+        + ", ".join(_MISSING_RUNTIME_DISTRIBUTIONS),
+        allow_module_level=True,
+    )
 
 
 class TestDataProcessingDependencies:

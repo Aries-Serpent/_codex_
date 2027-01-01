@@ -308,10 +308,7 @@
     "source=codex-pipcache,target=/home/vscode/.cache/pip,type=volume",
     // Persist the Codex SQLite DB across rebuilds
     "source=codex-db,target=/home/vscode/.codex,type=volume",
-    // Persist the Copilot agent lean venv across rebuilds
-    // This mirrors the L6b GitHub Actions cache so the agent starts instantly
-    "source=codex-agent-venv,target=/workspaces/_codex_/.venv_agent,type=volume",
-    // Persist npm cache for cognitive_app across rebuilds
+    // Persist npm cache for the explicit optional UI lane
     "source=codex-npm-cache,target=/home/vscode/.npm,type=volume",
     // Persist Playwright browser binaries across rebuilds
     "source=codex-playwright-cache,target=/home/vscode/.cache/ms-playwright,type=volume"

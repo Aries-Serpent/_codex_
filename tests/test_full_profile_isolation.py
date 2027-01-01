@@ -17,7 +17,22 @@ Coverage:
 - Integration between all profiles works
 """
 
+from importlib.metadata import PackageNotFoundError, version
+
 import pytest
+
+_REQUIRED_FULL_DISTRIBUTIONS = ("numpy", "pandas", "torch", "transformers")
+_MISSING_FULL_DISTRIBUTIONS = []
+for _distribution in _REQUIRED_FULL_DISTRIBUTIONS:
+    try:
+        version(_distribution)
+    except PackageNotFoundError:
+        _MISSING_FULL_DISTRIBUTIONS.append(_distribution)
+if _MISSING_FULL_DISTRIBUTIONS:
+    pytest.skip(
+        "full profile is not installed; missing: " + ", ".join(_MISSING_FULL_DISTRIBUTIONS),
+        allow_module_level=True,
+    )
 
 
 class TestFullProfileCoreImports:
