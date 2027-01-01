@@ -45,6 +45,30 @@ def test_optional_setup_environment_removes_credentials(monkeypatch) -> None:
     assert environment["NODE_OPTIONS"] == "--max-old-space-size=512"
 
 
+def test_ui_probe_rejects_external_url_and_accepts_loopback(monkeypatch) -> None:
+    class Response:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    calls: list[str] = []
+
+    def fake_urlopen(url: str, timeout: int):
+        calls.append(url)
+        return Response()
+
+    monkeypatch.setattr(ui_service.urllib.request, "urlopen", fake_urlopen)
+
+    assert ui_service._probe("http://example.com/health") is False
+    assert calls == []
+    assert ui_service._probe("http://127.0.0.1:8765/api/health") is True
+    assert calls == ["http://127.0.0.1:8765/api/health"]
+
+
 def test_ui_stop_does_not_terminate_unrelated_pid(monkeypatch, tmp_path: Path) -> None:
     metadata = tmp_path / "service.owner.json"
     metadata.write_text(

@@ -170,9 +170,8 @@ class TokenHealthChecker:
             )
         except (ValueError, TypeError, RuntimeError) as exc:  # noqa: BLE001
             logger.warning(
-                "Credential health check failed for %s: %s",
+                "Health check failed for source=%s",
                 source.value,
-                exc,
                 exc_info=False,
             )
             return TokenHealthCheck(
@@ -230,7 +229,7 @@ class TokenHealthChecker:
                 days_until_expiry = (expires_at - now) / 86400
                 if days_until_expiry < self._EXPIRY_WARNING_DAYS:
                     logger.warning(
-                        "Credential from %s expiring in %.1f days",
+                        "Rotation window is close for source=%s: days=%.1f",
                         source.value,
                         days_until_expiry,
                     )
@@ -501,7 +500,7 @@ class TokenRotationScheduler:
 
         if days_until < 0:
             logger.warning(
-                "Credential rotation overdue for %s: %d days past expiration",
+                "Rotation overdue for source=%s: days=%d",
                 source.value,
                 abs(int(days_until)),
             )
@@ -509,7 +508,7 @@ class TokenRotationScheduler:
 
         if days_until < self._WARNING_THRESHOLD_DAYS and not info.warning_issued:
             logger.warning(
-                "Credential rotation approaching for %s in %.1f days",
+                "Rotation approaching for source=%s: days=%.1f",
                 source.value,
                 days_until,
             )

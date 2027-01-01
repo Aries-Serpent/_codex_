@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import shutil
@@ -9,6 +10,7 @@ import signal
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -97,7 +99,21 @@ def _write_metadata(name: str, payload: dict[str, Any]) -> None:
 
 def _probe(url: str) -> bool:
     try:
-        with urllib.request.urlopen(url, timeout=2) as response:  # noqa: S310
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme != "http" or parsed.username or parsed.password:
+            return False
+        host = parsed.hostname
+        if host is None or not ipaddress.ip_address(host).is_loopback:
+            return False
+        if parsed.port is not None and not 1 <= parsed.port <= 65535:
+            return False
+    except (ValueError, urllib.error.URLError, OSError):
+        return False
+    try:
+        with urllib.request.urlopen(  # nosec B310  # nosemgrep: semgrep.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+            url,
+            timeout=2,
+        ) as response:
             return 200 <= response.status < 500
     except (urllib.error.URLError, TimeoutError, OSError):
         return False
