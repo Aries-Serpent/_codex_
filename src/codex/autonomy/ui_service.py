@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import json
 import os
@@ -9,9 +10,7 @@ import shutil
 import signal
 import subprocess
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -105,18 +104,23 @@ def _probe(url: str) -> bool:
         host = parsed.hostname
         if host is None or not ipaddress.ip_address(host).is_loopback:
             return False
-        if parsed.port is not None and not 1 <= parsed.port <= 65535:
+        port = parsed.port or 80
+        if not 1 <= port <= 65535:
             return False
-    except (ValueError, urllib.error.URLError, OSError):
+    except (ValueError, OSError):
         return False
+
+    connection: http.client.HTTPConnection | None = None
     try:
-        with urllib.request.urlopen(  # nosec B310  # nosemgrep: semgrep.dynamic-urllib-use-detected.dynamic-urllib-use-detected
-            url,
-            timeout=2,
-        ) as response:
-            return 200 <= response.status < 500
-    except (urllib.error.URLError, TimeoutError, OSError):
+        connection = http.client.HTTPConnection(host, port=port, timeout=2)
+        connection.request("GET", parsed.path or "/", headers={"Connection": "close"})
+        response = connection.getresponse()
+        return 200 <= response.status < 500
+    except (http.client.HTTPException, TimeoutError, OSError):
         return False
+    finally:
+        if connection is not None:
+            connection.close()
 
 
 def _start_process(

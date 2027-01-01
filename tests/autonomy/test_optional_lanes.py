@@ -49,24 +49,27 @@ def test_ui_probe_rejects_external_url_and_accepts_loopback(monkeypatch) -> None
     class Response:
         status = 200
 
-        def __enter__(self):
-            return self
+    class Connection:
+        calls: list[tuple[str, str, int]] = []
 
-        def __exit__(self, *_args):
-            return False
+        def __init__(self, host: str, port: int, timeout: int):
+            self.calls.append((host, port, timeout))
 
-    calls: list[str] = []
+        def request(self, method: str, path: str, headers: dict[str, str]):
+            self.calls.append((method, path, 0))
 
-    def fake_urlopen(url: str, timeout: int):
-        calls.append(url)
-        return Response()
+        def getresponse(self):
+            return Response()
 
-    monkeypatch.setattr(ui_service.urllib.request, "urlopen", fake_urlopen)
+        def close(self):
+            return None
+
+    monkeypatch.setattr(ui_service.http.client, "HTTPConnection", Connection)
 
     assert ui_service._probe("http://example.com/health") is False
-    assert calls == []
+    assert Connection.calls == []
     assert ui_service._probe("http://127.0.0.1:8765/api/health") is True
-    assert calls == ["http://127.0.0.1:8765/api/health"]
+    assert ("127.0.0.1", 8765, 2) in Connection.calls
 
 
 def test_ui_stop_does_not_terminate_unrelated_pid(monkeypatch, tmp_path: Path) -> None:
