@@ -231,3 +231,43 @@ Generated from `.codex/sessions/` immutable events.
 - Timestamp: `2027-01-01T21:50:03Z`
 - Outcome: `completed`
 - Summary: PR 6028 closeout: promotion evidence for PR 6027 plus self-bound review lineage.
+
+## closeout — evt-04b12d6a58583d3aca73f4f4
+- Repository: `Aries-Serpent/_codex_`
+- PR: #6029
+- Branch: `copilot/session-codespace-main-sync`
+- Base SHA: `18b360732940e6bf84dc4d35af7c8a3cd8b759e6`
+- Head SHA: `4b73033ba9eef2dee10c6db19b6a55d3c5e3af96`
+- Timestamp: `2027-01-01T22:13:35Z`
+- Outcome: `completed`
+- Summary: PR 6029 closeout: resolved 0D/main divergence for promotion PR 6027.
+
+## closeout — evt-06ac248a2aa9e9bfde8ee043
+- Repository: `Aries-Serpent/_codex_`
+- PR: #6029
+- Branch: `0D_base_`
+- Base SHA: `unknown`
+- Head SHA: `4b73033ba9eef2dee10c6db19b6a55d3c5e3af96`
+- Timestamp: `2027-01-01T22:13:35Z`
+- Outcome: `completed`
+- Summary: Changelog closeout evidence for PR #6029 at SHA 4b73033ba9eef2dee10c6db19b6a55d3c5e3af96.
+
+## closeout — evt-2d0db90a1352058be8f5f8f3
+- Repository: `Aries-Serpent/_codex_`
+- PR: #6029
+- Branch: `0D_base_`
+- Base SHA: `unknown`
+- Head SHA: `4b73033ba9eef2dee10c6db19b6a55d3c5e3af96`
+- Timestamp: `2027-01-01T22:13:35Z`
+- Outcome: `completed`
+- Summary: Accountability closeout evidence for PR #6029 at SHA 4b73033ba9eef2dee10c6db19b6a55d3c5e3af96. Run: N/A.
+
+## closeout — evt-97087ebeb2e4a2165608e126
+- Repository: `Aries-Serpent/_codex_`
+- PR: #6029
+- Branch: `0D_base_`
+- Base SHA: `unknown`
+- Head SHA: `4b73033ba9eef2dee10c6db19b6a55d3c5e3af96`
+- Timestamp: `2027-01-01T22:13:35Z`
+- Outcome: `autonomous`
+- Summary: PDA closeout evidence for 2027-01-01, PR #6029, SHA 4b73033ba9eef2dee10c6db19b6a55d3c5e3af96. Run: N/A.
