@@ -7,3 +7,5 @@
 - PR #6023 — `706703e63047f55b8421d367ecfefd14ba013adc` — Changelog closeout evidence for PR #6023 at SHA 706703e63047f55b8421d367ecfefd14ba013adc. (evt-cfa4546c83d16e3aac9027f9)
 - PR #6023 — `42cc8819aef3254f717fd0c3833e9932996f791b` — Accountability closeout evidence for PR #6023 at SHA 42cc8819aef3254f717fd0c3833e9932996f791b. Run: N/A. (evt-5d91289ef69cd94c7554e13e)
 - PR #6023 — `42cc8819aef3254f717fd0c3833e9932996f791b` — PDA closeout evidence for 2027-01-01, PR #6023, SHA 42cc8819aef3254f717fd0c3833e9932996f791b. Run: N/A. (evt-bbe7cf2075b9e1af2c897369)
+- PR #6023 — `a2320fafb31fe26982ad55bb9569eb4e6796d380` — Accountability closeout evidence for PR #6023 at SHA a2320fafb31fe26982ad55bb9569eb4e6796d380. Run: N/A. (evt-885df8e5909b1e9176e39cea)
+- PR #6023 — `a2320fafb31fe26982ad55bb9569eb4e6796d380` — PDA closeout evidence for 2027-01-01, PR #6023, SHA a2320fafb31fe26982ad55bb9569eb4e6796d380. Run: N/A. (evt-e70e848ceae7d9856c3f67b0)
