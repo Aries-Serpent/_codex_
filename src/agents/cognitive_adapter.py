@@ -12,13 +12,8 @@ from __future__ import annotations
 import logging
 
 # Import cognitive brain ABCs
-import sys
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any, Optional
-
-repo_root = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(repo_root / "src"))
 
 from cognitive_brain.base import (  # noqa: E402
     ActionResult,

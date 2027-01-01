@@ -36,7 +36,6 @@ CODEX.mkdir(parents=True, exist_ok=True)
 CHANGE_LOG = CODEX / "change_log.md"
 ERRORS = CODEX / "errors.ndjson"
 RESULTS = CODEX / "results.md"
-sys.path.insert(0, str(REPO / "src"))
 
 
 def ts() -> str:

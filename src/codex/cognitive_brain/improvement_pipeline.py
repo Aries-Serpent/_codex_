@@ -20,7 +20,6 @@ import json
 import logging
 import re
 import subprocess
-import sys
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -43,10 +42,6 @@ try:
         make_event_id,
     )
 except ImportError:  # pragma: no cover - exercised only outside the repo
-    _repo_root = Path(__file__).resolve().parents[3]
-    _sdk_src = str(_repo_root / "packages" / "cognitive_sdk" / "src")
-    if _sdk_src not in sys.path:
-        sys.path.append(_sdk_src)
     from codex_cognitive_sdk.evidence import (
         EVIDENCE_SCHEMA_VERSION,
         DataAvailability,
@@ -62,6 +57,7 @@ logger = logging.getLogger(__name__)
 
 # Signals that can never produce an actionable proposal on their own.
 _NON_ACTIONABLE_KINDS = frozenset({"heartbeat", "metric_sample", "info_event"})
+_MIN_PATTERN_MATCH_SCORE = 0.60
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +166,15 @@ class ImprovementPipeline:
 
         symptoms = [signal.summary, *self._detail_terms(signal)]
         matches = self.brain.query_patterns(symptoms)
+        confident_matches = []
+        for match in matches:
+            try:
+                score = float(getattr(match, "match_score", 1.0))
+            except (TypeError, ValueError):
+                score = 0.0
+            if score >= _MIN_PATTERN_MATCH_SCORE:
+                confident_matches.append(match)
+        matches = confident_matches
         if self.evidence_store is not None:
             matches = [
                 match for match in matches if self.evidence_store.pattern_enabled(match.pattern_id)

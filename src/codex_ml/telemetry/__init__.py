@@ -23,10 +23,10 @@ try:
         render_prometheus,
     )
 except ImportError:  # pragma: no cover - standalone distribution is optional
-    from codex_ml.monitoring.health import HealthReport, HealthStatus
+    from .health import HealthReport, HealthStatus
+    from .server import render_prometheus
 
-    MetricsRegistry = None  # type: ignore[assignment,misc]
-    render_prometheus = None  # type: ignore[assignment]
+    MetricsRegistry = None
 
 from .metrics import (  # noqa: E402
     EXAMPLES_PROCESSED,

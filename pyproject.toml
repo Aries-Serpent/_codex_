@@ -40,6 +40,7 @@ dependencies = [
     "jsonschema>=4.25.1,<5",
     # Federated interoperability contracts (dependency-free)
     "codex-contracts",
+    "codex-cognitive-sdk",
     # Essential configuration & validation (offline-first)
     "omegaconf>=2.3.1",
     "hydra-core==1.3.8",
@@ -1167,6 +1168,7 @@ constraint-dependencies = [
 
 [tool.uv.sources]
 codex-contracts = { path = "packages/contracts", editable = true }
+codex-cognitive-sdk = { path = "packages/cognitive_sdk", editable = true }
 
 [tool.mutmut]
 also_copy = [

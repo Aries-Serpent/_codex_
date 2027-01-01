@@ -11,30 +11,28 @@ import tempfile
 import types
 from collections import Counter
 from collections.abc import Sequence
-from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib import import_module
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-SRC_ROOT = REPO_ROOT / "src"
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-@contextmanager
-def _sys_path() -> Sequence[str]:
-    added: list[str] = []
-    for candidate in (str(REPO_ROOT), str(SRC_ROOT)):
-        if candidate not in sys.path:
-            sys.path.insert(0, candidate)
-            added.append(candidate)
+def _load_repository_module(relative_path: str) -> Any:
+    path = REPO_ROOT / relative_path
+    spec = spec_from_file_location(f"_post_check_{path.stem}", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"could not load repository module: {relative_path}")
+    module = module_from_spec(spec)
+    sys.modules[spec.name] = module
     try:
-        yield added
-    finally:
-        for candidate in added:
-            try:
-                sys.path.remove(candidate)
-            except ValueError:  # pragma: no cover - defensive cleanup
-                _ = None
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop(spec.name, None)
+        raise
+    return module
 
 
 @dataclass
@@ -85,8 +83,7 @@ def _no_notimplemented(name: str, paths: Sequence[Path]) -> CheckReport:
 def _check_codex_setup_bootstrap() -> CheckReport:
     name = "Iteration 1 – codex_setup bootstrap"
     try:
-        with _sys_path():
-            module = import_module("cli.setup")
+        module = _load_repository_module("cli/setup.py")
     except Exception as exc:  # pragma: no cover - import failure reported as failure
         return CheckReport(name=name, passed=False, details=[f"import failed: {exc!r}"])
 
@@ -155,8 +152,7 @@ def _check_codex_setup_bootstrap() -> CheckReport:
 def _check_task_sequence_seed_and_mlflow() -> CheckReport:
     name = "Iteration 2 – task sequence seed & MLflow"
     try:
-        with _sys_path():
-            module = import_module("cli.task_sequence")
+        module = _load_repository_module("cli/task_sequence.py")
     except Exception as exc:  # pragma: no cover - import failure reported as failure
         return CheckReport(name=name, passed=False, details=[f"import failed: {exc!r}"])
 
@@ -230,8 +226,7 @@ def _check_task_sequence_seed_and_mlflow() -> CheckReport:
 def _check_mlflow_guard_offline() -> CheckReport:
     name = "Iteration 3 – MLflow offline guard"
     try:
-        with _sys_path():
-            guard = import_module("codex_ml.tracking.mlflow_guard")
+        guard = import_module("codex_ml.tracking.mlflow_guard")
     except Exception as exc:  # pragma: no cover - import failure reported as failure
         return CheckReport(name=name, passed=False, details=[f"import failed: {exc!r}"])
 
@@ -269,8 +264,7 @@ def _check_mlflow_guard_offline() -> CheckReport:
 def _check_training_defaults() -> CheckReport:
     name = "Iteration 3 – training defaults"
     try:
-        with _sys_path():
-            training = import_module("codex_ml.training")
+        training = import_module("codex_ml.training")
     except Exception as exc:  # pragma: no cover - import failure reported as failure
         return CheckReport(name=name, passed=False, details=[f"import failed: {exc!r}"])
 

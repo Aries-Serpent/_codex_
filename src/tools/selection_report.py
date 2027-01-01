@@ -31,8 +31,6 @@ class CandidateScore(TypedDict):
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
 
 
 def _run(cmd: list[str]) -> tuple[int, str, str]:

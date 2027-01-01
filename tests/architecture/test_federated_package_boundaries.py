@@ -17,17 +17,37 @@ PUBLIC_API_SNAPSHOTS = {
         "codex_cognitive_sdk",
         {
             "ActionResult",
+            "DataAvailability",
             "Decision",
+            "EVIDENCE_SCHEMA_VERSION",
+            "EvidenceValidationError",
+            "ExecutionEnvironment",
+            "GateResult",
+            "GateStatus",
             "GovernanceDecision",
             "GovernanceProtocol",
             "GovernanceRequest",
+            "ImprovementEvent",
+            "ImprovementResult",
             "MemoryProtocol",
             "MemoryQuery",
             "MemoryRecord",
+            "MergeState",
             "Observation",
             "OODACycle",
             "OODAProtocol",
             "Orientation",
+            "PatchProposal",
+            "PatternRef",
+            "PostMergeOutcome",
+            "SchemaVersionError",
+            "SignalEvidence",
+            "SignalSource",
+            "event_from_dict",
+            "event_to_dict",
+            "make_event_id",
+            "result_from_dict",
+            "result_to_dict",
             "__version__",
         },
     ),
@@ -274,9 +294,7 @@ def _find_cycle(graph: dict[str, set[str]]) -> tuple[str, ...] | None:
     return None
 
 
-def _dependency_graph(
-    nodes: set[str], edges: set[tuple[str, str]]
-) -> dict[str, set[str]]:
+def _dependency_graph(nodes: set[str], edges: set[tuple[str, str]]) -> dict[str, set[str]]:
     graph = {node: set() for node in nodes}
     for source, target in edges:
         graph.setdefault(source, set()).add(target)
@@ -297,8 +315,7 @@ def test_standalone_packages_do_not_import_monolith_packages() -> None:
 
 def test_all_standalone_packages_have_public_api_snapshots() -> None:
     assert _standalone_package_roots() == {
-        package_dir: import_name
-        for package_dir, (import_name, _) in PUBLIC_API_SNAPSHOTS.items()
+        package_dir: import_name for package_dir, (import_name, _) in PUBLIC_API_SNAPSHOTS.items()
     }
 
 
