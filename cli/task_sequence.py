@@ -151,12 +151,16 @@ def _set_global_seed(seed: int) -> None:
     if np is not None:
         np.random.seed(seed)  # type: ignore[arg-type]
     if torch is not None:
-        torch.manual_seed(seed)
-        if torch.cuda.is_available():  # pragma: no cover - cuda unavailable in tests
-            torch.cuda.manual_seed_all(seed)
-        if hasattr(torch.backends, "cudnn"):
-            torch.backends.cudnn.deterministic = True
-            torch.backends.cudnn.benchmark = False
+        manual_seed = getattr(torch, "manual_seed", None)
+        if callable(manual_seed):
+            manual_seed(seed)
+        cuda = getattr(torch, "cuda", None)
+        if cuda is not None and cuda.is_available():  # pragma: no cover - cuda unavailable in tests
+            cuda.manual_seed_all(seed)
+        cudnn = getattr(getattr(torch, "backends", None), "cudnn", None)
+        if cudnn is not None:
+            cudnn.deterministic = True
+            cudnn.benchmark = False
 
 
 def _capture_environment(ctx: TaskContext) -> None:

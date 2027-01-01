@@ -1,0 +1,26 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "195dca703b38f4f9fa5963c178e1295150492e8e",
+  "branch": "0D_base_",
+  "event_id": "evt-61f215744a6ea88633b3631d",
+  "head_sha": "7d9c42bb11d947a6d33a7bd41b99dcd5c073ffe9",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_accountability": false,
+    "append_changelog": false,
+    "append_pda": false
+  },
+  "outcome": "completed",
+  "pr_number": 6027,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "codespace-promotion-6027",
+  "summary": "PR 6027 promotion closeout: 0D_base_ to main after PR 6026 exact-SHA merge.",
+  "timestamp": "2027-01-01T21:47:53Z",
+  "validation": {
+    "exact_head": true,
+    "pda_date": "2027-01-01",
+    "req4": true,
+    "req5": true
+  }
+}

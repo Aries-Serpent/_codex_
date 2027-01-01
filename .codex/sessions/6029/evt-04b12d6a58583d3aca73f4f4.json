@@ -1,0 +1,26 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "18b360732940e6bf84dc4d35af7c8a3cd8b759e6",
+  "branch": "copilot/session-codespace-main-sync",
+  "event_id": "evt-04b12d6a58583d3aca73f4f4",
+  "head_sha": "4b73033ba9eef2dee10c6db19b6a55d3c5e3af96",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_accountability": false,
+    "append_changelog": false,
+    "append_pda": false
+  },
+  "outcome": "completed",
+  "pr_number": 6029,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "codespace-promotion-6029",
+  "summary": "PR 6029 closeout: resolved 0D/main divergence for promotion PR 6027.",
+  "timestamp": "2027-01-01T22:13:35Z",
+  "validation": {
+    "exact_head": true,
+    "pda_date": "2027-01-01",
+    "req4": true,
+    "req5": true
+  }
+}

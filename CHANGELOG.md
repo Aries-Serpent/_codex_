@@ -13,6 +13,24 @@
 
 
 
+
+
+
+
+
+
+### Fixed (canonical session evidence — PR #6031)
+- 2027-01-01: Changelog closeout evidence for PR #6031 at SHA 8b5d0d96ebac4d925641846e57e7f545e732e0bb. [direct-execution] (evt-112eec1b637eedb06c7fec74).
+### Fixed (canonical session evidence — PR #6030)
+- 2027-01-01: Changelog closeout evidence for PR #6030 at SHA 8c25a18656599e74fda897d126d1c59a740e5cd5. [direct-execution] (evt-b18bd8b347f41c59d4cd2c21).
+### Fixed (canonical session evidence — PR #6029)
+- 2027-01-01: Changelog closeout evidence for PR #6029 at SHA 4b73033ba9eef2dee10c6db19b6a55d3c5e3af96. [direct-execution] (evt-06ac248a2aa9e9bfde8ee043).
+### Fixed (canonical session evidence — PR #6028)
+- 2027-01-01: PR 6028 closeout: promotion evidence for PR 6027 plus self-bound review lineage. [direct-execution] (evt-57461c706e4874908bfaec7d).
+### Fixed (canonical session evidence — PR #6027)
+- 2027-01-01: PR 6027 promotion closeout: 0D_base_ to main after PR 6026 exact-SHA merge. [direct-execution] (evt-61f215744a6ea88633b3631d).
+### Fixed (canonical session evidence — PR #6026)
+- 2027-01-01: PR 6026 final implementation head: Codespace architecture cutover, focused gates, blocker issues, and publication evidence. [direct-execution] (evt-cb8a53841f425270ec80391a).
 ### Fixed (canonical session evidence — PR #6023)
 - 2027-01-01: Changelog closeout evidence for PR #6023 at SHA 706703e63047f55b8421d367ecfefd14ba013adc. [direct-execution] (evt-cfa4546c83d16e3aac9027f9).
 ### Fixed (canonical session evidence — PR #6021)

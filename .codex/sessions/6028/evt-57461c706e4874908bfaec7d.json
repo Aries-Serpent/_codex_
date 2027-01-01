@@ -1,0 +1,26 @@
+{
+  "actor": "direct-execution",
+  "base_sha": "7d9c42bb11d947a6d33a7bd41b99dcd5c073ffe9",
+  "branch": "copilot/session-codespace-promotion-closeout",
+  "event_id": "evt-57461c706e4874908bfaec7d",
+  "head_sha": "4a77876da667a2368d2d3c1ee471c9459a79b5e6",
+  "kind": "closeout",
+  "mutation_flags": {
+    "append_accountability": false,
+    "append_changelog": false,
+    "append_pda": false
+  },
+  "outcome": "completed",
+  "pr_number": 6028,
+  "repository": "Aries-Serpent/_codex_",
+  "schema_version": "1.0",
+  "session_id": "codespace-promotion-6028",
+  "summary": "PR 6028 closeout: promotion evidence for PR 6027 plus self-bound review lineage.",
+  "timestamp": "2027-01-01T21:50:03Z",
+  "validation": {
+    "exact_head": true,
+    "pda_date": "2027-01-01",
+    "req4": true,
+    "req5": true
+  }
+}

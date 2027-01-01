@@ -25,11 +25,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Add src to Python path for imports
+# The package import environment is supplied by the project interpreter.
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SRC_DIR = _REPO_ROOT / "src"
-if str(_SRC_DIR) not in sys.path:
-    sys.path.insert(0, str(_SRC_DIR))
 
 # Configure logging
 logging.basicConfig(
