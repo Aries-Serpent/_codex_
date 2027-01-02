@@ -237,6 +237,9 @@ def test_codespace_extra_is_lean_and_optional_extras_are_defined() -> None:
     assert any(dependency.startswith("pytest") for dependency in extras["codespace"])
     assert any(dependency.startswith("ruff") for dependency in extras["codespace"])
     assert any(dependency.startswith("detect-secrets") for dependency in extras["codespace"])
+    assert "build==1.6.1" in extras["codespace"]
+    assert "setuptools==84.1.0" in extras["codespace"]
+    assert "wheel==0.48.0" in extras["codespace"]
     assert not any(dependency.startswith("playwright") for dependency in extras["ui"])
     assert any(dependency.startswith("playwright") for dependency in extras["browser"])
 
@@ -338,7 +341,9 @@ def test_devcontainer_mcp_discovery_and_token_scope() -> None:
         encoding="utf-8"
     )
     post_start = (ROOT / ".devcontainer" / "scripts" / "post-start.sh").read_text(encoding="utf-8")
-    runtime_fallback = 'export CODEX_GITHUB_MCP_TOKEN="${CODEX_GITHUB_MCP_TOKEN:-${GITHUB_TOKEN:-}}"'
+    runtime_fallback = (
+        'export CODEX_GITHUB_MCP_TOKEN="${CODEX_GITHUB_MCP_TOKEN:-${GITHUB_TOKEN:-}}"'
+    )
     assert runtime_fallback not in post_create
     assert runtime_fallback not in post_start
     assert "GITHUB_APP_PRIVATE_KEY" not in post_create
@@ -384,7 +389,7 @@ def test_post_create_uses_only_the_single_workspace_environment() -> None:
     script = POST_CREATE.read_text(encoding="utf-8")
 
     assert 'PYTHON_BIN="${WORKSPACE}/.venv/bin/python"' in script
-    assert 'command -v python3.12' not in script
+    assert "command -v python3.12" not in script
     assert '"$PYTHON_BIN" -I -c' in script
     assert ".venv_agent" not in script
     assert "github_app_user_oauth.py" not in script
@@ -488,7 +493,7 @@ def test_python_dependencies_are_restored_from_authoritative_lock() -> None:
     assert "--extra brain-api" not in script
     assert 'pip install --cache-dir "$HOME/.cache/pip" \\\n    ruff' not in script
     assert '"$PYTHON_BIN" -m pip check' in script
-    assert '"$PYTHON_BIN" -I -c \'import codex.autonomy.cli\'' in script
+    assert "\"$PYTHON_BIN\" -I -c 'import codex.autonomy.cli'" in script
 
 
 def test_post_create_does_not_create_or_reinstall_an_agent_environment() -> None:
@@ -497,7 +502,7 @@ def test_post_create_does_not_create_or_reinstall_an_agent_environment() -> None
     assert ".venv_agent" not in script
     assert "pip install" not in script
     assert "AGENT_VENV" not in script
-    assert 'codex.autonomy.cli doctor --profile github-codespace-4c --json' in script
+    assert "codex.autonomy.cli doctor --profile github-codespace-4c --json" in script
 
 
 def test_post_create_does_not_persist_auth_status() -> None:

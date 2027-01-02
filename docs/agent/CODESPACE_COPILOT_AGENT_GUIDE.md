@@ -62,6 +62,19 @@ bash .devcontainer/scripts/update-content.sh
 
 The doctor checks configuration, SAFE_MODE governance, Python 3.12, SQLite FTS5, Git/worktrees, local compile/test tools, measured CPU/RAM/disk, worker/RSS/context policy, package import boundaries, and detached-worktree cleanup. It does not require a cloud credential, GPU, GGUF, local model, Uvicorn, Vite, MCP, or Playwright process.
 
+## Package Build Verification
+
+The default Codespace keeps one `.venv` and pins `build==1.6.1`, `setuptools==84.1.0`, and `wheel==0.48.0` in the `codespace` extra. Build and validate both distributions outside the checkout:
+
+```bash
+BUILD_TMP=$(mktemp -d)
+.venv/bin/python -I -m build --no-isolation --outdir "$BUILD_TMP" .
+.venv/bin/python -I -m scripts.release.publishing_assurance validate-dist \
+  --distribution codex-ml --dist-dir "$BUILD_TMP"
+```
+
+For final package evidence, install both artifacts in separate temporary virtual environments and import `codex.autonomy.cli` with `-I`; run `pip check` in each environment and verify that the output contains no Torch, Transformers, Ray, Playwright, Maturin, UI, browser, or model dependencies. Record the evidence status as `PASS`, `NOT_RUN`, or `BLOCKED` with the exact SHA and commands. The package lane does not add ML or UI dependencies to the default lifecycle.
+
 A larger machine can pass, but the 4-worker, 12 GiB RSS, 24 GiB used-space, and 8K default/16K maximum context policies do not relax.
 
 ## Focused Verification
